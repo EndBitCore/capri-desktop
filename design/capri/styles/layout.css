@@ -1,0 +1,883 @@
+/* ==========================================================================
+   Каркас макета, кастомное окно с малиновой короной и верхняя навигация
+   ========================================================================== */
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background:
+    radial-gradient(60% 42% at 18% 0%, rgba(245, 22, 87, 0.14), transparent 65%),
+    radial-gradient(45% 35% at 88% 100%, rgba(38, 255, 122, 0.07), transparent 65%),
+    var(--c-void);
+}
+
+/* ---------- Панель переключения сцен превью ---------- */
+.mockup-bar {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 7px 22px;
+  background: var(--c-ink);
+}
+
+.mockup-bar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--c-pink) 0 280px, var(--c-slab) 280px 100%);
+}
+
+.mockup-bar__scenes,
+.mockup-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mockup-btn {
+  padding: 5px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper-2);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: background-color 160ms var(--ease-snap), color 160ms ease, transform 120ms ease;
+}
+
+.mockup-btn:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+}
+
+.mockup-btn:active {
+  transform: scale(0.97);
+}
+
+.mockup-btn.is-active {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.mockup-btn.is-on {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+}
+
+/* ---------- Сцена 1: Кастомное окно Капри ---------- */
+.mockup-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 22px 22px;
+  min-height: 0;
+}
+
+.capri-window-wrap {
+  position: relative;
+  width: min(1120px, calc(100vw - 44px));
+  height: min(780px, calc(100vh - 84px));
+  min-height: 540px;
+  transition: width 240ms var(--ease-snap), height 240ms var(--ease-snap);
+}
+
+.capri-window-wrap.is-compact {
+  width: min(900px, calc(100vw - 44px));
+  height: min(680px, calc(100vh - 84px));
+}
+
+.capri-window-wrap.is-wide {
+  width: min(1260px, calc(100vw - 44px));
+  height: min(820px, calc(100vh - 84px));
+}
+
+/* Жёсткий фиолетовый cel-сдвиг (без размытия) + глубокая тень от рабочего стола */
+.capri-window-offset {
+  position: absolute;
+  inset: 0;
+  background: var(--c-violet);
+  clip-path: var(--win-poly);
+  transform: translate(-5px, 6px);
+  pointer-events: none;
+  filter: drop-shadow(0 28px 50px rgba(0, 0, 0, 0.85));
+}
+
+.capri-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--c-ink);
+  clip-path: var(--win-poly);
+}
+
+/* Область перетаскивания окна */
+.capri-dragstrip {
+  position: absolute;
+  left: 266px;
+  right: 170px;
+  top: 22px;
+  height: 12px;
+  z-index: 9;
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+
+/* Ресайз-клин в правом нижнем углу */
+.capri-window-grip {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 16px;
+  height: 16px;
+  z-index: 12;
+  pointer-events: none;
+  background: linear-gradient(135deg, transparent 50%, var(--c-green) 50%);
+}
+
+/* Выступающая слева малиновая корона с лёгким звёздным зерном гривы Капри */
+.capri-crown {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 266px;
+  height: 76px;
+  padding: 6px 26px 8px 20px;
+  background:
+    radial-gradient(circle 1px at 14% 26%, rgba(255, 255, 255, 0.72) 99%, transparent),
+    radial-gradient(circle 1.2px at 42% 18%, rgba(255, 255, 255, 0.55) 99%, transparent),
+    radial-gradient(circle 1px at 68% 72%, rgba(255, 255, 255, 0.65) 99%, transparent),
+    radial-gradient(circle 1.4px at 84% 34%, rgba(255, 255, 255, 0.8) 99%, transparent),
+    radial-gradient(circle 1px at 26% 78%, rgba(255, 255, 255, 0.5) 99%, transparent),
+    radial-gradient(circle 1.1px at 56% 52%, rgba(255, 255, 255, 0.45) 99%, transparent),
+    linear-gradient(135deg, var(--c-pink) 0%, #DF0E4B 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  flex: none;
+}
+
+.capri-crown__logo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.capri-crown__name {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: 0.04em;
+  color: var(--c-void);
+}
+
+.capri-crown__model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 204px;
+  padding: 3px 10px;
+  background: var(--c-void);
+  color: var(--c-green);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.capri-crown__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--c-green);
+  flex: none;
+}
+
+/* ---------- Верхняя панель навигации ---------- */
+.capri-topbar {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 0 18px 0 0;
+  min-height: 76px;
+  background: linear-gradient(180deg, rgba(23, 16, 36, 0.45) 0%, transparent 100%);
+}
+
+.capri-nav {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 4px 10px 6px;
+}
+
+.capri-keycap {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: var(--c-slab);
+  color: var(--c-paper-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.capri-keycap:hover {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.capri-keycap:active {
+  transform: scale(0.95);
+}
+
+.capri-nav__tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.capri-nav__slider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 36px;
+  width: 90px;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--c-pink);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: inset 0 -3px 0 var(--c-green);
+  transition: transform 240ms var(--ease-snap), width 240ms var(--ease-snap);
+}
+
+.capri-tab {
+  position: relative;
+  z-index: 1;
+  height: 36px;
+  padding: 0 15px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper-2);
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.capri-tab:hover {
+  color: var(--c-paper);
+}
+
+.capri-tab.is-active {
+  color: var(--c-void);
+}
+
+/* Инструменты справа от вкладок */
+.capri-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 10px;
+  padding-top: 28px;
+  flex: none;
+}
+
+.c-icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: var(--c-slab);
+  color: var(--c-paper-2);
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.c-icon-btn svg,
+.c-btn svg {
+  display: block;
+  flex: none;
+}
+
+.c-icon-btn:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-green);
+}
+
+.c-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.c-icon-btn.is-close {
+  width: 40px;
+  background: var(--c-pink-tint);
+  color: var(--c-pink-hot);
+  font-weight: 700;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.c-icon-btn.is-close:hover {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+/* ---------- Основная рабочая область ---------- */
+.capri-main {
+  position: relative;
+  z-index: 4;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 28px 18px;
+}
+
+.capri-page {
+  position: relative;
+  min-height: 100%;
+}
+
+/* ---------- Нижняя панель ---------- */
+.capri-footer {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 28px 11px 36px;
+  background: var(--c-void);
+}
+
+.capri-footer__left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.capri-ver {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-pink);
+}
+
+.capri-footer__status {
+  font-size: 13.5px;
+  color: var(--c-green);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.capri-footer__hints {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.c-hint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.c-hint-btn kbd {
+  padding: 2px 6px;
+  background: var(--c-slab);
+  color: var(--c-green);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.c-hint-btn:hover {
+  color: var(--c-paper);
+  background: var(--c-slab);
+}
+
+.c-hint-btn.is-active {
+  background: var(--c-pink-tint);
+  color: var(--c-pink-hot);
+}
+
+.c-hint-btn.is-active kbd,
+.c-hint-btn.is-muted kbd {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.c-hint-btn.is-muted {
+  background: var(--c-pink-tint);
+  color: var(--c-pink-hot);
+}
+
+.c-hint-btn.is-danger:hover {
+  background: var(--c-pink-tint);
+  color: var(--c-danger);
+}
+
+/* ---------- Фирменный угловой чекбокс Капри ---------- */
+.c-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14.5px;
+  color: var(--c-paper);
+  user-select: none;
+}
+
+.c-check input[type='checkbox'] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.c-check__box {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--c-void);
+  box-shadow: inset 0 0 0 2px var(--c-pink-deep);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.c-check:hover .c-check__box {
+  background: var(--c-pink-tint);
+  box-shadow: inset 0 0 0 2px var(--c-pink);
+}
+
+.c-check input[type='checkbox']:focus-visible + .c-check__box {
+  outline: 2px solid var(--c-green);
+  outline-offset: 2px;
+}
+
+.c-check input[type='checkbox']:checked + .c-check__box {
+  background: var(--c-green);
+  box-shadow: none;
+}
+
+.c-check__box::after {
+  content: '';
+  width: 12px;
+  height: 10px;
+  background: var(--c-void);
+  opacity: 0;
+  transform: scale(0.6);
+  clip-path: polygon(14% 48%, 38% 72%, 88% 12%, 100% 24%, 38% 96%, 0 60%);
+  transition: opacity 120ms ease, transform 140ms var(--ease-snap);
+}
+
+.c-check input[type='checkbox']:checked + .c-check__box::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.c-check:active .c-check__box {
+  transform: scale(0.92);
+}
+
+.c-check.is-sm {
+  gap: 0;
+}
+
+.c-check.is-sm .c-check__box {
+  width: 18px;
+  height: 18px;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
+}
+
+.c-check.is-sm .c-check__box::after {
+  width: 10px;
+  height: 8px;
+}
+
+/* ---------- Безрамные базовые кнопки и поля ---------- */
+.c-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 16px;
+  border: 0;
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: background-color 150ms var(--ease-snap), color 150ms ease, transform 120ms ease;
+}
+
+.c-btn.is-icon {
+  min-width: 38px;
+  padding: 0 10px;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.c-btn:hover:not(:disabled) {
+  background: #31234D;
+  color: #fff;
+}
+
+.c-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.c-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.c-btn.is-pink {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.c-btn.is-pink:hover:not(:disabled) {
+  background: var(--c-pink-hot);
+  color: var(--c-void);
+}
+
+.c-btn.is-green {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.c-btn.is-green:hover:not(:disabled) {
+  background: var(--c-green-hot);
+  color: var(--c-void);
+}
+
+.c-btn.is-toggle.is-on {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+  box-shadow: inset 3px 0 0 var(--c-green);
+}
+
+.c-btn.is-danger {
+  background: var(--c-pink-tint);
+  color: var(--c-danger);
+}
+
+.c-btn.is-danger:hover:not(:disabled) {
+  background: var(--c-danger);
+  color: var(--c-void);
+}
+
+.c-input,
+.c-textarea {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--c-slab);
+  color: var(--c-paper);
+  padding: 10px 13px;
+  outline: none;
+  color-scheme: dark;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.c-input::placeholder,
+.c-textarea::placeholder {
+  color: var(--c-muted);
+}
+
+.c-input:focus,
+.c-textarea:focus {
+  background: var(--c-slab-hi);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+/* ---------- Модальные окна внутри кастомного окна ---------- */
+.capri-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.capri-modal__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 5, 11, 0.84);
+}
+
+.capri-modal__card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  padding: 24px 26px;
+  background: var(--c-ink);
+  clip-path: var(--cut-asym);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), inset 0 5px 0 var(--c-pink);
+}
+
+.capri-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.capri-modal__head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--c-paper);
+}
+
+.capri-modal__lead {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--c-paper-2);
+}
+
+.capri-modal__fields {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.capri-modal__label {
+  display: grid;
+  gap: 6px;
+}
+
+.capri-modal__label > span {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-pink-hot);
+}
+
+.capri-modal__keyrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.capri-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.capri-modal__status {
+  margin: 12px 0 0;
+  min-height: 20px;
+  font-size: 13.5px;
+  color: var(--c-green);
+}
+
+.capri-modal__models {
+  margin-top: 14px;
+  padding-top: 14px;
+  background: var(--c-slab);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.capri-modal__models-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-paper);
+}
+
+.capri-modal__models-head span {
+  font-family: var(--font-mono);
+  color: var(--c-green);
+}
+
+.capri-modal__model-list {
+  display: grid;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.capri-modal__model-list button {
+  padding: 8px 11px;
+  border: 0;
+  background: var(--c-ink);
+  color: var(--c-paper-2);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.capri-modal__model-list button:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+}
+
+.capri-modal__model-list button.is-selected {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+/* Быстрый поиск по настройкам (/) */
+.capri-search-results {
+  margin-top: 12px;
+  display: grid;
+  gap: 5px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.capri-search-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: var(--c-slab);
+  color: var(--c-paper);
+  text-align: left;
+}
+
+.capri-search-item:hover {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.capri-search-item small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  opacity: 0.78;
+}
+
+@media (max-width: 940px) {
+  .capri-crown {
+    width: 200px;
+    padding-right: 18px;
+  }
+
+  .capri-crown__name {
+    font-size: 24px;
+  }
+
+  .capri-tab {
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+
+  .capri-main {
+    padding: 12px 18px 14px;
+  }
+
+  .capri-footer {
+    padding: 9px 18px 11px 24px;
+  }
+
+  .capri-footer__status {
+    display: none;
+  }
+}
+
+/* Адаптация компактного режима окна (900x680) без обрезания шапки и футера */
+.capri-window-wrap.is-compact .capri-crown {
+  width: 214px;
+  padding-right: 18px;
+}
+
+.capri-window-wrap.is-compact .capri-crown__name {
+  font-size: 25px;
+}
+
+.capri-window-wrap.is-compact .capri-tab {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.capri-window-wrap.is-compact .capri-footer {
+  padding: 9px 18px 11px 24px;
+}
+
+.capri-window-wrap.is-compact .capri-footer__hints {
+  gap: 4px;
+}
+
+.capri-window-wrap.is-compact .c-hint-btn {
+  padding: 4px 7px;
+  font-size: 12.5px;
+}
+
+.capri-window-wrap.is-compact .capri-footer__status {
+  display: none;
+}

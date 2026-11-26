@@ -1,0 +1,125 @@
+/* Токены Cyberpunk 2077 для Capri — точные цвета, шрифты и скошенные углы со скриншотов */
+
+@font-face {
+  font-family: 'CP Display';
+  src: url('../../../assets/fonts/Rajdhani-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'CP Display';
+  src: url('../../../assets/fonts/Rajdhani-Medium.ttf') format('truetype');
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'CP Mono';
+  src: url('../../../assets/fonts/ShareTechMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Фон окна: глубокий красно-малиновый верх, уходящий в тёмный ночной сине-бирюзовый низ */
+  --cp-bg-top: #391217;
+  --cp-bg-bloom: #681b22;
+  --cp-bg-mid: #160f16;
+  --cp-bg-bottom: #071319;
+
+  /* Поверхности контролов и модалок */
+  --cp-surface: #0d151f;
+  --cp-surface-2: #121c28;
+  --cp-surface-hover: #13212d;
+  --cp-modal-bg: #0b0e17;
+
+  /* Основной красный / коралловый игры */
+  --cp-red: #f2554e;
+  --cp-red-bright: #ff6b63;
+  --cp-red-soft: #e06a64;
+  --cp-red-dim: #8f3131;
+  --cp-red-border: rgba(218, 66, 62, 0.48);
+  --cp-red-line: rgba(242, 85, 78, 0.34);
+  --cp-red-fill: #a83733;
+  --cp-red-active: #7d2326;
+  --cp-red-dark: #1d0d11;
+
+  /* Активный циан игры */
+  --cp-cyan: #5ef2ff;
+  --cp-cyan-soft: #74dce8;
+  --cp-cyan-dim: #1f6a74;
+  --cp-cyan-dark: #0c1d22;
+  --cp-cyan-glow: rgba(94, 242, 255, 0.34);
+
+  /* Дополнительные акценты (только где положено по игре) */
+  --cp-yellow: #f3c93e;
+  --cp-green: #4ce57a;
+  --cp-white: #e8f0f4;
+  --cp-muted: #8b4c4d;
+  --cp-ink: #0b1218;
+
+  /* Типографика */
+  --font-display: 'CP Display', 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Arial Narrow', 'Segoe UI', sans-serif;
+  --font-mono: 'CP Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+
+  /* Скосы (Chamfers) */
+  --cut-xs: 6px;
+  --cut-sm: 8px;
+  --cut-md: 12px;
+  --cut-lg: 18px;
+  --cut-win: 22px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #05070a;
+  color: var(--cp-red);
+  font: 500 14px/1.35 var(--font-display);
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Тонкий светящийся красный скроллбар со скриншотов 1, 2, 3, 4, 9 */
+::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(242, 85, 78, 0.08);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--cp-red);
+  box-shadow: 0 0 8px var(--cp-red);
+}

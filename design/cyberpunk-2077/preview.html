@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="ru" data-motion="full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capri · Макет интерфейса</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/screens.css">
+  <link rel="stylesheet" href="styles/overlays.css">
+  <link rel="stylesheet" href="styles/fx.css">
+  <script src="js/fx.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <!-- Компактная панель переключения сцен макета -->
+  <div class="mockup-bar" role="toolbar" aria-label="Управление макетом">
+    <div class="mockup-bar__scenes" role="tablist" aria-label="Сцена макета">
+      <button type="button" class="mockup-btn is-active" data-scene="mainframe" role="tab" aria-selected="true">Основное окно</button>
+      <button type="button" class="mockup-btn" data-scene="desktop" role="tab" aria-selected="false">Окна и оверлей Капри</button>
+    </div>
+    <div class="mockup-bar__actions">
+      <button type="button" class="mockup-btn is-on" id="fx-winsize" aria-pressed="true">Окно: 980×820</button>
+      <button type="button" class="mockup-btn" id="fx-boot">Запуск окна</button>
+      <button type="button" class="mockup-btn" id="fx-glitch">Глитч</button>
+      <button type="button" class="mockup-btn is-on" id="fx-motion" aria-pressed="true">Эффекты: Полные</button>
+      <button type="button" class="mockup-btn is-on" id="fx-sfx" aria-pressed="true">Звук: Вкл</button>
+    </div>
+  </div>
+
+  <!-- СЦЕНА 1: КАСТОМНОЕ ОКНО CAPRI (980×820 ПО УМОЛЧАНИЮ) -->
+  <div class="mockup-stage" id="scene-mainframe">
+    <div class="cp-window-wrap" id="cp-window-wrap">
+      <div class="cp-window-shell">
+        <div class="cp-window cp-boot" id="cp-window">
+          <i class="scan" aria-hidden="true"></i>
+          <div class="cp-crt" aria-hidden="true"></div>
+          <div class="cp-noise" aria-hidden="true"></div>
+          <div class="cp-dragstrip" aria-hidden="true"><i class="cp-dragstrip__notch"></i></div>
+          <div class="hud-edge-code" aria-hidden="true">00098 08 20 CP // 00098 08 20</div>
+
+          <!-- Лаконичная версия в левом нижнем углу -->
+          <div class="hud-ver" aria-hidden="true">v0.9.33</div>
+
+          <!-- Верхняя панель -->
+          <header class="cp-topbar">
+            <div class="cp-brand">
+              <span class="cp-brand__proto" aria-hidden="true">PROTOCOL // 0.9.33</span>
+              <strong class="cp-brand__name">CAPRI</strong>
+              <small class="cp-brand__model" id="top-brain-model">Gemma 4 · Локально</small>
+            </div>
+
+        <nav class="cp-nav" aria-label="Разделы">
+          <div class="cp-nav__row">
+            <button type="button" class="cp-keycap" id="nav-prev" title="Предыдущий раздел (Q)" aria-label="Предыдущий раздел">Q</button>
+            <div class="cp-nav__tabs" id="main-tabs" role="tablist">
+              <span class="cp-nav__pill" id="main-tab-pill" aria-hidden="true"></span>
+              <button type="button" class="cp-tab" data-tab="home" role="tab" aria-selected="false">ГЛАВНАЯ</button>
+              <button type="button" class="cp-tab" data-tab="chat" role="tab" aria-selected="false">ЧАТ</button>
+              <button type="button" class="cp-tab is-active" data-tab="settings" role="tab" aria-selected="true">НАСТРОЙКИ</button>
+              <button type="button" class="cp-tab" data-tab="timers" role="tab" aria-selected="false">ТАЙМЕРЫ</button>
+              <button type="button" class="cp-tab" data-tab="memory" role="tab" aria-selected="false">ПАМЯТЬ</button>
+              <button type="button" class="cp-tab" data-tab="role" role="tab" aria-selected="false">РОЛЬ</button>
+            </div>
+            <button type="button" class="cp-keycap" id="nav-next" title="Следующий раздел (E)" aria-label="Следующий раздел">E</button>
+          </div>
+          <div class="cp-nav__arc" aria-hidden="true">
+            <svg viewBox="0 0 1200 18" preserveAspectRatio="none">
+              <path d="M0,2 Q600,15 1200,2" fill="none" stroke="rgba(218,66,62,0.28)" stroke-width="1" vector-effect="non-scaling-stroke" />
+            </svg>
+          </div>
+        </nav>
+
+        <div class="cp-right-cluster">
+          <div class="cp-top-tools">
+            <button type="button" class="cp-icon-btn" id="open-search" title="Поиск настроек (/)" aria-label="Поиск настроек">
+              <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.2 15.2 20 20" stroke="currentColor" stroke-width="1.8"/></svg>
+            </button>
+            <button type="button" class="cp-icon-btn" id="open-browser-demo" title="Браузер" aria-label="Браузер">
+              <svg viewBox="0 0 24 24" width="15" height="15"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 12h17M12 3.5c3.5 4.2 3.5 12.8 0 17-3.5-4.2-3.5-12.8 0-17Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            </button>
+            <button type="button" class="cp-icon-btn" id="open-explorer-demo" title="Окна и оверлей" aria-label="Окна и оверлей">
+              <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+            <button type="button" class="cp-icon-btn is-close" id="window-close-demo" title="Закрыть окно" aria-label="Закрыть окно">✕</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Основное содержимое страниц -->
+      <main class="cp-main" id="cp-main">
+        <!-- 1. ГЛАВНАЯ (композиция в стиле INVENTORY / STATS CP2077) -->
+        <section class="cp-page" data-page="home" hidden>
+          <div class="home-grid">
+            <div class="home-col home-col--left">
+              <div class="home-brain-head">
+                <div class="home-brain-head__top">
+                  <div>
+                    <strong id="home-model-name">Gemma 4 E4B</strong>
+                    <small id="home-model-sub">Работает на этом ПК · Авто (GPU)</small>
+                  </div>
+                </div>
+                <div class="home-brain-meter" aria-hidden="true"><i></i></div>
+                <div class="home-brain-links">
+                  <button type="button" class="cp-inline-tab is-active" id="home-btn-local">Локальный</button>
+                  <button type="button" class="cp-inline-tab" id="home-btn-api">API-ключи</button>
+                </div>
+              </div>
+
+              <div class="home-stat-plates">
+                <div class="home-stat-plate">
+                  <div class="home-stat-plate__top">
+                    <span class="home-stat-plate__lbl">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="6" y="1.5" width="4" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+                      СЛУХ
+                    </span>
+                    <div class="home-stat-plate__ctrl" id="home-listen-mount"></div>
+                  </div>
+                  <div class="home-mic-row">
+                    <button type="button" class="home-ghost-link" id="home-mic-test">Тест микрофона</button>
+                    <div class="mic-live-meter"><i id="home-mic-bar"></i></div>
+                  </div>
+                </div>
+
+                <div class="home-stat-plate">
+                  <div class="home-stat-plate__top">
+                    <span class="home-stat-plate__lbl">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2zM11.5 5.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+                      ГОЛОС
+                    </span>
+                    <div class="home-stat-plate__ctrl" id="home-voice-mount"></div>
+                  </div>
+                </div>
+
+                <div class="home-stat-plate">
+                  <div class="home-stat-plate__top">
+                    <span class="home-stat-plate__lbl">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 13.5h5" stroke="currentColor" stroke-width="1.3"/></svg>
+                      ЭКРАН
+                    </span>
+                    <div class="home-stat-plate__ctrl" id="home-watch-mount"></div>
+                  </div>
+                </div>
+
+                <div class="home-stat-plate">
+                  <div class="home-stat-plate__top">
+                    <span class="home-stat-plate__lbl">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 8V3.5M6.5 8V2.5M9 8V3M11.5 8.5V5M4 8c0 3 1.5 5 4 5s3.5-2 3.5-4.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+                      РУКИ
+                    </span>
+                    <div class="home-stat-plate__ctrl" id="home-pccontrol-mount"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="home-col home-col--center">
+              <div class="capri-showcase">
+                <div class="capri-showcase__halo" aria-hidden="true"></div>
+                <img src="../../assets/capri/capri-cutout.png" alt="Капри" class="capri-showcase__img" id="home-capri-img">
+                <button type="button" class="cp-diamond-btn" id="home-open-chat">
+                  <i class="cp-diamond-glyph" aria-hidden="true"></i>
+                  <span>Открыть чат</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="home-col home-col--right">
+              <div class="home-action-stack" id="home-quick-actions">
+                <button type="button" class="home-action-row is-cyan" data-quick="bring"><span>Позвать сюда</span><small>›</small></button>
+                <button type="button" class="home-action-row" data-quick="hide"><span>Скрыть Капри</span><small>›</small></button>
+                <button type="button" class="home-action-row" data-quick="talk"><span>Говорить</span><small>›</small></button>
+                <button type="button" class="home-action-row" data-quick="desktop"><span>Окна и оверлей</span><small>F3</small></button>
+              </div>
+
+              <div class="home-telemetry">
+                <div class="home-telemetry__head">Параметры сеанса</div>
+                <dl class="summary-list">
+                  <div><dd id="sum-mood">Спокойствие</dd><dt>Настроение</dt></div>
+                  <div><dd id="sum-device">Авто (GPU)</dd><dt>Устройство</dt></div>
+                  <div><dd id="sum-hear">В чате</dd><dt>Слух</dt></div>
+                  <div><dd id="sum-hotkey">Ctrl + Alt + C</dd><dt>Вызов Капри</dt></div>
+                </dl>
+              </div>
+
+              <div class="home-fun-rows">
+                <div class="home-mini-row">
+                  <span>Режим DVD</span>
+                  <div id="home-dvd-mount"></div>
+                </div>
+                <div class="home-mini-row">
+                  <span>Режим ЪУЪ</span>
+                  <div id="home-uyu-mount"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ЧАТ -->
+        <section class="cp-page" data-page="chat" hidden>
+          <div class="chat-grid">
+            <aside class="chat-sidebar" aria-label="Список бесед">
+              <div class="chat-sidebar__head">
+                <h2>Беседы</h2>
+                <button type="button" class="cp-btn is-cyan" id="chat-new-btn">+ Новый</button>
+              </div>
+              <div class="chat-sidebar__search">
+                <input type="search" class="cp-input" id="chat-topic-search" placeholder="Поиск бесед…" autocomplete="off">
+              </div>
+              <div class="chat-topic-list" id="chat-topic-list"></div>
+            </aside>
+
+            <div class="chat-main">
+              <div class="chat-main__topbar">
+                <div class="chat-main__title">
+                  <strong id="chat-active-title">Основной диалог</strong>
+                  <span id="chat-active-meta">Medium · Сеть вкл · Gemma 4 E4B</span>
+                </div>
+                <div class="chat-mode-switch" role="tablist">
+                  <button type="button" class="is-active" data-chatmode="dialog" role="tab" aria-selected="true">Диалог</button>
+                  <button type="button" data-chatmode="code" role="tab" aria-selected="false">Программирование</button>
+                </div>
+              </div>
+
+              <div class="chat-stream" id="chat-stream" aria-live="polite"></div>
+
+              <div class="chat-code-pane" id="chat-code-pane" hidden>
+                <div class="chat-code-pane__head">
+                  <span>Редактор кода · main.js</span>
+                  <div class="chat-code-pane__actions">
+                    <button type="button" class="cp-btn" id="code-sample-run">Проверить</button>
+                  </div>
+                </div>
+                <textarea class="chat-code-editor" id="chat-code-editor" spellcheck="false">function setMotionMode(mode) {
+  const reduced = mode === 'reduced';
+  document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
+  return !reduced;
+}</textarea>
+              </div>
+
+              <form class="chat-composer" id="chat-form" autocomplete="off">
+                <div class="chat-composer__input-row">
+                  <span class="chat-composer__prompt" aria-hidden="true">›</span>
+                  <textarea id="chat-input" rows="2" placeholder="Напишите Капри… (Enter — отправить)"></textarea>
+                </div>
+                <div class="chat-composer__tools">
+                  <div class="chat-composer__left">
+                    <button type="button" class="cp-btn" id="chat-attach">+ Файл</button>
+                    <button type="button" class="cp-btn is-toggle is-on" id="chat-web" aria-pressed="true">Сеть: Вкл</button>
+                    <div class="effort-wrap">
+                      <button type="button" class="cp-btn" id="chat-effort-btn" aria-expanded="false">Уровень: <span id="chat-effort-val">Medium</span> ▾</button>
+                      <div class="effort-popover" id="chat-effort-popover" hidden>
+                        <div class="effort-popover__head">Уровень ответа</div>
+                        <div class="effort-segments" id="effort-segments">
+                          <button type="button" data-effort="Low">Low</button>
+                          <button type="button" data-effort="Medium" class="is-active">Medium</button>
+                          <button type="button" data-effort="High">High</button>
+                          <button type="button" data-effort="Extra">Extra</button>
+                          <button type="button" data-effort="Max">Max</button>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" class="cp-btn" id="chat-dictate">Диктовка</button>
+                  </div>
+                  <button type="submit" class="cp-btn is-cyan" id="chat-send">Отправить</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. НАСТРОЙКИ -->
+        <section class="cp-page" data-page="settings">
+          <div class="settings-subnav" id="settings-subnav" role="tablist" aria-label="Категории настроек"></div>
+
+          <div class="settings-layout">
+            <div class="settings-list" id="settings-list"></div>
+
+            <aside class="settings-side-actions" aria-label="Быстрые окна настроек">
+              <button type="button" class="side-action-btn" id="side-btn-api">
+                <span>API-КЛЮЧИ И МОДЕЛИ</span>
+                <kbd>F2</kbd>
+              </button>
+              <button type="button" class="side-action-btn" id="side-btn-dl">
+                <span>ЗАГРУЗКИ ФАЙЛОВ</span>
+                <kbd>F1</kbd>
+              </button>
+              <button type="button" class="side-action-btn" id="side-btn-overlay">
+                <span>ОКНА И ОВЕРЛЕЙ</span>
+                <kbd>F3</kbd>
+              </button>
+
+              <div class="settings-side-info" id="settings-side-info">
+                <div class="settings-side-info__title">Описание параметра</div>
+                <p id="settings-hover-hint">Наведите курсор на любой параметр слева, чтобы увидеть пояснение.</p>
+              </div>
+            </aside>
+          </div>
+
+          <div class="settings-defaults-row">
+            <button type="button" class="cp-defaults-btn" id="settings-defaults">ПО УМОЛЧАНИЮ</button>
+          </div>
+        </section>
+
+        <!-- 4. ТАЙМЕРЫ И НАПОМИНАНИЯ -->
+        <section class="cp-page" data-page="timers" hidden>
+          <div class="timers-grid">
+            <div class="cp-panel-box">
+              <div class="cp-group-bar"><span>Таймеры и напоминания</span></div>
+              <p class="cp-section-hint">Капри покажет напоминание и предложит отложить его. Настройки сохраняются после перезапуска.</p>
+
+              <div id="reminder-voice-row" class="cp-row" style="padding-inline: 0;">
+                <span class="cp-row__name">Произносить напоминания</span>
+                <div class="cp-row__ctrl" id="reminder-voice-mount"></div>
+              </div>
+
+              <div class="cp-row" style="padding-inline: 0;">
+                <span class="cp-row__name">Тип</span>
+                <div class="cp-row__ctrl" id="reminder-type-mount"></div>
+              </div>
+
+              <div class="timer-dials" id="timer-dials" aria-label="Длительность таймера"></div>
+
+              <div class="cp-row" id="reminder-at-field" style="padding-inline: 0;" hidden>
+                <span class="cp-row__name">Когда</span>
+                <div class="cp-row__ctrl">
+                  <input type="datetime-local" class="cp-input" id="reminder-at">
+                </div>
+              </div>
+
+              <div class="cp-row" style="padding-inline: 0;">
+                <span class="cp-row__name">Что напомнить</span>
+                <div class="cp-row__ctrl">
+                  <input type="text" class="cp-input" id="reminder-text" maxlength="200" placeholder="Например: проверить духовку">
+                </div>
+              </div>
+
+              <div class="timer-presets" id="timer-presets"></div>
+
+              <div class="timer-start-row">
+                <button type="button" class="cp-btn is-cyan" id="reminder-start">Запустить</button>
+              </div>
+            </div>
+
+            <div class="cp-panel-box">
+              <div class="cp-group-bar"><span>Активные</span></div>
+              <ul class="reminder-list" id="reminder-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. ПАМЯТЬ И НАСТРОЕНИЕ -->
+        <section class="cp-page" data-page="memory" hidden>
+          <div class="memory-grid">
+            <div class="mood-card">
+              <div class="mood-card__head">
+                <div>
+                  <span class="mood-card__kicker">НАСТРОЕНИЕ КАПРИ</span>
+                  <p class="mood-card__name" id="mood-name" aria-live="polite">Спокойствие</p>
+                </div>
+                <button type="button" class="cp-square-toggle is-on" id="mood-motion" aria-pressed="true" title="Анимация настроения">
+                  <i aria-hidden="true"></i>
+                  <span>Анимация</span>
+                </button>
+              </div>
+
+              <div class="mood-window">
+                <canvas id="mood-organism" width="112" height="48" aria-label="Смешение цветов настроения Капри"></canvas>
+              </div>
+
+              <div class="mood-legend" id="mood-legend"></div>
+
+              <div class="mood-test-panel">
+                <div class="mood-test-heading">
+                  <span>Управление настроением</span>
+                  <small id="mood-test-status">Автоматически · стиль 25% · диалог и события</small>
+                </div>
+                <div class="mood-test-buttons" id="mood-test-buttons" role="group" aria-label="Выбрать настроение"></div>
+                <div class="mood-test-options">
+                  <label class="cp-check">
+                    <input type="checkbox" id="mood-test-blend">
+                    <i aria-hidden="true"></i>
+                    <span>Смешивать с выбранными</span>
+                  </label>
+                  <button type="button" class="cp-btn" id="mood-test-auto" disabled>Вернуть авто</button>
+                </div>
+                <p class="cp-section-hint">Стиль общения задаёт 25% эмоционального фона. Остальные 75% зависят от диалога и событий; эмоции постепенно возвращаются к спокойствию.</p>
+              </div>
+            </div>
+
+            <div class="cp-panel-box">
+              <div class="memory-notes-head">
+                <span class="mood-card__kicker">ЗАМЕТКИ И ПАМЯТЬ</span>
+                <div class="cp-seg-tabs" id="note-subj-tabs" role="tablist" aria-label="Раздел заметок">
+                  <button type="button" class="is-active" data-note-subj="user" role="tab" aria-selected="true">О пользователе</button>
+                  <button type="button" data-note-subj="capri" role="tab" aria-selected="false">О Капри</button>
+                </div>
+              </div>
+              <p class="cp-section-hint">Записи о пользователе и о Капри хранятся отдельно. Явные предпочтения из диалога добавляются автоматически.</p>
+              <div class="memory-add">
+                <textarea class="cp-textarea" id="note-text" rows="2" maxlength="1200" placeholder="Например: любимый цвет — красный; предпочитает короткие ответы"></textarea>
+                <div class="memory-add__foot">
+                  <button type="button" class="cp-btn" id="note-cancel" hidden>Отмена</button>
+                  <button type="button" class="cp-btn is-cyan" id="note-save">Сохранить заметку</button>
+                </div>
+              </div>
+              <div class="journal-list" id="notes-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. РОЛЬ И ХАРАКТЕР -->
+        <section class="cp-page" data-page="role" hidden>
+          <div class="role-grid">
+            <div class="cp-panel-box">
+              <div class="mood-card__kicker">ДИАЛОГ И ЛИЧНОСТЬ</div>
+              <div class="cp-row" style="padding-inline: 0; margin-top: 8px;">
+                <span class="cp-row__name">Стиль общения</span>
+                <div class="cp-row__ctrl" id="role-style-mount"></div>
+              </div>
+              <div class="cp-row" style="padding-inline: 0;">
+                <span class="cp-row__name">Личность</span>
+                <div class="cp-row__ctrl" id="role-personality-mount"></div>
+              </div>
+              <p class="cp-section-hint" style="margin-top: 12px;">Выбранный тон применяется со следующего ответа. Тексты роли и характера можно свободно редактировать справа.</p>
+            </div>
+
+            <div class="cp-panel-box">
+              <div class="mood-card__kicker">ЕЁ РОЛЬ И ХАРАКТЕР</div>
+              <label class="role-field" style="margin-top: 8px;">
+                <span>Её роль (кто она и что делает для вас)</span>
+                <textarea class="cp-textarea" id="role-text" rows="5"></textarea>
+              </label>
+              <label class="role-field">
+                <span>Её характер (тон, манеры, чувство юмора)</span>
+                <textarea class="cp-textarea" id="character-text" rows="6"></textarea>
+              </label>
+              <div class="role-editor-actions">
+                <button type="button" class="cp-btn is-cyan" id="role-save">Сохранить</button>
+                <button type="button" class="cp-btn" id="role-reset">Вернуть стандартную</button>
+              </div>
+              <p class="role-save-status" id="role-status" role="status"></p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Нижняя строка с подсказками клавиш -->
+      <footer class="cp-footer">
+        <span class="cp-footer__status" id="footer-status"></span>
+        <div class="cp-footer__hints">
+          <button type="button" class="cp-key-hint" id="hint-downloads"><kbd>F1</kbd><span>Загрузки</span></button>
+          <button type="button" class="cp-key-hint" id="hint-api"><kbd>F2</kbd><span>API-ключи</span></button>
+          <button type="button" class="cp-key-hint" id="hint-desktop"><kbd>F3</kbd><span>Оверлей</span></button>
+          <button type="button" class="cp-key-hint" id="hint-close"><kbd>ESC</kbd><span>Закрыть</span></button>
+        </div>
+      </footer>
+
+      <!-- МОДАЛЬНОЕ ОКНО API-КЛЮЧЕЙ -->
+      <div class="cp-modal" id="api-modal" role="dialog" aria-modal="true" aria-labelledby="api-modal-title" hidden>
+        <div class="cp-modal__scrim" id="api-modal-scrim"></div>
+        <div class="cp-modal__frame">
+          <div class="cp-modal__card">
+            <h2 id="api-modal-title">API-ключи и модели</h2>
+            <p class="cp-modal__lead">Подключите локальный движок или облачный сервис. Ключи шифруются и хранятся только на этом ПК.</p>
+            <div class="cp-modal__fields">
+              <label>
+                <span>Провайдер</span>
+                <div id="api-provider-mount"></div>
+              </label>
+              <label>
+                <span>API-ключ</span>
+                <div class="cp-modal__keyrow">
+                  <input type="password" class="cp-input" id="api-key-input" value="sk-demo-capri-key" placeholder="Вставьте API-ключ…">
+                  <button type="button" class="cp-btn" id="api-key-toggle">Показать</button>
+                </div>
+              </label>
+            </div>
+            <p class="cp-modal__question">Проверить соединение и применить выбранную модель?</p>
+            <div class="cp-modal__actions">
+              <button type="button" class="cp-key-btn" id="api-connect-btn"><kbd>↵</kbd><span>Подключить</span></button>
+              <button type="button" class="cp-key-btn" id="api-cancel-btn"><kbd>ESC</kbd><span>Отмена</span></button>
+            </div>
+            <p class="cp-modal__status" id="api-modal-status" role="status"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- БЫСТРЫЙ ПОИСК ПО НАСТРОЙКАМ (/) -->
+      <div class="cp-search-modal" id="search-modal" hidden>
+        <div class="cp-search-modal__box">
+          <div class="cp-search-modal__head">
+            <span>Поиск настроек</span>
+            <button type="button" class="cp-btn" id="search-close">ESC</button>
+          </div>
+          <input type="search" class="cp-input" id="search-input" placeholder="Например: температура, микрофон, тема…">
+          <div class="cp-search-modal__results" id="search-results"></div>
+        </div>
+      </div>
+        </div>
+      </div>
+      <div class="cp-window-grip" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <!-- СЦЕНА 2: ОРИГИНАЛЬНЫЕ ОВЕРЛЕИ И ОКНА CAPRI В ЕДИНОМ СТИЛЕ -->
+  <div class="desktop-stage" id="scene-desktop" hidden>
+    <div class="desktop-grid">
+      <!-- А. Оригинальная панель речи и быстрого чата Капри (index.html + nightcity.css) -->
+      <section class="desktop-card" aria-label="Панель Капри на рабочем столе">
+        <div class="desktop-card__label">Панель Капри и тикер на рабочем столе</div>
+        <div class="capri-overlay-demo">
+          <img src="../../assets/capri/capri-cutout.png" alt="Капри" class="capri-overlay-demo__sprite">
+          <div class="capri-overlay-demo__right">
+            <aside class="capri-panel" id="capri-panel-demo" data-kind="info">
+              <div class="capri-panel__frame">
+                <div class="capri-panel__plate">
+                  <figure class="capri-panel__face">
+                    <img src="../../assets/capri/face-calm.png" alt="Капри">
+                  </figure>
+                  <div class="capri-panel__body">
+                    <header class="capri-panel__meta">
+                      <span class="capri-panel__who">CAPRI</span>
+                      <span class="capri-panel__tag" id="ov-tag">ДЕСКТОП</span>
+                      <span class="capri-panel__state" id="ov-state">НА СВЯЗИ</span>
+                    </header>
+                    <p class="capri-panel__line" id="ov-line">Сигнал ровный. Могу проверить окно, запустить таймер или открыть плеер.</p>
+                    <p class="capri-panel__quote" id="ov-quote">«Проверь макет настроек и оверлеев»</p>
+                    <div class="capri-panel__actions" id="ov-state-btns">
+                      <button type="button" class="cp-btn is-cyan" data-ov-state="info">На связи</button>
+                      <button type="button" class="cp-btn" data-ov-state="listen">Слушает</button>
+                      <button type="button" class="cp-btn" data-ov-state="done">Готово</button>
+                    </div>
+                    <form class="capri-panel__chat" id="ov-chat-form" autocomplete="off">
+                      <input type="text" class="cp-input" id="ov-chat-input" placeholder="Сказать Капри…">
+                      <button type="button" class="cp-icon-btn" id="ov-mic-btn" title="Микрофон" aria-label="Микрофон">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                      </button>
+                      <button type="button" class="cp-icon-btn" id="ov-web-btn" title="Поиск в сети" aria-label="Поиск в сети" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 12h17M12 3.5c3 4 3 13 0 17-3-4-3-13 0-17Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                      </button>
+                      <button type="submit" class="cp-btn is-cyan">→</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </aside>
+            <div class="capri-ticker">
+              <span class="capri-ticker__dot"></span>
+              <span class="capri-ticker__verb" id="ov-ticker-verb">СЛЕДИТ</span>
+              <span class="capri-ticker__target" id="ov-ticker-target">Capri · Рабочий стол</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Б. Оригинальный мини-плеер RADIOPORT // CAPRICORN (mini-player.html) -->
+      <section class="desktop-card" aria-label="Мини-плеер Capricorn">
+        <div class="desktop-card__label">Мини-плеер · RADIOPORT</div>
+        <div class="radio-win">
+          <div class="radio-win__head">
+            <div class="radio-win__brand"><b>RADIOPORT</b> <span>CAPRICORN</span></div>
+            <button type="button" class="cp-icon-btn radio-menu-btn" id="radio-menu-toggle" aria-label="Меню плеера" aria-expanded="false">•••</button>
+          </div>
+          <div class="radio-menu" id="radio-menu" hidden>
+            <button type="button" id="radio-menu-browser">Открыть браузер</button>
+            <button type="button" id="radio-menu-source">Источник: Вкладка браузера</button>
+            <button type="button" id="radio-menu-close">Пауза и закрыть</button>
+          </div>
+          <div class="radio-win__main">
+            <div class="radio-win__cover">
+              <img src="../../assets/capri/face-calm.png" alt="Обложка трека">
+            </div>
+            <div class="radio-win__info">
+              <span class="radio-win__station" id="radio-station">NIGHT CITY RADIO</span>
+              <strong class="radio-win__title" id="radio-title">I Really Want to Stay at Your House</strong>
+              <span class="radio-win__artist" id="radio-artist">Rosa Walton &amp; Hallie Coggins</span>
+              <div class="radio-win__timeline">
+                <time id="radio-pos">01:33</time>
+                <div class="radio-win__track" id="radio-track"><i style="width: 38%"></i></div>
+                <time id="radio-dur">04:06</time>
+              </div>
+              <div class="radio-win__controls">
+                <button type="button" class="radio-btn" id="radio-prev" aria-label="Предыдущий трек">◁</button>
+                <button type="button" class="radio-btn is-play" id="radio-play" aria-label="Воспроизведение">▶</button>
+                <button type="button" class="radio-btn" id="radio-next" aria-label="Следующий трек">▷</button>
+                <div class="radio-win__vol">
+                  <span>Звук</span>
+                  <div id="radio-vol-mount" style="flex: 1; min-width: 90px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <canvas id="radio-wave" width="420" height="42" aria-label="Аудиоволна"></canvas>
+          <div class="radio-win__foot"><span>ПРОБЕЛ: ПАУЗА · ESC: ЗАКРЫТЬ</span></div>
+        </div>
+      </section>
+
+      <!-- В. Оригинальное секторное SVG-колесо конвертера / действий (wheel.html, без подтёков) -->
+      <section class="desktop-card" aria-label="Круговое колесо Capri">
+        <div class="desktop-card__label">Колесо конвертера и быстрых действий</div>
+        <div class="wheel-original">
+          <div class="wheel-svg-wrap">
+            <svg class="wheel-svg-el" id="orig-wheel-svg" viewBox="0 0 440 440" aria-label="Секторы колеса">
+              <circle class="w-signal-ring" cx="220" cy="220" r="196" />
+              <g id="orig-wheel-ticks"></g>
+              <g id="orig-wheel-sectors"></g>
+              <g class="w-core">
+                <circle class="w-core-bg" cx="220" cy="220" r="64" />
+                <circle class="w-core-ring" cx="220" cy="220" r="64" />
+                <text class="w-count" id="w-count" x="220" y="208">3 ФАЙЛА</text>
+                <text class="w-hint" id="w-hint" x="220" y="229">ВЫБЕРИТЕ ФОРМАТ</text>
+                <text class="w-hint2" id="w-hint2" x="220" y="247">КОНВЕРТАЦИЯ</text>
+              </g>
+            </svg>
+          </div>
+          <div class="w-control-strip">
+            <button type="button" class="w-mode-chip" id="w-mode-btn">ФАЙЛЫ ⇄ ДЕЙСТВИЯ</button>
+            <div class="w-page-dots" id="w-page-dots"></div>
+            <span class="w-help" id="w-help">Наведите сектор или нажмите для выбора</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Г. Оригинальный Проводник Capri (explorer.html) в едином стиле -->
+      <section class="desktop-card" aria-label="Проводник Capri">
+        <div class="desktop-card__label">Проводник Capri</div>
+        <div class="exp-win">
+          <header class="exp-titlebar">
+            <strong>CAPRI <span>ПРОВОДНИК</span></strong>
+            <div class="exp-win-btns">
+              <button type="button" aria-label="Свернуть">─</button>
+              <button type="button" aria-label="Развернуть">□</button>
+              <button type="button" class="is-close" aria-label="Закрыть">✕</button>
+            </div>
+          </header>
+          <div class="exp-nav">
+            <button type="button" class="cp-btn" id="exp-back">←</button>
+            <button type="button" class="cp-btn" id="exp-up">↑</button>
+            <input type="text" class="cp-input" id="exp-path" value="E:\Proekt\capri-desktop-design" readonly>
+            <input type="search" class="cp-input exp-search" id="exp-search" placeholder="Поиск…">
+          </div>
+          <div class="exp-body">
+            <aside class="exp-sidebar" id="exp-sidebar">
+              <button type="button" class="is-active" data-folder="project">Проект Capri</button>
+              <button type="button" data-folder="downloads">Загрузки</button>
+              <button type="button" data-folder="models">Локальные модели</button>
+            </aside>
+            <div class="exp-list">
+              <table class="exp-table">
+                <thead>
+                  <tr><th>Имя</th><th>Тип</th><th>Размер</th></tr>
+                </thead>
+                <tbody id="exp-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <footer class="exp-status" id="exp-status">Выбрано: preview.html · 4 элемента</footer>
+        </div>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

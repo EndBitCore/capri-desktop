@@ -1,0 +1,111 @@
+/* ==========================================================================
+   Фирменные анимации CAPRI // CONSTRUCT — чистая кинетика без сканлайнов и мусора
+   ========================================================================== */
+
+/* Луч сканирования при запуске окна */
+.capri-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 3px;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.capri-window.is-booting {
+  animation: capri-boot 0.34s both;
+}
+
+.capri-window.is-booting .capri-scan {
+  background: linear-gradient(90deg, var(--c-pink), var(--c-green) 50%, var(--c-pink));
+  animation: capri-scan-pass 0.32s cubic-bezier(0.2, 0.9, 0.2, 1) 0.05s both;
+}
+
+@keyframes capri-boot {
+  0% {
+    clip-path: polygon(50% 49%, 50% 49%, 50% 49%, 50% 51%, 50% 51%, 50% 51%, 50% 51%, 50% 51%, 50% 51%);
+    filter: brightness(1.8);
+  }
+  30% {
+    clip-path: polygon(0 48%, 266px 48%, 292px 48%, 100% 48%, 100% 52%, 100% 52%, 100% 52%, 0 52%, 0 52%);
+    filter: brightness(1.3);
+  }
+  100% {
+    clip-path: var(--win-poly);
+    filter: none;
+  }
+}
+
+@keyframes capri-scan-pass {
+  0% { top: 0; opacity: 0.95; }
+  80% { opacity: 0.7; }
+  100% { top: 100%; opacity: 0; }
+}
+
+/* Переходы между вкладками */
+.capri-page.is-leaving {
+  animation: capri-page-out 0.1s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes capri-page-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(calc(var(--dir, 1) * -16px)); }
+}
+
+.capri-page.is-entering {
+  animation: capri-page-in 0.22s var(--ease-snap) both;
+}
+
+@keyframes capri-page-in {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 18px)); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Каскадное появление блоков */
+.capri-rise {
+  animation: capri-rise 0.18s var(--ease-snap) both;
+  animation-delay: calc(var(--i, 0) * 10ms);
+}
+
+@keyframes capri-rise {
+  from { opacity: 0.45; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Отклик степпера и тумблера */
+.c-stepper.is-stepping .c-stepper__val {
+  animation: capri-step 0.18s var(--ease-snap);
+}
+
+@keyframes capri-step {
+  from { opacity: 0.25; transform: translateX(calc(var(--sdir, 1) * 12px)); }
+  to { opacity: 1; transform: none; }
+}
+
+.c-switch.is-snapping {
+  animation: capri-snap 0.16s ease;
+}
+
+@keyframes capri-snap {
+  0% { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}
+
+/* Canvas для ручного импульса Капри (молния + осколки) */
+.capri-fx-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+}
+
+/* Режим «Минимум анимаций» */
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}

@@ -1,0 +1,269 @@
+/* Фирменные анимации и эффекты Capri без раздражающих фоновых полос */
+
+/* Лёгкая виньетка по краям экрана (без сканлайнов и бегущей полосы) */
+.cp-crt {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(130% 95% at 50% 45%, transparent 66%, rgba(0, 0, 0, 0.34) 100%);
+}
+
+/* Луч сканирования при запуске окна */
+.scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 2px;
+  z-index: 14;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.cp-window.cp-boot {
+  animation: cp-boot 0.54s both;
+}
+
+.cp-window.cp-boot .scan {
+  background: linear-gradient(90deg, transparent, var(--cp-cyan) 25%, #fff 50%, var(--cp-cyan) 75%, transparent);
+  box-shadow: 0 0 12px var(--cp-cyan);
+  animation: cp-scan-pass 0.52s cubic-bezier(0.4, 0, 0.2, 1) 0.12s both;
+}
+
+@keyframes cp-boot {
+  0% {
+    clip-path: polygon(50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px));
+    filter: brightness(2.2);
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  24% {
+    clip-path: polygon(0 calc(50% - 1px), 0 calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% + 1px), 100% calc(50% + 1px), 0 calc(50% + 1px), 0 calc(50% + 1px));
+    filter: brightness(1.7);
+    animation-timing-function: steps(1, end);
+  }
+  36% {
+    clip-path: polygon(0 32%, 0 32%, 100% 32%, 100% 32%, 100% 68%, 100% 68%, 0 68%, 0 68%);
+    filter: brightness(1.3) drop-shadow(-3px 0 var(--cp-cyan));
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  100% {
+    clip-path: polygon(0 11.5px, 11.5px 0, calc(100% - 21.5px) 0, 100% 21.5px, 100% calc(100% - 11.5px), calc(100% - 11.5px) 100%, 21.5px 100%, 0 calc(100% - 21.5px));
+    filter: none;
+  }
+}
+
+@keyframes cp-scan-pass {
+  0% { top: 0; opacity: 1; }
+  85% { opacity: 0.75; }
+  100% { top: 100%; opacity: 0; }
+}
+
+.cp-window.cp-closing {
+  animation: cp-close 0.22s cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  pointer-events: none;
+}
+
+@keyframes cp-close {
+  0% {
+    clip-path: polygon(0 11.5px, 11.5px 0, calc(100% - 21.5px) 0, 100% 21.5px, 100% calc(100% - 11.5px), calc(100% - 11.5px) 100%, 21.5px 100%, 0 calc(100% - 21.5px));
+    filter: none;
+  }
+  65% {
+    clip-path: polygon(0 calc(50% - 1px), 0 calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% + 1px), 100% calc(50% + 1px), 0 calc(50% + 1px), 0 calc(50% + 1px));
+    filter: brightness(2);
+  }
+  100% {
+    clip-path: polygon(50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px));
+    filter: brightness(2.6);
+  }
+}
+
+/* Переходы вкладок */
+.cp-page.cp-out {
+  animation: cp-page-out 0.11s steps(3, end) forwards;
+  pointer-events: none;
+}
+
+@keyframes cp-page-out {
+  0% { opacity: 1; clip-path: inset(0); transform: none; }
+  50% { opacity: 0.6; clip-path: inset(15% 0 35% 0); transform: translateX(calc(var(--dir, 1) * -12px)); filter: drop-shadow(-2px 0 var(--cp-red)) drop-shadow(2px 0 var(--cp-cyan)); }
+  100% { opacity: 0; clip-path: inset(48% 0); transform: translateX(calc(var(--dir, 1) * -28px)); }
+}
+
+.cp-page.cp-in {
+  animation: cp-page-in-lag 0.13s steps(3, end), cp-page-in-settle 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.13s both;
+}
+
+@keyframes cp-page-in-lag {
+  0% { opacity: 0.1; clip-path: inset(0 0 75% 0); transform: translateX(calc(var(--dir, 1) * 20px)); filter: drop-shadow(2px 0 var(--cp-red)) drop-shadow(-2px 0 var(--cp-cyan)); }
+  50% { opacity: 0.55; clip-path: inset(25% 0 15% 0); transform: translateX(calc(var(--dir, 1) * 10px)); }
+  100% { opacity: 0.9; clip-path: inset(0); transform: translateX(calc(var(--dir, 1) * 6px)); }
+}
+
+@keyframes cp-page-in-settle {
+  from { opacity: 0.9; transform: translateX(calc(var(--dir, 1) * 6px)); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* Каскадное появление строк */
+.cp-rise {
+  animation: cp-rise 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 20ms);
+}
+
+@keyframes cp-rise {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px);
+    filter: drop-shadow(-2px 0 rgba(94, 242, 255, 0.5));
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Подсветка строки настроек при наведении — без скачка ширины */
+.cp-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 -6px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(242, 85, 78, 0.14), rgba(94, 242, 255, 0.05) 60%, transparent 95%);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.2, 1), opacity 150ms ease;
+}
+
+.cp-row::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  pointer-events: none;
+  background: var(--cp-cyan);
+  box-shadow: 0 0 8px var(--cp-cyan);
+  transform: translateY(-50%);
+  transition: height 180ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.cp-row:hover::before,
+.cp-row:focus-within::before {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.cp-row:hover::after,
+.cp-row:focus-within::after {
+  height: 70%;
+}
+
+.cp-hit .cp-row__name {
+  animation: cp-hit-glitch 0.18s steps(1, end);
+}
+
+@keyframes cp-hit-glitch {
+  0% { text-shadow: -2px 0 var(--cp-cyan), 2px 0 var(--cp-red); opacity: 0.72; }
+  50% { text-shadow: 1px 0 var(--cp-cyan); opacity: 1; }
+  100% { text-shadow: none; opacity: 1; }
+}
+
+.cp-switch.cp-flip {
+  animation: cp-flip 0.22s steps(1, end);
+}
+
+@keyframes cp-flip {
+  0% { filter: brightness(1.6) drop-shadow(-2px 0 var(--cp-cyan)); }
+  50% { filter: brightness(1.2) drop-shadow(2px 0 var(--cp-red)); }
+  100% { filter: none; }
+}
+
+.cp-selector.cp-slide .cp-selector__val {
+  animation: cp-slide 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes cp-slide {
+  0% { opacity: 0.2; transform: translateX(calc(var(--sdir, 1) * 16px)); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Полосы помех (по кнопке или редко, без раздражения) */
+.cp-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cp-noise i {
+  position: absolute;
+  left: -30px;
+  right: -30px;
+  animation: cp-band 0.22s steps(1, end) forwards;
+}
+
+.cp-noise i.inv {
+  backdrop-filter: invert(1) hue-rotate(160deg);
+}
+
+.cp-noise i.cy {
+  background: rgba(94, 242, 255, 0.18);
+  mix-blend-mode: screen;
+}
+
+.cp-noise i.rd {
+  background: rgba(242, 85, 78, 0.22);
+  mix-blend-mode: screen;
+}
+
+@keyframes cp-band {
+  0% { opacity: 1; transform: translateX(var(--dx, 0)); }
+  50% { opacity: 0.6; transform: translateX(calc(var(--dx, 0) * -0.5)); }
+  100% { opacity: 0; }
+}
+
+.cp-window.cp-glitching .cp-main,
+.cp-window.cp-glitching .cp-topbar {
+  animation: cp-lag 0.22s steps(1, end);
+}
+
+@keyframes cp-lag {
+  0% { transform: translateX(-3px); }
+  40% { transform: translateX(2px) skewX(-1.5deg); }
+  100% { transform: none; }
+}
+
+.dl-item.is-active .dl-bar__fill {
+  animation: dl-run 0.65s linear infinite;
+}
+
+@keyframes dl-run {
+  to {
+    background-position: 0 0, 32px 0;
+  }
+}
+
+html[data-motion='reduced'] .cp-window.cp-boot,
+html[data-motion='reduced'] .cp-window.cp-boot .scan,
+html[data-motion='reduced'] .cp-window.cp-closing,
+html[data-motion='reduced'] .cp-page.cp-out,
+html[data-motion='reduced'] .cp-page.cp-in,
+html[data-motion='reduced'] .cp-rise,
+html[data-motion='reduced'] .cp-hit .cp-row__name,
+html[data-motion='reduced'] .cp-switch.cp-flip,
+html[data-motion='reduced'] .cp-selector.cp-slide .cp-selector__val,
+html[data-motion='reduced'] .cp-noise i,
+html[data-motion='reduced'] .cp-window.cp-glitching .cp-main,
+html[data-motion='reduced'] .cp-window.cp-glitching .cp-topbar,
+html[data-motion='reduced'] .dl-item.is-active .dl-bar__fill {
+  animation: none !important;
+  transition: none !important;
+}

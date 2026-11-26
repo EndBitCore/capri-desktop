@@ -1,0 +1,208 @@
+/* ==========================================================================
+   CAPRI // CONSTRUCT — Дизайн-система Капри
+   Цветовой баланс: ~65% обсидиан / ~25% малиновый Капри / ~10% кислотно-зелёный / <1% cel-сдвиг
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root {
+  /* ~65% Обсидианово-чернильные поверхности и чистая типографика */
+  --c-void: #07050B;
+  --c-ink: #0E0916;
+  --c-slab: #171024;
+  --c-slab-hi: #221836;
+  --c-paper: #F8EEF3;
+  --c-paper-2: #D4C2CE;
+  --c-muted: #A48FA2;
+
+  /* ~25% Малиново-розовый Капри (грива, характер, структурные клинья) */
+  --c-pink: #F51657;
+  --c-pink-hot: #FF3B74;
+  --c-pink-deep: #A60B3B;
+  --c-pink-tint: #280D1B;
+  --c-pink-wash: rgba(245, 22, 87, 0.14);
+
+  /* ~10% Кислотно-зелёный (маска, глаза, активные сигналы, главные действия) */
+  --c-green: #26FF7A;
+  --c-green-hot: #66FF9F;
+  --c-green-deep: #11B854;
+  --c-green-tint: #0C2418;
+  --c-green-wash: rgba(38, 255, 122, 0.12);
+
+  /* <1% Cel-сдвиг и системная тревога */
+  --c-violet: #6E2BFF;
+  --c-danger: #FF2942;
+
+  /* Типографика */
+  --font-display: 'Chakra Petch', 'Bahnschrift', 'Segoe UI', sans-serif;
+  --font-ui: 'Segoe UI', 'Bahnschrift', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
+
+  /* Косые клинья и силуэт кастомного окна */
+  --win-poly: polygon(
+    0 0,
+    266px 0,
+    292px 22px,
+    calc(100% - 34px) 22px,
+    100% 56px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    34px 100%,
+    0 calc(100% - 34px)
+  );
+  --cut-wedge: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  --cut-slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  --cut-corner: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  --cut-asym: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 10px 100%, 0 calc(100% - 10px));
+
+  /* Анимационные кривые */
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--c-void);
+  color: var(--c-paper);
+  font: 500 15px/1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 2px;
+}
+
+/* Тонкий безрамный скроллбар */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--c-pink);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--c-green);
+}

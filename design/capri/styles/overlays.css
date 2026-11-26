@@ -1,0 +1,1076 @@
+/* ==========================================================================
+   Сцены Проводника, Браузера и плавающих оверлеев Капри (без лишних заголовков)
+   ========================================================================== */
+
+.desktop-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 26px 28px;
+  background:
+    radial-gradient(55% 42% at 15% 10%, rgba(245, 22, 87, 0.12), transparent 65%),
+    radial-gradient(45% 40% at 88% 90%, rgba(38, 255, 122, 0.07), transparent 65%),
+    var(--c-void);
+}
+
+.desktop-grid {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 32px;
+  align-items: start;
+}
+
+.desktop-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   ОТДЕЛЬНЫЕ ПОЛНОРАЗМЕРНЫЕ ОКНА: БРАУЗЕР И ПРОВОДНИК
+   ========================================================================== */
+.app-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px 24px;
+  min-height: 0;
+}
+
+.app-window-wrap {
+  position: relative;
+  width: min(1080px, calc(100vw - 48px));
+  height: min(700px, calc(100vh - 86px));
+  min-height: 500px;
+}
+
+.app-window-wrap.is-browser {
+  width: min(1140px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 86px));
+}
+
+.app-window-offset {
+  position: absolute;
+  inset: 0;
+  background: var(--c-violet);
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+  transform: translate(-5px, 6px);
+  pointer-events: none;
+  filter: drop-shadow(0 26px 52px rgba(0, 0, 0, 0.85));
+}
+
+.app-window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--c-ink);
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-win-controls button {
+  width: 30px;
+  height: 24px;
+  border: 0;
+  background: rgba(7, 5, 11, 0.22);
+  color: var(--c-void);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.app-win-controls button:hover {
+  background: var(--c-void);
+  color: var(--c-green);
+}
+
+.app-win-controls button.is-close:hover {
+  background: var(--c-void);
+  color: var(--c-pink-hot);
+}
+
+/* ==========================================================================
+   А. ПАНЕЛЬ КАПРИ НА РАБОЧЕМ СТОЛЕ И ТИКЕР
+   ========================================================================== */
+.ov-desk-wrap {
+  display: grid;
+  grid-template-columns: 138px minmax(0, 1fr);
+  gap: 16px;
+  align-items: end;
+}
+
+.ov-sprite {
+  max-height: 270px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  justify-self: center;
+  filter: drop-shadow(5px 5px 0 var(--c-violet)) drop-shadow(0 12px 20px rgba(0, 0, 0, 0.75));
+}
+
+.ov-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ov-panel {
+  position: relative;
+  padding: 18px 20px 18px 22px;
+  background: var(--c-ink);
+  box-shadow: 5px 5px 0 var(--c-violet), inset 8px 0 0 var(--c-pink);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+
+.ov-panel[data-kind='done'] {
+  box-shadow: 5px 5px 0 var(--c-violet), inset 8px 0 0 var(--c-green);
+}
+
+.ov-panel[data-kind='listen'] {
+  box-shadow: 5px 5px 0 var(--c-green), inset 8px 0 0 var(--c-pink-hot);
+}
+
+.ov-panel[data-kind='alert'] {
+  box-shadow: 5px 5px 0 var(--c-danger), inset 8px 0 0 var(--c-danger);
+}
+
+.ov-panel__grid {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.ov-panel__face {
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  background: var(--c-pink);
+  padding: 3px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+
+.ov-panel__face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+
+.ov-panel__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ov-panel__who {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--c-pink-hot);
+}
+
+.ov-panel__tag {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.ov-panel__state {
+  margin-left: auto;
+  padding: 3px 11px;
+  background: var(--c-green);
+  color: var(--c-void);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.ov-panel__line {
+  margin: 0 0 8px;
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--c-paper);
+  overflow-wrap: anywhere;
+}
+
+.ov-panel__quote {
+  margin: 0;
+  padding-left: 10px;
+  box-shadow: inset 3px 0 0 var(--c-green);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--c-paper-2);
+  overflow-wrap: anywhere;
+}
+
+.ov-panel__progress {
+  height: 7px;
+  margin-top: 10px;
+  background: var(--c-void);
+}
+
+.ov-panel__progress i {
+  display: block;
+  width: 68%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--c-pink), var(--c-green));
+}
+
+.ov-panel__states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0 10px;
+}
+
+.ov-panel__states .c-btn {
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.ov-panel__chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px 48px;
+  gap: 7px;
+  align-items: stretch;
+}
+
+.ov-panel__chat .c-input {
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 14.5px;
+}
+
+.ov-panel__chat .c-btn {
+  min-height: 38px;
+  padding: 0;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.ov-panel__chat .c-btn.is-pink {
+  clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.ov-ticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  padding: 7px 16px;
+  background: var(--c-ink);
+  box-shadow: 3px 3px 0 var(--c-pink);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.ov-ticker__dot {
+  width: 8px;
+  height: 8px;
+  background: var(--c-green);
+}
+
+.ov-ticker__verb {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--c-green);
+}
+
+.ov-ticker__target {
+  font-size: 13.5px;
+  color: var(--c-paper);
+}
+
+/* ==========================================================================
+   Б. МИНИ-ПЛЕЕР RADIOPORT // CAPRICORN
+   ========================================================================== */
+.radio-win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--c-ink);
+  box-shadow: 5px 5px 0 var(--c-violet), inset 0 5px 0 var(--c-pink);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+
+.radio-win__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.radio-win__brand {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--c-paper);
+}
+
+.radio-win__brand span {
+  color: var(--c-pink-hot);
+}
+
+.radio-menu {
+  position: absolute;
+  right: 18px;
+  top: 48px;
+  z-index: 15;
+  width: 220px;
+  padding: 6px;
+  background: var(--c-void);
+  box-shadow: 4px 4px 0 var(--c-pink);
+  display: grid;
+  gap: 4px;
+}
+
+.radio-menu button {
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper);
+  text-align: left;
+  font-size: 13px;
+}
+
+.radio-menu button:hover {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.radio-win__main {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.radio-win__cover {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  background: var(--c-pink);
+  padding: 3px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+
+.radio-win__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.radio-win__info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.radio-win__station {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-pink-hot);
+}
+
+.radio-win__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--c-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radio-win__artist {
+  font-size: 14px;
+  color: var(--c-paper-2);
+}
+
+.radio-win__timeline {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.radio-win__timeline time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.radio-win__track {
+  height: 8px;
+  background: var(--c-void);
+  cursor: pointer;
+}
+
+.radio-win__track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--c-pink), var(--c-green));
+}
+
+.radio-win__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.radio-btn {
+  width: 38px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: var(--c-slab);
+  color: var(--c-paper);
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.radio-btn svg {
+  display: block;
+}
+
+.radio-btn:hover {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.radio-btn.is-play {
+  width: 46px;
+  background: var(--c-green);
+  color: var(--c-void);
+  font-weight: 700;
+}
+
+.radio-win__vol {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 6px;
+}
+
+#radio-wave {
+  width: 100%;
+  height: 48px;
+  display: block;
+  background: var(--c-void);
+}
+
+/* ==========================================================================
+   В. ПОЛНОРАЗМЕРНЫЙ БРАУЗЕР КАПРИ
+   ========================================================================== */
+.brw-win {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--c-ink);
+  overflow: hidden;
+  --top-space: 114px;
+  --side-space: 228px;
+}
+
+.brw-win:not(.top-open) {
+  --top-space: 8px;
+}
+
+.brw-win:not(.side-open) {
+  --side-space: 8px;
+}
+
+.brw-top-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  background: var(--c-slab);
+  transition: transform 170ms var(--ease-snap);
+}
+
+.brw-win:not(.top-open) .brw-top-panel {
+  transform: translateY(-100%);
+}
+
+.brw-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 34px 8px 18px;
+  background: var(--c-pink);
+  color: var(--c-void);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.brw-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 6px;
+}
+
+.brw-nav .c-btn {
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+}
+
+.brw-nav .c-input {
+  flex: 1;
+  padding: 7px 12px;
+  font-size: 13.5px;
+  background: var(--c-void);
+}
+
+.brw-bookmarks {
+  display: flex;
+  gap: 6px;
+  padding: 2px 16px 8px;
+}
+
+.brw-bookmarks button {
+  padding: 5px 11px;
+  border: 0;
+  background: var(--c-ink);
+  color: var(--c-paper-2);
+  font-size: 13px;
+}
+
+.brw-bookmarks button:hover {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.brw-side-panel {
+  position: absolute;
+  left: 0;
+  top: var(--top-space);
+  bottom: 0;
+  width: 228px;
+  z-index: 3;
+  padding: 14px 12px;
+  background: var(--c-slab);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 170ms var(--ease-snap), top 170ms var(--ease-snap);
+}
+
+.brw-win:not(.side-open) .brw-side-panel {
+  transform: translateX(-100%);
+}
+
+.brw-tablist {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.brw-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--c-ink);
+  color: var(--c-paper-2);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.brw-tab:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+}
+
+.brw-tab.is-active {
+  background: var(--c-pink-tint);
+  color: var(--c-paper);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+.brw-tab span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brw-tab button {
+  border: 0;
+  background: transparent;
+  color: var(--c-muted);
+  padding: 0 4px;
+  font-size: 15px;
+}
+
+.brw-viewport {
+  position: absolute;
+  left: var(--side-space);
+  top: var(--top-space);
+  right: 0;
+  bottom: 0;
+  background: var(--c-void);
+  padding: 28px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: left 170ms var(--ease-snap), top 170ms var(--ease-snap);
+}
+
+.brw-site-card {
+  padding: 24px 28px;
+  background: var(--c-ink);
+  box-shadow: inset 6px 0 0 var(--c-pink);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+  max-width: 680px;
+}
+
+.brw-site-card h2 {
+  margin: 4px 0 10px;
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--c-paper);
+}
+
+.brw-site-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--c-paper-2);
+}
+
+.brw-reveal-top,
+.brw-reveal-side {
+  position: absolute;
+  z-index: 5;
+  border: 0;
+  background: var(--c-pink);
+  padding: 0;
+}
+
+.brw-reveal-top {
+  top: 0;
+  left: 8px;
+  right: 0;
+  height: 8px;
+}
+
+.brw-reveal-side {
+  left: 0;
+  top: 8px;
+  bottom: 0;
+  width: 8px;
+}
+
+.brw-win.top-open .brw-reveal-top,
+.brw-win.side-open .brw-reveal-side {
+  display: none;
+}
+
+/* ==========================================================================
+   Г. ПОЛНОРАЗМЕРНЫЙ ПРОВОДНИК КАПРИ + КАРТА МЕСТА
+   ========================================================================== */
+.exp-win {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--c-ink);
+  overflow: hidden;
+}
+
+.exp-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 34px 8px 18px;
+  background: var(--c-pink);
+  color: var(--c-void);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.exp-nav {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--c-slab);
+}
+
+.exp-nav .c-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+}
+
+.exp-nav .c-input {
+  padding: 7px 12px;
+  font-size: 13.5px;
+  background: var(--c-void);
+}
+
+.exp-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 7px 16px;
+  background: var(--c-void);
+}
+
+.exp-commands button {
+  padding: 6px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper-2);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.exp-commands button:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+}
+
+.exp-commands button.is-on {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+}
+
+.exp-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.exp-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 12px;
+  background: var(--c-slab);
+}
+
+.exp-sidebar button {
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--c-paper-2);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.exp-sidebar button:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+}
+
+.exp-sidebar button.is-active {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+.exp-main-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.exp-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.exp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.exp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--c-slab-hi);
+  color: var(--c-pink-hot);
+  font-family: var(--font-display);
+  font-size: 13px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.exp-file-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.exp-file-cell svg {
+  flex: none;
+  color: var(--c-pink-hot);
+}
+
+.exp-table td {
+  padding: 10px 14px;
+  color: var(--c-paper);
+}
+
+.exp-table tbody tr {
+  cursor: pointer;
+}
+
+.exp-table tbody tr:hover {
+  background: var(--c-slab);
+}
+
+.exp-table tbody tr.is-selected {
+  background: var(--c-pink-tint);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+.exp-treemap {
+  height: 140px;
+  display: grid;
+  grid-template-columns: 42% 28% 18% 12%;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--c-void);
+}
+
+.exp-tile {
+  border: 0;
+  padding: 10px 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--c-void);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.exp-tile:nth-child(1) { background: var(--c-pink); }
+.exp-tile:nth-child(2) { background: var(--c-green); }
+.exp-tile:nth-child(3) { background: #A60B3B; color: var(--c-paper); }
+.exp-tile:nth-child(4) { background: var(--c-slab-hi); color: var(--c-paper); }
+
+.exp-tile.is-selected {
+  outline: 2px solid var(--c-paper);
+  outline-offset: -2px;
+}
+
+.exp-tile strong,
+.exp-tile small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+
+.exp-status {
+  padding: 8px 16px;
+  background: var(--c-slab);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--c-green);
+}
+
+/* ==========================================================================
+   Д. КОЛЕСО КОНВЕРТЕРА И ДЕЙСТВИЙ (Острые полигональные осколки)
+   ========================================================================== */
+.wheel-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  background: var(--c-ink);
+  box-shadow: 5px 5px 0 var(--c-violet);
+}
+
+.wheel-svg-wrap {
+  width: 300px;
+  height: 300px;
+}
+
+.wheel-svg-el {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.w-shard {
+  cursor: pointer;
+  transform-origin: 220px 220px;
+  transition: transform 150ms var(--ease-snap);
+}
+
+.w-shard path {
+  fill: var(--c-slab);
+  stroke: var(--c-void);
+  stroke-width: 3;
+  transition: fill 130ms ease;
+}
+
+.w-shard text {
+  fill: var(--c-paper);
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.w-shard .w-sub {
+  fill: var(--c-green);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.w-shard.is-hot {
+  transform: translate(var(--px, 0px), var(--py, 0px)) scale(1.04);
+}
+
+.w-shard.is-hot path {
+  fill: var(--c-pink);
+}
+
+.w-shard.is-hot text,
+.w-shard.is-hot .w-sub {
+  fill: var(--c-void);
+}
+
+.w-core-poly {
+  fill: var(--c-void);
+  stroke: var(--c-green);
+  stroke-width: 3;
+}
+
+.w-count {
+  fill: var(--c-paper);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.w-hint {
+  fill: var(--c-green);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* ==========================================================================
+   Е. УТИЛИТЫ ОВЕРЛЕЯ (Правка текста, Просмотр, Загрузки, Обрезка)
+   ========================================================================== */
+.utils-win {
+  padding: 18px;
+  background: var(--c-ink);
+  box-shadow: 5px 5px 0 var(--c-violet);
+  display: grid;
+  gap: 14px;
+}
+
+.utils-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.utils-tab {
+  padding: 8px 14px;
+  border: 0;
+  background: var(--c-slab);
+  color: var(--c-paper-2);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.utils-tab.is-active {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.textfix-out {
+  padding: 14px;
+  background: var(--c-void);
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--c-paper);
+}
+
+.textfix-out mark {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+  padding: 1px 4px;
+}
+
+.crop-stage {
+  position: relative;
+  height: 170px;
+  background: var(--c-void);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.crop-box {
+  border: 3px solid var(--c-green);
+  box-shadow: 0 0 0 999px rgba(7, 5, 11, 0.68);
+  transition: width 180ms var(--ease-snap), height 180ms var(--ease-snap);
+}
+
+@media (max-width: 1080px) {
+  .desktop-grid,
+  .ov-desk-wrap {
+    grid-template-columns: 1fr;
+  }
+}

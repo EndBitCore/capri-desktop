@@ -1,0 +1,1120 @@
+import { watchCursor } from './cursor-watch.js';
+import { installClickEffect } from './cursor-click.js';
+import { Capri } from './capri.js';
+import { createScreenFollower } from './screen-follow.js';
+import { jumpRoute } from './screen-route.js';
+import { FxLayer } from './fx.js';
+import { Chip, Mask } from './chip.js';
+import { Panel } from './panel.js';
+import { Voice } from './voice.js';
+import { Brain } from './brain.js';
+import { Guide } from './guide.js';
+import { Mission } from './mission.js';
+import { Chat, setSentenceCap } from './chat.js';
+import { Setup } from './setup.js';
+import { Custom } from './custom.js';
+import { Bond, Jealousy } from './bond.js';
+import { Reminders, clock } from './reminders.js';
+import { Look } from './look.js';
+import { Listen } from './listen.js';
+import { Pc } from './pc.js';
+import { Commentary } from './commentary.js';
+import { linesFor } from './lines.js';
+import { pick, fmt, reducedMotion, sleep } from './util.js';
+
+const wait = sleep;
+// resolves when test() is true, or after `ms` anyway
+const until = async (test, ms = 5000) => {
+  const end = performance.now() + ms;
+  while (!test() && performance.now() < end) await sleep(100);
+};
+
+const host = window.host;
+installClickEffect(host);
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+const WATCH_MS = 2000; // how often she checks the pointer still reaches her
+const FOLLOW_AFTER = 2; // checks in a row with the pointer on another screen before she follows it there
+const AWAY_MS = 15 * 60 * 1000; // the pointer still this long: you were away from your PC
+const SNOOZE_MS = 10 * 60 * 1000;
+
+// what you made her, from the config (custom.js)
+// (v89) her sounds (blips, lightning, steps): Settings › Voice › Sounds, 0…100 %
+const sounds = (cfg) => ({ ...cfg, volume: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : cfg.volume });
+const CAPS = { short: 2, normal: 5, long: 0 };
+const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'neutral', personality: cfg.personality || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
+
+// (v55) her splash's drawings (22 of them, 3840x2880, lossless): kept compressed (≈20 MB), each one decoded only a
+// few drawings ahead of being shown, straight to the size it's drawn at on your screen (its device pixels, so no
+// scaling when it's drawn: sharp), and let go of right after. A whole decoded set would be ~1 GB at 4K.
+const SPLASH_CELS = 21;
+async function splashReel() {
+  const blobs = await Promise.all(Array.from({ length: SPLASH_CELS }, (_, i) =>
+    fetch(`../../assets/capri/splash/${String(i + 1).padStart(2, '0')}.webp`).then((r) => (r.ok ? r.blob() : null)).catch(() => null)));
+  if (!blobs.every(Boolean)) return null;
+  const cels = new Array(SPLASH_CELS).fill(null);
+  const pending = new Map();
+  let gen = 0, w = 0, h = 0;
+  const drop = (i) => { cels[i]?.close?.(); cels[i] = null; };
+  const reel = {
+    length: SPLASH_CELS,
+    // the size they're drawn at, in device pixels: a new size, decoded again
+    fit(width, height) {
+      width = Math.max(1, Math.round(width)); height = Math.max(1, Math.round(height));
+      if (width === w && height === h) return;
+      reel.release();
+      w = width; h = height;
+    },
+    decode(i) {
+      if (i < 0 || i >= SPLASH_CELS || !w) return Promise.resolve(null);
+      if (cels[i]) return Promise.resolve(cels[i]);
+      if (pending.has(i)) return pending.get(i);
+      const g = gen;
+      const p = createImageBitmap(blobs[i], { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+        .then((b) => {
+          pending.delete(i);
+          if (g !== gen) { b.close?.(); return null; } // let go of meanwhile
+          cels[i] = b;
+          return b;
+        })
+        .catch(() => { pending.delete(i); return null; });
+      pending.set(i, p);
+      return p;
+    },
+    // the first `n` decoded, before it starts
+    ready(n) { return Promise.all(Array.from({ length: Math.min(n, SPLASH_CELS) }, (_, i) => reel.decode(i))); },
+    // showing drawing f: the next few on their way, the ones before it let go of
+    ahead(f, n = 5) {
+      for (let i = f; i < f + n; i++) reel.decode(i);
+      for (let i = 0; i < f - 2; i++) if (cels[i]) drop(i); // (v88) the one before stays: it may still be on screen
+    },
+    get(i) { return cels[i]; },
+    release() { gen++; pending.clear(); for (let i = 0; i < SPLASH_CELS; i++) drop(i); },
+  };
+  return reel;
+}
+function releaseSplash(fx) {
+  fx.splashFrames?.release?.();
+}
+// (v55) her intro waits this long after she starts: everything else starting up (her brain, her ears, the windows'
+// list) had made it stutter
+const INTRO_DELAY_MS = 1200; // (v56) was 3000: too long
+
+async function boot() {
+  const [config, image, intro] = await Promise.all([
+    host.getConfig(),
+    loadImage('../../assets/capri/capri-full.png'),
+    // her splash: its 22 drawings (assets/capri/splash, 3840x2880 since v55), compressed; decoded as it plays
+    splashReel(),
+    document.fonts.load('600 16px "Chakra Petch"'),
+    document.fonts.load('400 11px "JetBrains Mono"'),
+  ]);
+  document.documentElement.lang = config.lang;
+  // her animations: like Windows, full or reduced (her menu)
+  const applyMotion = (setting) => {
+    reducedMotion.setting = setting || 'auto';
+    document.documentElement.dataset.motion = reducedMotion.matches ? 'reduced' : 'full';
+  };
+  applyMotion(config.motion);
+  reducedMotion.onSystemChange(() => applyMotion(reducedMotion.setting));
+  // her windows: Night City, or her first ones (her menu, classic.css)
+  const applyTheme = (theme) => {
+    document.documentElement.dataset.theme = 'nightcity'; // (v97) her only look ('capri' and 'classic' are gone)
+  };
+  applyTheme(config.theme);
+  // (v101) her frame rate: 60 (default), 30, or the anime way (12/24)
+  let applyFps = () => {};
+
+  const fx = new FxLayer(document.getElementById('fx'), {
+    splash: intro,
+  });
+  fx.resize(innerWidth, innerHeight);
+  // how far the top of the taskbar is from the bottom of her window: she covers it too while she
+  // rests on it (the floor she stands on stays its top)
+  let floorGap = config.floorGap ?? 0;
+  const chip = new Chip(document.getElementById('chip'));
+  chip.corner = ['bl', 'br', 'tl', 'tr'].includes(config.miniCorner) ? config.miniCorner : 'bl'; // (v59) where you put it
+  chip.dvd = Boolean(config.miniDvd);
+  chip.uyu = Boolean(config.miniUyu);
+  chip.place(innerWidth, innerHeight - floorGap);
+  const mask = new Mask(document.getElementById('mask'));
+
+  const voice = new Voice();
+  voice.configure(sounds(config));
+
+  const panel = new Panel({
+    panel: document.getElementById('panel'),
+    ticker: document.getElementById('ticker'),
+    labels: linesFor(config.lang, config.assistant),
+  });
+  panel.setWebSearch(config.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), config.lang === 'ru' ? 'ru' : 'en');
+  panel.setEffort(config.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), config.lang === 'ru' ? 'ru' : 'en');
+
+  const capri = new Capri({
+    root: document.getElementById('capri'),
+    canvas: document.getElementById('sprite'),
+    image,
+    fx,
+    voice,
+  });
+  // (v56) not on screen before her entrance: no copy of her flashing in her corner while everything starts up
+  capri.p.alpha = 0;
+  capri.hidden = true;
+  capri.root.hidden = true;
+  applyFps = (fps) => {
+    const ms = fps === 'anime' ? 0 : fps === '30' ? 1000 / 30 : 1000 / 60;
+    capri.frameMs = ms;
+    chip.frameMs = ms;
+    fx.frameMs = ms;
+  };
+  applyFps(config.fps);
+  // (v98) she keeps still while her chat is open, or for a while after a new line of hers (as long as it's up)
+  capri.calm = () => !panel.el.hidden && !panel.leaving && (Boolean(panel.current?.chat) || performance.now() - (panel.shownAt || 0) < 15000 || Boolean(panel.lastTalk && performance.now() - panel.lastTalk < 4000));
+  capri.onDrawn = (canvas, facing, shot, ok) => { if (ok !== false) panel.mirror(canvas, facing, shot); }; // Capri herself in her window's icon (v81: drawn sharp at its size)
+  capri.wander = config.wander;
+  capri.possessWindows = config.possess;
+  capri.restOn = config.rest || 'auto';
+  capri.setView(innerWidth, innerHeight, innerHeight - floorGap);
+  capri.setScale(config.scale);
+
+  const mission = new Mission();
+  const brain = new Brain({ capri, panel, voice, host, mission, lang: config.lang, assistant: config.assistant });
+
+  // Click-through everywhere except on her body, the panel and her biochip.
+  let interactive = false;
+  let mouse = null;
+  const setInteractive = (on) => {
+    if (on === interactive) return;
+    interactive = on;
+    host.setInteractive(on);
+  };
+  const onChip = () => Boolean(chip.visible && mouse && chip.contains(mouse.x, mouse.y, 0));
+  let chipDrag = null; // (v59) her visor in the corner, being dragged to another corner
+  let chipDragged = false; // that drag's click, swallowed
+  const refreshHit = () => {
+    if (capri.dragging || chipDrag) return setInteractive(true);
+    if (!mouse) return setInteractive(false);
+    const r = panel.rect();
+    const onPanel = r && mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
+    document.body.style.cursor = onChip() ? 'pointer' : '';
+    return setInteractive(Boolean(onPanel || capri.hit(mouse.x, mouse.y) || onChip()));
+  };
+  // Her biochip: her eyes on it follow the pointer over it, and she comes out when you click it
+  // (only then, so the pointer passing through that corner doesn't call her back).
+  // Her mask, asleep: the pointer coming over it stirs her, and a moment of that wakes her up.
+  let wakeTimer = 0;
+  const comeOut = () => {
+    if (capri.stowed) host.setConfig({ visible: true }); // the tray and Ctrl+Alt+C follow
+    capri.unstow();
+  };
+  const hoverChip = () => {
+    chip.pointer = chip.visible && mouse && chip.contains(mouse.x, mouse.y) ? mouse : null;
+    const near = mask.visible && mouse && mask.contains(mouse.x, mouse.y, 30);
+    mask.pointer = near ? mouse : null;
+    if (!near) {
+      clearTimeout(wakeTimer);
+      wakeTimer = 0;
+    } else if (!wakeTimer) {
+      wakeTimer = setTimeout(() => {
+        wakeTimer = 0;
+        if (capri.dormant) capri.wake();
+      }, 400);
+    }
+  };
+  let lastMove = performance.now();
+  let onBack = null; // (away ms) => you're back at your PC after a while (the bond, below)
+  window.addEventListener('mousemove', (e) => {
+    const now = performance.now();
+    if (now - lastMove > AWAY_MS) onBack?.(now - lastMove);
+    lastMove = now;
+    mouse = { x: e.clientX, y: e.clientY };
+    if (chipDrag) {
+      if (Math.hypot(e.clientX - chipDrag.sx, e.clientY - chipDrag.sy) > 5) chipDrag.moved = true;
+      if (chipDrag.moved) chip.dragTo(e.clientX + chipDrag.ox, e.clientY + chipDrag.oy);
+    }
+    chip.cursor = mouse; // (v57) her visor in the corner looks after the pointer, wherever it is on her screen
+    refreshHit();
+    hoverChip();
+  });
+  document.addEventListener('mouseleave', () => {
+    mouse = null;
+    refreshHit();
+    hoverChip();
+  });
+  // Sample cursor position without forwarding global Windows mouse events.
+  let seen = null;
+  let lastFollowCheck = -Infinity;
+  let follow = null;
+  // No global mouse forwarding hook: a slow renderer must never stall Windows input.
+  const stopCursorWatch = watchCursor({
+    read: () => host.cursor(),
+    onPoint: at => {
+      const before = seen;
+      seen = at;
+      const now = performance.now();
+      if (now - lastFollowCheck >= WATCH_MS) {
+        lastFollowCheck = now;
+        follow?.(at);
+      }
+      if (!at?.inside) {
+        if (!capri.dragging && !chipDrag) mouse = null;
+        chip.cursor = null;
+        refreshHit();
+        return;
+      }
+      const moved = !before?.inside || at.x !== before.x || at.y !== before.y;
+      // A stationary sample must not count as user activity or restart hover timers.
+      if (moved && !interactive) window.dispatchEvent(new MouseEvent('mousemove', { clientX: at.x, clientY: at.y }));
+      else { mouse = { x: at.x, y: at.y }; refreshHit(); }
+      chip.cursor = { x: at.x, y: at.y };
+      capri.mouse = chip.cursor;
+    },
+  });
+  window.addEventListener('beforeunload', stopCursorWatch, { once: true });
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (chip.visible && chip.contains(e.clientX, e.clientY, 0)) host.openMenu();
+  });
+  // (v55) her biochip in the corner: a click brings her out; Ctrl + click opens her mini chat right by it, and she
+  // stays put away (Ctrl + click again: closed)
+  // (v59) her visor can be dragged to any corner of the screen (it stays there: miniCorner)
+  window.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || chip.dragging || !(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
+    chipDrag = { sx: e.clientX, sy: e.clientY, ox: chip.center().x - e.clientX, oy: chip.center().y - e.clientY, moved: false };
+  });
+  window.addEventListener('mouseup', async () => {
+    const d = chipDrag;
+    chipDrag = null;
+    if (!d?.moved) return;
+    chipDragged = true; // its click isn't one
+    const corner = await chip.drop();
+    host.setConfig({ miniCorner: corner });
+    refreshHit();
+  });
+  window.addEventListener('click', (e) => {
+    if (chipDragged) { chipDragged = false; return; }
+    if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
+    if (e.ctrlKey) {
+      if (chat.open && chat.mini) panel.hide();
+      else chat.start({ mini: true });
+      return;
+    }
+    comeOut();
+  });
+  // (v55) her mini chat, while she's put away: its panel by her biochip
+  const chipAnchor = () => {
+    const c = chip.center();
+    return { x: c.x, y: c.y, top: c.y - 40, box: chip.rect() }; // (v59) beside her visor, never over it
+  };
+
+  // wiring
+  capri.onMove = (head) => {
+    if (capri.stowed && chat.mini) return; // (v55) her mini chat stays by her biochip
+    // pointing at something: the panel goes on her other side, so it doesn't cover it
+    panel.setAnchor({ ...head, lean: capri.pointing ? -capri.pointing.dir : 0 }, capri.view);
+    // she may have moved out from under a still pointer: never leave a dead click zone behind
+    refreshHit();
+  };
+  capri.onTeleport = (phase) => (phase === 'start' ? panel.suspend() : panel.resume());
+  capri.chipAt = () => chip.center();
+  host.onEnergyPosition?.(id=>{const p=capri.stowed?chip.center():capri.head();host.energyPosition({id,x:p.x,y:p.y});});
+  capri.onStow = () => {
+    chip.setMode(capri.mode);
+    chip.show();
+    if (!reducedMotion.matches) {
+      const c = chip.center();
+      // A compact red landing burst makes the mini-mode arrival feel physical.
+      fx.strike(c.x, c.y, { reach: 72, count: 3, cross: 0, life: 360, inward: true, width: 0.65 });
+      voice.play('teleport-in');
+    }
+  };
+  capri.onUnstow = () => {
+    chip.hide();
+    if (chat.mini) { chat.mini = false; panel.setMini(false); } // (v55) she's out: her chat full size, by her
+  };
+  capri.onDoze = (phase, face) => {
+    if (phase === 'start') {
+      mask.place(face.x, face.y, capri.scale * 1.1);
+      mask.show();
+    } else if (phase === 'waking') {
+      mask.wake();
+    } else {
+      mask.hide();
+    }
+  };
+  capri.onMode = (mode, prev) => chip.setMode(mode, prev);
+  // now and then she says something about the satellite: while she looks at it, or once
+  // the red light has gone up (never during, nothing should cover that)
+  capri.onGaze = (when) => {
+    const lines = when === 'end' ? brain.t.uplink : brain.t.gaze;
+    if (!panel.visible && Math.random() < (when === 'end' ? 0.6 : 0.4)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
+  };
+  panel.onChar = (kind) => voice.play('blip', { mood: kind });
+  panel.onTalk = (talking) => { if (talking) capri.perform('talk'); capri.restTalking?.(Boolean(talking), 0); };
+  capri.onMenu = () => host.openMenu();
+
+  // Her guide (guide.js): her welcome on first launch, and "How does it work?" in her menu,
+  // where she takes you to things and points at them.
+  const guide = new Guide({ capri, panel, voice, host, brain });
+  // Talking to her (chat.js): "Talk to her" in her menu, or the button when you click her idle.
+  const chat = new Chat({ capri, panel, voice, host, brain });
+  // (v57) her visor in the corner talks while she says something (her panel's line coming in, her voice), and frowns
+  // while she's cross with you
+  chip.talking = () => performance.now() - (panel.lastTalk || 0) < 260 || Boolean(chat.vc?.speaking);
+  chip.cross = () => { try { return chat.emotionalMood?.preview ? chat.emotionalMood.dominant === 'angry' : chat.emotionalMood?.dominant === 'angry' || ['angry', 'sulk', 'jealous'].includes(bond.feeling); } catch { return false; } };
+  chat.chipAnchor = () => { // (v55) the mini chat by her biochip: her panel shows there (put away, it's held back)
+    panel.setAnchor(chipAnchor(), capri.view);
+    if (panel.suspended) panel.resume();
+  };
+  chip.onMoved = () => { if (chat.mini && capri.stowed && chat.open) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
+  chip.onDrag = ({ phase, from, to, impact = 0 }) => {
+    if (reducedMotion.matches || !from || !to) return;
+    if (phase === 'start') {
+      fx.miniBolt(() => chip.lightningHead());
+      fx.strike(from.x, from.y, { reach: 32, count: 3, cross: 0, life: 130, inward: true, width: 0.4 });
+      voice.play('bolt', { soft: true });
+    } else if (phase === 'charge') {
+      voice.play('teleport-out');
+    } else if (phase === 'land') {
+      if (impact > 0) {
+        // A compact radial discharge grows with the actual collision speed.
+        fx.strike(to.x, to.y, { reach: 30 + impact * 65,
+          count: 4 + Math.round(impact * 6), cross: 0,
+          life: 160 + impact * 150, width: 0.5 + impact * 0.5 });
+      }
+      voice.play('teleport-in');
+    }
+  };
+  brain.onTalk = () => chat.start();
+  // Getting her chat going with buttons (setup.js): Ollama and a model, a key, or an address
+  const setup = new Setup({ guide, panel, host, brain, capri, voice });
+  guide.setup = setup;
+  guide.onTalk = () => chat.start();
+  // her hearing (listen.js): the microphone in her chat, "Hey Capri", and the PC's own sound
+  const vc = new Listen({ host, panel, guide, chat, brain });
+  chat.vc = vc;
+  // (v62) every line of hers shown in her panel outside the chat (written beforehand: greetings, reactions, reminders,
+  // what she says about your PC…) goes into her chat and is said aloud
+  const sayShown = panel.say.bind(panel);
+  panel.say = (msg) => {
+    const shown = sayShown(msg);
+    if (shown && msg?.line && msg.kind !== 'chat' && !msg.chat && !msg.aside) { // (v82) aside: said by whoever shows it, kept out of the conversation
+      if (msg.kind !== 'remind') try { chat.scripted(msg.line, msg.face || ''); } catch { /* never in the way of the panel */ }
+    }
+    return shown;
+  };
+  vc.onTalking = (on) => { if (on && !capri.stowed) capri.perform('talk'); capri.restTalking?.(on, 0); panel.setSpeaking('voice', on); }; // (v59) her mouth as her voice starts
+  vc.configure(config);
+  // (v83) Settings › Behaviour › "When folded away (Ctrl+Alt+C)": she talks as usual, or keeps quiet
+  let stowedTalk = config.stowedTalk || 'talk';
+  vc.hushed = () => capri.stowed && stowedTalk === 'quiet';
+  chat.onSetup = (status) => setup.chat(status);
+  chat.onBetterModel = () => setup.better();
+  setup.onReady = () => chat.start();
+  // What she calls you, how she is, your lines, what she remembers (custom.js)
+  const custom = new Custom({ guide, host, brain, capri, voice });
+  guide.custom = custom;
+  brain.custom = mine(config);
+  chat.configure(config);
+
+  // How close she is to you (bond.js), her jealousy of your other AIs, the reminders she keeps.
+  const bond = new Bond({ host, data: config.bond });
+  brain.bond = bond;
+  chat.bond = bond;
+  capri.fondness = bond.stage;
+  const jealousy = new Jealousy({ capri, panel, brain, bond, chat, guide, host });
+  jealousy.enabled = config.jealous !== false;
+  jealousy.closePages = config.closePages !== false;
+  chat.jealousy = jealousy;
+  brain.onRival = (key) => jealousy.onRivalEvent(key);
+  const reminders = new Reminders({ host, list: config.reminders || [] });
+  chat.reminders = reminders;
+  chat.onMessage = () => bond.add('chat', 2);
+  // looking at your screen (look.js): when you ask, or now and then if you turned it on
+  const look = new Look({ capri, panel, brain, chat, host, fx, voice });
+  look.configure(config);
+  chat.look = look; // "regarde mon écran" in her chat
+  // your PC as she feels it (pc.js): the processor, the battery, the network, a USB stick, a game
+  const pc = new Pc({ capri, panel, brain, host, voice, chat, guide, look });
+  pc.enabled = config.pcReact !== false;
+  pc.winErrors = config.winErrors !== false;
+  // (v82) she watches the screen and comments (your games, or everything): commentary.js
+  const commentary = new Commentary({ host, capri, panel, brain, chat, pc, vc, guide });
+  commentary.configure(config);
+  let wantsOut = config.visible !== false; // not put away in your settings (Ctrl+Alt+C, her menu)
+  pc.wantsOut = () => wantsOut;
+
+  // Clicking her: what's going on, or she offers to talk. Sulking, she turns her back on you.
+  // About to close one of your other AIs' pages, she leaves it.
+  capri.onClick = () => {
+    if (jealousy.spare()) return;
+    if (panel.visible) panel.hide();
+    else if (!jealousy.onClick()) {
+      brain.status();
+      bond.add('click', 1);
+    }
+  };
+
+  // Thrown around (capri.js throwHer): she says how it was. The first time she's shaken (or she
+  // loves it, once she's attached to you); twice in a row she's dizzy and fed up; three times in
+  // two minutes she zaps your pointer and won't let you pick her up for a bit.
+  const throws = [];
+  capri.onThrown = ({ how, hard = 0 }) => {
+    const t = brain.t.thrown;
+    if (how === 'leap') {
+      if (Math.random() < 0.4) panel.say({ kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 3000 });
+      return;
+    }
+    const now = performance.now();
+    throws.push(now);
+    while (throws.length && now - throws[0] > 120000) throws.shift();
+    // how she says it, and how she feels about it after (her chat knows: bond.js)
+    let line, face = 'smug', feel = null;
+    if (throws.length >= 3) {
+      throws.length = 0;
+      line = pick(t.angry);
+      face = 'many';
+      feel = 'angry';
+      capri.refuseUntil = now + 25000;
+      bond.lose(1);
+      if (mouse) capri.zap(mouse.x, mouse.y);
+    } else if (how === 'ledge') line = pick(t.ledge);
+    else if (how === 'feet') line = pick(t.feet);
+    else if (throws.length === 2) {
+      line = pick(t.again);
+      face = 'aside';
+      feel = 'dizzy';
+    } else if (hard > 0.75 && Math.random() < 0.5) {
+      line = pick(t.screen);
+      face = 'laugh';
+      feel = 'thrown';
+    } else if (bond.stage >= 3) {
+      line = pick(t.fun);
+      face = 'laugh';
+      feel = 'fun';
+    } else {
+      line = pick(t.ow);
+      face = 'wide';
+      feel = 'thrown';
+    }
+    if (feel && bond.feeling !== 'angry') bond.feel(feel);
+    panel.say({ kind: 'info', face, line, hold: 3800 });
+  };
+  // you said sorry in her chat: she lets it go (and lets you pick her up again)
+  bond.onCalm = () => {
+    jealousy.forgive();
+    capri.refuseUntil = 0;
+  };
+  capri.onDodge = () => panel.say({ kind: 'info', face: 'smug', line: pick(brain.t.thrown.dodge), hold: 2500 });
+
+  // Petted (your pointer back and forth over her mane): she purrs, says something now and then
+  // (shy before she's attached to you), and it brings you a little closer. Too long and she's had
+  // enough: a zap at your pointer.
+  let petTalk = 0;
+  capri.onPet = (phase) => {
+    const t = brain.t.pet;
+    const quiet = !chat.open && (!panel.visible || ['idle', 'info'].includes(panel.current?.kind));
+    if (phase === 'start') {
+      bond.add('pet', 1);
+      // Hovering the avatar is a visual interaction only; it must never become a conversational mood or touch claim.
+      const now = performance.now();
+      if (quiet && now - petTalk > 90000) {
+        petTalk = now;
+        const attached = bond.stage >= 2;
+        panel.say({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(attached ? t.high : t.low), hold: 3000 });
+      }
+    } else if (phase === 'enough') {
+      if (quiet) panel.say({ kind: 'info', face: 'many', line: pick(t.enough), hold: 3000 });
+      if (!mouse || !capri.zap(mouse.x, mouse.y)) capri.perform('huff', capri.towardCenter());
+    }
+  };
+
+  // A new stage with you: her minds come out to look at you, and she says so, the sync bar under it.
+  // At a quiet moment, so it isn't missed.
+  let newStage = 0;
+  bond.onStage = (stage) => {
+    newStage = stage;
+    capri.fondness = stage;
+  };
+  const quiet = () => !capri.busy && !capri.act && !capri.dragging && !capri.stowed && !capri.dormant && !capri.hidden
+    && capri.mode !== 'alert' && !chat.open && !guide.running && !panel.visible && ['stand', 'sit'].includes(capri.stance);
+  setInterval(async () => {
+    if (!newStage || !quiet()) return;
+    const stage = newStage;
+    newStage = 0;
+    const up = brain.t.bond.up[stage];
+    if (!['angry', 'sulk'].includes(bond.feeling)) bond.feel('happy', { percent: bond.percent });
+    voice.play('star');
+    await capri.perform('split');
+    capri.perform('hop');
+    panel.say({
+      kind: 'done', badge: `${brain.t.state.info} ${bond.percent}%`, face: stage >= 3 ? 'laugh' : 'look',
+      line: fmt(up.line, { percent: bond.percent }), quote: up.quote, progress: bond.percent / 100, hold: 9000,
+    });
+  }, 3000);
+  // time spent together: a little sync for every ten minutes you're at your PC with her out
+  setInterval(() => {
+    if (performance.now() - lastMove < 10 * 60 * 1000 && !capri.stowed) bond.add('time', 1);
+  }, 10 * 60 * 1000);
+  // back at your PC after a while: once she's attached to you, she's glad to see you
+  onBack = () => {
+    if (bond.stage < 2 || capri.stowed) return;
+    capri.wake();
+    setTimeout(() => {
+      if (!quiet()) return;
+      capri.perform('hop');
+      panel.say({ kind: 'idle', face: 'look', line: pick(brain.t.bond.back), hold: 3500 });
+    }, 700);
+  };
+
+  // A reminder due: she comes and finds you (on whichever screen you're on), and holds it up until
+  // you say it's done or ask for ten more minutes. One that came due while she was off, she brings
+  // up when she's back. Talking with her, it comes in the chat.
+  const startedAt = Date.now();
+  const remind = async (r) => {
+    const t = brain.t.remind;
+    const time = clock(r.at, brain.lang);
+    const missed = r.at < startedAt - 60000;
+    const line = missed
+      ? fmt(r.text ? t.missed : t.missedBare, { text: r.text, time })
+      : fmt(pick(r.text ? t.now : t.nowBare), { text: r.text });
+    let answered = false;
+    const onAction = (id) => {
+      answered = true;
+      if (id === 'snooze') {
+        reminders.snooze(r.id, SNOOZE_MS);
+        panel.setActions([]);
+        if (chat.open) chat.interject(t.snoozed, [], null);
+        else panel.say({ kind: 'info', face: 'smug', line: t.snoozed, hold: 2500 });
+        return;
+      }
+      reminders.remove(r.id);
+      bond.add('remind', 2);
+      panel.setActions([]);
+      if (chat.open) chat.interject(pick(t.doneLine), [], null);
+      else panel.say({ kind: 'info', face: 'smug', line: pick(t.doneLine), hold: 2500 });
+    };
+    const actions = [{ id: 'done', label: t.done, primary: true }, { id: 'snooze', label: t.snooze }];
+    voice.play('remind');
+    if (liveCfg.speakReminders !== false && liveCfg.voiceOn) vc.comment(line);
+    for (let i = 0; chat.open && chat.turn && i < 60; i++) await wait(500); // her answer first
+    if (chat.open && chat.interject(line, actions, onAction, { speak: false })) {
+      // read in the chat: closed (or talked over) without a button, it counts as seen
+      while (!answered && chat.open) await wait(1000);
+      if (!answered) reminders.remove(r.id);
+      return;
+    }
+    if (capri.stowed) {
+      host.setConfig({ visible: true });
+      await capri.unstow();
+    }
+    capri.wake();
+    await until(() => !capri.busy && !capri.dragging, 8000);
+    await capri.toPointer(await host.cursor().catch(() => null));
+    capri.perform('hop');
+    const shownAt = performance.now();
+    const shown = panel.say({
+      kind: 'remind', face: 'look', line, quote: missed ? '' : fmt(t.asked, { time }), actions, onAction, hold: null,
+      // closed without an answer: seen, if it was up long enough to read; else back in a couple of minutes
+      onLeave: () => {
+        if (answered) return;
+        if (performance.now() - shownAt > 2500) reminders.remove(r.id);
+        else reminders.snooze(r.id, 2 * 60 * 1000);
+      },
+    });
+    if (!shown) reminders.snooze(r.id, 60 * 1000); // something more important on: in a minute
+  };
+  reminders.onDue = (r) => remind(r).catch((err) => {
+    console.error('[capri] reminder', err);
+    reminders.snooze(r.id, 60 * 1000);
+  });
+  // the first Claude Code event that ever reaches her: so you know it worked
+  brain.linked = config.linked;
+  brain.watching = config.claude !== false;
+  brain.onLinked = () => {
+    host.setConfig({ linked: true, welcomed: true });
+    voice.play('hello');
+    capri.perform('hop');
+    panel.say({ kind: 'done', badge: 'LINK', line: brain.t.welcome.linked, hold: 6000 });
+  };
+
+  // she hangs while her brain thinks for a while: white eyes, no green (capri.setDazed)
+  const chatBusy = panel.setChatBusy.bind(panel);
+  panel.setChatBusy = (busy) => { chatBusy(busy); capri.setDazed(Boolean(busy)); };
+
+  // what's in here, for --dev scripts (debug route `eval`)
+  window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, commentary, vc, host, screens: () => screens };
+
+  host.onClaudeEvent((evt) => brain.handle(evt));
+  host.onWindows((data) => {
+    capri.setWindows(data);
+    brain.onWindows(data);
+    jealousy.onWindows(data);
+    pc.onWindows(data);
+    commentary.onWindows(data);
+  });
+  host.onFilesChanged?.((ev) => pc.onFiles(ev));
+  // the windows as they are now: the watcher only speaks again when something changes
+  host.windowsNow().then((data) => data && capri.setWindows(data));
+
+  // her window resized, or moved to another screen (whose pixels may be another size)
+  let dpr = window.devicePixelRatio;
+  const applySize = ({ width, height, gap = 0 }) => {
+    floorGap = gap;
+    fx.resize(width, height);
+    chip.place(width, height - gap);
+    capri.setView(width, height, height - gap);
+    if (window.devicePixelRatio !== dpr) {
+      dpr = window.devicePixelRatio;
+      capri.setScale(capri.scale); // her drawing redone at the new screen's pixels
+    }
+  };
+
+  // Your screens. She goes from one to the other through their shared edge (thrown, or jumping
+  // over to follow you), else in her column of light. `screens`: { current, origin (her window's
+  // corner), list: [{ id, x, y, w, h }] }, all in the desktop's coordinates.
+  let screens = await host.screens().catch(() => null);
+  const refreshScreens = async () => {
+    screens = await host.screens().catch(() => screens);
+  };
+  host.onResize((size) => { applySize(size); refreshScreens(); });
+  // the screen right past one side of hers (-1 left, 1 right), at height y of her window, if any
+  const beyond = (side, y) => {
+    const here = screens?.list.find((d) => d.id === screens.current);
+    if (!here) return null;
+    const gy = screens.origin.y + y;
+    return screens.list.find((d) => d.id !== here.id && gy >= d.y && gy < d.y + d.h
+      && (side > 0 ? Math.abs(d.x - (here.x + here.w)) <= 2 : Math.abs(d.x + d.w - here.x) <= 2)) || null;
+  };
+  const moveTo = async (id) => {
+    const res = await host.moveScreen(id);
+    if (!res) return null;
+    screens = { ...screens, current: id, origin: res.origin };
+    applySize(res);
+    return res;
+  };
+  // (v57) her window carried over to another screen with her sitting on it: her own window goes to that screen (the one
+  // under that point of hers); resolves with the windows' list from there ({ data }), or false: no screen there.
+  capri.onLedgeCross = async (at) => {
+    if (!screens || screens.list.length < 2) await refreshScreens();
+    if (!screens || screens.list.length < 2) return false;
+    const gx = screens.origin.x + at.x, gy = screens.origin.y + at.y;
+    const inside = (d, x, y) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h;
+    let there = screens.list.find((d) => d.id !== screens.current && inside(d, gx, gy));
+    // past the top or bottom of that screen (it's offset): the one beside it, at any height
+    if (!there) {
+      const here = screens.list.find((d) => d.id === screens.current);
+      const side = here && (gx >= here.x + here.w ? 1 : gx < here.x ? -1 : 0);
+      there = side ? screens.list.find((d) => d.id !== screens.current && (side > 0 ? d.x >= here.x + here.w - 2 : d.x + d.w <= here.x + 2)) : null;
+    }
+    if (!there) return false;
+    const res = await moveTo(there.id);
+    if (!res) return false;
+    return { data: await host.windowsNow().catch(() => null) }; // the list as seen from there
+  };
+  capri.canCross = (side, y) => Boolean(beyond(side, y)) || (capri.flight?.kind === 'leap' && Boolean(screens?.list.some((d) => d.id === capri.leapTargetId)));
+  capri.onCross = async (side, at) => {
+    const there = (capri.flight?.kind === 'leap' && screens?.list.find((d) => d.id === capri.leapTargetId)) || beyond(side, at.y);
+    if (!there) return null;
+    capri.leapTargetId = null;
+    const gy = screens.origin.y + at.y;
+    const res = await moveTo(there.id);
+    return res && { y: gy - res.origin.y };
+  };
+  capri.onScreenOf = (cursor) => capri.jumpScreen(async () => {
+    await moveTo(cursor.display);
+    return host.cursor();
+  }, { toPointer: true });
+  // To another screen through her original teleport effects.
+  const goToScreen = async (id, toPointer = false) => {
+    if (!screens || id === screens.current) return;
+    if (toPointer) {
+      const route = jumpRoute(screens, id, capri.pos.y);
+      if (route) {
+        capri.leapTargetId = id;
+        if (await capri.leapTo(route.side, { throughY: route.throughY })) return;
+        capri.leapTargetId = null;
+      }
+    }
+    await capri.jumpScreen(async () => {
+      await moveTo(id);
+      return host.cursor();
+    }, { toPointer });
+  };
+  // The pointer on another of your screens for a few seconds: she follows you there, when she's
+  // free to (not in the middle of something, not asleep, not put away).
+  let followOn = config.follow !== false;
+  follow = createScreenFollower({
+    screens: () => screens, enabled: () => followOn, checks: FOLLOW_AFTER,
+    canMove: () => !capri.busy && !capri.dragging && !capri.stowed && !capri.dormant && !capri.hidden
+      && !capri.act && !capri.pointing && ['stand', 'sit'].includes(capri.stance)
+      && capri.mode !== 'sleep' && capri.mode !== 'alert' && !guide.running,
+    move: (id) => goToScreen(id, true),
+    onError: (error) => console.warn('[capri] screen transition:', error),
+  });
+  window.addEventListener('resize', () => {
+    fx.resize(innerWidth, innerHeight);
+    chip.place(innerWidth, innerHeight - floorGap);
+    capri.setView(innerWidth, innerHeight, innerHeight - floorGap);
+  });
+
+  let liveCfg = config; // (v59) the config as it is now (her voice's language for its test line)
+  const cfg0 = () => liveCfg;
+  let lastDvdLine = '';
+  const dvdLines = [
+    'Это мне что-то напоминает…',
+    'Ну всё. Теперь ждём попадания точно в угол.',
+    'Заставка DVD? Нет, это мой новый маршрут.',
+    'Если попаду ровно в угол — загадывай желание.',
+    'Кажется, я вспомнила, чем занимались телевизоры до интернета.',
+  ];
+  host.onConfig((cfg) => {
+    const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
+    liveCfg = cfg;
+    chip.dvd = Boolean(cfg.miniDvd);
+    chip.uyu = Boolean(cfg.miniUyu);
+    panel.setWebSearch(cfg.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), cfg.lang);
+    panel.setEffort(cfg.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), cfg.lang);
+    stowedTalk = cfg.stowedTalk || 'talk';
+    voice.configure(sounds(cfg));
+    jealousy.enabled = cfg.jealous !== false;
+    jealousy.closePages = cfg.closePages !== false;
+    followOn = cfg.follow !== false;
+    look.configure(cfg);
+    vc.configure(cfg);
+    if (dvdStarted && stowedTalk !== 'quiet') {
+      lastDvdLine = pick(dvdLines.filter(line => line !== lastDvdLine));
+      chat.scripted(lastDvdLine, 'smug');
+    }
+    pc.enabled = cfg.pcReact !== false;
+    pc.winErrors = cfg.winErrors !== false;
+    commentary.configure(cfg);
+    wantsOut = cfg.visible !== false;
+    reminders.sync(cfg.reminders); // one may have been cancelled from her menu
+    capri.wander = cfg.wander;
+    capri.possessWindows = cfg.possess;
+    capri.restOn = cfg.rest || 'auto';
+    applyMotion(cfg.motion);
+    applyTheme(cfg.theme);
+    applyFps(cfg.fps);
+    if ((cfg.claude === false && brain.watching) || cfg.assistant !== brain.assistant) {
+      guide.answer(null);
+      panel.hide();
+      capri.stopPointing();
+      brain.replyFor = null;
+      brain.linked = cfg.linked;
+      // no longer watching Claude Code: whatever it was in the middle of is no business of hers
+      brain.sessions.clear();
+      panel.setTicker(null);
+      if (capri.mode === 'work' || capri.mode === 'alert') capri.setMode('idle');
+    }
+    brain.watching = cfg.claude !== false;
+    brain.custom = mine(cfg);
+    chat.configure(cfg);
+    brain.assistant = cfg.assistant;
+    panel.labels = linesFor(cfg.lang, cfg.assistant);
+    if (cfg.scale !== capri.scale) capri.setScale(cfg.scale);
+    if (cfg.lang !== brain.lang) {
+      brain.lang = cfg.lang;
+      panel.labels = linesFor(cfg.lang, cfg.assistant);
+      document.documentElement.lang = cfg.lang;
+    }
+  });
+
+  host.onCommand(async (cmd) => {
+    const t = brain.t;
+    switch (cmd.name) {
+      case 'agentTaskStarted': vc.stopTalking(); break;
+      case 'lookFx': // she looks at your screen with your message (main.js, eyes): her eyes and the scanline on it
+        if (!capri.hidden && !capri.stowed) look.effect();
+        break;
+      case 'winError': // (v82) Windows reported trouble (a crash, a hang, a blue screen): winerrors.js
+        pc.onWinError(cmd);
+        break;
+      case 'music': // music playing on the PC (main.js, music.js): green notes over her head
+        capri.music = Boolean(cmd.playing);
+        pc.onMusic(cmd); // a word about the song that just started (songs.js)
+        break;
+      case 'teleport':
+        capri.teleport(capri.spot('random'));
+        break;
+      case 'stop': chat.stop(); vc.dictate(null); break;
+      case 'actionBolt':
+        if(liveCfg.motion==='reduced' || (liveCfg.motion!=='full' && matchMedia('(prefers-reduced-motion: reduce)').matches))break;
+      case 'convertBolt': { // (v108) a converted file came out there: her lightning strikes the spot
+        const at = { x: Number(cmd.x) || 0, y: Number(cmd.y) || 0 };
+        if (!capri.hidden && !capri.stowed) { const h = capri.head(); fx.travel({ x: h.x, y: h.top + 20 }, at, { life: 160, reach: 70, sharp: true }); }
+        setTimeout(() => {
+          fx.strike(at.x, at.y, { reach: 120, count: 4, life: 300, inward: true, width: 1.3 });
+          voice.play('bolt');
+        }, capri.hidden || capri.stowed ? 0 : 140);
+        break;
+      }
+      case 'dictate': // (v95) Ctrl+Alt+D: what you say is typed into the window in front (again: off)
+        // (v96) …or from the Mainframe's Chat tab: { where: 'mf' } on, { where: null } off
+        if ('where' in cmd) vc.dictate(cmd.where === 'mf' ? 'mf' : null);
+        else if (vc.dictating) vc.dictate(null); else vc.dictate('pc');
+        break;
+      case 'status':
+        brain.status();
+        break;
+      case 'customize': // "Make her yours" in her menu
+        custom.open();
+        break;
+      case 'setupChat': // "Set it up with her" in her menu's AI model
+        setup.chat();
+        break;
+      case 'setupKey': // "API key or address" in her menu's AI model, or a service picked there that needs one
+        setup.key();
+        break;
+      case 'setupFree': // --dev: Claude Code (or Codex) through Ollama
+        setup.free();
+        break;
+      case 'setupStep': // --dev: one step of her setup on its own (pickModel, pull, pickKeyed, address…)
+        guide.scene(() => setup[cmd.step]?.(...(cmd.args || [])));
+        break;
+      case 'look': // "Look at my screen" in her menu: once, now
+        look.once();
+        break;
+      case 'goScreen': // a screen picked in her menu: she goes there
+        goToScreen(cmd.id);
+        break;
+      case 'screens': // a screen plugged in, unplugged or moved
+        refreshScreens();
+        break;
+      case 'remindIn': // --dev: a reminder `ms` from now
+        reminders.add(Date.now() + (cmd.ms ?? 3000), cmd.text ?? '');
+        break;
+      case 'bond': // --dev: sync points from a source (as if earned)
+        bond.add(cmd.source || 'chat', cmd.n || 1);
+        break;
+      case 'rearmed': // a new mouse hook (main.js): click-through until the pointer comes over her again
+        mouse = null;
+        refreshHit();
+        break;
+      case 'rearm': // --dev: as if she'd noticed the pointer no longer reaches her
+        host.rearm();
+        break;
+      case 'loseGl': { // --dev: as if the GPU had been reset (waking from sleep): she goes, then comes back
+        const lose = capri.sprite.gl.getExtension('WEBGL_lose_context');
+        lose?.loseContext();
+        setTimeout(() => lose?.restoreContext(), cmd.ms ?? 1500);
+        break;
+      }
+      case 'answer': { // --dev: as if that button of her panel had been clicked (her chat's too)
+        const button = document.querySelector(`.panel__action[data-id="${CSS.escape(cmd.id)}"]`);
+        if (button) button.click();
+        else guide.answer(cmd.id);
+        break;
+      }
+      case 'assistantChanged': // Claude Code, Codex or Antigravity, picked in her menu
+        guide.welcome();
+        break;
+      case 'forget': // "Forget our conversations" in her menu, maybe with her chat open
+        chat.history = [];
+        break;
+      case 'chatThread':
+        if (chat.open) chat.close();
+        chat.history = await host.chatMemory().catch(() => []);
+        chat.summary = await host.chatSummary().catch(() => null);
+        chat.earlier = [];
+        break;
+      case 'voiceTest': { // (v59) her Mainframe › Voice › Try: a line said aloud, even with her voice off
+        const ru = (cfg0().voiceLang === 'ru') || (cfg0().voiceLang !== 'en' && brain.lang === 'ru');
+        vc.speaker.say(ru ? 'Привет! Это мой голос. Ну как тебе, а?' : 'Hi! This is my voice. So, what do you think?', 'joy', { force: true });
+        break;
+      }
+      case 'chat': // "Talk to her" in her menu
+        chat.start();
+        break;
+      case 'chatSend': // a message from the Mainframe's Chat tab: answered in her panel too
+        chat.sendFromOutside(String(cmd.text || ''), Array.isArray(cmd.files) ? cmd.files : []);
+        break;
+      case 'report': // "Mission report" in her menu
+        if (capri.stowed) {
+          host.setConfig({ visible: true });
+          await capri.unstow();
+        }
+        capri.wake();
+        if (brain.report()) capri.perform('curious', capri.towardCenter());
+        break;
+      case 'fakeClaude': { // --dev: the topmost window (the test window) is where a prompt was typed, and you're elsewhere
+        const win = capri.windows.wins[0];
+        if (win) {
+          brain.sessions.set('dev', { id: 'dev', project: 'dev', taskStart: Date.now(), count: 0, files: new Set(), log: [], working: true, waiting: false, window: win.id, seen: Date.now() });
+          capri.windows = { ...capri.windows, fg: -1 };
+        }
+        break;
+      }
+      case 'guide': // --dev: one topic of her guide (welcome, menu, connect, icon, claude, folder)
+        if (cmd.topic === 'welcome') guide.welcome();
+        else if (typeof guide[cmd.topic] === 'function') guide.scene(() => guide[cmd.topic]());
+        break;
+      case 'farewell': // quitting (main.js): she flies off in her lightning first, then the app closes
+        panel.hide();
+        // (v95) her part never holds the closing up: 3 s at most, then whatever's left of her goes and the red comes
+        try {
+          await Promise.race([
+            capri.farewell({ redScreen: () => host.farewellRed?.({ still: reducedMotion.matches }) }),
+            wait(3500).then(() => { if (capri.redOn) return; capri.root.hidden = true; capri.p.alpha = 0; voice.play('possess'); }),
+          ]);
+        } catch { /* the red still runs if her pose fails */ }
+        try { await host.farewellRed?.({ still: reducedMotion.matches }); } catch { /* timeout in main.js still closes */ }
+        host.farewellDone?.();
+        break;
+      case 'toggleStow':
+        if (capri.stowed) capri.unstow();
+        else capri.stow();
+        break;
+      case 'stow': // Ctrl+Alt+C: into her biochip, or back out
+        if (cmd.on) capri.stow();
+        else capri.unstow();
+        break;
+      case 'setupProgress': { // her own setup at launch (main.js autoSetup): how far along, over her head
+        const ru = document.documentElement.lang === 'ru' || brain.lang === 'ru';
+        if (cmd.done) {
+          panel.setTicker(null);
+          panel.say({ kind: 'done', line: ru ? 'Всё скачано: мозг и уши на месте. Можно говорить!' : 'All set: my brain and ears are here. Talk to me!', hold: 8000 });
+        } else if (cmd.error) {
+          panel.setTicker(null);
+          panel.say({ kind: 'error', line: ru ? `Не докачалось (${cmd.error}). Продолжу при следующем запуске.` : `Download stopped (${cmd.error}). I'll go on at the next launch.`, hold: 9000 });
+        } else {
+          const what = cmd.phase === 'unpack' ? (ru ? 'распаковываю' : 'unpacking') : `${cmd.pct}%`;
+          panel.setTicker({ verb: ru ? `Скачиваю ${cmd.step}/${cmd.steps}` : `Downloading ${cmd.step}/${cmd.steps}`, target: `${cmd.item} · ${what}`, thinking: true });
+        }
+        break;
+      }
+      case 'hooks':
+        if (cmd.ok) panel.say({ kind: 'info', line: cmd.action === 'install' ? t.hooksOk : t.hooksRemoved, hold: 6000 });
+        else panel.say({ kind: 'error', line: fmt(t.hooksFail, { error: cmd.error }), hold: 9000 });
+        break;
+      // --dev helpers
+      case 'intro': // her intro again, as when she starts (still: as with Windows' animations off)
+        panel.hide();
+        await capri.intro(capri.spot('post'), cmd.still ? { still: true } : {});
+        releaseSplash(fx);
+        break;
+      case 'pose':
+        capri.debug = cmd.params || null;
+        if (cmd.still) capri.nextMove = capri.nextGaze = Infinity; // no wandering off mid-test
+        if (cmd.hush) {
+          panel.setTicker(null);
+          panel.hide();
+        }
+        if (cmd.scale) capri.setScale(cmd.scale);
+        if (cmd.stance) capri.setStance(cmd.stance, cmd);
+        if (cmd.at) capri.pos = cmd.at;
+        if (cmd.facing) capri.facing = cmd.facing;
+        capri.drawFrame();
+        break;
+      case 'config': // a setting, as if changed from her menu
+        host.setConfig(cmd.patch || {});
+        break;
+      case 'focus': // as if window `fg` had come to the front
+        capri.windows = { ...capri.windows, fg: cmd.fg };
+        brain.onWindows(capri.windows);
+        break;
+      case 'freeze':
+        capri.hidden = Boolean(cmd.on);
+        break;
+      case 'act':
+        // behaviours by method name (gaze, celebrate, hurt, shed, peek, fall, wanderStep...) or acts by name
+        if (cmd.act === 'sit') {
+          // pile: n-th window she could sit on from the top of the pile (0: the --dev test window
+          // opened last), instead of the usual choice
+          const top = cmd.pile !== undefined && capri.windows.wins.filter((w) => capri.canSit(w))[cmd.pile];
+          const seat = top ? { win: top, dx: top.w * 0.4 } : capri.pickSeat();
+          if (seat) capri.sitOn(seat);
+        } else if (typeof capri[cmd.act] === 'function') capri[cmd.act](...(cmd.args || []));
+        else capri.perform(cmd.act, cmd.dir || 0);
+        break;
+      default:
+        break;
+    }
+  });
+
+  // entrance: her face big in the corner says hi, then she dives down to her spot
+  // (put away last time: she starts in her biochip)
+  // A saved hidden state stays hidden after restart.
+  if (config.visible === false) {
+    await wait(INTRO_DELAY_MS);
+    await capri.introStowed();
+  } else if (intro) {
+    // (v55) a moment after she starts, not during: invisible till then
+    capri.busy = true; // nothing moves her meanwhile
+    await wait(INTRO_DELAY_MS);
+    capri.p.alpha = 0;
+    capri.drawFrame(); // (v56) her canvas cleared before it's shown: never her last drawing for a frame
+    capri.hidden = false;
+    capri.root.hidden = false;
+    await capri.intro(capri.spot('post'));
+  }
+  else {
+    capri.p.alpha = 0;
+    capri.drawFrame();
+    capri.hidden = false;
+    capri.root.hidden = false;
+    await capri.materialize(capri.spot('post'));
+  }
+  releaseSplash(fx); // (v54) played (or not needed): its big drawings let go of
+  // Windows has its animations off and she's following it: she barely moves. The first time, she
+  // says so and asks whether to move anyway (her menu › Animations changes it later).
+  if (reducedMotion.setting === 'auto' && reducedMotion.system && !config.motionAsked) {
+    const m = brain.t.motion;
+    await new Promise((done) => {
+      const asked = panel.say({
+        kind: 'info',
+        face: 'aside',
+        guide: true,
+        line: m.line,
+        quote: m.quote,
+        actions: [{ id: 'full', label: m.full, primary: true }, { id: 'reduced', label: m.still }],
+        onAction: (id) => {
+          host.setConfig({ motion: id, motionAsked: true });
+          panel.hide();
+          if (id === 'full') capri.perform('hop');
+        },
+        onLeave: done,
+        hold: null,
+      });
+      if (!asked) done();
+    });
+  }
+  const hooks = await host.hooksStatus();
+  // her welcome: the first time, or while she's meant to watch Claude Code and isn't plugged into it
+  if (!config.welcomed || (config.claude && !hooks.installed)) guide.welcome();
+  else panel.say({ kind: 'info', line: brain.onlineLine(), hold: 4000 });
+
+  // In the evening, after a real day's work, she brings you her report card once, on her own,
+  // at a quiet moment.
+  setInterval(() => {
+    const day = mission.day;
+    const quiet = !brain.busySessions.length && !panel.visible && !guide.running && !capri.busy && !capri.act;
+    if (new Date().getHours() < 18 || day.reported || day.missions < 3 || !quiet) return;
+    if (capri.stowed || capri.dormant || capri.mode === 'sleep') return;
+    if (brain.report()) {
+      mission.markReported();
+      capri.perform('curious', capri.towardCenter());
+    }
+  }, 60000);
+}
+
+boot().catch((err) => {
+  console.error('[capri] boot failed', err);
+  // A file she needs (an image, a font) didn't load in time: fresh off a zip, antivirus can still be scanning
+  // her folder for a moment. Without this she'd sit in the tray forever with nothing behind it and no sign why.
+  // Tried a few times, further apart; her own window's crash handler (main.js) catches the rest.
+  const tries = Number(sessionStorage.getItem('capri-boot-tries') || 0);
+  if (tries < 4) {
+    sessionStorage.setItem('capri-boot-tries', String(tries + 1));
+    setTimeout(() => location.reload(), 1500 * 2 ** tries);
+  }
+});

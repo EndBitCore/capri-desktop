@@ -1,0 +1,114 @@
+/* (v114) Her converter's wheel, made again: the game's matte red pie (light at its rim, deep toward the middle, cut by
+   thin dark seams), coming up smoothly with her lightning striking into it, glitching now and then like she does, the
+   slice under the pointer lifting out and lighting up. */
+:root { --red: #ff244d; --red-hi: #ff6279; --red-ink: #ffe8eb; --cyan: #55e9ef; --cyan-soft: #9cfaff; --seam: #080509; --core: #08070a;
+  --font: 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Agency FB', 'Arial Narrow', sans-serif;
+  --ease: cubic-bezier(.16, 1, .3, 1); }
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: var(--font); }
+.stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.disc { position: relative; width: 360px; height: 360px; opacity: 0; transform: translateY(-12px) scale(.96); will-change: transform, opacity; isolation: isolate; }
+.wheel { width: 100%; height: 100%; display: block; overflow: visible; }
+.monitor-state { position: absolute; z-index: 7; right: 15px; top: 12px; padding: 2px 5px; background: #11070bd9; color: #ff9aab; font: 800 7px var(--font); letter-spacing: .13em; }
+.red-drips { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+.red-drips i { position: absolute; top: 8%; width: 2px; height: 38%; background: linear-gradient(#ff174700,#ff1747aa 54%,#ff315c00); opacity: .65; transform: translateY(-20px); }
+.red-drips i:nth-child(1) { left: 6%; height: 58%; }.red-drips i:nth-child(2) { left: 16%; top: 20%; height: 51%; width: 1px; }.red-drips i:nth-child(3) { left: 31%; height: 70%; }
+.red-drips i:nth-child(4) { right: 28%; top: 17%; height: 64%; }.red-drips i:nth-child(5) { right: 12%; height: 72%; width: 1px; }.red-drips i:nth-child(6) { right: 3%; top: 29%; height: 53%; }
+.stage.on .red-drips i { animation: drip .45s steps(5,end) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.stage.off .red-drips i { animation: drip-out .24s steps(3,end) both; }
+@keyframes drip { 0% { opacity: 0; transform: translateY(-35px) scaleY(.3); } 45% { opacity: .9; } 100% { opacity: .55; transform: translateY(24px) scaleY(1); } }
+@keyframes drip-out { to { opacity: 0; transform: translateY(80px) scaleY(1.5); } }
+.crt-overlay { position: absolute; z-index: 5; inset: -13px; border-radius: 50%; pointer-events: none; opacity: .22; mix-blend-mode: screen; background: repeating-linear-gradient(0deg, transparent 0 3px, #ff315c26 4px, #05000355 5px); }
+.crt-overlay::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(180deg, transparent 0 44%, #ff315c1f 48%, #ff789033 50%, transparent 54%); transform: translateY(-70%); }
+.disc.sweep .crt-overlay::after { animation: monitor-sweep .7s steps(7,end) 1; }
+@keyframes monitor-sweep { from { transform: translateY(-70%); } to { transform: translateY(70%); } }
+.glitch-blocks { position: absolute; z-index: 6; inset: -8px; pointer-events: none; opacity: 0; }
+.glitch-blocks i { position: absolute; height: 5px; background: #ff1747; box-shadow: 11px 0 #35040e, -7px 0 #fff0f244; }
+.glitch-blocks i:nth-child(1) { top: 17%; left: 8%; width: 34%; }.glitch-blocks i:nth-child(2) { top: 39%; right: 2%; width: 25%; height: 2px; }
+.glitch-blocks i:nth-child(3) { top: 68%; left: 1%; width: 29%; height: 3px; }.glitch-blocks i:nth-child(4) { top: 84%; right: 13%; width: 39%; }
+.control-strip { position: absolute; left: 50%; bottom: 7px; width: 390px; min-height: 32px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 9px; color: #e9fdff; pointer-events: none; }
+.mode-chip { min-width: 92px; padding: 5px 9px 4px; border: 1px solid #ff315c; background: #10080de8; clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); color: #ff7388; font: 800 11px var(--font); letter-spacing: .12em; text-align: center; box-shadow: 0 0 8px #ff174733; }
+.page-dots { display: flex; gap: 4px; min-width: 24px; justify-content: center; }
+.page-dot { width: 5px; height: 5px; transform: rotate(45deg); border: 1px solid #ff887d; background: transparent; transition: transform .2s, background .2s, box-shadow .2s; }
+.page-dot.on { background: #ff887d; transform: rotate(45deg) scale(1.35); box-shadow: 0 0 7px #ff5f55; }
+.control-help { color: #ffd3cf; font: 700 10px var(--font); letter-spacing: .05em; text-shadow: 0 1px 3px #000; }
+.hud-tag { position: absolute; top: 50%; color: #ff4667c7; font: 800 8px var(--font); letter-spacing: .16em; text-shadow: 0 0 5px #ff174766; writing-mode: vertical-rl; }
+.hud-tag-left { left: -14px; transform: translateY(-50%) rotate(180deg); }
+.hud-tag-right { right: -14px; transform: translateY(-50%); }
+
+/* coming up: smooth, after her bolt hits the middle */
+.stage.on .disc { animation: d-in .32s var(--ease) forwards; }
+@keyframes d-in {
+  0% { opacity: 0; transform: translate(-9px,-12px) scale(.96); clip-path: inset(0 0 80% 0); }
+  28% { opacity: .8; transform: translate(7px,2px) scale(1.01); clip-path: inset(20% 0 42% 0); }
+  50% { opacity: .45; transform: translate(-3px,0); clip-path: inset(0 0 0 0); }
+  70% { opacity: 1; transform: translate(2px,0); }
+  100% { opacity: 1; transform: none; clip-path: none; }
+}
+/* going: smooth, a last flicker */
+.stage.off .disc { animation: d-out .26s cubic-bezier(.7, 0, .84, 0) forwards; }
+@keyframes d-out { 0% { opacity: 1; transform: none; } 25% { opacity: .7; transform: translateX(6px); clip-path: inset(0 0 38% 0); } 48% { opacity: 1; transform: translateX(-4px); clip-path: inset(47% 0 12% 0); } 70% { opacity: .5; clip-path: inset(0 0 0 0); } 100% { opacity: 0; transform: translateY(15px) scaleY(.92); clip-path: inset(100% 0 0 0); } }
+
+/* once up, it stays up: its coming-up animation never replays (after a glitch, say) */
+.stage.on .disc.up { animation: none; opacity: 1; transform: none; filter: none; }
+.stage.on .disc.up.bug { animation: bug .13s steps(1, end) 1 !important; }
+.stage.on .disc.up.turn { animation: page-turn .24s var(--ease) 1 !important; }
+@keyframes page-turn { 0% { opacity: .6; transform: translateX(-5px); } 45% { opacity: 1; transform: translateX(3px); } 100% { opacity: 1; transform: none; } }
+/* her bugs: now and then the whole wheel tears for a moment (a band pushed aside, red and cyan split apart) */
+.disc.bug { animation: bug .16s steps(1, end) 1 !important; opacity: 1; transform: none; }
+@keyframes bug {
+  0% { transform: translate(-8px,2px); clip-path: inset(0 0 71% 0); filter: drop-shadow(7px 0 #ff1747) drop-shadow(-3px 0 #73dbe388); }
+  20% { transform: translate(6px,-1px) skewX(-4deg); clip-path: inset(31% 0 38% 0); }
+  40% { transform: translate(-4px,1px); clip-path: inset(67% 0 12% 0); filter: drop-shadow(-6px 0 #ff1747) drop-shadow(3px 0 #73dbe366); }
+  60% { transform: translateX(3px); clip-path: inset(12% 0 57% 0); }
+  80% { transform: translateX(-1px); clip-path: none; filter: none; }
+  100% { transform: none; filter: none; }
+}
+.disc.bug .glitch-blocks { opacity: .9; animation: blocks-jump .16s steps(4,end); }
+@keyframes blocks-jump { 0% { transform: translateX(-19px); } 35% { transform: translateX(13px); } 70% { transform: translateX(-5px); } 100% { transform: none; } }
+
+.aura { fill: #ff1747; opacity: .2; }
+.signal-ring { fill: none; stroke: #ff315c; stroke-width: 2; stroke-dasharray: 30 14 3 18; opacity: .75; transform-origin: 220px 220px; animation: ring-signal 4.8s linear infinite; }
+@keyframes ring-signal { to { stroke-dashoffset: -65; } }
+.ticks line { stroke: #ff4566b5; stroke-width: 1.5; }
+.sector { opacity: 0; transform-origin: 220px 220px; transition: transform .16s var(--ease); }
+.stage.on .sector { animation: sector-load .38s steps(1,end) forwards; animation-delay: calc(25ms + var(--load) * 30ms); }
+@keyframes sector-load { 0% { opacity: 0; clip-path: inset(0 0 100% 0); } 24% { opacity: .55; clip-path: inset(0 0 58% 0); } 44% { opacity: .12; clip-path: inset(36% 0 28% 0); } 66% { opacity: .8; clip-path: inset(0 0 18% 0); } 82% { opacity: .4; clip-path: inset(0 0 0 0); } 100% { opacity: 1; clip-path: none; } }
+.sector path { fill: #16070c; stroke: #ff315c; stroke-width: 2.2; transition: fill .12s, stroke .12s; }
+.sector text { fill: #fffaf8; stroke: #2b0b0e; stroke-width: 3.5px; paint-order: stroke fill; font: 800 21px var(--font); letter-spacing: .04em; text-anchor: middle; dominant-baseline: middle; opacity: 1; transition: fill .15s; }
+.sector .sub { fill: #fff0e9; stroke: #2b0b0e; stroke-width: 2px; opacity: 1; font: 800 13px var(--font); letter-spacing: .06em; }
+.sector.action text:not(.sub) { font-size: 17px; letter-spacing: 0; }
+/* the slice under the pointer: lifts out a little and lights up */
+.sector.hot { transform: translate(var(--px), var(--py)) scale(1.018); }
+.sector.hot path { fill: #eb1244; stroke: #ffe2e8; stroke-width: 3.5; filter: drop-shadow(0 0 5px #ff315c); }
+.sector.hot text { fill: #fff; opacity: 1; }
+.sector.hot .sub { opacity: 1; fill: #16070b; stroke: none; }
+
+.core-bg { fill: var(--core); filter: drop-shadow(0 0 10px #000); }
+.core-ring { fill: none; stroke: #ff315c; stroke-width: 2.5; stroke-dasharray: 8 3 28 4; transform-origin: 220px 220px; transition: stroke .12s, stroke-width .12s; }
+.core-signal { fill: none; stroke: #ff9bac; stroke-width: 2; stroke-dasharray: 12 32 4 46; opacity: .85; animation: core-data 3.6s linear infinite; }
+@keyframes core-data { to { stroke-dashoffset: -94; } }
+.core.go .core-ring { stroke: #ff8294; stroke-width: 4; filter: none; }
+.core.cancel .core-ring { stroke: #7a2a28; }
+.progress { fill: none; stroke: var(--red-hi); stroke-width: 6; transform: rotate(-90deg); transform-origin: 220px 220px;
+  stroke-dasharray: 415; stroke-dashoffset: 415; opacity: 0; transition: stroke-dashoffset .3s ease-out, opacity .2s; }
+.working .progress { opacity: 1; }
+.check { fill: none; stroke: var(--red-hi); stroke-width: 9; stroke-linecap: square; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; filter: drop-shadow(0 0 8px #ff6a5c); }
+.done .check { opacity: 1; animation: draw .34s var(--ease) forwards; }
+.done .count, .done .hint, .done .hint2 { opacity: 0; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.count { fill: #fffaf8; font: 800 23px var(--font); letter-spacing: .02em; text-anchor: middle; }
+.hint { fill: #ff9a8c; font: 700 14px var(--font); text-anchor: middle; }
+.hint2 { fill: #fff0e9; font: 800 14px var(--font); letter-spacing: .04em; text-anchor: middle; }
+.failed .core-ring { stroke: #ff1446; stroke-width: 4; }
+.failed .count { fill: #ff6a5c; font-size: 17px; }
+.signal-noise { position: absolute; inset: 8px; overflow: hidden; pointer-events: none; opacity: 0; }
+.signal-noise i { position: absolute; left: 4%; right: 4%; height: 2px; background: #ff1747; box-shadow: 0 0 7px #ff1747; }
+.signal-noise i:nth-child(1) { top: 27%; }
+.signal-noise i:nth-child(2) { top: 54%; left: 18%; }
+.signal-noise i:nth-child(3) { top: 76%; right: 24%; }
+.disc.bug .signal-noise { opacity: .9; animation: noise-slice .13s steps(2,end); }
+@keyframes noise-slice { 0% { transform: translateX(-12px); } 50% { transform: translateX(9px); } 100% { transform: none; } }
+
+html[data-motion='reduced'] .disc, html[data-motion='reduced'] .sector { animation: none !important; opacity: 1; transform: none; }
+html[data-motion='reduced'] .crt-overlay::after, html[data-motion='reduced'] .glitch-blocks { animation: none !important; }
+html[data-motion='reduced'] .signal-ring, html[data-motion='reduced'] .core-signal { animation: none !important; }

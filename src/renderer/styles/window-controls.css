@@ -1,0 +1,24 @@
+.desktop-titlebar,.explorer-titlebar{display:flex;align-items:center;justify-content:space-between;height:42px;min-height:42px;padding:0 0 0 16px!important;background:linear-gradient(90deg,#32131f,#18101c);border-bottom:1px solid #713245;-webkit-app-region:drag;user-select:none}
+.desktop-titlebar strong,.explorer-titlebar strong{font:600 14px var(--cp-font);letter-spacing:1.7px;color:#e77585}.desktop-titlebar small,.explorer-titlebar strong span{font-size:10px;color:#987080;margin-left:7px;letter-spacing:1px}
+.window-controls,.explorer-titlebar>div{display:flex;align-self:stretch;align-items:stretch;gap:0;-webkit-app-region:no-drag}
+.window-controls button,.explorer-titlebar>div button{width:46px;height:41px;min-width:46px;display:grid;place-items:center;margin:0;padding:0!important;border:0!important;border-left:1px solid #4b263444!important;background:transparent;color:#ca9aaa;clip-path:none!important;border-radius:0;box-shadow:none!important;transition:background-color 120ms,color 120ms;-webkit-app-region:no-drag}
+.window-controls button:hover,.explorer-titlebar>div button:hover{background:#243740;color:#8ce9f2}.window-controls button:last-child:hover,.explorer-titlebar>div button:last-child:hover{background:#a93451;color:#fff}.window-controls .cp-icon,.explorer-titlebar>div .cp-icon{width:17px;height:17px;stroke-width:1.5}
+
+.window-capri-fx{position:absolute;inset:0;z-index:9999;pointer-events:none;width:100%;height:100%}
+
+.browser-frame::before,.explorer-frame::before{display:none!important}
+
+.window-departing{pointer-events:none!important}
+/* Shared, square rails also cover native dialogs and archive/treemap popovers. */
+::-webkit-scrollbar{width:8px!important;height:8px!important;background:#170d16}
+::-webkit-scrollbar-track{background:#170d16!important;border:1px solid #47212e;border-radius:0!important}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#773043,#d15069,#773043)!important;border:1px solid #ee7287!important;border-radius:0!important;box-shadow:inset 0 0 0 1px #481c2c}
+::-webkit-scrollbar-thumb:hover{background:#f45e7c!important;border-color:#ffa8ba!important}
+::-webkit-scrollbar-thumb:active{background:#80dce4!important;border-color:#b3f6fa!important}
+::-webkit-scrollbar-corner{background:#170d16!important}
+::-webkit-scrollbar-button{display:none!important}
+*{scrollbar-width:auto!important;scrollbar-color:auto!important}
+
+.window-energy-rim{position:absolute;inset:0;z-index:9997;pointer-events:none;clip-path:inherit;box-shadow:inset 0 0 0 1px #ff365b,inset 0 0 18px 2px #ff174455}
+
+.window-arrival-silhouette{position:absolute;inset:0;z-index:9998;pointer-events:none;background:radial-gradient(ellipse at center,#f8314b55 20%,#f62b48bb 100%);box-shadow:inset 0 0 65px 14px #ff173e;clip-path:inherit}

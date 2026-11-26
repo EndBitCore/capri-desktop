@@ -1,0 +1,223 @@
+/* Her Mainframe as Cyberpunk 2077's settings, in motion (cpfx.js draws the rest): rows lighting up as you pass
+   them, ◄ value ► selectors with pips, bars that fill, buttons swept with light, the screen opening from a line and
+   collapsing back into it, and now and then the signal failing: bands torn and inverted, colours split, a lag. */
+
+/* (the pointer stays Windows' own: a drawn one lagged behind the mouse and flickered back to the arrow) */
+
+/* ---- the screen itself: a slow bright band rolling down, a vignette, a faint flicker ---- */
+.cp-crt { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden;
+  background: radial-gradient(130% 95% at 50% 45%, transparent 62%, rgba(0, 0, 0, .38) 100%); }
+.cp-crt::before {
+  content: ''; position: absolute; left: 0; right: 0; height: 140px; top: -140px;
+  background: linear-gradient(180deg, transparent, rgba(255, 93, 85, .045) 45%, rgba(94, 246, 255, .03) 55%, transparent);
+  animation: cp-roll 7.5s linear infinite; will-change: transform;
+}
+.cp-crt::after {
+  content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .012);
+  animation: cp-flicker 4.2s steps(1, end) infinite;
+}
+@keyframes cp-roll { to { transform: translateY(calc(100vh + 140px)); } }
+@keyframes cp-flicker { 0%, 100% { opacity: 0; } 31% { opacity: 1; } 32% { opacity: 0; } 67% { opacity: .7; } 68% { opacity: 0; } 69% { opacity: 1; } 70% { opacity: 0; } }
+
+/* ---- the signal failing (cpfx.burst) ---- */
+.cp-noise { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.cp-noise i { position: absolute; left: -40px; right: -40px; transform: translateX(var(--dx, 0)); animation: cp-band .26s steps(1, end) forwards; }
+.cp-noise i.inv { backdrop-filter: invert(1) hue-rotate(160deg) saturate(1.6); }
+.cp-noise i.cy { background: rgba(94, 246, 255, .22); mix-blend-mode: screen; }
+.cp-noise i.rd { background: rgba(255, 93, 85, .28); mix-blend-mode: screen; backdrop-filter: blur(1px) brightness(1.6); }
+@keyframes cp-band {
+  0% { opacity: 1; transform: translateX(var(--dx, 0)); }
+  30% { opacity: 0; }
+  45% { opacity: 1; transform: translateX(calc(var(--dx, 0) * -.6)) scaleY(1.6); }
+  70% { opacity: .6; transform: translateX(calc(var(--dx, 0) * .3)); }
+  100% { opacity: 0; }
+}
+.frame.cp-glitching main, .frame.cp-glitching .tabs { animation: cp-lag .26s steps(1, end); }
+.frame.cp-glitching .foot { animation: cp-lag .26s steps(1, end) .05s; }
+@keyframes cp-lag {
+  0% { transform: translate(-4px, 0); }
+  18% { transform: translate(3px, 1px) skewX(-3deg); filter: none; }
+  34% { transform: translate(0, -1px); opacity: .55; }
+  48% { transform: translate(-2px, 0); opacity: 1; }
+  66% { transform: none; filter: none; }
+  82% { transform: translateX(1px); }
+  100% { transform: none; filter: none; opacity: 1; }
+}
+
+/* ---- opening: a line across the middle, then it opens (a stall or two, then smoothly); closing: back to it ---- */
+.frame.cp-boot { animation: cp-boot .62s both; }
+@keyframes cp-boot {
+  0% { clip-path: polygon(50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px)); filter: brightness(2.4); animation-timing-function: cubic-bezier(.2, .9, .2, 1); }
+  22% { clip-path: polygon(0 calc(50% - 1px), calc(100% - 22px) calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% + 1px), 22px calc(50% + 1px), 0 calc(50% + 1px)); filter: brightness(2); animation-timing-function: steps(1, end); }
+  30% { clip-path: polygon(0 34%, calc(100% - 22px) 34%, 100% 34%, 100% 66%, 22px 66%, 0 66%); filter: brightness(1.5) drop-shadow(-4px 0 #5ef6ff); animation-timing-function: steps(1, end); }
+  36% { clip-path: polygon(0 44%, calc(100% - 22px) 44%, 100% 44%, 100% 58%, 22px 58%, 0 58%); filter: brightness(1.2); animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+  100% { clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)); filter: none; }
+}
+.frame.cp-boot .scan { animation: glitch-scan .55s cubic-bezier(.4, 0, .2, 1) .14s both; background: linear-gradient(90deg, transparent, #5ef6ff 25%, #fff 50%, #5ef6ff 75%, transparent); box-shadow: 0 0 12px #5ef6ff; }
+.frame.cp-closing { animation: cp-close .17s cubic-bezier(.7, 0, .84, 0) forwards; pointer-events: none; }
+@keyframes cp-close {
+  0% { clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px)); filter: none; }
+  60% { clip-path: polygon(0 calc(50% - 1px), calc(100% - 22px) calc(50% - 1px), 100% calc(50% - 1px), 100% calc(50% + 1px), 22px calc(50% + 1px), 0 calc(50% + 1px)); filter: brightness(2); }
+  100% { clip-path: polygon(50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% - 1px), 50% calc(50% + 1px), 50% calc(50% + 1px), 50% calc(50% + 1px)); filter: brightness(3); }
+}
+
+/* ---- rows coming in, one after another: a flicker (the lag), then a smooth settle ---- */
+.cp-rise { animation: cp-rise .5s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i, 0) * 26ms); }
+@keyframes cp-rise {
+  0% { opacity: 0; transform: translateX(-16px); filter: drop-shadow(-3px 0 rgba(94, 246, 255, .7)); }
+  14% { opacity: .9; transform: translateX(-10px); }
+  20% { opacity: .15; }
+  28% { opacity: 1; transform: translateX(-5px); filter: drop-shadow(2px 0 rgba(255, 93, 85, .6)); }
+  34% { opacity: .5; }
+  42% { opacity: 1; filter: none; }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+section > h2::after { transform-origin: left center; }
+section > h2.cp-rise::after { animation: cp-line .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i, 0) * 26ms + .08s); }
+@keyframes cp-line { from { transform: scaleX(0); opacity: 0; } 30% { opacity: 1; } to { transform: scaleX(1); } }
+
+/* ---- rows: lit as you pass over them, a red bar at their edge ---- */
+.field, .switch, .radio { position: relative; isolation: isolate; }
+.field::before, .switch::before, .radio::before {
+  content: ''; position: absolute; inset: 0 -12px; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 93, 85, .17), rgba(255, 93, 85, .06) 55%, transparent 94%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  transform: scaleX(0); transform-origin: left center; opacity: 0;
+  transition: transform .34s cubic-bezier(.2, .9, .2, 1), opacity .18s;
+}
+.field::after, .switch::after {
+  content: ''; position: absolute; left: -12px; top: 50%; width: 3px; height: 0; pointer-events: none;
+  background: var(--cp-red); box-shadow: 0 0 8px var(--cp-red); transform: translateY(-50%);
+  transition: height .24s cubic-bezier(.2, .9, .2, 1);
+}
+.field:hover::before, .switch:hover::before, .radio:hover::before,
+.field:focus-within::before, .switch:focus-within::before, .radio:focus-visible::before { transform: scaleX(1); opacity: 1; }
+.field:hover::after, .switch:hover::after, .field:focus-within::after, .switch:focus-within::after { height: 72%; }
+.field > span, .switch b, .radio b { transition: color .18s, text-shadow .25s, letter-spacing .3s cubic-bezier(.2, .9, .2, 1); }
+.field:hover > span, .switch:hover b, .radio:hover b { color: #ffb4ac; text-shadow: 0 0 10px rgba(255, 93, 85, .45); letter-spacing: .03em; }
+.radio.on:hover b { color: #b9fbff; text-shadow: 0 0 10px rgba(94, 246, 255, .5); }
+.radio { transition: border-color .2s, background-color .2s; }
+.radio i { transition: transform .3s cubic-bezier(.2, 1.4, .3, 1), background-color .2s, box-shadow .25s; }
+.radio:hover i { transform: rotate(45deg) scale(1.25); border-color: var(--cp-red); }
+
+/* passing over a row: its words jolt for a frame or two */
+.cp-hit > span, .cp-hit > b { animation: cp-hit .24s steps(1, end); }
+@keyframes cp-hit {
+  0% { text-shadow: -2px 0 #5ef6ff, 2px 0 #ff5d55; transform: translateX(2px); }
+  25% { text-shadow: none; transform: none; opacity: .55; }
+  50% { opacity: 1; text-shadow: 1px 0 #5ef6ff; }
+  100% { text-shadow: 0 0 10px rgba(255, 93, 85, .45); transform: none; opacity: 1; }
+}
+.cp-hit > b, .cp-hit > span { display: inline-block; }
+
+/* a choice just picked: a cyan flash running across */
+.radio.cp-pick { animation: cp-pick .45s cubic-bezier(.16, 1, .3, 1); }
+@keyframes cp-pick {
+  0% { background-color: rgba(94, 246, 255, .35); box-shadow: inset 3px 0 0 #fff; }
+  12% { background-color: transparent; }
+  22% { background-color: rgba(94, 246, 255, .22); }
+  100% { background-color: transparent; box-shadow: none; }
+}
+
+/* OFF | ON: the light moves smoothly, a jolt as it flips */
+.switch .seg i { transition: background-color .22s, color .22s, border-color .22s, box-shadow .35s; }
+.switch.cp-flip .seg { animation: cp-flip .34s steps(1, end); }
+@keyframes cp-flip {
+  0% { filter: brightness(2.2) drop-shadow(-3px 0 #5ef6ff); transform: translateX(-2px); }
+  22% { filter: none; opacity: .45; transform: translateX(2px); }
+  40% { opacity: 1; filter: brightness(1.5) drop-shadow(2px 0 #ff5d55); transform: none; }
+  60%, 100% { filter: none; transform: none; opacity: 1; }
+}
+
+/* ---- buttons: light sweeps in from the left; pressed, they glitch ---- */
+main button:not(.cp-arr):not(.key), .foot button { transition: box-shadow .3s cubic-bezier(.2, .9, .2, 1), color .15s, border-color .15s, background-color .15s; box-shadow: inset 0 0 0 0 transparent; }
+main button:not(.cp-arr):not(.key):hover:not(:disabled) { box-shadow: inset 420px 0 0 0 rgba(255, 93, 85, .14); }
+main button.hot:hover:not(:disabled), main button.primary:hover:not(:disabled) { box-shadow: inset 420px 0 0 0 rgba(94, 246, 255, .14); }
+.foot button::before { transition: border-color .2s, box-shadow .25s, background-color .2s; }
+.foot button:hover:not(:disabled)::before { border-color: var(--cp-cyan); box-shadow: 0 0 10px rgba(94, 246, 255, .55); background: #12343a; }
+.cp-press { animation: cp-press .26s steps(1, end); }
+@keyframes cp-press {
+  0% { transform: translateX(2px); filter: brightness(1.8) drop-shadow(-2px 0 #5ef6ff); }
+  30% { transform: translateX(-1px); filter: none; opacity: .6; }
+  55% { transform: none; opacity: 1; filter: drop-shadow(1px 0 #ff5d55); }
+  100% { transform: none; filter: none; }
+}
+
+/* ---- ◄ value ►: the game's selectors, pips under them ---- */
+.cp-sel { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; min-width: 0; }
+.row > .cp-sel { flex: 1; }
+.cp-sel select { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; padding: 0 32px; background: var(--cp-cell); transition: border-color .2s, color .2s, background-color .2s; }
+.cp-sel:hover select { border-color: var(--cp-red-dim); background-color: #1a2327; }
+.cp-arr {
+  all: unset; grid-row: 1; z-index: 1; display: grid; place-items: center; align-self: stretch;
+  color: var(--cp-red); transition: color .15s, transform .2s cubic-bezier(.2, 1.4, .3, 1);
+}
+.cp-arr.l { grid-column: 1; } .cp-arr.r { grid-column: 3; }
+.cp-arr::before { content: ''; width: 7px; height: 11px; background: currentColor; }
+.cp-arr.l::before { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.cp-arr.r::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.cp-arr:hover { color: var(--cp-cyan); filter: drop-shadow(0 0 4px var(--cp-cyan)); }
+.cp-arr.l:hover { transform: translateX(-2px); } .cp-arr.r:hover { transform: translateX(2px); }
+.cp-arr.l:active { transform: translateX(-5px) scale(.85); } .cp-arr.r:active { transform: translateX(5px) scale(.85); }
+.cp-sel.is-off { opacity: .5; } .cp-sel.is-off .cp-arr { pointer-events: none; }
+.cp-pips { grid-column: 1 / -1; display: none; justify-content: center; gap: 4px; padding-top: 4px; }
+.cp-sel.has-pips .cp-pips { display: flex; }
+.cp-pips i { width: 16px; height: 3px; background: rgba(255, 93, 85, .22); transition: background-color .25s, box-shadow .3s, transform .3s cubic-bezier(.2, 1.4, .3, 1); }
+.cp-pips i.on { background: var(--cp-red); box-shadow: 0 0 6px var(--cp-red); transform: scaleY(1.5); }
+.cp-sel.cp-slide select { animation: cp-slide .3s cubic-bezier(.16, 1, .3, 1); }
+@keyframes cp-slide {
+  0% { text-indent: calc(var(--sdir, 1) * 46px); color: transparent; }
+  15% { color: #5ef6ff; text-indent: calc(var(--sdir, 1) * 30px); }
+  25% { color: rgba(255, 217, 212, .3); }
+  40% { color: #ffd9d4; }
+  100% { text-indent: 0; color: #ffd9d4; }
+}
+
+/* ---- bars: filled up to their value, with the game's notches ---- */
+input[type='range']::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(90deg, rgba(255, 93, 85, .32) 0 var(--fill, 0%), transparent var(--fill, 0%)),
+    repeating-linear-gradient(90deg, transparent 0 9px, rgba(0, 0, 0, .35) 9px 11px),
+    var(--cp-cell);
+}
+input[type='range']::-webkit-slider-thumb { transition: background-color .15s, box-shadow .25s; }
+input[type='range']:hover::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb { box-shadow: 0 0 16px #ff5d55, 0 0 4px #fff; }
+
+/* text fields: a cyan line under them when you type */
+input[type='text'], input[type='password'], textarea { transition: border-color .2s, box-shadow .3s; }
+input[type='text']:focus, input[type='password']:focus, textarea:focus { box-shadow: inset 0 -2px 0 var(--cp-cyan), 0 0 14px rgba(94, 246, 255, .12); }
+
+/* the tabs: a soft glow follows the pointer over them */
+.tabs button.tab { transition: color .18s, text-shadow .25s, transform .3s cubic-bezier(.2, .9, .2, 1); }
+.tabs button.key { transition: border-color .2s, background-color .2s, box-shadow .25s, transform .2s; }
+.tabs button.key:hover { box-shadow: 0 0 10px rgba(94, 246, 255, .5); }
+.tabs button.key:active { transform: translateY(-4px) scale(.9); }
+
+/* her menu's "Animations: reduced" (or like Windows, with its animations off): still */
+html[data-motion='reduced'] .cp-crt::before,
+html[data-motion='reduced'] .cp-crt::after,
+html[data-motion='reduced'] .cp-noise i,
+html[data-motion='reduced'] .frame.cp-glitching *,
+html[data-motion='reduced'] .frame.cp-boot,
+html[data-motion='reduced'] .frame.cp-closing,
+html[data-motion='reduced'] .cp-rise,
+html[data-motion='reduced'] .cp-rise::after,
+html[data-motion='reduced'] .cp-hit > *,
+html[data-motion='reduced'] .radio.cp-pick,
+html[data-motion='reduced'] .switch.cp-flip .seg,
+html[data-motion='reduced'] .cp-press,
+html[data-motion='reduced'] .cp-sel.cp-slide select { animation: none !important; }
+
+/* the tab steppers: arrows, not [1] [3] */
+.tabs button.key { font-size: 0; }
+.tabs button.key::before { content: ''; width: 8px; height: 11px; background: currentColor; transition: transform .2s cubic-bezier(.2, 1.4, .3, 1); }
+.tabs button.key.prev::before { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.tabs button.key.next::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tabs button.key.prev:hover::before { transform: translateX(-2px); }
+.tabs button.key.next:hover::before { transform: translateX(2px); }
+
+/* (a field with its name above and the input the whole width under it) */
+.field.vtfield { grid-template-columns: 1fr; gap: 6px; }
+.field.vtfield .row input { flex: 1; min-width: 160px; }
+/* (v102) folded away: before it's shown and after it closed (nothing of it flashes when it's shown again) */
+.frame.cp-pre { visibility: hidden; }

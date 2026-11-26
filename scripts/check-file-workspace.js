@@ -1,0 +1,43 @@
+'use strict';
+const {app,BrowserWindow}=require('electron');const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
+app.disableHardwareAcceleration();
+app.whenReady().then(async()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'capri-storage-ui-')),base=path.resolve(__dirname,'../src/renderer'),file=path.join(temp,'test.html');
+ const css=['mainframe','cp77','immersive','program-map'].map(n=>`<link rel="stylesheet" href="${pathToFileURL(path.join(base,'styles',n+'.css'))}">`).join('');
+ fs.writeFileSync(file,`<!doctype html><meta charset="utf-8">${css}<style>html,body{margin:0;overflow:auto!important;background:#140d13!important}#root{display:block!important;width:100%;box-sizing:border-box}button,input,select{font:13px sans-serif}button{cursor:pointer}</style><div id="root"></div>`);
+ const win=new BrowserWindow({width:1120,height:980,show:true,webPreferences:{offscreen:true}});await win.loadFile(file);
+ await win.webContents.executeJavaScript(`(async()=>{const {mountFiles}=await import(${JSON.stringify(pathToFileURL(path.join(base,'js','file-workspace.mjs')).href)});window.calls=[];const rows=[{path:'F:/SteamLibrary',name:'SteamLibrary',dir:true,bytes:345*1024**3},{path:'F:/EpicGames',name:'EpicGames',dir:true,bytes:79*1024**3},...Array.from({length:30},(_,i)=>({path:'F:/file'+i+'.txt',name:'file'+i+'.txt',dir:false,bytes:(i+1)*1024**2}))];const host={indexSearch:async(q,scope)=>({hits:scope?rows:[],scopes:[{id:'',name:'all'},{id:'F:/',label:'F:'}],status:{all:{}}}),programsScan:async()=>({rows:rows.map(p=>({...p,id:p.path})),partial:false,source:'cache'}),indexOpen:async p=>{calls.push(['open',p]);return true},fileAct:async(a,p)=>{calls.push([a,p]);return {ok:true}},programsList:async()=>window.appRemoved?[]:[{id:'demo',name:'Demo App',bytes:123456,drive:'F:'}],programsFolder:async()=>({ok:true}),programsRemove:async()=>{window.appRemoved=true;calls.push(['uninstall','demo']);return {removed:true}}};window.cp=await import(${JSON.stringify(pathToFileURL(path.join(base,'js','cpfx.js')).href)});cp.setMotion('full');cp.setFps('30');cp.install(document.querySelector('#root'));window.workspace=mountFiles(document.querySelector('#root'),host,{effect:cp.strikeElement});})()`);
+ const js=code=>win.webContents.executeJavaScript(code);await new Promise(r=>setTimeout(r,100));
+ await js(`Array.from(document.querySelectorAll('.storage-locations button')).find(b=>b.textContent==='F:').click()`);await new Promise(r=>setTimeout(r,100));
+ assert.equal(await js(`document.querySelectorAll('.storage-table').length`),1);assert((await js(`document.querySelectorAll('.storage-tile').length`))<=12);
+ await js(`document.querySelector('.storage-table tbody tr button').click()`);
+ assert(await js(`document.querySelector('.storage-inspector').textContent.includes('В корзину')`));
+ console.log('Layout verified: '+temp);const wide=path.join(temp,'wide.png');fs.writeFileSync(wide,(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ win.setSize(760,980);await new Promise(r=>setTimeout(r,100));
+ assert(await js(`document.documentElement.scrollWidth<=window.innerWidth`));fs.writeFileSync(path.join(temp,'narrow.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await js(`const q=document.querySelector('input[type=search]');q.value='test';q.dispatchEvent(new Event('input'))`);await new Promise(r=>setTimeout(r,150));assert(await js(`document.querySelector('.storage-chart').hidden`));
+ await js(`document.querySelector('input[type=search]').value='';workspace.load()`);await new Promise(r=>setTimeout(r,550));
+ await js(`Array.from(document.querySelectorAll('.storage-legend button')).find(b=>b.textContent.startsWith('Остальные')).click()`);
+ assert.equal(await js(`document.querySelectorAll('.storage-table tbody tr').length`),30);
+ await js(`document.querySelector('.storage-table tbody tr button').click();Array.from(document.querySelectorAll('.storage-actions button')).find(b=>b.textContent==='В корзину').click()`);
+ assert.equal(await js(`calls.filter(c=>c[0]==='trash').length`),0);
+ await js(`Array.from(document.querySelectorAll('.storage-actions button')).find(b=>b.textContent.includes('Точно')).click()`);await new Promise(r=>setTimeout(r,550));
+ assert.equal(await js(`calls.filter(c=>c[0]==='trash').length`),1);
+ await js(`const mode=document.querySelector('.storage-toolbar select');mode.value='apps';mode.dispatchEvent(new Event('change'))`);await new Promise(r=>setTimeout(r,550));
+ await js(`document.querySelector('.storage-table tbody tr button').click();Array.from(document.querySelectorAll('.storage-actions button')).find(b=>b.textContent==='Удалить программу').click()`);await new Promise(r=>setTimeout(r,550));
+ assert.equal(await js(`calls.filter(c=>c[0]==='uninstall').length`),1);assert.equal(await js(`document.querySelector('.storage-table tbody').textContent.includes('Demo App')`),false);
+ await js(`cp.setFps('60');window.testAnimation=document.querySelector('#root').animate([{opacity:1},{opacity:.9}],{duration:1000});cp.setFps('30')`);
+ assert.equal(await js(`testAnimation.effect.getTiming().easing`),'steps(30)');
+ await js(`cp.setFps('60')`);assert.equal(await js(`testAnimation.effect.getTiming().easing`),'steps(60)');await js(`testAnimation.cancel()`);
+ await js(`(async()=>{const {FxLayer}=await import(${JSON.stringify(pathToFileURL(path.join(base,'js','fx.js')).href)});const original=window.requestAnimationFrame;window.skipped=0;window.requestAnimationFrame=()=>{skipped++;return 1};try{FxLayer.prototype.frame.call({maxFps:30,last:100,items:[{smooth:true}]},120);}finally{window.requestAnimationFrame=original;}})()`);
+ assert.equal(await js(`skipped`),1);
+ await js(`cp.setFps('anime')`);assert.equal(await js(`document.documentElement.dataset.menuFps`),'24');
+ await js(`cp.setFps('60')`);assert.equal(await js(`document.documentElement.dataset.menuFps`),'60');
+ await js(`cp.setMotion('full');window.effectPromise=cp.strikeElement(document.querySelector('.storage-heading'));void 0`);
+ assert.equal(await js(`document.querySelectorAll('.cp-action-canvas').length`),1);await new Promise(r=>setTimeout(r,350));assert.equal(await js(`document.querySelectorAll('.cp-action-canvas').length`),0);
+ await js(`window.fullClosed=0;cp.shut(()=>fullClosed++)`);assert.equal(await js(`document.querySelectorAll('.cp-infection-exit').length`),1);await new Promise(r=>setTimeout(r,800));assert.equal(await js(`fullClosed`),1);assert.equal(await js(`document.querySelectorAll('.cp-infection-exit').length`),0);
+ await js(`cp.setMotion('reduced');window.closedCount=0;cp.shut(()=>closedCount++)`);assert.equal(await js(`closedCount`),1);assert.equal(await js(`document.querySelectorAll('.cp-action-canvas').length`),0);
+ console.log('File workspace UI passed. Screenshots: '+temp);win.destroy();app.quit();
+}).catch(e=>{console.error(e);app.exit(1)});
+
+

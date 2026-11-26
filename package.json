@@ -1,0 +1,106 @@
+{
+  "name": "capri-desktop",
+  "version": "0.9.33",
+  "description": "Capri, the Project Capricorn construct, living on your desktop and narrating what Claude Code is doing. She can hear you through the microphone and talk back out loud.",
+  "author": "mochiiwuff",
+  "repository": "github:mochiiwuff/capri-desktop",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "hooks:install": "node scripts/install-hooks.js",
+    "hooks:uninstall": "node scripts/install-hooks.js --uninstall",
+    "hooks:codex:install": "node scripts/install-codex-hooks.js",
+    "hooks:codex:uninstall": "node scripts/install-codex-hooks.js --uninstall",
+    "hooks:agy:install": "node scripts/install-hooks-agy.js",
+    "hooks:agy:uninstall": "node scripts/install-hooks-agy.js --uninstall",
+    "check:llm": "node scripts/check-llm.js",
+    "test:hooks": "node --test tests/hooks.test.js",
+    "test:pet": "node --test tests/rest-interaction.test.mjs tests/crouch.test.mjs",
+    "dist": "electron-builder --win",
+    "test:app": "node --test tests/cursor-watch.test.mjs tests/doctor.test.js tests/launch.test.js tests/inspect.test.js tests/crouch.test.mjs tests/pshost.test.js tests/agree.test.mjs tests/brain.test.js tests/downloads.test.js tests/anthropic.test.js tests/pctools.test.js tests/music.test.js tests/web.test.js tests/anime.test.js tests/imagesearch.test.js tests/speechfix.test.js tests/textcalls.test.js tests/plain.test.mjs tests/appkeys.test.mjs tests/songs.test.mjs tests/scan.test.mjs tests/software.test.js tests/fileindex.test.js tests/everything.test.js tests/repair.test.js tests/search.test.js tests/unlock.test.js tests/watch.test.js tests/sequence.test.js tests/network.test.js tests/speech.test.mjs tests/new-controls.test.js tests/screen-follow.test.mjs tests/chat-quality.test.mjs tests/conversation.test.js tests/gemma-download.test.js tests/voice-clone.test.js tests/wheel-actions.test.js tests/md.test.mjs tests/v82.test.js tests/v83.test.mjs tests/response-modes.test.js tests/request-budget.test.js tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/image-settings.test.mjs",
+    "dist:portable": "electron-builder --win zip --x64 -c portable.config.js",
+    "test:companion": "node --test tests/memory-review.test.js tests/permanent-log.test.js tests/desktop-space.test.js tests/interruption-motion.test.mjs tests/rest-interaction.test.mjs tests/crouch.test.mjs tests/speech.test.mjs tests/brain.test.js tests/farewell-screens.test.js",
+    "test:agent": "node --test tests/task-harness.test.js tests/local-agent.test.js tests/textcalls.test.js tests/sequence.test.js tests/brain.test.js tests/pctools.test.js tests/conversation.test.js",
+    "test:modes": "node --test tests/response-modes.test.js tests/request-budget.test.js tests/conversation.test.js tests/chat-quality.test.mjs",
+    "test:browser:window": "electron scripts/check-browser-window.js",
+    "test:browser:standalone": "electron scripts/check-browser-standalone.js",
+    "test:archives": "node --test tests/archive-tools.test.js",
+    "test:native-settings": "electron scripts/check-native-settings.js",
+    "test:workspace": "electron scripts/check-assistant-workspace.js",
+    "test:ui": "electron scripts/check-ui.js",
+    "test:media": "node --test tests/browser-media.test.js tests/browser-handoff.test.js tests/file-preview.test.js tests/mini-player.test.js",
+    "test:player:window": "electron scripts/check-mini-player-window.js",
+    "test:media:ui": "electron scripts/check-browser-media.js && electron scripts/check-media-preview.js && electron scripts/check-audio-waveform.js && electron scripts/check-window-effects.js",
+    "test:explorer": "node --test tests/explorer.test.js tests/explorer-window.test.js",
+    "test:explorer:ui": "electron scripts/check-explorer.js",
+    "test:files": "node --test tests/file-workspace.test.js tests/everything.test.js tests/fileindex.test.js",
+    "test:files:ui": "electron scripts/check-file-workspace.js",
+    "test:settings": "node --test tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/response-modes.test.js tests/chat-quality.test.mjs tests/conversation.test.js tests/image-settings.test.mjs"
+  },
+  "keywords": [
+    "claude-code",
+    "desktop-pet",
+    "electron",
+    "cyberpunk",
+    "edgerunners"
+  ],
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "^44.9.3",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@fontsource/chakra-petch": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "ffmpeg-static": "^5.2.0",
+    "jsqr": "^1.4.0",
+    "pdf-parse": "^1.1.1",
+    "sherpa-onnx-node": "^1.12.0",
+    "tar": "^7.4.3",
+    "unbzip2-stream": "^1.4.3"
+  },
+  "build": {
+    "appId": "capri.desktop",
+    "productName": "Capri",
+    "files": [
+      "src/**",
+      "assets/**",
+      "hooks/**",
+      "scripts/**",
+      "package.json",
+      "LICENSE",
+      "LOCAL_AGENT.md"
+    ],
+    "asarUnpack": [
+      "hooks/**",
+      "src/main/windows.ps1",
+      "src/main/ears-worker.js",
+      "node_modules/sherpa-onnx-*/**",
+      "node_modules/ffmpeg-static/**",
+      "src/main/everything-worker.js"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/filee",
+        "to": "filee"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icons/capri.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Capri",
+      "artifactName": "Capri-Setup-${version}.${ext}"
+    }
+  }
+}

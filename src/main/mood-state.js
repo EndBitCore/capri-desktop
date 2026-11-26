@@ -1,0 +1,59 @@
+'use strict';
+const KINDS = new Set(['joy', 'laugh', 'tease', 'curious', 'surprise', 'excited', 'calm', 'shy', 'sad', 'angry']);
+const ALIASES = { thrown: 'surprise', fun: 'excited', dizzy: 'sad', jealous: 'angry', sulk: 'sad', happy: 'joy', petted: 'joy', forgiven: 'calm' };
+// Style contributes a stable 25%; recent real exchanges and recovery contribute 75%.
+const STYLE_MIX = {
+  neutral: { calm: 1 }, business: { calm: .8, curious: .2 },
+  romantic: { joy: .65, shy: .35 }, lively: { joy: .45, excited: .35, tease: .2 },
+  calm: { calm: 1 }, witty: { tease: .6, curious: .4 }, caring: { calm: .6, joy: .4 },
+  tsundere: { tease: .65, shy: .35 }, yandere: { joy: .6, curious: .4 },
+  hypocrisy: { tease: .5, calm: .3, curious: .2 },
+};
+function createMoodState(saved = []) {
+  let events = Array.isArray(saved) ? saved.filter(e => KINDS.has(e.kind) && Number.isFinite(e.at)).slice(-12) : [];
+  let preview = null;
+  let style = 'neutral';
+  function configure(value) { style = Object.hasOwn(STYLE_MIX, value) ? value : 'neutral'; }
+  function test(kind, blend = false) {
+    if (kind === null) { preview = null; return true; }
+    if (!KINDS.has(kind)) return false;
+    preview = blend ? { ...preview, [kind]: (preview?.[kind] || 0) + 1 } : { [kind]: 1 };
+    return true;
+  }
+  function add(kind, source = 'dialogue', now = Date.now()) {
+    if (preview && source !== 'event') return null;
+    kind = ALIASES[kind] || kind;
+    if (!KINDS.has(kind)) return null;
+    const last = events.at(-1);
+    if (last?.kind === kind && last?.source === source && now - last.at < 4000) return null;
+    events = [...events.filter(e => now - e.at < 30 * 60000), { kind, source, at: now }].slice(-12);
+    return events;
+  }
+  function snapshot(now = Date.now()) {
+    if (preview) {
+      const total = Object.values(preview).reduce((sum, weight) => sum + weight, 0);
+      const mix = Object.entries(preview).map(([kind, weight]) => ({ kind, weight: weight / total })).sort((a, b) => b.weight - a.weight);
+      return { mix, dominant: mix[0].kind, updated: null, preview: true, style, styleWeight: 0 };
+    }
+    const weights = {};
+    let strongest = 0;
+    for (const event of events) {
+      const age = Math.max(0, now - event.at);
+      const halfLife = event.source === 'event' ? 180000 : 90000;
+      const strength = event.source === 'screen' ? .55 : 1;
+      const value = strength * Math.exp(-Math.LN2 * age / halfLife);
+      if (value <= .02) continue;
+      weights[event.kind] = Math.max(weights[event.kind] || 0, value);
+      strongest = Math.max(strongest, value);
+    }
+    // Absolute intensity fades into calm instead of renormalizing one old feeling to 100%.
+    weights.calm = Math.max(weights.calm || 0, 1 - strongest, .08);
+    const total = Object.values(weights).reduce((a, b) => a + b, 0);
+    const mixed = Object.fromEntries(Object.entries(weights).map(([kind, value]) => [kind, .75 * value / total]));
+    for (const [kind, value] of Object.entries(STYLE_MIX[style])) mixed[kind] = (mixed[kind] || 0) + .25 * value;
+    const mix = Object.entries(mixed).map(([kind, weight]) => ({ kind, weight })).sort((a, b) => b.weight - a.weight);
+    return { mix, dominant: mix[0].kind, updated: events.at(-1)?.at || null, style, styleWeight: .25 };
+  }
+  return { add, snapshot, test, configure };
+}
+module.exports = { createMoodState, STYLE_MIX };

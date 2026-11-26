@@ -1,0 +1,63 @@
+/* Shared chrome: cyan data rails, magenta edges, compositor-friendly motion. */
+:root {
+  --neon-cyan: #76f4ef;
+  --neon-pink: #ff587f;
+  --neon-ease: cubic-bezier(.2,.75,.25,1);
+  --neon-duration: 200ms;
+}
+.frame, .wheel, .dl-frame {
+  border-color: #72eae74d;
+  box-shadow: inset 0 1px #a8fffa24, inset 0 -1px #ff587f30, 0 16px 50px #02070c66;
+}
+html[data-effort='heavy'] { --mode-accent: #d59aff; }
+html[data-effort='fast'] { --mode-accent: #b7f77b; }
+.bar-top { background: linear-gradient(110deg, #19303c66, transparent 60%, #771b3930); }
+.bar-top h1 { text-shadow: 0 0 24px #73eee534; }
+.page > section, .settings-content > section {
+  border-top: 1px solid #86eae51a;
+  padding-top: 14px;
+}
+.page h2 { letter-spacing: .1em; }
+.page:not([hidden]) { animation: neon-page-in 260ms var(--neon-ease) both; }
+button, a, input, textarea, select, .radio, .switch .seg i, summary {
+  transition: color var(--neon-duration) ease, background-color var(--neon-duration) ease,
+    border-color var(--neon-duration) ease, box-shadow var(--neon-duration) ease,
+    transform var(--neon-duration) var(--neon-ease), opacity var(--neon-duration) ease;
+}
+button:not(:disabled):hover { border-color: #76f4ef99; }
+button:not(:disabled):active { transform: translateY(1px); }
+button:focus-visible, summary:focus-visible, a:focus-visible {
+  outline: 2px solid var(--neon-cyan); outline-offset: 3px;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 2px #76f4ef14, 0 0 20px #76f4ef0c;
+}
+.tabs button.tab.on { color: var(--neon-cyan); text-shadow: 0 0 16px #76f4ef55; }
+.radio.on { border-color: #76f4ef77; background-color: #76f4ef09; }
+.msg { animation: neon-message-in 220ms var(--neon-ease) both; }
+.msg.is-her .bub { border: 1px solid #fc7b9825; background: linear-gradient(135deg,#291821eb,#111e29ed); }
+.msg.is-user .bub { border: 1px solid #76f4ef22; background: linear-gradient(135deg,#10343ae6,#12212fe6); }
+.composer, .panel__chat { border-color: #76f4ef40; }
+.composer:focus-within { box-shadow: 0 0 0 1px #76f4ef26, 0 8px 28px #01081044; }
+.effort button.on, .effort button[aria-pressed='true'] {
+  color: var(--mode-accent, var(--neon-cyan));
+  box-shadow: inset 0 -2px var(--mode-accent, var(--neon-cyan));
+}
+.protocol-note { border-left: 2px solid #76f4ef77; padding: 10px 12px; background: #76f4ef07; line-height: 1.6; }
+.response-rules { margin-top: 18px; padding: 12px 14px; border: 1px solid #76f4ef30; background: #081720a6; }
+.response-rules summary { cursor: pointer; color: var(--neon-cyan); font-size: 13px; }
+.response-rules pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font: 12px/1.65 Consolas, monospace; color: #c6dddd; user-select: text; }
+@keyframes neon-page-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes neon-message-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+/* Explicit reduced motion wins over all older styles, including looping effects. */
+html[data-motion='reduced'] *, html[data-motion='reduced'] *::before, html[data-motion='reduced'] *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important; scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) *, html:not([data-motion='full']) *::before, html:not([data-motion='full']) *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}

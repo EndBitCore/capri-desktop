@@ -1,0 +1,2 @@
+'use strict';
+const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('preview',{step:direction=>ipcRenderer.send('preview:step',direction),state:()=>ipcRenderer.invoke('preview:state'),open:()=>ipcRenderer.invoke('preview:open-file'),window:action=>ipcRenderer.send('preview:window',action),onVisible:fn=>ipcRenderer.on('preview:visible',fn),onShut:fn=>ipcRenderer.on('preview:shut',fn),onChanged:fn=>ipcRenderer.on('preview:changed',fn),onSettings:fn=>ipcRenderer.on('preview:settings',fn)});

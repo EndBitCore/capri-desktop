@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capri</title>
+  <link rel="stylesheet" href="styles/downloads.css">
+  <link rel="stylesheet" href="styles/cp77.css">
+  <link rel="stylesheet" href="styles/neon-motion.css">
+</head>
+<body>
+  <div class="frame glitch dlframe"><i class="scan"></i>
+    <div class="hud hud-tl" aria-hidden="true"><i></i><b>DATA<br>LINK-07</b><small>NEURAL PAYLOAD TRANSFER. DO NOT DISCONNECT.</small></div>
+    <div class="hud hud-rail" aria-hidden="true">00 210.000000 210.000000 210.000000</div>
+    <div class="hud hud-v" aria-hidden="true"><b>V</b><b>85</b></div>
+    <div class="bar-top"><h1 id="title"></h1><span class="pill">CAPRI</span><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+  <main>
+    <p class="hint" id="intro"></p>
+    <p class="warn" id="native" hidden></p>
+    <div id="groups"></div>
+    <div class="row">
+      <button type="button" id="all" class="primary"></button>
+      <button type="button" id="later"></button>
+      <button type="button" id="folder"></button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </main>
+  </div>
+  <script type="module" src="js/downloads.js"></script>
+</body>
+</html>

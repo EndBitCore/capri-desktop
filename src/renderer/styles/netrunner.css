@@ -1,0 +1,272 @@
+/* Netrunner desktop layout v2. One set of dimensions, no cumulative theme patches. */
+@font-face { font-family: 'CAPRI Logo'; src: url('../../../assets/fonts/Cyberpunk.ttf'); }
+@font-face { font-family: 'Rajdhani'; src: url('../../../assets/fonts/Rajdhani-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: 'Rajdhani'; src: url('../../../assets/fonts/Rajdhani-Medium.ttf'); font-weight: 500 700; }
+html[data-theme='netrunner'] {
+ --cp-red:#ff304f; --cp-red-2:#ff6179; --cp-red-dim:#994052; --cp-red-line:#54202f;
+ --cp-cyan:#55e8ff; --cp-cyan-dim:#3e8792; --cp-cell:#131015; --cp-cell-2:#19131b;
+ --cp-teal:#122027; --cp-ink:#08080a; --white:#ece8ee; --paper:#ece8ee; --paper-2:#b8b0bc;
+ --faint:#948b99; --hot:#ff304f; --rose:#ff6179; --yellow:#ffd447; --well:#131015;
+ --field:#101014; --edge:#42212e; --well-edge:#35232f; --ink:#08080a; --ink-2:#131015;
+ --red:#ff304f; --cyan:#55e8ff; --ui:'Rajdhani','Segoe UI',sans-serif; --cp-font:var(--ui); --cp-narrow:var(--ui);
+ --nr-neon:.55; --nr-scan:.12; --nr-time:220ms; --nr-distance:4px;
+}
+html[data-theme='netrunner'] .frame {
+ inset:0; border:1px solid #32151e; border-radius:0; clip-path:none; transform:none;
+ background:radial-gradient(ellipse at 50% 0,#28070e66,transparent 45%),#08080a;
+ box-shadow:none; overflow:hidden; display:flex; flex-direction:column;
+}
+html[data-theme='netrunner'] .frame::before { display:none; }
+html[data-theme='netrunner'] :is(.hud,.scan,.tab-ink) { display:none; }
+html[data-theme='netrunner'] .bar-top { min-height:64px; padding:12px 24px; gap:16px; border:0; }
+html[data-theme='netrunner'] .bar-top h1 { font:24px 'CAPRI Logo',sans-serif; letter-spacing:.08em; color:#ff304f; text-shadow:0 0 12px rgb(255 48 79 / calc(var(--nr-neon)*.4)); }
+html[data-theme='netrunner'] .bar-top h1::first-letter { color:inherit; }
+html[data-theme='netrunner'] .top-search { height:32px; background:#100c10; border:1px solid #32151e; border-radius:0; }
+html[data-theme='netrunner'] .tabs { display:flex; flex:none; width:100%; max-width:none; margin:0; padding:0 24px 8px; gap:12px; align-items:center; }
+html[data-theme='netrunner'] .tabs button { transform:none; animation:none; clip-path:none; padding:8px 12px; border:0; background:transparent; }
+html[data-theme='netrunner'] .tabs .tab { flex:1; font-size:15px; color:#948b99; }
+html[data-theme='netrunner'] .tabs .tab.on { color:#ff304f; background:transparent; box-shadow:inset 0 -1px #ff304f; }
+html[data-theme='netrunner'] .tabs .tab::after { display:none; }
+html[data-theme='netrunner'] main { flex:1; min-height:0; margin:0; padding:12px 24px; overflow:auto; }
+html[data-theme='netrunner'] .frame.chatting main { display:flex; overflow:hidden; margin:0; }
+html[data-theme='netrunner'] .page.chatpage { display:flex; flex:1; flex-direction:column; min-height:0; height:auto; max-height:none; gap:12px; }
+html[data-theme='netrunner'] .page[hidden] { display:none; }
+html[data-theme='netrunner'] .chat-heading { flex:none; min-height:48px; margin:0; padding:0 0 10px; background:none; border-bottom:1px solid #32151e; gap:12px; }
+html[data-theme='netrunner'] .chat-heading-mark { color:#ff304f; font:18px 'CAPRI Logo',sans-serif; margin-left:auto; }
+html[data-theme='netrunner'] .chat-heading-mark::after { content:none; }
+html[data-theme='netrunner'] :is(.chat-heading small,.msg>b) { color:#948b99; font:10px Consolas,monospace; letter-spacing:.02em; }
+html[data-theme='netrunner'] #c-forget { font-size:12px; color:#948b99; border:0; background:transparent; }
+html[data-theme='netrunner'] .code-tabs { flex:none; margin:0; padding:0; display:flex; gap:12px; }
+html[data-theme='netrunner'] .code-tabs button { background:transparent; border:0; padding:5px 0; color:#948b99; font-size:13px; }
+html[data-theme='netrunner'] .code-tabs button.on { color:#55e8ff; box-shadow:inset 0 -1px #55e8ff; }
+html[data-theme='netrunner'] .chat-workspace { flex:1; min-height:0; height:auto; display:flex; gap:24px; overflow:hidden; }
+html[data-theme='netrunner'] .chat-topics { width:210px; flex:none; margin:0; padding:8px 16px 8px 0; background:#08080a; border:0; border-right:1px solid #32151e; overflow:auto; }
+html[data-theme='netrunner'] .chat-workspace.sidebar-closed .chat-topics { display:none; }
+html[data-theme='netrunner'] .chat-conversation { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; background:none; }
+html[data-theme='netrunner'] .chatlog { flex:1; min-height:0; padding:20px 8px; gap:28px; overflow-y:auto; background:none; }
+html[data-theme='netrunner'] .msg { max-width:88%; margin:0; gap:9px; animation:nr-enter var(--nr-time) ease both; }
+html[data-theme='netrunner'] .msg .bub { color:#ece8ee; font:400 18px/1.65 var(--ui); }
+html[data-theme='netrunner'] .msg.is-her .bub { background:transparent; box-shadow:none; border:0; padding:0; clip-path:none; }
+html[data-theme='netrunner'] .msg.is-her p { background:transparent; box-shadow:none; font:inherit; color:inherit; }
+html[data-theme='netrunner'] .msg.is-user .bub { background:#1c0b12; padding:12px 18px; box-shadow:inset 0 0 0 1px #5b2334; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); }
+html[data-theme='netrunner'] .msg-actions { display:flex; gap:12px; margin:0; }
+html[data-theme='netrunner'] .msg-actions button { color:#948b99; background:none; border:0; padding:4px; min-width:28px; font-size:17px; }
+html[data-theme='netrunner'] :is(.filecard,.filechip) { background:#171619; border:1px solid #343139; padding:14px; border-radius:0; }
+html[data-theme='netrunner'] .chatbar { flex:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; overflow:visible; }
+html[data-theme='netrunner'] .composer { flex:none; margin:0; padding:14px 18px; display:flex; flex-direction:column; gap:10px; background:#101014; border:1px solid #302b34; box-shadow:none; clip-path:none; overflow:visible; animation:none; }
+html[data-theme='netrunner'] .composer::after { display:none; }
+html[data-theme='netrunner'] #c-input { height:34px; min-height:34px; max-height:120px; padding:0; background:transparent; color:#ece8ee; font:18px/1.6 var(--ui); }
+html[data-theme='netrunner'] #c-input::placeholder { color:#817985; }
+html[data-theme='netrunner'] .composer__tools { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; }
+html[data-theme='netrunner'] .composer__group { display:flex; flex-wrap:wrap; gap:10px; min-width:0; }
+html[data-theme='netrunner'] .composer-btn { width:38px; height:38px; padding:0; background:transparent; border:1px solid transparent; color:#b5adb9; box-shadow:none; }
+html[data-theme='netrunner'] #c-web { width:auto; padding:0 12px; gap:8px; border:1px solid #357780; color:#55e8ff; background:#13252b; box-shadow:none; }
+.nr-controls { display:none; }
+html[data-theme='netrunner'] .nr-controls { display:flex; }
+html[data-theme='netrunner'] #nr-level { touch-action:none; padding:7px 12px; background:transparent; border:1px solid #39313e; color:#c9c0cb; font:17px var(--ui); min-width:96px; }
+html[data-theme='netrunner'] #nr-power { position:relative; inset:auto; flex:none; width:100%; margin:0; padding:18px 22px; background:#10090d; border:1px solid #54202f; box-shadow:none; animation:nr-enter 180ms ease both; z-index:2; }
+#nr-power[hidden] { display:none!important; }
+#nr-power b { display:block; color:#ece8ee; font-size:22px; }
+#nr-power small { display:block; color:#948b99; margin-top:4px; }
+.nr-segments { display:flex; gap:12px; margin:16px 0; }
+html[data-theme='netrunner'] .nr-segments button { flex:1; min-width:0; padding:0; background:transparent; border:0; color:#948b99; clip-path:none; }
+.nr-segments i { display:block; height:16px; background:#241a22; clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%); transition:background 120ms; }
+.nr-segments .lit i { background:#a12540; }
+.nr-segments [aria-checked='true'] i { background:#ff304f; }
+.nr-segments span { display:block; margin-top:7px; font-size:13px; }
+.nr-model-row { display:flex; align-items:center; gap:16px; border-top:1px solid #32151e; padding-top:10px; color:#55e8ff; }
+.nr-model-row select { flex:1; min-width:0; max-width:75%; }
+html[data-theme='netrunner'] .composer-menu { left:0; bottom:calc(100% + 10px); width:260px; padding:8px; background:#10090d; border:1px solid #54202f; box-shadow:0 10px 30px #0008; }
+html[data-theme='netrunner'] .composer-menu__item { padding:12px; background:transparent; border:0; color:#ece8ee; }
+html[data-theme='netrunner'] :is(button,select,input,textarea) { border-radius:0; font-family:var(--ui); transition:color 140ms,background-color 140ms,border-color 140ms,transform 160ms; }
+html[data-theme='netrunner'] button { clip-path:none; }
+html[data-theme='netrunner'] button:hover { color:#55e8ff; }
+html[data-theme='netrunner'] button:active { transform:translateY(1px); }
+html[data-theme='netrunner'] :focus-visible { outline:2px solid #55e8ff; outline-offset:2px; }
+html[data-theme='netrunner'] select { min-height:36px; padding:6px 10px; border:1px solid #35232f; background:#131015; color:#ece8ee; appearance:auto; }
+html[data-theme='netrunner'] .cp-sel { display:flex; min-width:0; }
+html[data-theme='netrunner'] .cp-sel :is(.cp-arr,.cp-pips) { display:none; }
+html[data-theme='netrunner'] .cp-sel select { width:100%; position:static; opacity:1; }
+html[data-theme='netrunner'] .foot { flex:none; display:flex; justify-content:flex-end; gap:18px; margin:0; padding:8px 24px; background:none; border:0; }
+html[data-theme='netrunner'] .foot button { font-size:12px; color:#948b99; padding:0; }
+html[data-theme='netrunner'] .foot button::before { display:none; }
+html[data-theme='netrunner'] .status { margin:0 24px; }
+html[data-theme='netrunner'] .status:empty { display:none; }
+html[data-theme='netrunner'] .page[data-page='settings'] { padding:0; display:grid; grid-template-columns:210px minmax(0,1fr); gap:24px; min-height:0; }
+html[data-theme='netrunner'] .settings-sections { position:sticky; top:0; float:none; width:auto; margin:0; padding:0 16px 0 0; border-right:1px solid #32151e; }
+html[data-theme='netrunner'] .settings-sections button { display:flex; gap:12px; min-height:48px; padding:10px; color:#ece8ee; border:0; background:transparent; }
+html[data-theme='netrunner'] .settings-sections button.on { background:#1c0b12; color:#ff304f; }
+html[data-theme='netrunner'] .settings-sections button::before { display:none; }
+html[data-theme='netrunner'] .settings-sections__index { display:none; }
+html[data-theme='netrunner'] .settings-sections button>.cp-icon { width:24px; height:24px; flex:none; color:#55e8ff; }
+html[data-theme='netrunner'] .settings-sections__text b { font-size:15px; font-weight:500; }
+html[data-theme='netrunner'] .settings-sections__text small { color:#948b99; }
+html[data-theme='netrunner'] .settings-content { min-width:0; }
+html[data-theme='netrunner'] .settings-content>section { padding:20px; background:#0d0b0e; border:1px solid #32151e; clip-path:none; box-shadow:none; }
+html[data-theme='netrunner'] .field { display:grid; grid-template-columns:minmax(120px,1fr) minmax(160px,1fr); gap:8px 20px; align-items:center; }
+html[data-theme='netrunner'] .field>small { grid-column:1; }
+html[data-theme='netrunner'] .field.slider { grid-template-columns:minmax(120px,1fr) minmax(100px,1fr) 45px; }
+html[data-theme='netrunner'] .switch { display:flex; justify-content:space-between; gap:20px; }
+html[data-theme='netrunner'] .switch .seg { flex:none; width:150px; }
+html[data-theme='netrunner'] .panel { --frame:#54202f; --accent:#55e8ff; --echo:transparent; }
+html[data-theme='netrunner'] .panel__face { display:none; }
+html[data-theme='netrunner'] .panel__plate { background:#08080a; padding:18px; box-shadow:inset 0 0 0 1px #54202f; }
+html[data-theme='netrunner'] .panel__line { color:#ece8ee; font:18px/1.6 var(--ui); }
+html[data-theme='netrunner'] .panel__who { color:#ff304f; font-family:'CAPRI Logo',sans-serif; }
+html[data-theme='netrunner'] .panel__chat { padding:10px; background:#101014; border-top:1px solid #35232f; }
+html[data-theme='netrunner'] .panel__input { background:transparent; color:#ece8ee; }
+html[data-theme='netrunner'] .panel__action { color:#55e8ff; background:#131015; }
+html[data-nr-intensity='low'] { --nr-time:140ms; --nr-distance:2px; }
+html[data-nr-intensity='high'] { --nr-time:280ms; --nr-distance:6px; }
+html[data-nr-intensity='overdrive'] { --nr-time:360ms; --nr-distance:8px; }
+html[data-theme='netrunner'][data-nr-background='false'] .frame { background:#08080a; }
+@keyframes nr-enter { from { opacity:0; transform:translateY(var(--nr-distance)); } to { opacity:1; transform:none; } }
+@media(max-width:760px) {
+ html[data-theme='netrunner'] main { padding:10px 14px; }
+ html[data-theme='netrunner'] .bar-top { padding:10px 14px; }
+ html[data-theme='netrunner'] .bar-top h1 { font-size:18px; }
+ html[data-theme='netrunner'] .top-search { display:none; }
+ html[data-theme='netrunner'] .tabs { padding:0 10px 6px; }
+ html[data-theme='netrunner'] .chat-topics { width:160px; }
+ html[data-theme='netrunner'] .chat-workspace { gap:12px; }
+ html[data-theme='netrunner'] .page[data-page='settings'] { grid-template-columns:160px minmax(0,1fr); gap:12px; }
+ html[data-theme='netrunner'] .field,html[data-theme='netrunner'] .field.slider { grid-template-columns:1fr; }
+ html[data-theme='netrunner'] .settings-content>section { padding:12px; }
+ html[data-theme='netrunner'] .switch { flex-wrap:wrap; }
+}
+@media(max-width:480px) {
+ html[data-theme='netrunner'] .chat-topics { width:130px; }
+ html[data-theme='netrunner'] .chat-heading-mark { display:none; }
+ html[data-theme='netrunner'] .composer { padding:10px; }
+ html[data-theme='netrunner'] .composer__tools,html[data-theme='netrunner'] .composer__group { gap:5px; }
+ html[data-theme='netrunner'] .composer-btn { width:32px; }
+ html[data-theme='netrunner'] #nr-level { min-width:80px; padding:6px; }
+ html[data-theme='netrunner'] #c-web { padding:0 6px; }
+}
+html[data-theme='netrunner'][data-nr-quiet='true'] *,html[data-theme='netrunner'][data-nr-quiet='true'] *::before,html[data-theme='netrunner'][data-nr-quiet='true'] *::after { animation:none!important; transition:none!important; }
+@media(prefers-reduced-motion:reduce) { html[data-theme='netrunner'] *,html[data-theme='netrunner'] *::before,html[data-theme='netrunner'] *::after { animation:none!important; transition:none!important; } }
+
+html[data-theme='netrunner'] .frame::after { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg,#ffffff18 0 1px,transparent 1px 4px); opacity:var(--nr-scan); z-index:0; }
+html[data-theme='netrunner'] .bar-top h1 { animation:nr-glitch 24s steps(1) infinite; }
+html[data-theme='netrunner'][data-nr-glitch='normal'] .bar-top h1 { animation-duration:14s; }
+html[data-theme='netrunner'][data-nr-glitch='frequent'] .bar-top h1 { animation-duration:7s; }
+html[data-theme='netrunner'][data-nr-glitch='off'] .bar-top h1 { animation:none; }
+html[data-theme='netrunner'][data-nr-background='false'] .frame::after { display:none; }
+@keyframes nr-glitch { 0%,99%,100% { transform:none; } 99.3% { transform:translateX(1px); } 99.6% { transform:translateX(-1px); } }
+
+html[data-theme='netrunner'] .page[hidden] { display:none!important; }
+html[data-theme='netrunner'] .chat-workspace.sidebar-closed .chat-topics { display:none; }
+html[data-theme='netrunner'] .settings-sections { background:transparent; clip-path:none; box-shadow:none; }
+html[data-theme='netrunner'] .field>span,html[data-theme='netrunner'] .switch b { color:#c7bdcc; }
+html[data-theme='netrunner'] .chat-heading-mark { display:none; }
+
+/* Phone composition: quiet full-width conversation, drawer navigation, connected motion. */
+html[data-theme='netrunner'] .frame.chatting { background:radial-gradient(ellipse at 50% 0,#29070e55,transparent 36%),#08080a; }
+html[data-theme='netrunner'] .bar-top { position:relative; min-height:72px; }
+html[data-theme='netrunner'] .bar-top h1 { position:absolute; left:50%; transform:translateX(-50%); font-size:28px; animation:none; }
+html[data-theme='netrunner'] .bar-top .top-search { margin-left:auto; width:180px; }
+html[data-theme='netrunner'] .tabs { padding-bottom:10px; opacity:.65; }
+html[data-theme='netrunner'] .tabs:hover { opacity:1; }
+html[data-theme='netrunner'] .chat-heading { min-height:40px; border:0; padding:0; }
+html[data-theme='netrunner'] .chat-heading>div { color:#948b99; font-size:12px; }
+html[data-theme='netrunner'] #c-subtitle { display:none; }
+html[data-theme='netrunner'] .chatpage { position:relative; }
+html[data-theme='netrunner'] .chat-workspace { position:relative; overflow:hidden; }
+html[data-theme='netrunner'] .chat-topics { position:absolute; inset:0 auto 0 0; z-index:10; width:min(290px,80%); padding:16px; background:#0b090d; box-shadow:12px 0 35px #0008; transform:translateX(0); transition:transform 280ms cubic-bezier(.2,.7,.2,1),opacity 220ms; }
+html[data-theme='netrunner'] .chat-workspace.sidebar-closed .chat-topics { display:block; transform:translateX(-105%); opacity:0; pointer-events:none; }
+html[data-theme='netrunner'] .chat-conversation { width:100%; }
+html[data-theme='netrunner'] .chatlog { width:100%; max-width:900px; align-self:center; padding:24px 4px; gap:38px; }
+html[data-theme='netrunner'] .msg { max-width:90%; gap:10px; }
+html[data-theme='netrunner'] .msg>b { display:none; }
+html[data-theme='netrunner'] .msg.is-her .bub { font:400 20px/1.7 var(--ui); }
+html[data-theme='netrunner'] .msg.is-user .bub { font-size:20px; padding:12px 20px; }
+html[data-theme='netrunner'] .msg-actions { gap:16px; opacity:.6; }
+html[data-theme='netrunner'] .chatbar { width:100%; max-width:900px; align-self:center; gap:0; }
+html[data-theme='netrunner'] .composer { padding:18px 20px; gap:16px; border:1px solid #302b34; background:#101014; }
+html[data-theme='netrunner'] .composer:focus-within { border-color:#6a283b; box-shadow:none; }
+html[data-theme='netrunner'] #c-input { font-size:20px; }
+html[data-theme='netrunner'] #nr-power { width:100%; box-sizing:border-box; overflow:hidden; margin:0 0 10px; animation:none; transform-origin:bottom; }
+html[data-theme='netrunner'] .nr-segments { gap:12px; margin:22px 0 12px; }
+html[data-theme='netrunner'] .nr-segments i { position:relative; background:#251b23; overflow:hidden; height:22px; }
+html[data-theme='netrunner'] .nr-segments i::before { content:''; position:absolute; inset:0; background:#a72a43; transform:scaleX(var(--fill,0)); transform-origin:left; transition:transform 110ms linear,background-color 180ms; }
+html[data-theme='netrunner'] .nr-segments [aria-checked='true'] i::before { background:#ff304f; }
+html[data-theme='netrunner'] .nr-segments .lit i,html[data-theme='netrunner'] .nr-segments [aria-checked='true'] i { background:#251b23; }
+html[data-theme='netrunner'] #nr-level { text-transform:none; transition:color 200ms,border-color 200ms,background-color 200ms; }
+html[data-theme='netrunner'] #nr-level[aria-expanded='true'] { border-color:#8a2940; background:#29101a; color:#ff6179; }
+html[data-theme='netrunner'] .nr-model-row { font-size:12px; opacity:.75; }
+html[data-theme='netrunner'] :is(.cp-noise,.cp-sweep,.cp-infection-exit) { display:none; }
+html[data-theme='netrunner'] :is(.cp-in,.cp-out,.cp-rise,.cp-hit,.cp-flip,.cp-press,.cp-pick,.cp-flick,.cp-glitching) { animation:none!important; filter:none!important; }
+html[data-theme='netrunner'] button { transition:transform 180ms cubic-bezier(.2,.7,.2,1),color 180ms,background-color 180ms,border-color 180ms; }
+html[data-theme='netrunner'] button svg { transition:transform 180ms cubic-bezier(.2,.7,.2,1); }
+html[data-theme='netrunner'] button:hover svg { transform:translateY(-1px); }
+html[data-theme='netrunner'] button:active svg { transform:scale(.92); }
+html[data-theme='netrunner'] .foot { opacity:.55; }
+html[data-theme='netrunner'] .code-tabs { opacity:.5; gap:18px; }
+html[data-theme='netrunner'] .code-tabs:hover { opacity:1; }
+@media(max-width:900px) { html[data-theme='netrunner'] .bar-top .top-search { display:none; } html[data-theme='netrunner'] .bar-top .ver { margin-left:auto; } }
+
+html[data-theme='netrunner'] .bar-top .top-search { position:absolute; left:24px; margin:0; width:180px; }
+html[data-theme='netrunner'] .bar-top .ver { margin-left:auto; }
+html[data-theme='netrunner'] .nr-segments button:focus { outline:none; background:transparent; box-shadow:none; }
+html[data-theme='netrunner'] .nr-segments button:focus-visible { outline:1px solid #55e8ff; outline-offset:3px; }
+
+/* Android controls: neutral outlines, cut corners, no desktop HUD echoes. */
+html[data-theme='netrunner'] .page[data-page='settings'] { user-select:none; -webkit-user-select:none; }
+html[data-theme='netrunner'] .page[data-page='settings'] :is(input,textarea,[contenteditable='true']) { user-select:text; -webkit-user-select:text; }
+html[data-theme='netrunner'] .frame.chatting :is(.tabs,.chat-heading,.code-tabs,.top-search,.ver,.foot) { display:none; }
+html[data-theme='netrunner'] .frame.chatting .code-mode .code-tabs { display:flex; }
+html[data-theme='netrunner'] .bar-top { background:transparent; }
+html[data-theme='netrunner'] .bar-top #c-sidebar-toggle { margin-right:auto; border:0; color:#bcb5ba; background:transparent; width:36px; height:36px; }
+html[data-theme='netrunner'] #nr-newchat { margin-left:auto; color:#bcb5ba; background:transparent; border:0; width:36px; height:36px; }
+html[data-theme='netrunner'] .bar-top .cp-icon { width:25px; height:25px; stroke-linecap:round; stroke-linejoin:round; }
+html[data-theme='netrunner'] .bar-top #x { margin-left:4px; font-size:16px; opacity:.5; }
+html[data-theme='netrunner'] .frame.chatting main { padding:10px 24px 20px; }
+html[data-theme='netrunner'] .chatlog { gap:32px; padding-top:34px; }
+html[data-theme='netrunner'] .msg .bub { letter-spacing:.015em; }
+html[data-theme='netrunner'] .msg.is-user .bub { border:0; background:#1b0b12; box-shadow:inset 0 0 0 1px #642539; }
+html[data-theme='netrunner'] .msg-actions button { display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px; }
+html[data-theme='netrunner'] .msg-actions .cp-icon { width:23px;height:23px;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7; }
+html[data-theme='netrunner'] .composer { position:relative; border:0; background:#343039; padding:1px; clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px); }
+html[data-theme='netrunner'] .composer__field { padding:16px 18px 2px;background:#101014; }
+html[data-theme='netrunner'] .composer__tools { padding:8px 14px 14px;background:#101014; }
+html[data-theme='netrunner'] .composer { gap:0; }
+html[data-theme='netrunner'] .composer .cp-icon { width:25px;height:25px;stroke-linecap:round;stroke-linejoin:round; }
+html[data-theme='netrunner'] #c-web,html[data-theme='netrunner'] #nr-level { clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); text-transform:none; font-size:18px;min-height:38px; }
+html[data-theme='netrunner'] #c-send { background:#ff304f;color:#08080a; }
+html[data-theme='netrunner'] .nr-drawer-links { display:grid;gap:6px;margin-top:24px;border-top:1px solid #32151e;padding-top:16px; }
+html[data-theme='netrunner'] .nr-drawer-links button { display:flex;align-items:center;gap:12px;padding:12px;background:transparent;border:0;text-align:left;color:#c5bcc8; }
+html[data-theme='netrunner'] .nr-drawer-links .cp-icon { color:#55e8ff; }
+html[data-theme='netrunner'] .chat-topics #c-forget { width:100%;text-align:left;padding:12px; }
+html[data-theme='netrunner'] .msg .filecard { width:min(440px,100%);padding:16px;background:#171619;border:1px solid #38343c;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); }
+html[data-theme='netrunner'] .msg .filecard .ficon { color:#8b8793; }
+html[data-theme='netrunner'] .msg .filecard b { font:400 18px var(--ui); }
+html[data-theme='netrunner'] .panel,html[data-theme='netrunner'] .panel.is-chat:not(.is-guide) { --frame:#54202f; --echo:transparent; --accent:#55e8ff; }
+html[data-theme='netrunner'] .panel::before,html[data-theme='netrunner'] .panel::after { display:none; }
+html[data-theme='netrunner'] .panel__frame { filter:none; animation:none; }
+html[data-theme='netrunner'] .panel__plate { display:block; padding:18px; background:#08080a; border:1px solid #54202f; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); box-shadow:none; }
+html[data-theme='netrunner'] .panel__plate::before,html[data-theme='netrunner'] .panel__plate::after,html[data-theme='netrunner'] .panel__tail { display:none; }
+html[data-theme='netrunner'] .panel__body { min-width:0; }
+html[data-theme='netrunner'] .panel__meta { gap:10px;margin:0 0 16px;font:10px var(--ui); }
+html[data-theme='netrunner'] .panel__who::before { content:none; }
+html[data-theme='netrunner'] .panel__who { font:16px 'CAPRI Logo',sans-serif; }
+html[data-theme='netrunner'] .panel__tag { max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#85818b; }
+html[data-theme='netrunner'] .panel__state { margin-left:auto; background:transparent; color:#55e8ff; box-shadow:none;border:0; }
+html[data-theme='netrunner'] .panel__chat { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px;background:#101014;border:1px solid #302b34;margin-top:18px; }
+html[data-theme='netrunner'] .panel__input { grid-column:1/-1;width:100%;min-width:0;border:0;background:transparent;box-shadow:none;outline:0;font:17px var(--ui);padding:5px 0 12px; }
+html[data-theme='netrunner'] .panel__action { min-width:30px;min-height:32px;padding:5px;border:0;box-shadow:none;clip-path:none;background:transparent;color:#a39aa7;font:15px var(--ui); }
+html[data-theme='netrunner'] .panel__action::before { display:none; }
+html[data-theme='netrunner'] .panel__send { background:#ff304f;color:#08080a;grid-column:5;grid-row:2; }
+html[data-theme='netrunner'] .panel__chat .cp-icon { width:22px;height:22px; }
+html[data-theme='netrunner'] .panel__close { grid-column:5;grid-row:3;color:#85818b; }
+html[data-theme='netrunner'] .panel__line { user-select:text; }
+html[data-theme='netrunner'] .panel__quote { background:#1b0b12;border:1px solid #642539;color:#c5bcc8; }
+
+html[data-theme='netrunner'] .chatbar { position:relative; }
+
+html[data-theme='netrunner'] .frame.chatting #file-search-open { display:none; }
+html[data-theme='netrunner'] .panel.is-chat:not(.is-guide) .panel__line { font:400 18px/1.65 var(--ui); color:#ece8ee; }
+html[data-theme='netrunner'] .panel.is-chat:not(.is-guide) .panel__input { font:400 17px/1.5 var(--ui); }
+html[data-theme='netrunner'] .panel.is-chat:not(.is-guide) .panel__action .cp-icon { width:23px;height:23px;min-width:23px;stroke-width:1.7;fill:none;stroke:currentColor; }
+html[data-theme='netrunner'] .panel.is-chat:not(.is-guide) .panel__action { display:inline-flex;align-items:center;justify-content:center; }
+html[data-theme='netrunner'] .composer .send-icon { fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+html[data-theme='netrunner'] .bar-top>button { -webkit-app-region:no-drag; }

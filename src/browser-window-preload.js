@@ -1,0 +1,10 @@
+'use strict';
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('desktopBrowser',{
+ surface: value=>ipcRenderer.send('window:surface',value),
+ preference:(key,value)=>ipcRenderer.invoke('browser:preference',{key,value}),
+ prepareExit:()=>ipcRenderer.invoke('browser:prepare-exit'),
+ action:(action,input)=>ipcRenderer.invoke('browser:action',action,input),settings:()=>ipcRenderer.invoke('browser:settings'),window:action=>ipcRenderer.send('browser:window',action),
+ onShortcut:fn=>ipcRenderer.on('browser:shortcut',(_e,input)=>fn(input)),
+ onTabsChanged:fn=>ipcRenderer.on('browser:tabs-changed',fn),onVisible:fn=>ipcRenderer.on('browser:visible',fn),onShut:fn=>ipcRenderer.on('browser:shut',fn),onChanged:fn=>ipcRenderer.on('browser:changed',fn),onMaximized:fn=>ipcRenderer.on('browser:maximized',(_e,on)=>fn(on))
+});

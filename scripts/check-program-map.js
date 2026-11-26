@@ -1,0 +1,38 @@
+'use strict';
+const {app,BrowserWindow}=require('electron');
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+app.disableHardwareAcceleration();
+app.whenReady().then(async()=>{
+ const win=new BrowserWindow({width:960,height:900,show:false,webPreferences:{contextIsolation:true}});
+ win.webContents.session.webRequest.onBeforeRequest((d,cb)=>cb({cancel:/\/js\/mainframe\.js(?:\?|$)|^https?:/.test(d.url)}));
+ await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));
+ const result=await win.webContents.executeJavaScript(`(async()=>{
+ document.body.replaceChildren();
+ const root=document.createElement('main');root.style.cssText='padding:20px;max-width:850px';document.body.append(root);
+ const {mountPrograms}=await import('./js/program-map.mjs');
+ const rows=[{id:'one',name:'Большая игра',drive:'D:',bytes:80*1024**3,publisher:'Пример',version:'1.0'},{id:'two',name:'Редактор видео',bytes:14*1024**3},{id:'three',name:'Браузер',drive:'C:',bytes:3*1024**3},{id:'four',name:'Без размера',bytes:null}];
+ const removed=[],opened=[];
+ const view=mountPrograms(root,{programsScan:async folder=>({rows:[{id:folder+'Games',path:folder+'Games',name:'Games',dir:true,bytes:2048}],partial:false}),programsDetails:async()=>({folder:'D:/Game',executables:[{name:'Game.exe',icon:null}],processes:[{name:'Game.exe',pid:123}]}),programsList:async()=>rows,programsDrives:async()=>['C:','D:'],programsFolder:async id=>{opened.push(id);return {ok:true};},programsRemove:async id=>{removed.push(id);return {cancelled:true};}});
+ view.section.open=true;await view.load();await new Promise(r=>setTimeout(r,100));
+ const tiles=root.querySelectorAll('.program-tile');tiles[0].click();
+ const remove=root.querySelector('.program-selection + button');
+ const selected=!remove.disabled;
+ await new Promise(r=>setTimeout(r,0));
+ const folder=[...root.querySelectorAll('button')].find(b=>b.textContent==='Открыть папку');await folder.onclick();
+ root.querySelector('input').value='Браузер';root.querySelector('input').dispatchEvent(new Event('input'));
+ const filtered=root.querySelectorAll('tbody tr').length;
+ root.querySelector('input').value='';root.querySelector('input').dispatchEvent(new Event('input'));
+ const disk=root.querySelector('[aria-label="Диск установки"]');disk.value='D:';disk.dispatchEvent(new Event('change'));
+ const driveFiltered=root.querySelectorAll('tbody tr').length;
+ const cleared=root.querySelector('.program-selection').textContent==='';
+ disk.value='';disk.dispatchEvent(new Event('change'));
+ const mode=root.querySelector('[aria-label="Режим просмотра"]');mode.value='disk';await mode.onchange();const diskRows=root.querySelectorAll('tbody tr').length;const diskRemoveDisabled=remove.disabled;mode.value='apps';await mode.onchange();await document.fonts.ready;
+ return {diskRows,diskRemoveDisabled,folderOpened:opened[0],driveFiltered,cleared,tiles:tiles.length,rows:root.querySelectorAll('tbody tr').length,selected,filtered,removed:removed.length,overflow:document.documentElement.scrollWidth>innerWidth};
+ })()`);
+ fs.writeFileSync(path.join(__dirname,'../.codex/program-check-result.json'),JSON.stringify(result));
+ assert.equal(result.diskRows,1);assert.equal(result.diskRemoveDisabled,true);assert.equal(result.folderOpened,'one');assert.equal(result.driveFiltered,1);assert.equal(result.cleared,true);assert.equal(result.tiles,3);assert.equal(result.rows,4);assert.equal(result.selected,true);assert.equal(result.filtered,1);assert.equal(result.removed,0);assert.equal(result.overflow,false);
+ const out=path.join(__dirname,'../.codex/program-map.png');fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,(await win.webContents.capturePage()).toPNG());
+ console.log('Program map UI passed: areas, selection, filtering, unknown sizes; no uninstall executed. '+out);
+ win.destroy();app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1);});
+setTimeout(()=>app.exit(1),20000).unref();

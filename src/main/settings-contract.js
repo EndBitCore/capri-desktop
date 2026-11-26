@@ -1,0 +1,29 @@
+'use strict';
+
+// One contract for the settings UI and its backend validation. Legacy switches that
+// no longer have an effect (liveMode, voiceFast, hearPc) are intentionally rejected.
+function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [10,20,30,40,60,80,100], fishvoice = require('./fishvoice') } = {}) {
+  return {
+        scale: [0.45, 0.6, 0.8], theme: ['nightcity'], fps: ['60', '30', 'anime'], motion: ['auto', 'full', 'reduced'], rest: ['auto', 'corner', 'taskbar'],
+        lang: ['auto', ...LANGS], follow: 'bool', closePages: 'bool', pcReact: 'bool', fileReact: 'bool', browserMiniPlayer: 'bool', browserOnlySearch: 'bool', chatWeb: 'bool', chatEffort: ['fast','basic','heavy','extra','max'], webAlways: 'bool', speakReminders: 'bool', allowSwearing: 'bool', adultMode: 'bool',
+        seeScreen: ['off', 'asked', 'always'], visionModel: 'id', stowedTalk: ['talk', 'quiet'], userName: 'text', replyLen: ['short', 'normal', 'long'], chatMemory: MEMORY_STEPS, chatIdle: [30, 60, 120, 300, 0], role: 'long', character: 'long', dialogStyle: ['neutral', 'romantic', 'business', 'lively', 'calm', 'witty', 'caring', 'tsundere', 'yandere', 'hypocrisy'], personality: ['capri', 'calm', 'witty', 'caring', 'custom'],
+        llmRoleOn: 'bool', llmRole: 'long', llmTemperatureOn: 'bool', llmTemperature: Array.from({length:201}, (_,i)=>i), llmRepeatOn: 'bool', llmRepeatPenalty: Array.from({length:201}, (_,i)=>i),
+        brainDevice: ['auto', 'gpu', 'hybrid', 'cpu'], brainSpeed: ['fast', 'saver'], // (v83) speed
+        micGate: 'pct', bargeIn: ['off', 'clear', 'any'],
+        micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
+        answerCheck: 'bool', talkCheck: 'bool', voiceSmooth: 'bool', convertWheel: 'bool', convertKey: ['space', 'ctrl'], winErrors: 'bool', // (v82) answers in pieces, the second check, Windows' errors
+        commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
+        listen: ['off', 'chat', 'wake', 'live'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', micId: 'id',
+        voiceOn: 'bool', voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
+        voiceVol: 'loud', voiceGlitch: 'pct', voiceLayer: 'pct', // (v60) her voice's volume, lags and layer, 0…100
+        voicePitch: [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8], // (v61) semitones
+        voiceSpeed: Array.from({ length: 31 }, (_, i) => 50 + i * 5), // (v61) 50…200 %
+      };
+}
+function acceptsSetting(key, value, options) {
+  const rules = settingRules(options);
+  if (!Object.hasOwn(rules, key)) return false;
+  const allowed = rules[key];
+  return allowed === 'pct' ? Number.isInteger(value) && value >= 0 && value <= 100 : allowed === 'loud' ? Number.isInteger(value) && value >= 0 && value <= 150 : allowed === 'long' ? typeof value === 'string' && value.length <= 4000 : allowed === 'bool' ? typeof value === 'boolean' : allowed === 'text' ? typeof value === 'string' && value.length <= 40 : allowed === 'id' ? typeof value === 'string' && value.length <= 300 : Array.isArray(allowed) && allowed.includes(value);
+}
+module.exports = { settingRules, acceptsSetting };

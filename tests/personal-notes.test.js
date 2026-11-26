@@ -1,0 +1,41 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { learnNotes, notesPrompt } = require('../src/main/personal-notes');
+test('user and Capri retain distinct preferences; Capri does not silently change her taste', () => {
+  let notes = learnNotes([], [{ role: 'user', content: 'Мой любимый цвет — синий.' }, { role: 'assistant', content: 'Мой любимый цвет — красный.' }]);
+  assert.equal(notes.length, 2);
+  notes = learnNotes(notes, [{ role: 'assistant', content: 'Мой любимый цвет — зелёный.' }]);
+  assert.match(notes.find(n => n.subject === 'capri').text, /красный/);
+  assert.match(notesPrompt(notes), /User:.*синий/);
+});
+test('a question about someone else is not a remembered preference', () => {
+  assert.equal(learnNotes([], [{ role: 'user', content: 'Какой твой любимый цвет?' }]).length, 0);
+});
+test('likes and dislikes are learned from explicit statements, not questions or reported speech', () => {
+  const notes = learnNotes([], [
+    { role: 'user', content: 'Мне нравится джаз.' },
+    { role: 'user', content: 'Я не люблю кофе.' },
+    { role: 'user', content: 'Мне нравится кофе?' },
+    { role: 'user', content: 'Он сказал: мне нравится чай.' },
+  ]);
+  assert.equal(notes.length, 2);
+  assert.ok(notes.some(n => n.text === 'Нравится: джаз'));
+  assert.ok(notes.some(n => n.text === 'Не нравится: кофе'));
+  const changed = learnNotes(notes, [{ role: 'user', content: 'Я люблю кофе.' }]);
+  assert.equal(changed.length, 2);
+  assert.ok(changed.some(n => n.text === 'Нравится: кофе'));
+});
+test('separate conversation files restore full history on restart', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { createMemoryStore } = require('../src/main/memory-store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-notes-test-'));
+  const history = [{ role: 'user', content: 'Проверка полного текста', t: 1 }];
+  const first = createMemoryStore({ dir: () => dir });
+  first.save({ history, threads: [{ id: 'one', history }] });
+  const snapshot = JSON.parse(fs.readFileSync(path.join(dir, 'memory.json')));
+  assert.equal(snapshot.threads[0].history, undefined);
+  assert.match(snapshot.threads[0].historyFile, /\.json$/);
+  const restored = createMemoryStore({ dir: () => dir });
+  assert.deepEqual(restored.read().threads[0].history, history);
+});

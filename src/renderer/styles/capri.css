@@ -1,0 +1,1184 @@
+/* ------------------------------------------------------------------
+   Capri overlay
+   Flat, hard-edged, no gradients, no soft shadows: Trigger cel style.
+   Her windows are Night City HUD, the way cyberpunk.net draws it:
+   near-black plates outlined in neon yellow, one corner cut off,
+   code-like labels, and a cyan copy knocked out of register.
+------------------------------------------------------------------- */
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+
+/* Russian: Chakra Petch has no Cyrillic, JetBrains Mono's stands in for it in the display type too */
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: block;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root {
+  /* Night City: warm near-black, the neon yellow, cyan data, red for danger (cyberpunk.net) */
+  --ink: oklch(0.155 0.006 100);
+  --ink-2: oklch(0.215 0.01 100);
+  --paper: oklch(0.96 0.012 100);
+  --paper-2: oklch(0.84 0.012 100);
+  --paper-3: oklch(0.64 0.012 100);
+  --yellow: oklch(0.931 0.197 105.3);
+  --cyan: oklch(0.87 0.148 202.9);
+  --red: oklch(0.632 0.254 21.8);
+  --line: oklch(0.96 0.012 100 / 0.1);
+
+  --font-display: 'Chakra Petch', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+  --text-line: clamp(15px, calc(0.45vw + 8.5px), 19px);
+  --text-meta: 10px;
+  --text-data: 11px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --cut: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent; /* the overlay must stay see-through */
+  user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Capri ---------- */
+
+.capri {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  will-change: transform;
+}
+
+.capri__sprite {
+  display: block;
+}
+
+.fx {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* her small forms (chip.js): her biochip in the corner, her mask floating while she sleeps */
+.chip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.chip[hidden] {
+  display: none;
+}
+
+/* ---------- transmission panel ---------- */
+
+.panel {
+  --accent: var(--yellow); /* her badge, the main button, what you type */
+  --frame: var(--yellow);  /* the outline round the plate and its tail */
+  --echo: var(--cyan);     /* the copy knocked out of register behind it */
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: clamp(290px, 21vw, 380px);
+  color: var(--paper);
+  will-change: transform;
+}
+
+.panel[data-kind='done'],
+.panel[data-kind='remind'] { --accent: var(--cyan); --frame: var(--cyan); --echo: var(--yellow); }
+.panel[data-kind='alert'],
+.panel[data-kind='error'] { --accent: var(--red); --frame: var(--red); }
+.panel[data-kind='idle'] { --accent: var(--paper-3); --frame: var(--paper-3); }
+
+/* her chat: a pink outline with a green copy knocked out behind it */
+.panel.is-chat:not(.is-guide) { --frame: oklch(0.72 0.26 350); --echo: oklch(0.84 0.24 150); }
+
+/* corner brackets framing it, like the site's sections */
+.panel::before,
+.panel::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  width: 11px;
+  height: 11px;
+  border: 0 solid var(--frame);
+  pointer-events: none;
+}
+
+.panel::before {
+  left: -8px;
+  border-width: 2px 0 0 2px;
+}
+
+.panel::after {
+  right: -8px;
+  border-width: 2px 2px 0 0;
+}
+
+.panel[data-below='true']::before,
+.panel[data-below='true']::after {
+  top: auto;
+  bottom: -8px;
+  border-width: 0 0 2px 2px;
+}
+
+.panel[data-below='true']::after {
+  border-width: 0 2px 2px 0;
+}
+
+/* the outline: hard copies of the plate and its tail all round it, then the cyan one behind */
+.panel__frame {
+  position: relative;
+  filter:
+    drop-shadow(2px 0 0 var(--frame)) drop-shadow(-2px 0 0 var(--frame))
+    drop-shadow(0 2px 0 var(--frame)) drop-shadow(0 -2px 0 var(--frame))
+    drop-shadow(5px 5px 0 var(--echo));
+}
+
+.panel.is-entering .panel__frame {
+  animation: transmit-in 210ms steps(3, jump-end) both;
+}
+
+.panel.is-leaving .panel__frame {
+  animation: transmit-out 150ms steps(3, jump-end) both;
+}
+
+@keyframes transmit-in {
+  0% { clip-path: inset(49% 50% 49% 50%); }
+  40% { clip-path: inset(49% -20px 49% -20px); }
+  100% { clip-path: inset(-20px -20px -40px -20px); }
+}
+
+@keyframes transmit-out {
+  0% { clip-path: inset(-20px -20px -40px -20px); }
+  55% { clip-path: inset(49% -20px 49% -20px); }
+  100% { clip-path: inset(49% 50% 49% 50%); }
+}
+
+.panel__plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 12px;
+  padding: 14px 16px 18px 14px;
+  /* a little barcode under her face */
+  background:
+    repeating-linear-gradient(90deg, var(--ink-2) 0 2px, transparent 2px 3px, var(--ink-2) 3px 4px, transparent 4px 7px)
+      left 14px bottom 9px / 46px 6px no-repeat,
+    var(--ink);
+  /* square corners but one, cut off, and a shallow tab taken out of the top edge */
+  clip-path: polygon(
+    0 0, 57% 0, 59% 4px, 75% 4px, 77% 0,
+    100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+}
+
+.panel__face {
+  margin: 2px 0 0;
+  width: 58px;
+  height: 58px;
+  background: var(--frame);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+
+.panel__face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: polygon(2px 2px, calc(100% - 2px) 2px, calc(100% - 2px) calc(100% - 13px), calc(100% - 13px) calc(100% - 2px), 2px calc(100% - 2px));
+}
+
+.panel.is-entering .panel__face img,
+.panel[data-kind='alert'] .panel__face img {
+  animation: face-glitch 600ms steps(1, end) 1;
+}
+
+.panel[data-kind='alert'] .panel__face img {
+  animation-iteration-count: infinite;
+  animation-duration: 1.4s;
+}
+
+@keyframes face-glitch {
+  0% { transform: translate(3px, 0); }
+  12% { transform: translate(-4px, 1px); }
+  24% { transform: none; }
+  60% { transform: translate(2px, -1px); }
+  68% { transform: none; }
+}
+
+/* her expression changing: three drawings, knocked sideways, squashed, back */
+.panel__face img.is-swapping {
+  animation: face-swap 170ms steps(1, end) 1;
+}
+
+@keyframes face-swap {
+  0% { transform: translateX(-6px) skewX(-10deg); opacity: 0.7; }
+  33% { transform: translateX(5px) scaleY(0.82); }
+  66% { transform: translateX(-2px); }
+  100% { transform: none; }
+}
+
+.panel__body {
+  min-width: 0;
+}
+
+.panel__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* "/// CAPRI.BASH", the way the site labels its modules */
+.panel__who {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.panel__who::before {
+  content: '/// ';
+  letter-spacing: 0;
+}
+
+.panel__tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--paper-3);
+  margin-left: -8px; /* sticks to her name: CAPRI.BASH */
+}
+
+.panel__tag:not(:empty)::before {
+  content: '.';
+  color: var(--cyan);
+}
+
+.panel__state {
+  margin-left: auto;
+  padding: 2px 9px 1px 7px;
+  background: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+}
+
+.panel__state:empty {
+  display: none;
+}
+
+.panel[data-kind='alert'] .panel__state {
+  animation: blink 900ms steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  0% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+
+.panel__line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-line);
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.panel__quote {
+  margin: 9px 0 0;
+  padding-left: 9px;
+  border-left: 2px solid var(--cyan);
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  line-height: 1.5;
+  color: var(--paper-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* how far a download is (setup.js): a loading bar in segments, filling on twos */
+.panel__progress {
+  position: relative;
+  height: 8px;
+  margin: 10px 0 2px;
+  background: var(--ink-2);
+  mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+
+.panel__bar {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 166ms steps(2, end);
+}
+
+html[data-motion='reduced'] .panel__bar {
+  transition: none;
+}
+
+/* Claude's whole answer, when you weren't on its window to read it: wider panel, scrolls */
+.panel.has-reply {
+  width: clamp(340px, 30vw, 520px);
+}
+
+.panel__reply {
+  margin: 9px 0 0;
+  padding: 2px 10px 2px 9px;
+  max-height: min(44vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 2px solid var(--accent);
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-data) + 1px);
+  line-height: 1.6;
+  color: var(--paper-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+/* her welcome / help panel: the explanation is read whole, and it has buttons */
+.panel.is-guide .panel__quote {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: pre-line; /* one idea per line */
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 13px 0 2px;
+}
+
+/* the site's buttons: an outline with its corner cut off (the cut drawn too) and a notch on the
+   left; the main one filled */
+.panel__action {
+  --btn: var(--cyan);
+  --notch: var(--cyan);
+  position: relative;
+  appearance: none;
+  border: 0;
+  padding: 7px 15px 6px 14px;
+  background:
+    linear-gradient(to top left, transparent calc(50% - 1px), var(--btn) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px))
+      right bottom / 9px 9px no-repeat,
+    var(--ink);
+  box-shadow: inset 0 0 0 2px var(--btn);
+  color: var(--btn);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.panel__action::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: calc(50% - 1px);
+  width: 5px;
+  height: 2px;
+  background: var(--notch);
+}
+
+.panel__action:hover {
+  background: var(--btn);
+  color: var(--ink);
+  --notch: var(--ink);
+}
+
+.panel__action.is-primary {
+  --btn: var(--accent);
+  --notch: var(--ink);
+  background: var(--btn);
+  color: var(--ink);
+}
+
+.panel__action.is-primary:hover {
+  background: var(--paper);
+}
+
+.panel__action:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.panel__summary {
+  margin: 9px 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.panel__summary::before {
+  content: '◆ ';
+}
+
+.panel__log {
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  line-height: 1.6;
+}
+
+.panel__log li {
+  display: grid;
+  grid-template-columns: 9ch 1fr;
+  gap: 6px;
+  color: var(--paper-3);
+}
+
+.panel__log li:last-child {
+  color: var(--paper-2);
+}
+
+.panel__verb {
+  color: var(--accent);
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.panel__log li.is-error .panel__verb {
+  color: var(--red);
+}
+
+.panel__target {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- her report card (mission log) ---------- */
+
+.panel.has-report {
+  width: clamp(340px, 26vw, 440px);
+}
+
+/* a card with a yellow band on top, like the site's */
+.panel__report {
+  margin: 12px 0 0;
+  padding: 0 12px 9px;
+  background: var(--ink-2);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+
+.report__head,
+.report__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.report__head {
+  margin: 0 -12px 8px;
+  padding: 5px 12px 4px;
+  background: var(--yellow);
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+
+.report__title {
+  font-weight: 600;
+}
+
+.report__title::before {
+  content: '/// ';
+  letter-spacing: 0;
+}
+
+/* the day in one number: big, tight, yellow, with a cyan copy knocked out of register behind it */
+.report__hero {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 0 8px;
+}
+
+.report__big {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(46px, 3.3vw, 62px);
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+  text-shadow: 3px 3px 0 var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.report__label {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-2);
+}
+
+.report__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.report__cell {
+  padding: 7px 0 2px;
+}
+
+.report__cell + .report__cell {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.report__cell .report__label {
+  display: block;
+  font-weight: 400;
+  color: var(--paper-3);
+}
+
+.report__cell dd {
+  margin: 2px 0 0;
+}
+
+.report__num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.report__cell.is-hot .report__num {
+  color: var(--red);
+}
+
+.report__longest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  color: var(--paper-2);
+  white-space: nowrap;
+}
+
+.report__chip {
+  flex: none;
+  padding: 2px 6px 1px;
+  background: var(--red);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+.report__project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report__time {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.report__foot {
+  flex-wrap: wrap;
+  row-gap: 3px;
+  margin-top: 9px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 9px;
+  color: var(--paper-3);
+}
+
+.report__sign {
+  margin-left: auto;
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+/* the picture for the clipboard: on its own dark plate, no buttons */
+.panel.is-capturing .panel__actions,
+.panel.is-capturing .panel__tail {
+  display: none !important;
+}
+
+.snap-plate {
+  position: fixed;
+  z-index: 2;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+/* ---------- talking to her (chat) ---------- */
+
+.panel.is-chat {
+  width: clamp(320px, 24vw, 420px);
+}
+
+/* your line up top like a prompt, her answer under it */
+.panel.is-chat .panel__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel.is-chat .panel__meta { order: -2; }
+
+/* in a chat, what you said goes up top (not in her setup's panels with a line to type in) */
+.panel.is-chat:not(.is-guide) .panel__quote {
+  order: -1;
+  margin: 0 0 8px;
+  padding-left: 0;
+  border-left: 0;
+  -webkit-line-clamp: 2;
+}
+
+.panel.is-chat:not(.is-guide) .panel__quote::before {
+  content: '> ';
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.panel.is-chat .panel__line {
+  max-height: min(36vh, 320px);
+  padding-block: 2px; /* the display face's glyphs reach past its line box: no scrollbar for that */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+/* her answer arrived: a short jolt of split colours and sideways slices, on twos */
+.panel__line.is-glitching {
+  animation: line-glitch 420ms steps(1, end) 1;
+}
+
+@keyframes line-glitch {
+  0% { text-shadow: -3px 0 var(--red), 3px 0 var(--cyan); transform: translateX(2px) skewX(-6deg); clip-path: inset(0 0 55% 0); }
+  14% { text-shadow: 2px 0 var(--red), -2px 0 var(--yellow); transform: translateX(-3px); clip-path: inset(40% 0 0 0); }
+  28% { text-shadow: -2px 0 var(--red), 2px 0 var(--cyan); transform: none; clip-path: none; }
+  46% { text-shadow: 1px 0 var(--cyan), -1px 0 var(--yellow); transform: translateX(1px) skewX(4deg); clip-path: inset(10% 0 20% 0); }
+  62% { text-shadow: none; transform: none; clip-path: none; }
+  78% { text-shadow: -1px 0 var(--red), 1px 0 var(--cyan); }
+  100% { text-shadow: none; }
+}
+
+/* her answer coming in: a block cursor at its end, on twos */
+.panel__line.is-streaming::after {
+  content: '▌';
+  margin-left: 1px;
+  color: var(--accent);
+  animation: blink 600ms steps(2, jump-none) infinite;
+}
+
+.panel__chat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.panel.is-chat .panel__input { flex: 1 1 calc(100% - 56px); order: 0; }
+.panel.is-chat .panel__send { order: 1; }
+.panel.is-chat .panel__mic,
+.panel.is-chat .panel__dictate,
+.panel.is-chat .panel__web,
+.panel.is-chat .panel__search,
+.panel.is-chat .panel__effort { order: 2; }
+.panel.is-chat .panel__close { order: 3; margin-left: auto; }
+
+/* a field with a notch on the left and a line under it, the caret in her accent */
+.panel__input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px 6px 14px;
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  background:
+    linear-gradient(var(--accent), var(--accent)) left 2px center / 5px 2px no-repeat,
+    var(--ink-2);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-data) + 1px);
+  caret-color: var(--accent);
+  user-select: text;
+  outline: none;
+}
+
+.panel__input::placeholder {
+  color: var(--paper-3);
+}
+
+.panel__input:focus {
+  background-color: oklch(0.255 0.012 100);
+}
+
+.panel__input:disabled {
+  color: var(--paper-3);
+}
+
+.panel__chat .panel__action {
+  flex: none;
+}
+
+.panel__chat .panel__action:disabled {
+  --btn: var(--paper-3);
+  --notch: var(--paper-3);
+  background: var(--ink-2);
+  color: var(--paper-3);
+  cursor: default;
+}
+
+.panel__close {
+  padding-inline: 10px;
+}
+
+/* the microphone of her chat: an outline while it's off, filled while she listens, pulsing with your voice */
+.panel__chat .panel__mic {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 10px;
+}
+
+.panel__mic[hidden] {
+  display: none;
+}
+
+.panel__mic[data-state='listening'],
+.panel__mic[data-state='hearing'],
+.panel__mic[data-state='thinking'] {
+  --btn: var(--accent);
+  --notch: var(--ink);
+  background: var(--btn);
+  color: var(--ink);
+}
+
+.panel__mic[data-state='hearing'] {
+  filter: brightness(calc(1 + var(--level, 0) * 0.6));
+}
+
+.panel__mic[data-state='thinking'] {
+  animation: blink 600ms steps(2, jump-none) infinite;
+}
+
+/* it's an AI, and it's not her voice from the show: said on every chat, plainly */
+.panel__note {
+  margin: 9px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--paper-3);
+}
+
+.panel__note b {
+  margin-right: 4px;
+  padding: 1px 5px 0;
+  background: var(--cyan);
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+/* the jagged tail pointing back at her */
+.panel__tail {
+  position: absolute;
+  left: var(--tail-x, 50%);
+  top: calc(100% - 1px);
+  width: 30px;
+  height: 22px;
+  margin-left: -15px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 62% 100%, 50% 48%, 30% 72%);
+}
+
+.panel[data-below='true'] .panel__tail {
+  top: auto;
+  bottom: calc(100% - 1px);
+  transform: scaleY(-1);
+}
+
+/* ---------- ticker ---------- */
+
+.ticker {
+  --frame: var(--yellow);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  filter:
+    drop-shadow(2px 0 0 var(--frame)) drop-shadow(-2px 0 0 var(--frame))
+    drop-shadow(0 2px 0 var(--frame)) drop-shadow(0 -2px 0 var(--frame))
+    drop-shadow(3px 3px 0 var(--cyan));
+  will-change: transform;
+}
+
+.ticker[data-error='true'] { --frame: var(--red); }
+.ticker[data-thinking='true'] { --frame: var(--cyan); }
+
+.ticker__plate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 5px 12px 5px 9px;
+  background: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  white-space: nowrap;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+
+.ticker.is-flash .ticker__plate {
+  animation: ticker-flash 160ms steps(2, jump-end) 1;
+}
+
+@keyframes ticker-flash {
+  0% { background: var(--frame); color: var(--ink); }
+  100% { background: var(--ink); }
+}
+
+.ticker__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--frame);
+  animation: blink 700ms steps(2, jump-none) infinite;
+}
+
+.ticker__verb {
+  color: var(--frame);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ticker__target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--paper-2);
+}
+
+/* Claude thinking, nothing to show yet: cyan, a slower pulse, the seconds counting up */
+.ticker[data-thinking='true'] .ticker__dot {
+  animation-duration: 1400ms;
+}
+
+.ticker[data-thinking='true'] .ticker__verb {
+  color: var(--paper);
+}
+
+.ticker[data-thinking='true'] .ticker__verb::after {
+  content: '…';
+  letter-spacing: 0;
+}
+
+.ticker[data-thinking='true'] .ticker__target {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- reduced motion ---------- */
+
+/* Windows' animation effects off, or her menu › Animations › Reduced (app.js sets data-motion) */
+html[data-motion='reduced'] .panel.is-entering .panel__frame,
+html[data-motion='reduced'] .panel.is-leaving .panel__frame,
+html[data-motion='reduced'] .panel__face img,
+html[data-motion='reduced'] .ticker.is-flash .ticker__plate,
+html[data-motion='reduced'] .ticker__dot,
+html[data-motion='reduced'] .panel__line.is-streaming::after,
+html[data-motion='reduced'] .panel__line.is-glitching,
+html[data-motion='reduced'] .panel[data-kind='alert'] .panel__state {
+  animation: none !important;
+}
+
+/* the magnifier of her chat, and what it found */
+.panel__chat .panel__search { display: inline-flex; align-items: center; padding-inline: 10px; }
+.panel__chat .panel__web { display: inline-flex; align-items: center; padding-inline: 8px; font-size: 16px; }
+.panel__chat .panel__web[aria-pressed='true'] { color: #6df4fa; border-color: #6df4fa; box-shadow: inset 0 0 0 1px #6df4fa, 0 0 12px #34e2ee66; }
+.panel__effort { display: inline-flex; align-items: stretch; flex: none; height: 24px; border: 1px solid #a84a53; background: linear-gradient(155deg, #1c3038, #160e17 70%); clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); box-shadow: inset 0 -2px #672333; }
+.panel__effort button { border: 0; border-radius: 0; background: transparent; color: #74eff5; font: 700 10px var(--font-mono); cursor: pointer; transition: background .13s, color .13s, text-shadow .13s; }
+.panel__effort button:hover, .panel__effort button:focus-visible { background: #6aeaf0; color: #101a20; outline: none; }
+.panel__effort-arrow { width: 19px; padding: 0; color: #ff5362 !important; }
+.panel__effort-arrow:hover, .panel__effort-arrow:focus-visible { color: #101a20 !important; }
+.panel__effort-value { min-width: 55px; padding: 1px 3px 0; border-inline: 1px solid #6c3540 !important; white-space: nowrap; }
+.panel__effort[data-mode='fast'] { border-color: #45dce5; }
+.panel__effort[data-mode='heavy'] { border-color: #f64b64; box-shadow: inset 0 -2px #e0284c, 0 0 9px #e0284c55; }
+html[data-motion='full'] .panel__effort[data-mode='heavy'] { animation: panel-effort-pulse 2.3s ease-in-out infinite; }
+@keyframes panel-effort-pulse { 50% { box-shadow: inset 0 -2px #e0284c, 0 0 13px #e0284c99; } }
+.panel__search[data-on='1'] { --btn: var(--accent); background: var(--btn); color: var(--ink); }
+.panel__found { margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.panel__found-list { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; }
+.panel__found-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.panel__found-tab { flex: none; font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; opacity: .8; }
+.panel__found-tab:hover { background: rgba(255,255,255,.1); opacity: 1; }
+.panel__found-tab.is-on { background: var(--accent, #37f08a); border-color: var(--accent, #37f08a); color: var(--ink, #111); opacity: 1; font-weight: 600; }
+.panel__found[hidden] { display: none; }
+.panel__found-head, .panel__found-none { margin: 0 0 2px; font-family: var(--font-mono); font-size: 10.5px; opacity: .7; }
+.panel__found-item { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 7px; background: rgba(255,255,255,.05); cursor: pointer; }
+.panel__found-item:hover { background: rgba(255,255,255,.1); }
+.panel__found-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.panel__found-text b { font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.panel__send[hidden] { display: none; }
+/* the arrow turned into a stop square while she thinks: red, pulsing, always clickable */
+.panel__chat .panel__send.is-stop, .panel__chat .panel__send.is-stop:disabled {
+  --btn: #ff3b5c !important; --notch: #ff3b5c !important; background: #ff3b5c !important; border-color: #ff3b5c !important; color: #120206 !important; cursor: pointer !important; opacity: 1 !important;
+  font-size: 13px; animation: send-stop 1.1s ease-in-out infinite;
+}
+.panel__chat .panel__send.is-stop:hover { filter: brightness(1.15); }
+@keyframes send-stop { 50% { box-shadow: 0 0 10px rgba(255,59,92,.75); } }
+@media (prefers-reduced-motion: reduce) { .panel__chat .panel__send.is-stop { animation: none; } }
+.panel__found-text span { font-size: 11px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel__found-inside { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0 1px; padding: 3px 6px; border-left: 2px solid var(--accent, #37f08a); border-radius: 0 5px 5px 0; background: rgba(0,0,0,.25); font-size: 11.5px; line-height: 1.35; quotes: none; white-space: normal; opacity: .95; }
+.panel__found-inside mark { background: var(--accent, #37f08a); color: var(--ink, #111); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.panel__found-item.has-text { align-items: flex-start; }
+.panel__found-btn { flex: none; font: inherit; font-size: 11px; padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; cursor: pointer; }
+.panel__found-btn:hover { background: rgba(255,255,255,.12); }
+
+/* her thinking, under her line, while she thinks */
+.panel__thinking { margin: 6px 0 0; padding: 6px 8px; border-left: 2px solid var(--accent, #37f08a); border-radius: 4px; background: rgba(255,255,255,.04);
+  display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono, monospace); font-size: 10.5px; line-height: 1.35; max-width: 100%; }
+.panel__thinking[hidden], .panel__thinking span[hidden] { display: none; }
+.panel__thinking-head { color: var(--accent, #37f08a); text-transform: uppercase; letter-spacing: .08em; }
+.panel__thinking-head::after { content: ' ▍'; animation: blink 800ms steps(2, jump-none) infinite; }
+.panel__thinking-step { color: #ffcf66; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel__thinking-text { opacity: .7; font-style: italic; word-break: break-word; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+/* files dropped on her window (or from her magnifier): cards with what to do */
+.panel.is-dropping .panel__frame { outline: 2px dashed var(--accent, #37f08a); outline-offset: 3px; }
+.panel__files-head { display: flex; align-items: center; justify-content: space-between; }
+.panel__file { padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; gap: 5px; }
+.panel__file.is-gone { opacity: .45; }
+.panel__file-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.panel__found-btn.is-hot { border-color: var(--accent, #37f08a); color: var(--accent, #37f08a); }
+.panel__found-btn.is-danger { border-color: rgba(255,90,90,.5); color: #ff8a8a; }
+.panel__found-btn:disabled { opacity: .6; cursor: default; }
+.panel__file-status { font-size: 11px; opacity: .75; }
+.panel__file-status:empty { display: none; }
+.panel__found-item[draggable='true'] { cursor: grab; }
+.panel__found-path { display: flex; align-items: center; gap: 6px; font-size: 11px; opacity: .85; min-width: 0; }
+.panel__found-path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+
+/* a file's icon in her magnifier and file cards: a program's own, else a sign of its kind */
+.panel__ficon { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1; }
+.panel__ficon img { width: 20px; height: 20px; image-rendering: auto; }
+.panel__file-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.panel__file-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel__found-btn.is-icon { width: 26px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+
+/* her magnifier: deleting right in the list */
+.panel__found-btn { transition: background .15s, border-color .15s, color .15s, transform .12s; }
+.panel__found-btn:active:not(:disabled) { transform: scale(.94); }
+.panel__found-btn.is-sure { background: #ff4d5e; border-color: #ff4d5e; color: #fff; font-weight: 700; width: auto; padding: 0 8px; animation: found-sure .9s ease-in-out infinite; }
+@keyframes found-sure { 50% { box-shadow: 0 0 0 3px rgba(255, 77, 94, .25); } }
+.panel__found-status { font-size: 11px; opacity: .85; white-space: normal !important; }
+.panel__found-status:empty { display: none; }
+.panel__found-item.is-failed .panel__found-status { color: #ff8a8a; opacity: 1; }
+.panel__found-item.is-gone { opacity: .45; pointer-events: none; transition: opacity .3s; }
+.panel__found-item.is-gone b { text-decoration: line-through; }
+.panel__found-item .panel__found-btn.is-icon { opacity: .55; }
+.panel__found-item:hover .panel__found-btn.is-icon, .panel__found-item .panel__found-btn.is-sure { opacity: 1; }
+.panel__files-head { gap: 6px; }
+.panel__files-head > span { flex: 1; }
+
+/* her magnifier: the counts and ⟳ on one line */
+.panel__found-bar { display: flex; align-items: center; gap: 8px; opacity: 1; }
+.panel__found-head-text { flex: 1; min-width: 0; margin: 0; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel__rescan { white-space: nowrap; font-family: inherit; }
+.panel__rescan.is-busy { opacity: .8; }
+.panel__rescan.is-busy::first-letter { display: inline-block; }
+
+/* her magnifier while ⟳ scans: a line running down the list */
+.panel__found { position: relative; }
+.panel__found.is-scanning::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 2px; top: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent, #37f08a), transparent); box-shadow: 0 0 8px var(--accent, #37f08a);
+  animation: found-scan 1.4s linear infinite;
+}
+@keyframes found-scan { from { top: 0; opacity: 1; } 90% { opacity: 1; } to { top: 100%; opacity: 0; } }
+.panel__found.is-refreshed .panel__found-list { animation: found-land .35s ease-out; }
+@keyframes found-land { from { opacity: .3; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+html[data-motion='reduced'] .panel__found.is-scanning::after, html[data-motion='reduced'] .panel__found.is-refreshed .panel__found-list { animation: none; }
+
+/* the result of "Scan for viruses" on a file card: one line per check, red when something was found */
+.panel__file-status { white-space: pre-line; }
+.panel__file-status.is-danger { color: #ff6b6b; opacity: 1; font-weight: 600; }
+.panel__file-status a { color: var(--accent, #37f08a); }
+
+/* her window's icon: Capri herself as she is on screen right now (panel.js mirror), on a see-through background */
+.panel__face { position: relative; }
+.panel__face,
+html[data-theme] .panel__face,
+html[data-theme='capri'] .panel.is-chat:not(.is-guide) .panel__face { background: transparent !important; box-shadow: none !important; clip-path: none !important; }
+.panel__face img,
+html[data-theme] .panel__face img { clip-path: none !important; object-fit: contain; background: transparent !important; }
+.panel__live { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+.panel__face.is-live .panel__live { display: block; }
+.panel__face.is-live img { visibility: hidden; }
+
+/* her icon, bigger: she's alive in it now, worth seeing (every theme) */
+.panel__plate,
+html[data-theme] .panel__plate { grid-template-columns: 84px 1fr !important; }
+html[data-theme='capri'] .panel__plate { grid-template-columns: 68px 1fr !important; }
+.panel__face,
+html[data-theme] .panel__face { width: 84px !important; height: 84px !important; }
+html[data-theme='capri'] .panel__face { width: 68px !important; height: 68px !important; overflow: visible !important; }
+
+/* (v54) her window's icon: her face as it is on screen right now, cut out, nothing behind it (every theme) */
+.panel__face,
+html[data-theme] .panel__face,
+html[data-theme] .panel.is-chat .panel__face { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; clip-path: none !important; }
+.panel__face img { display: none !important; }
+.panel__live,
+html[data-theme] .panel__live { display: block; background: transparent; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
+
+/* (v54) her chat, mini (Ctrl + left click on her): narrow, her last line and the line you type in, nothing else */
+html .panel.is-chat.is-mini { width: clamp(230px, 15vw, 280px) !important; }
+html .panel.is-chat.is-mini .panel__plate { grid-template-columns: 1fr !important; gap: 0 !important; padding: 8px 10px !important; }
+html .panel.is-chat.is-mini .panel__face { display: none !important; } /* (v59) no icon in the mini chat: her visor is right there */
+html .panel.is-chat.is-mini .panel__meta,
+html .panel.is-chat.is-mini .panel__note,
+html .panel.is-chat.is-mini .panel__history,
+html .panel.is-chat.is-mini .panel__thinking-text,
+html .panel.is-chat.is-mini .panel__search,
+html .panel.is-chat.is-mini .panel__found { display: none !important; }
+html .panel.is-chat.is-mini .panel__quote { -webkit-line-clamp: 1 !important; margin-bottom: 4px !important; font-size: 11px !important; }
+html .panel.is-chat.is-mini .panel__line { max-height: min(18vh, 140px) !important; font-size: 13px !important; line-height: 1.35 !important; }
+html .panel.is-chat.is-mini .panel__chat { margin-top: 6px !important; gap: 4px !important; }
+html .panel.is-chat.is-mini .panel__input { font-size: 12px !important; min-width: 0; }
+html .panel.is-chat.is-mini .panel__action { padding-inline: 7px !important; min-width: 0 !important; }
+html .panel.is-chat.is-mini .panel__effort { height: 22px; }
+html .panel.is-chat.is-mini .panel__effort-value { min-width: 52px; }
+html .panel.is-chat.is-mini .panel__tail { transform: scale(.75); }
+html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps(2, end) 1; } /* (v58) on her twos, like her */
+@keyframes mini-in { from { opacity: 0; transform-origin: bottom; scale: .85; } to { opacity: 1; scale: 1; } }
+
+/* (v95) her words can be selected and copied (Ctrl+C, or a right-click on the selection) */
+.panel__line, .panel__quote, .panel__reply, .panel__history, .panel__summary, .panel__log { user-select: text; cursor: text; }
+.panel__line::selection, .panel__quote::selection, .panel__reply ::selection, .panel__reply::selection, .panel__history ::selection { background: #ff2a6d; color: #0a0a0f; }
+.panel__state.is-copied { color: var(--accent, #00ff9c); }
+/* (v95) dictation: the pen beside the mic, lit while what you say is written into the line */
+.panel__chat .panel__dictate[data-on='1'] { background: var(--accent, #00ff9c); color: #06120c; box-shadow: 0 0 10px var(--accent, #00ff9c); }
+.panel__dictate[hidden] { display: none; }
+.panel__chat .panel__dictate { display: inline-flex; align-items: center; padding-inline: 10px; }
+.panel__chat .panel__dictate[hidden] { display: none; }
+.panel__convo { display: flex; flex-direction: column; min-width: 0; }
+
+
+/* Task progress in the dialogue: text and geometry carry the state, not colour alone. */
+.panel__task-progress { margin: 8px 0 10px; min-width: 0; }
+.panel__task-progress[hidden] { display: none !important; }
+.panel__task-label { font: 600 11px/1.4 var(--font-cond, 'Chakra Petch', sans-serif); color: inherit; overflow-wrap: anywhere; margin-bottom: 6px; }
+.panel__task-track { height: 7px; background: #102837; border: 1px solid #284e65; position: relative; overflow: hidden; }
+.panel__task-fill { display: block; height: 100%; background: #36b8f5; max-width: 100%; transform-origin: left; transition: width .3s ease; }
+.panel__task-progress[data-unknown="1"][data-active="1"] .panel__task-fill { width: 100% !important; animation: task-scan 2.4s ease-in-out infinite alternate; }
+.panel__task-progress[data-state="failed"] .panel__task-fill,
+.panel__task-progress[data-state="cancelled"] .panel__task-fill { background: #ff426f; }
+.panel__task-progress[data-state="completed"] .panel__task-fill { background: #36b8f5; }
+@keyframes task-scan { from { transform: scaleX(.08); } to { transform: scaleX(.9); } }
+@media (prefers-reduced-motion: reduce) { .panel__task-progress .panel__task-fill { animation: none !important; } }
+@media (forced-colors: active) { .panel__task-track { background: Canvas; outline: 1px solid CanvasText; } .panel__task-fill { background: Highlight !important; } .panel__task-fill::after { border-color: Highlight; } }
+
+.panel__thinking>summary{cursor:pointer;user-select:none}.panel__thinking pre.panel__thinking-text{display:block;-webkit-line-clamp:unset;max-height:190px;overflow:auto;white-space:pre-wrap;font:11px/1.45 var(--cp-font, sans-serif);margin:8px 0}

@@ -1,0 +1,13 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('dl', {
+  state: () => ipcRenderer.invoke('dl:state'),
+  install: (id) => ipcRenderer.invoke('dl:install', id),
+  remove: (id) => ipcRenderer.invoke('dl:remove', id),
+  cancel: () => ipcRenderer.send('dl:cancel'),
+  folder: () => ipcRenderer.send('dl:folder'),
+  later: () => ipcRenderer.send('dl:later'),
+  onProgress: (fn) => ipcRenderer.on('dl:progress', (_e, p) => fn(p)),
+});

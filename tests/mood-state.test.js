@@ -1,0 +1,46 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createMoodState } = require('../src/main/mood-state');
+test('recent emotions blend and fade to calm after restart', () => {
+  const mood = createMoodState();
+  mood.add('angry', 'event', 1000000);
+  const saved = mood.add('joy', 'dialogue', 1010000);
+  const state = mood.snapshot(1010000);
+  assert.ok(state.mix.some(m => m.kind === 'angry' && m.weight > .2));
+  assert.ok(state.mix.some(m => m.kind === 'joy' && m.weight > .2));
+  assert.ok(Math.abs(state.mix.reduce((sum, m) => sum + m.weight, 0) - 1) < .001);
+  assert.equal(createMoodState(saved).snapshot(1010000 + 60 * 60000).dominant, 'calm');
+});
+test('event aliases work, invalid states are ignored and repeated updates are bounded', () => {
+  const mood = createMoodState();
+  assert.equal(mood.add('unknown'), null);
+  mood.add('jealous', 'event', 10000);
+  assert.equal(mood.snapshot(10000).dominant, 'angry');
+  assert.equal(mood.add('jealous', 'event', 10001), null);
+  let saved;
+  for (let i = 0; i < 30; i++) saved = mood.add(i % 2 ? 'joy' : 'sad', 'dialogue', 20000 + i * 5000);
+  assert.equal(saved.length, 12);
+});
+
+test('manual preview replaces or blends colours and restores the live state without saving tests', () => {
+  const mood = createMoodState();
+  const saved = mood.add('sad', 'event', 10000);
+  assert.equal(mood.test('angry'), true);
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'angry', weight: 1 }]);
+  mood.test('joy', true);
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'angry', weight: .5 }, { kind: 'joy', weight: .5 }]);
+  mood.test('joy', true);
+  assert.equal(mood.snapshot(10000).mix[0].weight, 2 / 3);
+  assert.equal(mood.test('invalid'), false);
+  assert.equal(mood.snapshot(10000).dominant, 'joy');
+  assert.equal(createMoodState(saved).snapshot(10000).dominant, 'sad');
+  mood.test('calm');
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'calm', weight: 1 }]);
+  assert.equal(mood.add('angry', 'dialogue', 20000), null);
+  mood.add('curious', 'event', 20000);
+  mood.test(null);
+  assert.equal(mood.snapshot(20000).preview, undefined);
+  assert.ok(mood.snapshot(20000).mix.some(part => part.kind === 'curious'));
+  assert.ok(mood.snapshot(20000).mix.some(part => part.kind === 'sad'));
+});

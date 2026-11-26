@@ -1,0 +1,181 @@
+'use strict';
+
+// Her Mainframe: what opens when you right-click her, as her native sibling has it — a small cyberpunk panel by
+// the cursor with her BRAIN, VOICE and CAPRI settings, instead of a plain Windows menu. The full menu is one
+// button away ("More…"), and the tray icon keeps it as it was.
+
+const path = require('node:path');
+const { BrowserWindow, ipcMain, screen } = require('electron');
+const config = require('./config');
+
+const W = 980;
+const H = 820;
+let win = null;
+let hooks = null;
+let pinned = false;
+let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
+let closeVersion=0;
+
+function register({ state, act, energyPosition }) {
+  hooks = { state, act, energyPosition };
+  require('./explorer-window').register();
+  require('./preview-window').register();
+  require('./browser-window').register({mainOwner:()=>win,savePreference:(key,value)=>act('set',{key,value})});
+  // VPN removed: browser networking uses its isolated session.
+  // a page to show first, when she was opened for one (her downloads): handed over once, with the state
+  ipcMain.handle('mf:state', () => { const st = state(); if (goto) { st.goto = goto; goto = null; } return st; });
+  ipcMain.handle('mf:act', async (_e, name, arg) => {
+    try {
+      const extra = await act(name, arg);
+      return { ok: true, ...(extra && typeof extra === 'object' ? extra : {}), state: state() };
+    } catch (err) {
+      return { ok: false, error: err.message || String(err), state: state() };
+    }
+  });
+  ipcMain.handle('mf:prepare-close', async event => {
+    if(event.sender!==win?.webContents)throw Error('Недоступно');
+    const current=win,ticket=++closeVersion,start=require('./window-transition').point(current.getBounds());
+    const target=await hooks?.energyPosition?.().catch(()=>null);
+    if(ticket!==closeVersion||current.isDestroyed()||!current.isVisible())return false;
+    await new Promise(resolve=>{
+      let settled=false;const ready=()=>{if(!settled){settled=true;resolve();}};
+      require('./window-transition').travel(start,target,ready).finally(ready);
+    });
+    return ticket===closeVersion&&!current.isDestroyed()&&current.isVisible();
+  });
+  ipcMain.on('mf:close', event => {if(event.sender===win?.webContents&&win.isVisible())win.hide();});
+  ipcMain.on('mf:pin', (_e, on) => { pinned = Boolean(on); });
+  ipcMain.on('mf:resize', (event, size) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const width = Math.max(Math.min(680, area.width), Math.min(Number(size?.width) || bounds.width, area.x + area.width - bounds.x));
+    const height = Math.max(Math.min(540, area.height), Math.min(Number(size?.height) || bounds.height, area.y + area.height - bounds.y));
+    win.setSize(Math.round(width), Math.round(height));
+  });
+}
+
+// in the middle of the screen the cursor is on
+function place() {
+  const at = screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(at).workArea;
+  const { width, height } = sizeIn(area);
+  // in the middle of the screen the pointer is on
+  const x = Math.round(area.x + (area.width - width) / 2);
+  const y = Math.round(area.y + (area.height - height) / 2);
+  win.setResizable(true);
+  win.setBounds({ x, y, width, height });
+  win.setResizable(true);
+}
+
+const sizeIn = (area) => {
+  const saved = config.load().mainframeSize || {};
+  return { width: Math.min(Math.max(680, Number(saved.width) || W), area.width - 16), height: Math.min(Math.max(540, Number(saved.height) || H), area.height - 16) };
+};
+
+function open(page = null) {
+  ++closeVersion;
+  if(page==='browser')return require('./browser-window').open();
+  goto = typeof page === 'string' ? page : null; // (a tray click passes its event: not a page)
+  page = goto;
+  if (win && !win.isDestroyed() && page) win.webContents.send('mf:goto', page);
+  if (!win || win.isDestroyed()) {
+    win = new BrowserWindow({
+      width: W, height: H, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
+      resizable: true, minWidth: 680, minHeight: 540, skipTaskbar: true, alwaysOnTop: false, title: 'Project Capri',
+      webPreferences: { preload: path.join(__dirname, '..', 'mainframe-preload.js'), autoplayPolicy: 'no-user-gesture-required', contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    win.setMenu(null);
+    let resizeSave;
+    win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed()) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
+    showWhenReady(2500); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
+    win.loadURL('capri://app/src/renderer/mainframe.html');
+    // like a menu: it goes when you click elsewhere
+    // it stays open when you click elsewhere: ✕ or Esc close it
+    win.on('closed', () => { win = null; });
+    // hidden a while: closed for real (a hidden window still holds its 100+ MB); it opens again in a blink
+    let unload = null;
+    win.on('hide', () => { clearTimeout(unload); unload = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 3 * 60e3); });
+    win.on('show', () => clearTimeout(unload));
+    // (v102) shown only once its page is drawn and folded to nothing (mf:ready), then it opens on screen (mf:visible):
+    // no flash of the whole window, or of the last time it was open, before its opening animation
+    return;
+  }
+  place();
+  win.webContents.send('mf:opened');
+  showWhenReady(250);
+}
+
+let readyWait = null;
+function showWhenReady(fallback) {
+  clearTimeout(readyWait?.timer);
+  if (readyWait) ipcMain.removeListener('mf:ready', readyWait.go);
+  const go = () => {
+    clearTimeout(readyWait?.timer);
+    ipcMain.removeListener('mf:ready', go);
+    readyWait = null;
+    if (!win || win.isDestroyed()) return;
+    place();
+    win.show();
+    win.focus();
+    win.webContents.send('mf:visible');
+  };
+  readyWait = { go, timer: setTimeout(go, fallback) };
+  ipcMain.once('mf:ready', go);
+}
+
+/** A download's progress (any of them: { live } or { pull }), for her Settings' bar alone: no whole-page redraw. */
+function dl(p) {
+  if (win && !win.isDestroyed() && win.isVisible()) win.webContents.send('mf:dl', p);
+}
+
+/** Her settings changed elsewhere: the panel shows them. */
+function changed() {
+  require('./browser-window').changed();
+  require('./mini-player').changed();
+  require('./explorer-window').changed();
+  if (win && !win.isDestroyed() && win.isVisible()) win.webContents.send('mf:changed');
+}
+
+// (v102) closed from elsewhere (her menu, a chat starting, quitting): it folds away with its animation first, as with ✕
+async function finishClose() {
+  if(!win||win.isDestroyed()||!win.isVisible())return;
+  const current=win,ticket=++closeVersion,start=require('./window-transition').point(current.getBounds());
+  current.hide();
+  const target=await hooks?.energyPosition?.().catch(()=>null);
+  if(ticket!==closeVersion||current.isDestroyed())return;
+  await require('./window-transition').travel(start,target);
+}
+const hide = () => {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  win.webContents.send('mf:shut');
+  const w = win, version=closeVersion;
+  setTimeout(() => { if (w===win && version===closeVersion && !w.isDestroyed() && w.isVisible()) w.hide(); }, 2500);
+};
+
+/** The Chat tab: the conversation changed, or her answer is coming in. */
+function chat(data) {
+  if (win && !win.isDestroyed()) win.webContents.send('mf:chat', data);
+}
+
+/** The Hearing tab: a line she just heard from the PC. */
+function heard(line) {
+  if (win && !win.isDestroyed()) win.webContents.send('mf:heard', line);
+}
+
+/** The Log tab: a line of what she thinks or does. */
+function thought(entry) {
+  if (win && !win.isDestroyed()) win.webContents.send('mf:thought', entry);
+}
+
+/** The Log tab: her thinking right now (null: she isn't). */
+function live(now) {
+  if (win && !win.isDestroyed()) win.webContents.send('mf:live', now);
+}
+
+/** (v96) the Chat tab's dictation: a phrase heard ({ text }) or it turned on/off ({ on }). */
+function dictated(data) {
+  if (win && !win.isDestroyed()) win.webContents.send('mf:dictated', data);
+}
+
+module.exports = { register, open, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };

@@ -1,0 +1,2415 @@
+// Her Mainframe (mainframe.js in main), laid out like her native sibling's: the MAINFRAME page with her BRAIN,
+// what she WATCHes and CAPRI, and the Settings page (the pill at the top) with everything else.
+
+import { render as md } from './md.js';
+import { DEFAULT_ROLE, DEFAULT_CHARACTER, roleInstructions } from './role.js';
+import * as cp from './cpfx.js';
+import { scanText } from './scanline.js';
+import { icon, applyIcons } from './icons.js';
+import { interactionMenu } from './interaction.js';
+import { fileGlyph } from './file-icons.js';
+import { MoodView, MOODS } from './mood-view.js';
+import { Speaker } from './tts.js';
+import { installWorkspaceGestures } from './workspace-controls.js';
+import { sharpExit,configureWindowEffects,windowArrival,transitionBetween } from './window-effects.mjs';
+
+const mf = window.mf;
+const $ = (id) => document.getElementById(id);
+
+const T = {
+  en: {
+    idle: 'Chat closes after', idles: [[30, '30 s of silence'], [60, '1 min of silence'], [120, '2 min of silence'], [300, '5 min of silence'], [0, 'never']],
+    memory: 'Her memory', memoryN: (n) => `${n} messages`, memoryHint: 'How many of your last messages she has in mind. More: she forgets less but answers a little slower. What goes out of mind is kept in short in her long memory.',
+    tabLog: 'Log', logTitle: 'What she thinks and does', liveNow: 'Thinking now', liveSec: 's', liveIdle: 'Not thinking right now. Ask her something and watch.', history: 'History', logHint: 'Every message: how she took it (a plain command done at once, or her brain), what her brain said to itself, each tool and its result, her answer. Kept by day, two weeks.', logNone: 'Nothing yet today. Ask her something.', logOpen: 'Open today’s log', logFolder: 'All logs', logClear: 'Clear', logKinds: { you: 'you', plan: 'plan', think: 'thinks', tool: 'does', result: 'result', note: 'nudge', say: 'says', error: 'error' },
+    tabAi: 'AI', aiTitle: 'Who thinks for her', aiHint: 'Her own brain and local servers run on this PC, free. Online services are smarter or quicker and need a key (Groq and Gemini have a free tier). Keys stay on this PC, encrypted.',
+    aiLocal: 'on this PC', aiCustom: 'Your server', aiViaClaude: 'through Claude Code', aiKeyOk: 'key saved ✓', aiKeyNeeded: 'needs a key', aiFree: 'free tier', aiNoKey: 'no key needed',
+    aiKeyTitle: (n) => `${n}: key`, aiKeyHint: 'Paste the key, it is tried before it is kept.', aiUrlHint: 'The address of any OpenAI-compatible server (…/v1), and a key if it wants one.',
+    aiKeyPage: 'Get a key', aiSave: 'Check and use', aiForget: 'Forget the key', aiChecking: 'Checking…', aiOk: 'Works: she thinks with it now.', aiModel: 'Model', aiRefresh: 'Refresh', aiNoModels: 'No models yet: pick a service above, or refresh.',
+    tabHear: 'Hearing', hearTitle: 'Hear my PC', hearHint: 'Light: now and then she catches a phrase of what your PC plays (one every ~20 s at most, never a queue), on this PC. Kept two days, older files deleted by themselves.',
+    heardTitle: 'What she heard today', heardNone: 'Nothing yet. Turn on “Hear my PC” and play something with voices.', heardOpen: 'Open the log', heardFolder: 'All logs', heardClear: 'Clear', heardSure: 'Sure?',
+    tabKeys: 'Keys', keysHint: 'Choose the shortcuts used anywhere in Windows. A key already used by another app cannot be assigned.', searchPlaceholder: 'Search settings', searchEmpty: 'Nothing found', tabRole: 'Role', role: 'Her role', roleHint: 'Who she is and plays, what she does for you. Her brain reads it first.', character: 'Her character', characterHint: 'How she talks and behaves: her mood, humour, manners.', dialogTitle: 'Dialogue and personality', dialogStyle: 'Conversation style', personalityLabel: 'Personality', personalityHint: 'The selected tone is applied to the next reply. Your character text remains editable.', dialogOptions: [['neutral', 'Neutral'], ['romantic', 'Romantic'], ['business', 'Business'], ['lively', 'Lively']], personalityOptions: [['capri', 'Capri'], ['calm', 'Calm'], ['witty', 'Witty'], ['caring', 'Caring'], ['custom', 'Custom text']], roleSave: 'Save', roleReset: 'Back to hers', roleSaved: 'Saved: her next answer follows it.',
+    tabChat: 'Chat', chatPlaceholder: 'Write to her…', chatSend: 'Send', you: 'You',
+    chatEmpty: 'No messages yet. Write to her: she answers here, and next to her on your desktop.',
+    kinds: { image: 'picture', video: 'video', audio: 'audio', pdf: 'PDF', document: 'document', spreadsheet: 'spreadsheet', slides: 'slides', text: 'text', code: 'code', archive: 'archive', program: 'program', shortcut: 'shortcut', '3d / project': 'project', folder: 'folder', file: 'file' },
+    vtWait: 'Checking with Windows Defender…', vt: 'Scan for viruses', whatIs: 'What is it?', fUninstall: 'Uninstall', fRemoved: 'Program removed', fNotRemoved: 'It didn’t go by itself: Installed apps is open.', fOpen: 'Open', fRun: 'Run', fShow: 'In folder', fTrash: 'To Recycle Bin', fErase: 'Delete for good', fSure: 'Sure?', unattach: 'Remove', dropHere: 'Drop files here', dropped: 'I dropped you this.', askWhat: 'What is this file? Look inside if you can.', trashed: 'Sent to the Recycle Bin.', erased: 'Deleted for good, no Recycle Bin.', attach: 'Attach files',
+    chatErr: { busy: 'She’s still answering the last one.', closed: 'She can’t talk right now: check her brain on the Mainframe tab.', stopped: 'Stopped.' },
+    settings: 'Settings', back: 'Mainframe', tabMain: 'Home', reply: 'Her answers', replies: { short: ['Short', 'one or two sentences, to the point'], normal: ['Normal', 'a few sentences'], long: ['Detailed', 'fuller, with reasons and steps'] }, appearance: 'Look',
+    brain: 'Brain', watch: 'Watch', capri: 'Capri', you: 'You', hands: 'Her hands', look: 'Look', habits: 'Behaviour', extras: 'Extras',
+    refresh: 'Refresh', folder: 'Model folder', adultMode: ['18+ language', 'allows profanity and adult relationship topics'], gemmaInstall: 'Install/use Gemma Uncensored · 2.8 GB', gemmaUse: 'Use Gemma Uncensored', key: 'Key', brainHint: 'Pick one. Only one brain runs at a time.', noModels: 'no models yet',
+    on: 'Running on this PC', cpu: 'Running on the processor (slower)', hybrid: 'Running on the card + processor', off: 'Starts when you talk to her', cloud: 'In the cloud',
+    missing: 'Her brain isn’t downloaded yet: “Get her brain”.',
+    downloading: 'Downloading {step}/{steps}: {item} · {pct}%',
+    seeLabel: 'Sees the screen when you talk', seeOff: 'Never', seeAsked: 'When you point at it', seeAlways: 'Always',
+    seeHint: 'No background glances, so no lag: the picture of your screen (the same one as “Look now”) goes to her brain with your message, only when you write or speak to her (“Always”), or when your words are about what you see (“When you point at it”: this, here, screen, error…). Needs a brain with eyes (Gemma 4).',
+    eyesHands: 'She can also use your PC by herself (“open Chrome, find … and play it”): she looks at the window, clicks, types and presses keys until it’s done. Say “stop” to stop her.',
+    every: (s) => (s < 60 ? `${s} s` : `${s / 60} min`), everyMin: (m) => `${m} min`,
+    senseNote: (t) => `Now: ${t}`, senseOff: 'She doesn’t look at your screen. Turn “Understand screen” on and she knows what “this” means.',
+    senseCost: 'Each glance is a picture for her brain: local is free, a cloud key pays per picture.',
+    lookNow: 'Look now', everyLabel: 'Every', commentEvery: 'Comments every',
+    hide: 'Hide Capri', show: 'Show Capri', bring: 'Bring here', talk: 'Talk',
+    name: 'Call me', save: 'Save', lang: 'Language', auto: 'Auto',
+    pcControl: ['Act on my PC', 'apps, files, documents, typing, checking'], pcReact: ['React to my PC', 'battery, USB, a game, a busy processor'], fileReact: ['Notice files', 'a finished download, deleted files'], webAlways: ['Always search the internet', 'she looks things up before answering'], fullAccess: ['Fewer confirmations', 'routine edits, overwrites and closing apps; deletion, commands and screen control still ask'],
+    handsHint: 'PC control enables task tools. Fewer confirmations applies to routine edits, overwrites and closing apps. Deletion, installation, arbitrary commands and screen control still require confirmation.',
+    size: 'Size', sizes: [['Small', 0.45], ['Medium', 0.6], ['Large', 0.8]], theme: 'Theme', themes: [['capri', 'Capri (dark red)'], ['nightcity', 'Night City']],
+    motion: 'Animations', motions: [['auto', 'Like Windows'], ['full', 'Full'], ['reduced', 'Reduced']],
+    fps: 'Frame rate', fpsList: [['60', '60 fps (smooth)'], ['30', '30 fps'], ['anime', 'Anime (12/24 fps)']],
+    introAgain: 'Play her intro', uiSfx: ['Menu sounds', 'clicks and blips of this window'], uiGlitch: ['Glitches', 'the screen lags and tears now and then'],
+    render: 'Drawing', renders: [['auto', 'Auto'], ['gl', 'Graphics card'], ['software', 'Processor']], restarts: '(restarts her)',
+    rest: 'She rests', rests: [['auto', 'Automatic: taskbar or corner'], ['corner', 'In a corner'], ['taskbar', 'On the taskbar']], watches: 'Watches', watchNone: 'Nothing',
+    toggles: {
+      wander: ['Wander', 'she walks about on her own'], possess: ['Possess', 'she slips into your windows'], jealous: ['Jealous', 'of your other AIs'],
+      closePages: ['Cover their pages in red', 'when she’s jealous'], follow: ['Follow me', 'across screens'], muted: ['Mute her sounds', ''], startup: ['Start with Windows', ''],
+    },
+    hooksOn: 'Hooks on · remove', hooksOff: 'Install hooks',
+    fun: [['forget', 'Forget chats']],
+    moreMenu: 'Classic menu',
+    getAll: 'Get her files', quit: 'Quit Capri',
+    ears: 'Hearing', earsModel: 'Her ears', mic: 'Mic', micDefault: 'default', test: 'Test',
+    listen: { off: ['Off', 'she doesn’t listen'], chat: ['Chat', 'listens even when the chat is closed'], wake: ['“Hey Capri”', 'always, say her name'], live: ['Live talk', 'always listening, answers aloud, cut in anytime'] },
+    models: { parakeet3: ['Parakeet v3', 'Russian and English at once, with commas and capitals'] },
+    get: 'Get', using: (m) => `Hearing with: ${m}`, noEars: 'Her ears aren’t downloaded yet: pick “In the chat” and she offers them, or press Get.',
+    sens: 'Sensitivity', sensList: [['low', 'Low (noisy room)'], ['normal', 'Normal'], ['high', 'High (quiet voice)']],
+    pause: 'Sentence ends after', pauseList: [[0.5, '0.5 s of quiet (quickest)'], [0.6, '0.6 s'], [0.7, '0.7 s'], [0.9, '0.9 s'], [1.3, '1.3 s (slow speech)']],
+    gate: ['Mic threshold', 'sounds under the line are not heard: 0 = she learns the room herself'], gateAuto: 'auto', gateHint: 'Speak at your normal voice: your voice should go well over the line, the room’s noise (a fan, the keyboard, a game) stay under it. The bar is live while this section is open.',
+    barge: 'Your voice cuts her off', bargeList: [['clear', 'A clear phrase (not noise or her echo)'], ['any', 'Any sound of speech'], ['off', 'Never: she finishes talking']],
+    speed: 'Response speed and workload', speeds: { fast: ['Low', 'Fast, concise replies'], basic: ['Medium', 'Balanced for most conversations'], heavy: ['High', 'Careful answers to complex questions'], extra: ['Extra', 'Expanded context and answer budget'], max: ['Max', 'Largest context and answer budget'] },
+    clean: ['Clean up the mic', 'Windows’ echo cancelling and noise suppression'], pc: ['Hear my PC', 'videos and calls: she remembers what was said'],
+    pcLast: (t) => `Last heard from the PC: “${t}”`,
+  },
+  ru: {
+    idle: 'Чат закрывается', idles: [[30, 'через 30 с тишины'], [60, 'через 1 мин тишины'], [120, 'через 2 мин тишины'], [300, 'через 5 мин тишины'], [0, 'никогда']],
+    memory: 'Её память', memoryN: (n) => `${n} сообщ.`, memoryHint: 'Сколько последних сообщений она держит в голове. Больше — меньше забывает, но отвечает чуть медленнее. То, что выпало из головы, она коротко пересказывает себе в долгую память.',
+    tabLog: 'Лог', logTitle: 'О чём она думает и что делает', liveNow: 'Думает сейчас', liveSec: 'с', liveIdle: 'Сейчас ни о чём не думает. Спроси её что-нибудь — и смотри здесь.', history: 'История', logHint: 'Каждое сообщение: как она его поняла (простая команда — сразу, или мозгом), что мозг говорил себе, каждый инструмент и его результат, её ответ. Хранится по дням, две недели.', logNone: 'Сегодня пока пусто. Попроси её о чём-нибудь.', logOpen: 'Открыть лог за сегодня', logFolder: 'Все логи', logClear: 'Очистить', logKinds: { you: 'ты', plan: 'план', think: 'думает', tool: 'делает', result: 'итог', note: 'поправка', say: 'говорит', error: 'ошибка' },
+    tabAi: 'ИИ', aiTitle: 'Кто думает за неё', aiHint: 'Её мозг и локальные серверы работают на этом ПК, бесплатно. Онлайн-сервисы умнее или быстрее и требуют ключ (у Groq и Gemini есть бесплатный). Ключи хранятся на этом ПК, зашифрованными.',
+    aiLocal: 'на этом ПК', aiCustom: 'Свой сервер', aiViaClaude: 'через Claude Code', aiKeyOk: 'ключ есть ✓', aiKeyNeeded: 'нужен ключ', aiFree: 'есть бесплатно', aiNoKey: 'без ключа',
+    aiKeyTitle: (n) => `${n}: ключ`, aiKeyHint: 'Вставьте ключ: он проверяется, прежде чем сохраниться.', aiUrlHint: 'Адрес любого OpenAI-совместимого сервера (…/v1) и ключ, если он нужен.',
+    aiKeyPage: 'Где взять ключ', aiSave: 'Проверить и включить', aiForget: 'Забыть ключ', aiChecking: 'Проверяю…', aiOk: 'Работает: теперь она думает им.', aiModel: 'Модель', aiRefresh: 'Обновить', aiNoModels: 'Моделей пока нет: выберите сервис выше или обновите.',
+    tabHear: 'Слух', hearTitle: 'Слышать звук ПК', hearHint: 'Облегчённо: время от времени она ловит фразу из того, что играет ПК (не чаще раза в ~20 с, без очереди), прямо на этом ПК. Хранится два дня, старые файлы удаляются сами.',
+    heardTitle: 'Что она услышала сегодня', heardNone: 'Пока ничего. Включите «Слышать звук ПК» и запустите что-нибудь с голосом.', heardOpen: 'Открыть журнал', heardFolder: 'Все журналы', heardClear: 'Очистить', heardSure: 'Точно?',
+    tabKeys: 'Клавиши', keysHint: 'Выберите сочетания, которые работают в любой программе. Занятое другой программой сочетание назначить нельзя.', searchPlaceholder: 'Поиск настроек', searchEmpty: 'Ничего не найдено', tabRole: 'Роль', role: 'Её роль', roleHint: 'Кто она и кого отыгрывает, что делает для вас. Её мозг читает это первым.', character: 'Её характер', characterHint: 'Как она говорит и ведёт себя: настроение, юмор, манеры.', dialogTitle: 'Диалог и личность', dialogStyle: 'Стиль общения', personalityLabel: 'Личность', personalityHint: 'Выбранный стиль действует со следующего ответа. Текст характера можно менять отдельно.', dialogOptions: [['neutral', 'Нейтральный'], ['romantic', 'Романтический'], ['business', 'Деловой'], ['lively', 'Безумный']], personalityOptions: [['capri', 'Капри'], ['calm', 'Спокойная'], ['witty', 'Остроумная'], ['caring', 'Заботливая'], ['custom', 'Свой характер']], roleSave: 'Сохранить', roleReset: 'Вернуть её', roleSaved: 'Сохранено: следующий ответ уже по-новому.',
+    tabChat: 'Чат', chatPlaceholder: 'Напишите ей…', chatSend: 'Отправить', you: 'Вы',
+    chatEmpty: 'Сообщений пока нет. Напишите ей: она ответит здесь и рядом с собой на рабочем столе.',
+    kinds: { image: 'картинка', video: 'видео', audio: 'аудио', pdf: 'PDF', document: 'документ', spreadsheet: 'таблица', slides: 'презентация', text: 'текст', code: 'код', archive: 'архив', program: 'программа', shortcut: 'ярлык', '3d / project': 'проект', folder: 'папка', file: 'файл' },
+    vtWait: 'Проверяю Защитником Windows…', vt: 'Проверить на вирусы', whatIs: 'Что это?', fUninstall: 'Удалить программу', fRemoved: 'Программа удалена', fNotRemoved: 'Сама не удалилась — открыла «Установленные приложения».', fOpen: 'Открыть', fRun: 'Запустить', fShow: 'В папке', fTrash: 'В корзину', fErase: 'Удалить навсегда', fSure: 'Точно?', unattach: 'Убрать', dropHere: 'Бросьте файлы сюда', dropped: 'Закинул тебе вот это.', askWhat: 'Что это за файл? Загляни внутрь, если можешь.', trashed: 'Отправлено в корзину.', erased: 'Удалено навсегда, мимо корзины.', attach: 'Прикрепить файлы',
+    chatErr: { busy: 'Она ещё отвечает на прошлое сообщение.', closed: 'Сейчас она не может говорить: проверьте мозг на вкладке «Мейнфрейм».', stopped: 'Остановлено.' },
+    settings: 'Настройки', back: 'Мейнфрейм', tabMain: 'Главная', reply: 'Её ответы', replies: { short: ['Кратко', 'одно-два предложения, по делу'], normal: ['Обычно', 'несколько предложений'], long: ['Подробно', 'развёрнуто: причины и шаги'] }, appearance: 'Внешний вид',
+    brain: 'Мозг', watch: 'Экран', capri: 'Капри', you: 'Вы', hands: 'Её руки', look: 'Внешний вид', habits: 'Поведение', extras: 'Разное',
+    refresh: 'Обновить', folder: 'Папка моделей', adultMode: ['Режим 18+', 'разрешает мат и взрослые темы в разговоре'], gemmaInstall: 'Установить/включить Gemma Uncensored · 2,8 ГБ', gemmaUse: 'Включить Gemma Uncensored', key: 'Ключ', brainHint: 'Выберите один. Одновременно работает только один мозг.', noModels: 'моделей пока нет',
+    on: 'Работает на этом ПК', cpu: 'Работает на процессоре (медленнее)', hybrid: 'Работает на видеокарте + процессоре', off: 'Запустится, когда заговорите', cloud: 'В облаке',
+    missing: 'Мозг ещё не скачан: «Скачать мозг».',
+    downloading: 'Скачиваю {step}/{steps}: {item} · {pct}%',
+    seeLabel: 'Видит экран, когда с ней говорят', seeOff: 'Никогда', seeAsked: 'Когда ты на него указываешь', seeAlways: 'Всегда',
+    seeHint: 'Никаких фоновых взглядов, поэтому без лагов: картинка экрана (та же, что у «Посмотри сейчас») уходит в её мозг вместе с сообщением, только когда ты пишешь или говоришь («Всегда») или когда в словах есть про то, что видишь («Когда ты на него указываешь»: это, тут, экран, ошибка…). Нужен мозг с глазами (Gemma 4).',
+    eyesHands: 'Она может сама управлять ПК («открой Chrome, найди … и включи»): смотрит на окно, нажимает, печатает и жмёт клавиши, пока не сделает. Скажи «стоп», чтобы остановить.',
+    every: (s) => (s < 60 ? `${s} с` : `${s / 60} мин`), everyMin: (m) => `${m} мин`,
+    senseNote: (t) => `Сейчас: ${t}`, senseOff: 'Она не смотрит на экран. Включите «Понимать экран», и она поймёт, что значит «это».',
+    senseCost: 'Каждый взгляд — картинка для её мозга: локальный бесплатно, облачный ключ платит за каждую.',
+    lookNow: 'Посмотри сейчас', everyLabel: 'Каждые', commentEvery: 'Комментарии раз в',
+    hide: 'Скрыть Капри', show: 'Показать', bring: 'Позвать сюда', talk: 'Говорить',
+    name: 'Звать меня', save: 'Сохранить', lang: 'Язык', auto: 'Авто',
+    pcControl: ['Управлять ПК', 'приложения, файлы, документы, печать, проверка'], pcReact: ['Реагировать на ПК', 'батарея, флешка, игра, нагрузка'], fileReact: ['Замечать файлы', 'скачался файл, удалили файлы'], webAlways: ['Всегда искать в интернете', 'сверяется с сетью перед ответом'], fullAccess: ['Меньше подтверждений', 'обычные правки, замена файлов и закрытие приложений; удаление, команды и экран — с подтверждением'],
+    handsHint: 'Управление ПК включает инструменты действий. Упрощённые подтверждения действуют для обычных правок, замены файлов и закрытия приложений. Удаление, установка, произвольные команды и управление экраном требуют подтверждения.',
+    size: 'Размер', sizes: [['Маленькая', 0.45], ['Средняя', 0.6], ['Большая', 0.8]], theme: 'Тема', themes: [['capri', 'Капри (тёмная, красная)'], ['nightcity', 'Night City']],
+    motion: 'Анимации', motions: [['auto', 'Как в Windows'], ['full', 'Полные'], ['reduced', 'Меньше']],
+    fps: 'Кадры', fpsList: [['60', '60 кадров (плавно)'], ['30', '30 кадров'], ['anime', 'Аниме (12/24 кадра)']],
+    introAgain: 'Показать заставку', uiSfx: ['Звуки меню', 'щелчки и сигналы этого окна'], uiGlitch: ['Помехи', 'экран иногда лагает и рвётся'],
+    render: 'Отрисовка', renders: [['auto', 'Авто'], ['gl', 'Видеокарта'], ['software', 'Процессор']], restarts: '(перезапуск)',
+    rest: 'Где отдыхает', rests: [['auto', 'Автоматически: панель или угол'], ['corner', 'В углу'], ['taskbar', 'На панели задач']], watches: 'Следит за', watchNone: 'Ни за чем',
+    toggles: {
+      wander: ['Гулять', 'ходит сама по себе'], possess: ['Озорство', 'перехватывает обычные окна; полноэкранные программы не трогает'], jealous: ['Ревновать', 'к другим ИИ'],
+      closePages: ['Перекрывать их страницы красным', 'когда ревнует'], follow: ['Ходить за мной', 'по экранам'], muted: ['Без её звуков', ''], startup: ['Запуск с Windows', ''],
+    },
+    hooksOn: 'Хуки стоят · убрать', hooksOff: 'Поставить хуки',
+    fun: [['forget', 'Забыть переписку']],
+    moreMenu: 'Старое меню',
+    getAll: 'Скачать файлы', quit: 'Выйти',
+    ears: 'Слух', earsModel: 'Её уши', mic: 'Микрофон', micDefault: 'по умолчанию', test: 'Тест',
+    listen: { off: ['Выкл', 'не слушает'], chat: ['В чате', 'кнопка микрофона в чате'], wake: ['«Эй, Капри»', 'всегда, позовите по имени'], live: ['Живой разговор', 'слушает всегда, отвечает вслух, можно перебить'] },
+    models: { parakeet3: ['Parakeet v3', 'русский и английский сразу, с запятыми и заглавными'] },
+    get: 'Скачать', using: (m) => `Слышит через: ${m}`, noEars: 'Уши ещё не скачаны: выберите «В чате», и она предложит, или нажмите «Скачать».',
+    sens: 'Чувствительность', sensList: [['low', 'Низкая (шумно)'], ['normal', 'Обычная'], ['high', 'Высокая (тихий голос)']],
+    pause: 'Конец фразы после', pauseList: [[0.5, '0,5 с тишины (быстрее всего)'], [0.6, '0,6 с'], [0.7, '0,7 с'], [0.9, '0,9 с'], [1.3, '1,3 с (медленная речь)']],
+    gate: ['Порог микрофона', 'что тише черты — не слышит; 0 = сама подстраивается под комнату'], gateAuto: 'авто', gateHint: 'Скажите что-нибудь обычным голосом: голос должен уходить заметно выше черты, а шум комнаты (вентилятор, клавиатура, игра) оставаться под ней. Полоска живая, пока открыт этот раздел.',
+    barge: 'Ваш голос её перебивает', bargeList: [['clear', 'Чёткая фраза (не шум и не её эхо)'], ['any', 'Любой звук речи'], ['off', 'Никогда: договаривает до конца']],
+    speed: 'Скорость ответа и нагрузка', speeds: { fast: ['Low', 'Быстрые и короткие ответы'], basic: ['Medium', 'Баланс для большинства чатов'], heavy: ['High', 'Внимательно разберёт сложное'], extra: ['Extra', 'Больше контекста и подробностей'], max: ['Max', 'Максимальный бюджет для сложных задач'] },
+    clean: ['Чистить микрофон', 'подавление эха и шума Windows'], pc: ['Слышать звук ПК', 'видео и звонки: запоминает, что сказали'],
+    pcLast: (t) => `Последнее со звука ПК: «${t}»`,
+  },
+};
+
+const LOCAL_PROVIDERS = new Set(['capri', 'ollama', 'lmstudio', 'llamacpp']);
+
+let s = null;
+let t = T.en;
+let page = 'main';
+try { page = localStorage.getItem('mf-page') || 'main'; if (!['main', 'chat', 'settings', 'timers', 'notes', 'keys', 'role'].includes(page)) page = 'main'; } catch { /* no storage */ }
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
+const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
+
+// the glitch her panels flicker in with (neon.css): again each time it opens
+function glitch(cls = 'glitch') {
+  const f = document.querySelector('.frame');
+  f.classList.remove(cls);
+  void f.offsetWidth;
+  f.classList.add(cls);
+  windowArrival(f);
+}
+
+async function act(name, arg) {
+  const res = await mf.act(name, arg);
+  if (res.state && (res.ok || !['shortcut', 'quickBind'].includes(name))) { s = res.state; render(); }
+  if (res.goto) goTo(res.goto);
+  status(res.ok ? '' : res.error, res.ok ? '' : 'bad');
+  return res;
+}
+
+function fill(select, options, value) {
+  select.replaceChildren(...options.map(([v, label]) => new Option(label, String(v))));
+  select.value = String(value);
+}
+
+function choice(options, value, onPick) {
+  const sel = el('select');
+  fill(sel, options, value);
+  sel.onchange = () => onPick(options.find(([v]) => String(v) === sel.value)[0]);
+  return sel;
+}
+
+// ring · NAME · note · (something at the end)
+function radio({ on, name, note, end, onClick }) {
+  const row = el('div', { className: `radio${on ? ' on' : ''}`, tabIndex: 0 }, el('i'), el('b', { textContent: name }), el('small', { textContent: note }), end || el('span'));
+  row.setAttribute('role', 'radio');
+  row.setAttribute('aria-checked', String(Boolean(on)));
+  row.onclick = (e) => { if (!e.target.closest('button, select')) onClick(); };
+  row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') onClick(); }; // (a handler that returns false cancels the key)
+  return row;
+}
+
+// a switch line, as in Cyberpunk's settings: the name on the left, OFF | ON on the right (the lit one is the state)
+const switchStates=new Map();
+function switchLine([name,note],on,onChange){
+  const checked=Boolean(on),previous=switchStates.get(name);switchStates.set(name,checked);
+  return el('label',{className:'switch'+(previous!==undefined&&previous!==checked?(checked?' native-switch-on':' native-switch-off'):'')},
+    el('b',{textContent:name}),note?el('small',{textContent:note}):null,
+    el('input',{type:'checkbox',checked,onchange:event=>onChange(event.target.checked)}),
+    el('span',{className:'seg','aria-hidden':'true'},el('i',{textContent:s?.lang==='ru'?'ВЫКЛ':'OFF'}),el('i',{textContent:s?.lang==='ru'?'ВКЛ':'ON'})));
+}
+
+
+const field = (label, control) => el('div', { className: 'field' }, el('span', { textContent: label }), control);
+const set = (key) => (value) => act('set', { key, value });
+
+// ---- Settings › Brain and downloads (v46): where her brain thinks, and every download in one place, live ----
+const DLT = {
+  ru: {
+    head: 'Мозг на этом ПК', where: 'Где думает', dl: 'Загрузки',
+    device: { auto: ['Авто', 'видеокарта, а не влезет — сама перейдёт на процессор'], gpu: ['Видеокарта', 'быстрее всего; нужна видеопамять'], hybrid: ['Видеокарта + процессор', 'часть на видеокарте, часть на процессоре: когда видеопамяти мало'], cpu: ['Процессор', 'видеокарта свободна для игр, но отвечает медленнее'] },
+    now: { gpu: 'Сейчас думает на видеокарте.', hybrid: 'Сейчас думает на видеокарте и процессоре.', cpu: 'Сейчас думает на процессоре.', '': 'Мозг сейчас спит: запустится там, где выбрано, при следующем сообщении.' },
+    notOwn: 'Это для её собственного мозга (Gemma 4 на ПК). Сейчас она думает через другой сервис — у него свои настройки.',
+    groups: { system: 'Система', brain: 'Мозг', ears: 'Уши' },
+    get: 'Скачать', resume: 'Докачать', stop: 'Стоп', remove: 'Удалить', sure: 'Точно?', have: '✓ скачано', using: 'используется', need: 'нужно', rec: 'рекомендуем', smart: 'умнее всех',
+    all: 'Скачать нужное', folder: 'Открыть папку', allDone: 'Всё нужное уже скачано (остальные мозги и уши — кнопкой «Скачать» у каждого).',
+    got: 'уже скачано', downloading: 'Скачиваю', unpack: 'Распаковываю…', queue: (a, b) => `шаг ${a} из ${b}`, left: 'осталось', of: 'из',
+    failed: 'Не скачалось: ', stopped: 'Загрузка остановлена — нажми «Докачать», продолжит с того же места.', pull: 'Ollama скачивает',
+    hint: (root) => `Сама она скачивает только нужное: движок, Gemma 4 E4B (основной мозг) и уши для твоего языка. Другие мозги и уши — кнопкой «Скачать» здесь, а выбрать мозг — на главной. Всё скачивается один раз в ${root} и работает без интернета. Прогресс виден здесь, даже если загрузку начала она сама или кнопка в чате.`,
+    gb: 'ГБ', mb: 'МБ',
+  },
+  en: {
+    head: 'Her brain on this PC', where: 'Where she thinks', dl: 'Downloads',
+    device: { auto: ['Auto', 'graphics card; if it doesn’t fit, the processor by itself'], gpu: ['Graphics card', 'fastest; needs video memory'], hybrid: ['Card + processor', 'part on the card, part on the processor: for little video memory'], cpu: ['Processor', 'leaves the card free for games, answers slower'] },
+    now: { gpu: 'Thinking on the graphics card now.', hybrid: 'Thinking on the card and the processor now.', cpu: 'Thinking on the processor now.', '': 'Her brain is asleep: it starts where you picked at the next message.' },
+    notOwn: 'This is for her own brain (Gemma 4 on this PC). She thinks through another service right now, with settings of its own.',
+    groups: { system: 'System', brain: 'Brain', ears: 'Ears' },
+    get: 'Download', resume: 'Resume', stop: 'Stop', remove: 'Delete', sure: 'Sure?', have: '✓ downloaded', using: 'in use', need: 'needed', rec: 'recommended', smart: 'smartest',
+    all: 'Download what’s needed', folder: 'Open the folder', allDone: 'Everything needed is here (other brains and ears: the Download button on each).',
+    got: 'already', downloading: 'Downloading', unpack: 'Unpacking…', queue: (a, b) => `step ${a} of ${b}`, left: 'left', of: 'of',
+    failed: 'Didn’t download: ', stopped: 'Download stopped — press “Resume” and it goes on from there.', pull: 'Ollama is fetching',
+    hint: (root) => `Everything is downloaded once into ${root} and works offline. The progress shows here, also when she started it herself or from a button in her chat.`,
+    gb: 'GB', mb: 'MB',
+  },
+};
+const DL_NAMES = {
+  vcredist: ['Microsoft Visual C++ Runtime — нужен мозгу и ушам', 'Microsoft Visual C++ Runtime — her brain and ears need it'],
+  'engine-cpu': ['Движок для процессора (без видеокарты)', 'Processor-only engine (no graphics card)'],
+  engine: ['Движок мозга (llama.cpp)', 'Brain engine (llama.cpp)'], 'gemma-e4b': ['Gemma 4 E4B — видит экран, от 6 ГБ видеопамяти', 'Gemma 4 E4B — sees, 6 GB of video memory'],
+  'ears-v3': ['Уши: русский + английский (Parakeet v3)', 'Ears: Russian + English (Parakeet v3)'],
+};
+const dlName = (id) => (DL_NAMES[id] || [id, id])[s?.lang === 'ru' ? 0 : 1];
+const dlAmount = (k, bytes) => (bytes >= 1e9 ? `${(bytes / 1073741824).toFixed(1)} ${k.gb}` : `${Math.max(1, Math.round(bytes / 1048576))} ${k.mb}`);
+let dlSure = null; // the item whose "Delete" was pressed once
+
+function renderDevice() {
+  const k = DLT[s.lang] || DLT.en;
+  const d = s.device || { pick: 'auto', now: '', own: true };
+  $('h-device').textContent = k.head;
+  $('device').replaceChildren(...['auto', 'gpu', 'hybrid', 'cpu'].map((v) => radio({
+    on: d.pick === v, name: k.device[v][0], note: k.device[v][1],
+    onClick: () => d.pick !== v && act('set', { key: 'brainDevice', value: v }),
+  })));
+  $('device-now').textContent = d.own ? k.now[d.now || ''] : k.notOwn;
+  const vision=d.vision;
+  $('device-vision').textContent = !vision?.selected ? '' : vision.hasProjector
+    ? (s.lang === 'ru' ? `Зрение: изображения обрабатывает ${vision.selected}.` : `Vision: images are processed by ${vision.selected}.`)
+    : vision.fallback
+      ? (s.lang === 'ru' ? `Зрение: у ${vision.selected} не найден совместимый mmproj. Изображения обрабатывает ${vision.fallback}.` : `Vision: ${vision.selected} has no matching mmproj. Images are processed by ${vision.fallback}.`)
+      : (s.lang === 'ru' ? `Зрение: у ${vision.selected} не найден совместимый mmproj; модель не сможет обрабатывать изображения.` : `Vision: ${vision.selected} has no matching mmproj and cannot process images.`);
+  $('h-speed').textContent = t.speed;
+  $('h-speed').hidden = false;
+  $('speed').hidden = false;
+  $('speed').replaceChildren(...effortModes.map((v) => radio({
+    on: (s.more.chatEffort || 'basic') === v, name: t.speeds[v][0], note: t.speeds[v][1],
+    onClick: () => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v }),
+  })));
+  renderChatEffort();
+}
+
+const effortModes = ['fast', 'basic', 'heavy', 'extra', 'max'];
+function showChatEffort(value) {
+  const index = Math.max(0, Math.min(4, Math.round(Number(value))));
+  const mode = effortModes[index];
+  $('c-effort-title').textContent = t.speeds[mode][0];
+  $('c-effort-note').textContent = t.speeds[mode][1];
+  const profile = s.more.responseProfiles?.[mode];
+  const ru = s.lang === 'ru';
+  const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Контекст и лимит ответа' : 'Context and answer budget');
+  $('c-effort-model').textContent = `${s.model || (ru ? 'Модель не выбрана' : 'No model selected')} · ${effect}`;
+  $('c-effort-model').title = profile ? `${ru ? 'Контекст' : 'Context'}: ${profile.context}; ${ru ? 'лимит генерации' : 'generation limit'}: ${profile.maxTokens}` : '';
+  for (const [i, segment] of [...document.querySelectorAll('.effort-segments i')].entries()) { segment.style.setProperty('--segment-fill', `${Math.max(0, Math.min(1, Number(value) + 1 - i)) * 100}%`); segment.classList.toggle('current', i === index); }
+  $('c-effort-range').setAttribute('aria-valuetext', t.speeds[mode][0]);
+  for (const [i, button] of [...$('c-effort-stops').children].entries()) button.classList.toggle('on', i === index);
+}
+function renderChatEffort() {
+  const index = Math.max(0, effortModes.indexOf(s.more.chatEffort || 'basic'));
+  const input = $('c-effort-range');
+  // State notifications must not move the thumb away from the pointer mid-gesture.
+  if (input.dataset.dragging) return;
+  input.value = index;
+  $('c-effort-label').textContent = t.speeds[effortModes[index]][0];
+  $('c-effort-toggle').title = s.lang === 'ru' ? 'Уровень ответа модели' : 'Model response effort';
+  input.setAttribute('aria-label', $('c-effort-toggle').title);
+  $('c-effort-panel').setAttribute('aria-label', $('c-effort-toggle').title);
+  $('c-effort-stops').replaceChildren(...effortModes.map((mode, i) => el('button', { type: 'button', textContent: t.speeds[mode][0], onclick: () => { input.value = i; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); } })));
+  showChatEffort(index);
+}
+
+// the bar of the download going on (or an Ollama model coming down): updated in place, a few times a second
+function renderDlLive() {
+  const k = DLT[s.lang] || DLT.en;
+  const dl = s.dl || {};
+  const live = dl.live;
+  const pull = dl.pull;
+  const box = $('dl-live');
+  box.hidden = !live && !pull;
+  if (!live && !pull) return;
+  const pct = live ? live.pct || 0 : pull.pct || 0;
+  $('dl-live-name').textContent = live ? `${k.downloading}: ${dlName(live.id)}` : `${k.pull}: ${pull.name}`;
+  $('dl-live-pct').textContent = `${pct}%`;
+  $('dl-live-bar').style.width = `${pct}%`;
+  const done = live ? live.done : pull.done;
+  const total = live ? live.total : pull.total;
+  const sub = live?.phase === 'unpack' ? k.unpack : total ? `${dlAmount(k, done)} ${k.of} ${dlAmount(k, total)}` : '';
+  $('dl-live-sub').textContent = [sub, dl.queue ? k.queue(dl.queue.step, dl.queue.steps) : ''].filter(Boolean).join(' · ');
+  $('dl-live-stop').textContent = k.stop;
+  // the item's own row shows the same bar
+  const row = document.querySelector(`.dl-item[data-id="${live?.id}"] .meter i`);
+  if (row) row.style.width = `${pct}%`;
+}
+
+function renderDownloads() {
+  const k = DLT[s.lang] || DLT.en;
+  const dl = s.dl || { items: [] };
+  $('h-dl').textContent = k.dl;
+  const busyId = dl.live?.id || dl.items.find((i) => i.busy)?.id || null;
+  const rows = [];
+  for (const g of ['system', 'brain', 'ears']) {
+    const items = dl.items.filter((i) => i.group === g);
+    if (!items.length) continue;
+    rows.push(el('div', { className: 'dl-group', textContent: k.groups[g] }));
+    for (const it of items) {
+      const busy = it.id === busyId;
+      const tags = [it.inUse && it.installed && k.using, it.required && !it.installed && k.need, it.recommended && !it.installed && k.rec, it.smart && k.smart].filter(Boolean);
+      const name = el('b', { textContent: dlName(it.id) }, ...tags.map((tg) => el('span', { className: 'tag', textContent: tg })));
+      const info = it.installed ? el('small', { className: 'ok', textContent: k.have })
+        : el('small', { textContent: it.partial ? `${k.got} ${dlAmount(k, it.partial)} ${k.of} ${dlAmount(k, it.size || it.bytes)}` : dlAmount(k, it.size || it.bytes) });
+      const acts = el('div', { className: 'acts' });
+      if (busy) acts.append(el('button', { type: 'button', className: 'danger', textContent: k.stop, onclick: () => act('dlCancel') }));
+      else if (!it.installed) {
+        const b = el('button', { type: 'button', className: it.recommended || it.required ? 'hot' : '', textContent: it.partial ? k.resume : k.get, onclick: () => act('dlInstall', it.id) });
+        b.disabled = Boolean(busyId);
+        acts.append(b);
+      } else if (!it.required && !it.inUse) {
+        acts.append(el('button', { type: 'button', className: dlSure === it.id ? 'danger' : '', textContent: dlSure === it.id ? k.sure : k.remove, onclick: () => {
+          if (dlSure !== it.id) { dlSure = it.id; renderDownloads(); setTimeout(() => { if (dlSure === it.id) { dlSure = null; renderDownloads(); } }, 4000); return; }
+          dlSure = null;
+          act('dlRemove', it.id);
+        } }));
+      }
+      const row = el('div', { className: `dl-item${busy ? ' busy' : ''}` }, name, acts, info);
+      row.dataset.id = it.id;
+      if (busy) row.append(el('div', { className: 'meter' }, el('i', { style: `width:${dl.live?.pct || 0}%` })));
+      rows.push(row);
+    }
+  }
+  $('dl-list').replaceChildren(...rows);
+  const missing = s.missing || dl.items.some((i) => (i.required || i.id === 'gemma-e4b') && !i.installed);
+  $('dl-all').textContent = k.all;
+  $('dl-all').disabled = Boolean(busyId) || !missing;
+  $('dl-all').title = missing ? '' : k.allDone;
+  $('dl-folder').textContent = k.folder;
+  const failed = dl.failed ? (dl.failed.error === 'stopped' ? k.stopped : `${k.failed}${dlName(dl.failed.id)} — ${dl.failed.error}`) : '';
+  $('dl-hint').textContent = failed || k.hint(dl.root || '');
+  $('dl-hint').classList.toggle('bad', Boolean(failed) && dl.failed.error !== 'stopped');
+  renderDlLive();
+}
+
+// opened for her downloads (her menu, the footer button, her ears' button): Settings, scrolled to them
+function goTo(where) {
+  if (where !== 'downloads') return;
+  settingsCategory = 'dl';
+  renderSettingsSections();
+  const go = () => {
+    const sec = $('sec-dl');
+    sec.scrollIntoView({ block: 'start', behavior: cp.calm() ? 'auto' : 'smooth' });
+    sec.classList.remove('flash-sec');
+    void sec.offsetWidth;
+    sec.classList.add('flash-sec');
+  };
+  if (page !== 'settings') { setPage('settings'); setTimeout(go, 220); } else go();
+}
+
+
+// ---- the Mainframe page ----
+
+function renderBrain() {
+  $('h-brain').textContent = t.brain;
+  const prov = s.providers.find((p) => p.id === s.provider);
+  $('brain-now').textContent = `${(prov?.label || s.provider).replace(/\s*\(.*\)$/, '')}${s.model ? ` · ${s.model}` : ''}`;
+  $('brain-sub').textContent = s.brain ? t[s.brain] : ['capri', 'ollama', 'lmstudio', 'llamacpp'].includes(s.provider) ? t.on : t.cloud;
+  // the free, local tier lists every model on this PC, whoever runs it
+  const mixed = LOCAL_PROVIDERS.has(s.provider) && (s.local || []).length > 0;
+  if (mixed) {
+    const here = `${s.provider}|${s.model}`;
+    const rows = s.local.map((m) => [`${m.provider}|${m.model}`, `${m.model} · ${m.tag}`]);
+    if (!rows.some(([v]) => v === here)) rows.unshift([here, s.model || t.noModels]);
+    fill($('model'), rows, here);
+  } else {
+    fill($('model'), s.models.length ? s.models.map((m) => [m, m]) : [['', s.modelsError || t.noModels]], s.model);
+  }
+  $('model').dataset.mixed = mixed ? '1' : '';
+  $('model').disabled = !mixed && !s.models.length;
+  $('refresh').textContent = t.refresh;
+  $('brain-hint').textContent = s.missing ? t.missing : t.brainHint;
+  // her brain/ears fetching themselves at launch, no window of their own open: shown here too, live,
+  // not only in the ticker over her head — it used to go silent on this page until it was all done
+  renderBrainDl();
+  fill($('provider'), s.providers.filter(p => !p.winOnly || s.platform === 'win32').map(p => [p.id, p.label]), s.provider);
+  $('key').textContent = s.lang === 'ru' ? 'Выше' : 'Cloud';
+  $('brain-local').classList.toggle('on', LOCAL_PROVIDERS.has(s.provider));
+  $('key').classList.toggle('on', !LOCAL_PROVIDERS.has(s.provider));
+  $('local-model-row').hidden = !LOCAL_PROVIDERS.has(s.provider);
+  $('settings-api-open').textContent = $('key').textContent;
+  $('key-status').textContent = s.providers.find(p => p.id === s.provider)?.hasKey ? (s.lang === 'ru' ? 'Ключ подключён' : 'Key connected') : (s.lang === 'ru' ? 'Локально или облако' : 'Local or cloud');
+}
+
+function renderApiModels() {
+  const box = $('api-models-box');
+  const same = $('api-provider').value === s.provider;
+  const models = same && apiVerified ? s.models || [] : [];
+  box.hidden = !models.length;
+  if (!models.length) return;
+  const query = $('api-model-search').value.trim().toLocaleLowerCase();
+  const matches = models.filter(name => name.toLocaleLowerCase().includes(query));
+  $('api-model-count').textContent = `${matches.length} / ${models.length}`;
+  $('api-model-list').replaceChildren(...matches.slice(0, 120).map(name => el('button', {
+    type: 'button', className: name === s.model ? 'on' : '', textContent: name,
+    onclick: async () => { await act('model', name); renderApiModels(); $('api-modal-status').textContent = s.lang === 'ru' ? `Выбрана модель: ${name}` : `Selected model: ${name}`; },
+  })));
+}
+
+function keyProvider(key) {
+  if (key.startsWith('sk-or-')) return 'openrouter';
+  if (key.startsWith('sk-ant-')) return 'anthropic';
+  if (key.startsWith('gsk_')) return 'groq';
+  if (key.startsWith('AIza')) return 'gemini';
+  if (key.startsWith('sk-proj-') || key.startsWith('sk-svcacct-')) return 'openai';
+  return null;
+}
+let apiOpener = null;
+let apiVerified = false;
+function openApiModal() {
+  apiOpener = document.activeElement;
+  apiVerified = false;
+  const modal = $('api-key-modal');
+  const providers = s.providers.filter(p => p.keyed || p.id === 'custom');
+  fill($('api-provider'), [['', 'Выберите сервис ключа'], ...providers.filter(p => p.id !== 'custom').map(p => [p.id, p.label])], '');
+  $('api-provider-row').hidden = true;
+  $('api-key-input').value = '';
+  $('api-url').value = '';
+  $('api-model-search').value = '';
+  $('api-key-input').type = 'password';
+  $('api-key-reveal').setAttribute('aria-pressed', 'false');
+  $('api-key-reveal').setAttribute('aria-label', 'Показать ключ');
+  $('api-modal-status').textContent = '';
+  $('api-url-row').hidden = $('api-provider').value !== 'custom';
+  $('api-key-page').hidden = true;
+  modal.hidden = false;
+  renderApiModels();
+  $('api-key-input').focus();
+}
+
+function closeApiModal() { $('api-key-modal').hidden = true; (apiOpener?.isConnected ? apiOpener : $('key')).focus(); }
+
+function renderBrainDl() {
+  // (v46) any download, whoever started it: the line here, the bar and buttons in Settings › Downloads (a click goes there)
+  const live = s.dl?.live;
+  $('brain-dl').hidden = !s.downloading && !live;
+  if (s.downloading) {
+    const { step, steps, item } = s.downloading;
+    const pct = live ? live.pct || 0 : s.downloading.pct;
+    $('brain-dl').textContent = t.downloading.replace('{step}', step).replace('{steps}', steps).replace('{item}', item).replace('{pct}', pct);
+  } else if (live) {
+    $('brain-dl').textContent = t.downloading.replace('{step}/{steps}: ', '').replace('{step}', '').replace('{steps}', '').replace('{item}', dlName(live.id)).replace('{pct}', live.pct || 0);
+  }
+  $('brain-dl').style.cursor = 'pointer';
+  $('brain-dl').onclick = () => goTo('downloads');
+}
+
+function renderWatch() {
+  $('h-watch').textContent = t.watch;
+  $('h-watch2').textContent = t.watch;
+  const see = () => field(t.seeLabel, choice([['off', t.seeOff], ['asked', t.seeAsked], ['always', t.seeAlways]], s.watch.see, set('seeScreen')));
+  $('watch-quick').replaceChildren();
+  $('watch-quick').closest('section').hidden = true;
+  // (v82) she watches the screen and comments on it: in your games, or all the time; how often she looks
+  const ru = s.lang === 'ru';
+  const how = s.watch.commentary || 'off';
+  const models=s.watch.visionModels || [];
+  const chosen=s.watch.visionModel || '';
+  const selected=models.find(model=>model.name===chosen);
+  const visionOptions=[['',ru?'Автоматически':'Automatic'],...models.map(model=>[model.name,`${model.name}${model.ready ? '' : (ru?' — нет mmproj':' — no mmproj')}`])];
+  if (chosen && !selected) visionOptions.push([chosen,`${chosen}${ru?' — не найдена':' — not found'}`]);
+  $('watch').replaceChildren(see(), el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.lookNow, onclick: () => act('look') })),
+    field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
+    el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
+    field(ru ? 'Комментирует экран' : 'Comments on the screen', choice(ru
+      ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
+      : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
+    ...(how === 'off' ? [] : [field(ru ? 'Смотрит каждые' : 'Looks every', choice(ru
+      ? [[20, '20 секунд'], [45, '45 секунд'], [90, '1,5 минуты'], [180, '3 минуты']]
+      : [[20, '20 seconds'], [45, '45 seconds'], [90, '1.5 minutes'], [180, '3 minutes']], s.watch.commentEvery || 45, set('commentEvery')))]),
+    el('p', { className: 'hint note', textContent: ru
+      ? 'Она сама поглядывает на экран и коротко реагирует на то, что там происходит: вслух (если включён голос) и в своём окошке. Смотрит только когда картинка изменилась и когда вы с ней не разговариваете. Каждый взгляд — картинка для её мозга: локальный мозг занимает видеокарту (в тяжёлой игре может просесть FPS), облачный с ключом платит за картинку. Нужен мозг с глазами (Gemma 4).'
+      : 'She glances at the screen on her own and reacts in a sentence to what is happening: aloud (when her voice is on) and in her bubble. Only when the picture has changed and you are not talking with her. Each glance is a picture for her brain: a local brain uses the graphics card (a heavy game may lose some FPS), a cloud key pays per picture. Needs a brain with eyes (Gemma 4).' }));
+  $('watch-note').textContent = t.seeHint;
+  $('watch-note2').textContent = t.eyesHands;
+}
+
+// (v59) her voice: Fish Audio. On/off, language, model, the key, a voice per language, a test line.
+const VT = {
+  ru: {
+    head: 'Голос', on: ['Говорить вслух', 'её ответы в чате — голосом Fish Audio, с выражением'],
+    lang: 'Язык', langs: [['auto', 'Авто (по тексту)'], ['ru', 'Русский'], ['en', 'English']],
+    model: 'Модель', models: [['s2.1-pro', 'S2.1 Pro — лучшая'], ['s2.1-pro-free', 'S2.1 Pro Free — бесплатная'], ['s2-pro', 'S2 Pro'], ['s1', 'S1 (уходит в конце 2026)']],
+    key: 'Ключ API', keyPh: 'вставь ключ с fish.audio › API Keys', keySet: 'ключ сохранён ✓ (вставь новый, чтобы заменить)', save: 'Сохранить', forget: 'Забыть',
+    ru: 'Голос (русский)', en: 'Голос (английский)', idPh: 'ID модели голоса с fish.audio/m/… (пусто — голос по умолчанию)',
+    test: 'Проверить голос', page: 'Где взять ключ',
+    fx: 'Эффекты голоса', vol: ['Громкость', ''], glitch: ['Лаги', 'заикания, обрывы и цифровой хруст'], layer: ['Наложение', 'эхо — её слова повторяются под основной дорожкой, тише и глуше'],
+    pitch: ['Высота', 'полутоны: ниже − / выше +'], speed: ['Скорость', 'как быстро она читает'],
+    presets: [['clean', 'Чистый'], ['construct', 'Конструкт'], ['broken', 'Сломанный'], ['ghost', 'Призрак в сети']],
+    note: 'Голос делает Fish Audio (в интернете): туда уходит только текст её ответа. Её чувство ([[feel]]) становится эмоцией голоса: [happy], [sad], [angry]… Пока она говорит, её уши не слушают.',
+    err: (e) => `Последняя ошибка голоса: ${e}`,
+  },
+  en: {
+    head: 'Voice', on: ['Speak out loud', 'her chat answers in a Fish Audio voice, with expression'],
+    lang: 'Language', langs: [['auto', 'Auto (by the text)'], ['ru', 'Русский'], ['en', 'English']],
+    model: 'Model', models: [['s2.1-pro', 'S2.1 Pro — best'], ['s2.1-pro-free', 'S2.1 Pro Free — free tier'], ['s2-pro', 'S2 Pro'], ['s1', 'S1 (retiring end of 2026)']],
+    key: 'API key', keyPh: 'paste a key from fish.audio › API Keys', keySet: 'key saved ✓ (paste a new one to replace it)', save: 'Save', forget: 'Forget',
+    ru: 'Voice (Russian)', en: 'Voice (English)', idPh: 'voice model ID from fish.audio/m/… (empty: the default voice)',
+    test: 'Try her voice', page: 'Get a key',
+    fx: 'Voice effects', vol: ['Volume', ''], glitch: ['Lags', 'stutters, dropouts and digital crunch'], layer: ['Layering', 'an echo: her words repeated under the main track, quieter and darker'],
+    pitch: ['Pitch', 'semitones: lower − / higher +'], speed: ['Speed', 'how fast she reads'],
+    presets: [['clean', 'Clean'], ['construct', 'Construct'], ['broken', 'Broken'], ['ghost', 'Ghost in the net']],
+    note: 'Fish Audio makes the voice (online): only the text of her answer goes there. Her feeling ([[feel]]) becomes the voice’s emotion: [happy], [sad], [angry]… While she talks, her ears don’t listen.',
+    err: (e) => `Last voice error: ${e}`,
+  },
+};
+
+// (v60) a slider 0…100, its value beside it; set when let go (and tried right away with her test line)
+function slider([name, note], value, key, { min = 0, max = 100, step = 5, unit = '%', disabled = false } = {}) {
+  const show = (v) => (unit ? `${v}${unit}` : `${Number(v) > 0 ? '+' : ''}${v}`);
+  const out = el('output', { textContent: show(value) });
+  const inp = el('input', { type: 'range', min, max, step, value, disabled });
+  inp.dataset.key = key;
+  inp.oninput = () => { out.textContent = show(inp.value); };
+  inp.onchange = () => act('set', { key, value: Number(inp.value) });
+  return el('label', { className: 'field slider' }, el('span', { textContent: name }), note ? el('small', { textContent: note }) : null, inp, out);
+}
+
+function voiceSampleBox(v) {
+  const ru = s.lang === 'ru';
+  const upload = async source => {
+    status(ru ? 'Обрабатываю запись голоса…' : 'Processing the voice recording…');
+    await act('voiceSampleImport', source || null);
+  };
+  const drop = el('div', { className: 'voice-sample-drop', role: 'button', tabIndex: 0,
+    textContent: v.sample ? `${v.sample.name} · ${v.sample.seconds} s` : ru ? 'Перетащите MP3 сюда или нажмите, чтобы выбрать' : 'Drop an MP3 here, or click to choose',
+    onclick: () => upload(), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); upload(); } },
+    ondragover: e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('dragging'); },
+    ondragleave: e => e.currentTarget.classList.remove('dragging'),
+    ondrop: e => {
+      e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('dragging');
+      const file = e.dataTransfer.files[0]; if (file) upload(mf.pathForFile(file));
+    },
+  });
+  const transcript = el('textarea', { rows: 3, maxLength: 3000, value: v.sample?.text || '',
+    placeholder: ru ? 'Что произносится в записи? Можно исправить распознанный текст.' : 'What is spoken in the recording? Correct the transcript here.',
+    onchange: e => act('voiceSampleText', e.target.value), disabled: !v.sample });
+  return el('div', { className: 'voice-sample-box' },
+    el('h3', { textContent: ru ? 'Голос по записи' : 'Voice from a recording' }), drop,
+    el('p', { className: 'hint', textContent: ru ? '3–30 секунд одного голоса без музыки. Из длинного файла берутся первые 30 секунд. MP3, WAV, M4A, FLAC, OGG.' : '3–30 seconds of one speaker without music. Longer clips use the first 30 seconds.' }),
+    transcript,
+    v.sample ? el('button', { type: 'button', textContent: ru ? 'Убрать образец' : 'Remove sample', onclick: () => act('voiceSampleClear') }) : null,
+  );
+}
+
+function renderVoice() {
+  const v = s.voice || {};
+  const T = VT[s.lang === 'ru' ? 'ru' : 'en'];
+  const ru = s.lang === 'ru';
+  $('h-voice').textContent = T.head;
+  const key = el('input', { type: 'password', placeholder: v.hasKey ? T.keySet : T.keyPh, spellcheck: false, autocomplete: 'off' });
+  const keyRow = el('div', { className: 'row' }, key,
+    el('button', { type: 'button', textContent: T.save, onclick: () => { if (key.value.trim()) act('fishKey', key.value.trim()); } }),
+    v.hasKey ? el('button', { type: 'button', textContent: T.forget, onclick: () => act('fishKey', '') }) : null);
+  const idField = (label, value, k) => {
+    const inp = el('input', { type: 'text', value, placeholder: T.idPh, spellcheck: false });
+    inp.onchange = () => act('set', { key: k, value: inp.value.trim() });
+    return field(label, inp);
+  };
+  $('voice-box').replaceChildren(
+    switchLine(ru ? ['Озвучивать ответы', 'выбранным голосом'] : ['Speak answers', 'using the selected voice'], v.on, set('voiceOn')),
+    el('p', { className: 'hint', textContent: ru ? 'Движок голоса: Fish Audio — через интернет' : 'Voice engine: Fish Audio — online' }),
+    voiceSampleBox(v),
+    field(T.lang, choice(T.langs, v.lang || 'auto', set('voiceLang'))),
+    field(T.model, choice(T.models, v.model || 's2.1-pro', set('voiceModel'))), field(T.key, keyRow),
+      ...(!v.sample ? [idField(T.ru, v.ru || '', 'voiceRu'), idField(T.en, v.en || '', 'voiceEn')] : []),
+      el('p', { className: 'hint', textContent: ru ? 'В режиме Fish Audio при озвучивании текст ответа и образец голоса отправляются Fish Audio. Нужны API-ключ и интернет.' : 'Fish Audio receives the text and voice sample during synthesis. An API key and internet access are required.' }),
+    el('h3', { className: 'voice-fx', textContent: T.fx }),
+    switchLine(ru ? ['Плавная речь', 'Без искусственных заиканий, обрывов и повторной дорожки эха'] : ['Smooth speech', 'Disable deliberate stutters, dropouts and the duplicate echo track'], v.smooth !== false, set('voiceSmooth')),
+    slider(T.vol, v.vol ?? 85, 'voiceVol', { min: 0, max: 150, step: 5 }), // (v89) up to 150 %: louder than the file
+    slider(s.lang === 'ru' ? ['Звуки', 'Её щелчки, молнии, шаги'] : ['Sounds', 'Her blips, lightning, steps'], v.sfx ?? 70, 'sfxVol'),
+    slider(T.glitch, v.glitch ?? 25, 'voiceGlitch', { disabled: v.smooth !== false }),
+    slider(T.layer, v.layer ?? 30, 'voiceLayer', { disabled: v.smooth !== false }),
+    slider(T.pitch, v.pitch ?? 0, 'voicePitch', { min: -8, max: 8, step: 1, unit: '' }),
+    slider(T.speed, v.speed ?? 100, 'voiceSpeed', { min: 50, max: 200, step: 5 }),
+    el('div', { className: 'row voice-presets' }, ...T.presets.map(([id, name]) => el('button', {
+      type: 'button', textContent: name,
+      onclick: async () => {
+        const [g, l] = { clean: [0, 0], construct: [25, 30], broken: [70, 25], ghost: [15, 75] }[id];
+        await act('set', { key: 'voiceSmooth', value: id === 'clean' });
+        await act('set', { key: 'voiceGlitch', value: g });
+        await act('set', { key: 'voiceLayer', value: l });
+        testVoice();
+      },
+    }))),
+    el('div', { className: 'row' },
+      el('button', { type: 'button', textContent: T.test, onclick: () => testVoice() }),
+      el('button', { type: 'button', textContent: T.page, onclick: () => act('fishPage') })),
+  );
+  const note = v.sample
+    ? ru ? 'Для максимального сходства выберите пресет «Чистый». В режиме Fish Audio запись используется при каждом озвучивании.' : 'Choose the Clean preset for the closest match. Fish Audio uses the sample for each synthesis.' : T.note;
+  const muteNote = s.capri.muted ? (ru ? '\nОбщий звук выключен: голосовые ответы также заглушены.' : '\nGlobal mute is on: spoken replies are muted too.') : '';
+  $('voice-note').textContent = (v.err ? `${note}\n${T.err(v.err)}` : note) + muteNote;
+}
+
+let voiceTestSpeaker = null;
+let chatReadSpeaker = null;
+function readChatMessage(text, button) {
+  if (chatReadSpeaker?.playing) { chatReadSpeaker.stop(); return; }
+  if (!chatReadSpeaker) chatReadSpeaker = new Speaker({ host: mf, onError: error => status(String(error), 'bad') });
+  chatReadSpeaker.onState = playing => { button.setAttribute('aria-pressed', String(playing)); };
+  const v = s.voice || {};
+  chatReadSpeaker.configure({ voiceOn: true, muted: s.capri.muted, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
+  chatReadSpeaker.say(untag(text));
+}
+let voiceTestFailed = false;
+async function testVoice() {
+  const ru = s.voice?.lang === 'ru' || (s.voice?.lang !== 'en' && s.lang === 'ru');
+  const note = $('voice-note');
+  note.textContent = ru ? 'Проверяю голос…' : 'Checking voice…';
+  try {
+    if (!voiceTestSpeaker) voiceTestSpeaker = new Speaker({host:mf,
+      onState: talking => { if (!talking && !voiceTestFailed) $('voice-note').textContent = s.lang === 'ru' ? 'Проверка завершена.' : 'Voice test finished.'; },
+      onError: error => { voiceTestFailed=true; $('voice-note').textContent = s.lang === 'ru' ? `Проверка голоса: ${error}` : `Voice test: ${error}`; },
+    });
+    voiceTestSpeaker.stop();
+    voiceTestFailed=false;
+    const v=s.voice || {};
+    voiceTestSpeaker.configure({voiceOn:true,voiceLang:v.lang,voiceVol:v.vol,voiceGlitch:v.glitch,voiceLayer:v.layer,voicePitch:v.pitch,voiceSpeed:v.speed,voiceSmooth:v.smooth});
+    voiceTestSpeaker.say(ru ? 'Привет! Это мой голос. Ну как тебе, а?' : 'Hi! This is my voice. So, what do you think?', 'joy', {force:true});
+  } catch (err) {
+    const why = String(err?.message || err);
+    const reason = why === 'nokey'
+      ? (ru ? 'ключ Fish Audio отсутствует или не открывается. Вставьте его заново выше.' : 'Fish Audio key is missing or cannot be opened. Enter it again above.')
+      : why;
+    note.textContent = ru ? `Проверка голоса: ${reason}` : `Voice test: ${reason}`;
+  }
+}
+
+function renderCapri() {
+  $('h-capri').textContent = t.capri;
+  $('conversation-permissions').replaceChildren(
+    switchLine(s.lang === 'ru' ? ['Мат и крепкие выражения', 'Включает отдельный речевой режим: прямой стиль, живой мат по ситуации; выбранная личность сохраняется'] : ['Swearing and strong language', 'Enable a distinct blunt speaking style with natural profanity; keep the selected identity'], s.more.allowSwearing !== false, set('allowSwearing')),
+    switchLine(s.lang === 'ru' ? ['18+', 'Взрослые темы и нейтральное описание наготы и анатомии на изображениях; ограничения модели сохраняются'] : ['18+', 'Adult topics and factual descriptions of nudity and anatomy in images; model restrictions still apply'], s.more.adultMode, set('adultMode')),
+  );
+  const permissions = $('conversation-permissions');
+  permissions.append(el('p', { className: 'hint protocol-note', textContent: s.lang === 'ru'
+    ? 'Мат и 18+ независимы и применяются со следующего ответа, включая его проверку. 18+ разрешает взрослые темы, но не меняет модель и ограничения её провайдера. Прежние ответы остаются в истории: для чистой проверки начните новый диалог.'
+    : 'Swearing and 18+ are independent and apply from the next reply, including review. 18+ enables adult topics; it does not change the model or provider restrictions. Start a new conversation to test without previous replies influencing it.' }));
+  $('hide').textContent = s.capri.visible ? t.hide : t.show;
+  $('bring').textContent = t.bring;
+  $('talk').textContent = t.talk;
+  for (const [id, key, label] of [['mini-dvd', 'miniDvd', 'DVD'], ['mini-uyu', 'miniUyu', 'ЪУЪ']]) {
+    $(id).setAttribute('aria-pressed', String(Boolean(s.capri[key])));
+    $(id).textContent = label + (s.capri[key] ? ' ✓' : '');
+  }
+  $('capri-keys').textContent = s.lang === 'ru'
+    ? 'Ctrl+Alt+C — показать/скрыть Capri. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
+    : 'Ctrl+Alt+C — show/hide. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
+}
+
+function renderEars() {
+  const h = s.hearing;
+  $('h-ears').textContent = t.ears;
+  $('h-ears2').textContent = t.ears;
+  $('h-earsmodel').textContent = t.earsModel;
+  $('listen').replaceChildren(...['off', 'chat', 'wake', 'live'].map((v) => radio({ on: h.listen === v, name: t.listen[v][0], note: t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
+  $('mic-test').textContent = t.test;
+  const anyEars = Object.values(h.models).some(Boolean);
+  $('ears-note').textContent = !anyEars ? t.noEars : h.using ? t.using(t.models[h.using][0]) : t.noEars;
+  // one pair of ears (Parakeet v3): what it is, and a button to fetch it when it isn't here
+  $('ears-models').replaceChildren(radio({
+    on: true, name: t.models.parakeet3[0], note: t.models.parakeet3[1],
+    end: !h.models.parakeet3 ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') }) : null,
+    onClick: () => {},
+  }));
+  $('ears-tune').replaceChildren(
+    gateSlider(h),
+    // (v89) a quiet mic turned up, and Windows' echo cancellation on/off (off: a headset, better pickup)
+    slider(s.lang === 'ru' ? ['Усиление микрофона', 'Тихий микрофон — прибавьте; хрипит или ловит шум — убавьте'] : ['Mic boost', 'A quiet mic: turn it up; distorted or noisy: turn it down'], h.boost ?? 100, 'micBoost', { min: 50, max: 400, step: 25 }),
+    field(t.barge, choice(t.bargeList, h.barge || 'clear', set('bargeIn'))),
+    field(s.lang === 'ru' ? 'Чувствительность автопорога' : 'Auto threshold sensitivity', Object.assign(choice(t.sensList, h.sens, set('earsSens')), { disabled: h.gate > 0, title: h.gate > 0 ? 'Ручной порог задан выше. Поставьте 0 для автопорога.' : 'Меняет порог обнаружения речи, а не громкость записи.' })),
+    field(t.pause, choice(t.pauseList, h.pause, set('earsPause'))),
+    switchLine(s.lang === 'ru' ? ['Чистить микрофон', 'Подавление шума и эха. Усиление — вручную; чувствительность управляет только автопорогом.'] : ['Clean microphone', 'Noise and echo suppression; gain stays manual.'], h.clean, set('earsClean')),
+  );
+  $('pc-note').textContent = '';
+  liveMeter();
+}
+
+// (v83) her mic's threshold: a slider over a live level bar (the room's sound right now, her threshold as a line on it),
+// so you set the line where your voice is over it and the noise under it
+function gateSlider(h) {
+  const value = Number(h.gate) || 0;
+  const out = el('output', { textContent: value ? `${value}%` : t.gateAuto });
+  const inp = el('input', { type: 'range', min: 0, max: 100, step: 1, value, id: 'gate' });
+  // the live level fills the slider's own track (behind it): the thumb is the line, the sound is under or over it
+  const track = el('div', { className: 'gate-track' }, el('i', { id: 'gate-level' }), inp);
+  inp.oninput = () => { out.textContent = Number(inp.value) ? `${inp.value}%` : t.gateAuto; };
+  inp.onchange = () => act('set', { key: 'micGate', value: Number(inp.value) });
+  return el('div', { className: 'gate' },
+    el('label', { className: 'field slider' }, el('span', { textContent: t.gate[0] }), el('small', { textContent: t.gate[1] }), track, out),
+    el('p', { className: 'hint', textContent: t.gateHint }));
+}
+
+// the level bar under the threshold slider, live while the Hearing section is on screen
+let meter = null; // { stream, ctx, raf }
+function liveMeter() {
+  const want = page === 'settings' && ['hear', 'all'].includes(settingsCategory) && !document.hidden && $('gate-level');
+  if (!want) { stopMeter(); return; }
+  const signature = JSON.stringify([s.hearing.clean, s.hearing.micId]);
+  if (meter && meter.signature !== signature) stopMeter();
+  if (meter) return;
+  meter = { stream: null, ctx: null, raf: 0, gone: false, signature };
+  const mine = meter;
+  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: s.hearing.clean, noiseSuppression: s.hearing.clean, autoGainControl: false, ...(s.hearing.micId && { deviceId: { ideal: s.hearing.micId } }) } }).then((stream) => {
+    if (mine.gone) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+    mine.stream = stream;
+    mine.ctx = new AudioContext();
+    const an = mine.ctx.createAnalyser();
+    an.fftSize = 2048;
+    const hp = mine.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85;
+    // (v95) the meter shows the mic as her ears get it: after the boost (moved live with its slider) and the limiter
+    const amp = mine.ctx.createGain();
+    const lim = mine.ctx.createDynamicsCompressor();
+    lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+    mine.ctx.createMediaStreamSource(stream).connect(amp).connect(hp).connect(lim).connect(an);
+    const boostNow = () => { const b = document.querySelector('input[data-key="micBoost"]'); return Math.max(0.5, Math.min(4, Number(b ? b.value : s.hearing.boost || 100) / 100)); };
+    const data = new Float32Array(an.fftSize);
+    let shown = 0;
+    const tick = () => {
+      if (mine.gone) return;
+      amp.gain.value = boostNow();
+      an.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      const level = Math.min(100, Math.sqrt(sum / data.length) * 800); // the same scale as hear.js's meter (×8, in %)
+      shown = level > shown ? level : shown * 0.85 + level * 0.15; // up at once, down smoothly
+      const bar = $('gate-level');
+      if (bar) { bar.style.width = `${shown.toFixed(1)}%`; bar.classList.toggle('over', shown > Number($('gate')?.value || 0) && Number($('gate')?.value) > 0); }
+      mine.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }).catch(() => { stopMeter(); });
+}
+function stopMeter() {
+  if (!meter) return;
+  meter.gone = true;
+  cancelAnimationFrame(meter.raf);
+  meter.stream?.getTracks().forEach((tr) => tr.stop());
+  meter.ctx?.close().catch(() => {});
+  meter = null;
+}
+
+// the microphones Windows has (their names show once the mic was allowed)
+async function mics() {
+  let list = [];
+  try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications'); } catch { /* none */ }
+  fill($('mic'), [['', `${t.mic}: ${t.micDefault}`], ...list.map((d, i) => [d.deviceId, `${t.mic}: ${d.label || `#${i + 1}`}`])], s.hearing.micId);
+  if ($('mic').value !== s.hearing.micId) $('mic').value = '';
+}
+
+// a few seconds of the mic picked, as a level bar
+async function micTest() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: s.hearing.clean, noiseSuppression: s.hearing.clean, autoGainControl: false, ...(s.hearing.micId && { deviceId: { ideal: s.hearing.micId } }) } });
+  } catch (err) { status(err.message, 'bad'); return; }
+  mics();
+  const ctx = new AudioContext();
+  const an = ctx.createAnalyser();
+  const amp = ctx.createGain(); amp.gain.value = Math.max(.5, Math.min(4, (s.hearing.boost || 100) / 100));
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85;
+  ctx.createMediaStreamSource(stream).connect(amp).connect(hp).connect(an);
+  const data = new Float32Array(an.fftSize);
+  $('meter').hidden = false;
+  const end = Date.now() + 4000;
+  const tick = () => {
+    an.getFloatTimeDomainData(data);
+    const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length);
+    $('meter').firstElementChild.style.width = `${Math.min(100, rms * 400).toFixed(0)}%`;
+    if (Date.now() < end) requestAnimationFrame(tick);
+    else { stream.getTracks().forEach((tr) => tr.stop()); ctx.close(); $('meter').hidden = true; }
+  };
+  tick();
+}
+
+// ---- the Settings page ----
+
+function renderYou() {
+  const m = s.more;
+  $('h-you').textContent = t.you;
+  $('l-name').textContent = t.name;
+  $('l-lang').textContent = t.lang;
+  if (document.activeElement !== $('name')) $('name').value = m.userName;
+  $('name-save').textContent = t.save;
+  // grouped, each with its English name (so any of them can be found), and nothing wider than the window
+  const sel = $('lang');
+  const group = (label, items) => { const g = document.createElement('optgroup'); g.label = label; g.append(...items); return g; };
+  const opt = (v, label) => new Option(label, v);
+  sel.replaceChildren(
+    group(t.auto, [opt('auto', t.auto)]),
+    group('Languages', m.langs.map((l) => opt(l.id, l.english && l.english !== l.name ? `${l.name} · ${l.english}` : l.name))),
+  );
+  sel.value = String(m.lang);
+  sel.style.maxWidth = '100%';
+}
+
+function renderHands() {
+  $('h-hands').textContent = t.hands;
+  $('hands').replaceChildren(
+    switchLine(t.pcControl, s.capri.pcControl, (on) => act('toggle', { key: 'pcControl', on })),
+    ...(s.capri.pcControl ? [switchLine(t.fullAccess, s.capri.fullAccess, (on) => act('toggle', { key: 'fullAccess', on }))] : []),
+    switchLine(t.pcReact, s.more.pcReact, set('pcReact')),
+    ...(s.more.pcReact ? [switchLine(s.lang === 'ru' ? ['Ошибки Windows', 'вылет или зависание программы, синий экран: скажет и предложит разобраться'] : ['Windows errors', 'a program crashed or hung, a blue screen: she says so and offers to look into it'], s.more.winErrors, set('winErrors'))] : []),
+    switchLine(t.fileReact, s.more.fileReact, set('fileReact')),
+    switchLine(t.webAlways, s.more.webAlways, set('webAlways')),
+    switchLine(s.lang === 'ru' ? ['Поиск в личном браузере', 'Искать и читать страницы только во встроенном браузере Capri'] : ['Search in personal browser', 'Search and read pages only in Capri browser'], s.more.browserOnlySearch === true, set('browserOnlySearch')),
+  );
+  $('hands-hint').textContent = t.handsHint;
+}
+
+
+function renderLook() {
+  const m = s.more;
+  $('h-look').textContent = t.look;
+  const nearest = t.sizes.reduce((best, [, v]) => (Math.abs(v - m.scale) < Math.abs(best - m.scale) ? v : best), 0.6);
+  $('m-look').replaceChildren(
+    field(t.size, choice(t.sizes.map(([l, v]) => [v, l]), nearest, set('scale'))),
+    field(t.fps || 'FPS', choice(t.fpsList || [['60', '60'], ['30', '30'], ['anime', 'anime']], m.fps || '60', set('fps'))),
+    field(t.motion, choice(t.motions, m.motion, set('motion'))),
+    el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.introAgain, onclick: () => act('intro') })),
+    switchLine(t.uiSfx, cp.sfx.on, (on) => cp.sfx.set(on)),
+    switchLine(s.lang === 'ru' ? ['Звуки открытия и закрытия', 'электронный запуск и треск разрядов'] : ['Window sounds', 'startup and discharge sounds'], cp.sfx.windowOn, on => cp.sfx.setWindow(on)),
+    field(t.rest, choice(t.rests, m.rest, set('rest'))),
+  );
+}
+
+function renderHabits() {
+  const ru = () => s.lang === 'ru';
+  const m = s.more;
+  const c = s.capri;
+  $('h-habits').textContent = t.habits;
+  $('m-habits').replaceChildren(
+    switchLine(ru()?['Музыкальный мини-плеер','При закрытии настроек со звуком в браузере: молния в угол и плеер']:['Music mini-player','Show the player when closing settings with browser audio'],m.browserMiniPlayer!==false,set('browserMiniPlayer')),
+    el('button',{type:'button',textContent:ru()?'Открыть музыкальный плеер':'Open music player',disabled:m.browserMiniPlayer===false,onclick:()=>mf.browser('player')}),
+    switchLine(t.toggles.wander, c.wander, (on) => act('toggle', { key: 'wander', on })),
+    switchLine(t.toggles.possess, c.possess, (on) => act('toggle', { key: 'possess', on })),
+    switchLine(t.toggles.jealous, c.jealous, (on) => act('toggle', { key: 'jealous', on })),
+    switchLine(t.toggles.closePages, m.closePages, set('closePages')),
+    ...(m.screens > 1 ? [switchLine(t.toggles.follow, m.follow, set('follow'))] : []),
+    switchLine(t.toggles.muted, c.muted, (on) => act('toggle', { key: 'muted', on })),
+    switchLine(ru() ? ['Конвертер файлов', 'клавиша для перетаскивания — на вкладке «Клавиши»'] : ['File converter', 'drag key is on the Keys tab'], m.convertWheel !== false, set('convertWheel')),
+    field(ru() ? 'Свёрнута в биочип' : 'Folded away', choice(ru() ? [['talk', 'Разговаривает как обычно'], ['quiet', 'Молчит: без голоса и замечаний']] : [['talk', 'Talks as usual'], ['quiet', 'Keeps quiet: no voice, no remarks']], m.stowedTalk || 'talk', set('stowedTalk'))),
+    switchLine(t.toggles.startup, m.startup, (on) => act('startup', on)),
+    field(t.watches, choice([['', t.watchNone], ...m.assistants.map((a) => [a.id, a.name])], m.assistant, (v) => act('assistant', v))),
+    ...(m.hooks === null ? [] : [el('div', { className: 'row' }, el('button', { type: 'button', textContent: m.hooks ? t.hooksOn : t.hooksOff, onclick: () => act('hooks', m.hooks ? 'uninstall' : 'install') }))]),
+  );
+}
+
+function renderKeys() {
+  const ru = s.lang === 'ru';
+  const m = s.more;
+  $('h-keys').textContent = t.tabKeys;
+  $('keys-hint').textContent = t.keysHint;
+  $('m-keys').replaceChildren(
+    field(ru ? 'Клавиша конвертера' : 'Converter drag key', choice(ru ? [['space', 'Пробел (без «+ копирование»)'], ['ctrl', 'Ctrl (копирование)']] : [['space', 'Space (no copy badge)'], ['ctrl', 'Ctrl (copy badge)']], m.convertKey || 'space', set('convertKey'))),
+    ...Object.entries({ visible: ru ? 'Показать / скрыть' : 'Show / hide', chat: ru ? 'Открыть чат' : 'Open chat', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+      return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
+    }),
+    el('div', { className: 'row', textContent: ru ? 'БЫСТРЫЕ ДЕЙСТВИЯ — запрос, программа или сайт' : 'QUICK ACTIONS — prompt, app or website' }),
+    ...(m.quickBinds || []).map((bind, slot) => {
+      const row = el('div', { className: 'row quick-bind' });
+      const key = bindRecorder(bind.key, (pressed) => save(pressed), ru, true);
+      const type = choice(ru ? [['prompt', 'Запрос Капри'], ['app', 'Программа'], ['site', 'Сайт'], ['action', 'Действие']] : [['prompt', 'Ask Capri'], ['app', 'App'], ['site', 'Website'], ['action', 'Action']], bind.type, () => save());
+      const value = el('input', { type: 'text', value: bind.value, placeholder: ru ? 'Текст запроса, название программы или https://сайт' : 'Prompt, app name or https://website' });
+      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Файлы':'Files'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Показать / скрыть Капри':'Show / hide Capri'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
+      const showValue=()=>{actionValue.hidden=type.value!=='action';value.hidden=type.value==='action';};showValue();type.addEventListener('change',showValue);
+      value.maxLength = 300;
+      let inputTimer;
+      value.oninput = () => { clearTimeout(inputTimer); inputTimer = setTimeout(() => save(), 350); };
+      value.onchange = () => save();
+      function save(pressed = key.dataset.key || '') {
+        const looksLikeSite = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/:?#].*)?$/i.test(value.value.trim());
+        if (type.value === 'prompt' && looksLikeSite) type.value = 'site';
+        return act('quickBind', { slot, key: pressed, type: type.value, value: type.value==='action'?actionValue.value:value.value });
+      }
+      const pick = el('button', { type: 'button', textContent: '▣', title: ru ? 'Выбрать файл программы' : 'Choose app file', onclick: () => act('quickBindFile', slot) });
+      pick.hidden = type.value !== 'app';
+      type.addEventListener('change', () => { pick.hidden = type.value !== 'app'; });
+      const remove = el('button', { type: 'button', textContent: '×', title: ru ? 'Удалить бинд' : 'Remove binding', onclick: () => { clearTimeout(inputTimer);act('quickBind', { slot, key: '', type: 'prompt', value: '', remove: true }); } });
+      row.append(el('span', { textContent: `${slot + 1}` }), key, type, value, actionValue, pick, remove);
+      return row;
+    }),
+    el('button', { type: 'button', textContent: ru ? '+ Добавить бинд' : '+ Add binding', onclick: () => act('quickBind', { slot: m.quickBinds?.length || 0, key: '', type: 'prompt', value: '' }) }),
+  );
+}
+
+function bindRecorder(current, save, ru, optional = false, resetKey = '') {
+  const wrap = el('div', { className: 'bind-recorder' });
+  const button = el('button', { type: 'button', className: 'bind-capture', textContent: current?.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign') });
+  const warning = el('small', { className: 'bind-warning' });
+  button.dataset.key = current || '';
+  wrap.dataset.key = current || '';
+  wrap.append(button, warning);
+  let active = false;
+  button.onclick = () => { active = true; button.textContent = ru ? 'НАЖМИТЕ КЛАВИШИ…' : 'PRESS KEYS…'; button.focus(); };
+  button.onblur = () => { if (active) { active = false; button.textContent = (wrap.dataset.key || '').replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign'); } };
+  button.onkeydown = async (e) => {
+    if (!active) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      const result = await save(resetKey);
+      if (result?.ok) {
+        wrap.dataset.key = resetKey; button.dataset.key = resetKey;
+        button.textContent = resetKey.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign');
+        active = false; warning.textContent = ''; button.blur();
+      } else showError(result?.error || (ru ? 'СБРОС НЕДОСТУПЕН' : 'RESET UNAVAILABLE'));
+      return;
+    }
+    if (e.key === 'Backspace' && optional && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      const result = await save('');
+      if (result?.ok) { wrap.dataset.key = ''; button.dataset.key = ''; button.textContent = ru ? 'Назначить' : 'Assign'; active = false; }
+      return;
+    }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    const name = e.code === 'Space' ? 'Space' : e.code === 'Tab' ? 'Tab' : e.code === 'Enter' ? 'Enter' : e.code === 'Escape' ? 'Escape' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ? e.code.slice(5) : ['Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete', 'Backspace'].includes(e.code) ? e.code : '';
+    if (!name) return showError(ru ? 'Клавиша не поддерживается' : 'Unsupported key');
+    const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+    if (!mods.length && !/^F\d+$/.test(name)) return showError(ru ? 'Добавьте Ctrl, Alt, Shift или Win' : 'Add Ctrl, Alt, Shift or Win');
+    const key = [...mods, name].join('+');
+    const result = await save(key);
+    if (!result?.ok) return showError(/already used/i.test(result?.error || '') ? (ru ? 'СОЧЕТАНИЕ УЖЕ ЗАНЯТО' : 'KEYS ALREADY IN USE') : (result?.error || (ru ? 'СОЧЕТАНИЕ НЕДОСТУПНО' : 'KEYS UNAVAILABLE')));
+    wrap.dataset.key = key; button.dataset.key = key; button.textContent = key.replaceAll('Control', 'Ctrl'); active = false; warning.textContent = ''; button.blur();
+  };
+  function showError(message) { warning.textContent = `⚠ ${message}`; wrap.classList.remove('bind-error'); void wrap.offsetWidth; wrap.classList.add('bind-error'); setTimeout(() => wrap.classList.remove('bind-error'), 850); }
+  return wrap;
+}
+
+function renderExtras() {
+  $('h-extras').textContent = t.extras;
+  $('m-fun').replaceChildren(
+    ...t.fun.filter(([name]) => name !== 'forget').map(([name, label]) => el('button', { type: 'button', textContent: label, onclick: () => act(name) })));
+  $('h-extras').closest('section').hidden = true;
+}
+
+const PAGES = ['main', 'chat', 'settings', 'timers', 'notes', 'role'];
+// Switching tabs, as a glitchy screen does it: the old page tears out in a few jerky frames (slices, a red/cyan
+// split), the new one stutters in and then settles smoothly; the cyan mark under the tabs slides over.
+const calm = () => cp.calm(); // her menu's "Animations", for this window too
+let switching = null;
+function setPage(next) {
+  if(next==='browser'){mf.browserOpen();return;}
+  if (next === 'keys') { settingsCategory = 'keys'; next = 'settings'; if (page === next) { renderSettingsSections(); return; } }
+  if (!PAGES.includes(next) || next === page) return;
+  cp.sfx.tab();
+  const from = page;
+  transitionBetween(document.querySelector('.frame'),document.querySelector('#tabs .tab.on'),document.querySelector(`#tabs .tab[data-page="${next}"]`));
+  const dir = PAGES.indexOf(next) > PAGES.indexOf(from) ? 1 : -1;
+  const show = () => {
+    page = next;
+    try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
+    document.querySelector('main').scrollTop = 0;
+    onChatPage();
+    render();
+    liveMeter();
+    const el2 = document.querySelector(`.page[data-page="${page}"]`);
+    if (el2 && !calm()) {
+      el2.style.setProperty('--dir', String(dir));
+      el2.classList.remove('cp-in');
+      void el2.offsetWidth;
+      el2.classList.add('cp-in');
+      el2.onanimationend = (e) => { if (e.target === el2 && e.animationName === 'page-in-smooth') el2.classList.remove('cp-in'); };
+      cp.rise(el2);
+    }
+    glitchTab();
+  };
+  clearTimeout(switching);
+  const old = document.querySelector(`.page[data-page="${from}"]`);
+  if (!old || calm()) { show(); return; }
+  old.style.setProperty('--dir', String(dir));
+  old.classList.add('cp-out');
+  moveInk(next);
+  switching = setTimeout(() => { old.classList.remove('cp-out'); show(); }, 130);
+}
+
+// the cyan mark under the chosen tab: slides (smoothly, with a jitter or two) to the tab you picked
+function moveInk() { $('tab-ink').hidden = true; }
+
+// the tab you picked flickers on: its letters split red/cyan for a few frames
+function glitchTab() {
+  if (calm()) return;
+  const b = $('tabs').querySelector('button.tab.on');
+  if (!b) return;
+  b.classList.remove('cp-flick');
+  void b.offsetWidth;
+  b.classList.add('cp-flick');
+}
+// A circular strip: the rail stays fixed; only its buttons orbit while dragging.
+function renderTabs() {
+  const names = { main: t.tabMain, chat: t.tabChat, browser: 'Браузер', settings: t.settings, timers: s.lang === 'ru' ? 'Таймеры' : 'Timers', notes: s.lang === 'ru' ? 'Память' : 'Memory', keys: t.tabKeys, role: t.tabRole };
+  const current = PAGES.indexOf(page);
+  const key = (step) => el('button', { type: 'button', className: `key ${step < 0 ? 'prev' : 'next'}`, title: step < 0 ? '←' : '→', 'aria-label': step < 0 ? 'Previous tab' : 'Next tab', onclick: () => stepPage(step) });
+  const wheel = el('div', { className: 'tab-wheel' });
+  wheel.dataset.current = current;
+  wheel.append(...PAGES.map((p, index) => {
+    const b = el('button', { type: 'button', className: `tab${p === page ? ' on' : ''}`, onclick: () => setPage(p) }, document.createTextNode(names[p]));
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(p === page));
+    b.dataset.page = p;
+    b.title = names[p];
+    const slot = ((index - current + PAGES.length * 1.5) % PAGES.length) - PAGES.length / 2;
+    b.dataset.index = index;
+    b.style.setProperty('--slot', slot);
+    b.tabIndex = Math.abs(slot) <= 1 ? 0 : -1;
+    return b;
+  }));
+  $('tabs').replaceChildren(key(-1), wheel, key(1));
+  requestAnimationFrame(() => moveInk(page));
+}
+function stepPage(step) {
+  const i = PAGES.indexOf(page);
+  setPage(PAGES[((i + step) % PAGES.length + PAGES.length) % PAGES.length]);
+}
+
+const searchText = (value) => String(value || '').toLocaleLowerCase().replaceAll('ё', 'е').trim();
+function searchItems(query) {
+  const names = { main: t.tabMain, chat: t.tabChat, browser: 'Браузер', settings: t.settings, timers: s.lang === 'ru' ? 'Таймеры' : 'Timers', notes: s.lang === 'ru' ? 'Память' : 'Memory', keys: t.tabKeys, role: t.tabRole };
+  const seen = new Set();
+  const matches = [];
+  for (const [pageName, label] of Object.entries(names)) {
+    if (searchText(label).includes(query)) matches.push({ pageName, label, pageLabel: label, isPage: true });
+  }
+  for (const section of document.querySelectorAll('.page')) {
+    const pageName = section.dataset.page;
+    for (const node of section.querySelectorAll('h2, h3, .field > span, .switch > b, .radio > b')) {
+      const label = node.textContent.trim();
+      const id = `${pageName}|${label}`;
+      if (!label || seen.has(id) || !searchText(label).includes(query)) continue;
+      seen.add(id);
+      matches.push({ pageName, label, pageLabel: names[pageName] });
+    }
+  }
+  return matches.slice(0, 8);
+}
+function wireSearch() {
+  const input = $('top-search');
+  const list = $('search-results');
+  const close = () => { list.hidden = true; list.replaceChildren(); };
+  const openResult = ({ pageName, label, isPage }) => {
+    settingsCategory = 'all';
+    renderSettingsSections();
+    input.value = '';
+    close();
+    const changed = page !== pageName;
+    if (changed) setPage(pageName);
+    setTimeout(() => {
+      if (isPage) { document.querySelector('main').scrollTop = 0; return; }
+      const root = document.querySelector(`.page[data-page="${pageName}"]`);
+      const target = [...(root?.querySelectorAll('h2, h3, .field > span, .switch > b, .radio > b') || [])]
+        .find((node) => node.textContent.trim() === label);
+      if (!target) return;
+      const row = target.closest('.field, .switch, .radio, section') || target;
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.add('search-hit');
+      setTimeout(() => row.classList.remove('search-hit'), 1800);
+    }, changed ? 190 : 0);
+  };
+  const update = () => {
+    const query = searchText(input.value);
+    if (!query) { close(); return; }
+    const matches = searchItems(query);
+    list.replaceChildren(...(matches.length ? matches.map((item) => el('button', {
+      type: 'button', onclick: () => openResult(item),
+    }, el('span', { textContent: item.label }), el('small', { textContent: item.pageLabel })))
+      : [el('div', { className: 'search-empty', textContent: t.searchEmpty })]));
+    list.hidden = false;
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); input.blur(); }
+    if (e.key === 'Enter') { e.preventDefault(); list.querySelector('button')?.click(); }
+  });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.top-search')) close(); });
+}
+
+function renderReply() {
+  $('h-reply').textContent = t.reply;
+  const now = s.more.replyLen || 'short';
+  $('reply').replaceChildren(...['short', 'normal', 'long'].map((v) => radio({ on: now === v, name: t.replies[v][0], note: t.replies[v][1], onClick: () => act('set', { key: 'replyLen', value: v }) })));
+  // (v82) how her answer reaches you: in pieces as it's written (shown and spoken), and whether it's read over first
+  let how = $('reply-how');
+  if (!how) { how = el('div', { id: 'reply-how' }); $('reply').after(how); }
+  const ru = s.lang === 'ru';
+  // (v83) live is how she always answers now (every brain, typed or spoken): no switch. The second check is kept for
+  // an answer after her tools ran, where a claim about what she did is checked against what really happened.
+  how.replaceChildren(
+    switchLine(ru ? ['Дополнительная проверка диалога', 'Ещё один запрос к модели: медленнее и расходует токены API. Обычно не нужен'] : ['Check her replies', 'each reply is checked for sense and natural speech before it shows (a second longer); off: written live, unchecked'], s.more.talkCheck === true, set('talkCheck')),
+    switchLine(ru ? ['Проверка после действий', 'Ещё один запрос к модели для сверки ответа с инструментами. В локальном агенте отключён; результат действий проверяется отдельно'] : ['Check after actions', 'an answer about what she did on the PC is checked against her tools’ results'], s.more.answerCheck, set('answerCheck')),
+    el('p', { className: 'hint', textContent: ru
+      ? 'Быстрый и базовый режимы отвечают потоком. Дополнительная проверка диалога задерживает начало ответа. Тяжёлый режим проверяет содержательные ответы, когда включена проверка ответов; после действий результат подтверждается инструментами.'
+      : 'Fast and basic modes stream replies. Additional conversation checking delays the first text. Heavy mode reviews substantive replies when answer checking is enabled; actions are verified against tool results.' }),
+  );
+
+}
+
+// ---- the Chat page: your conversation with her; what you send here, she answers here and in her panel ----
+
+const chat = { log: [], pending: '', live: '', busy: false, error: '', files: [], sentFiles: [] };
+
+const ICON = { image: 'image', video: 'video', audio: 'audio', pdf: 'pdf', document: 'file', spreadsheet: 'sheet', slides: 'slides', text: 'text', code: 'code', archive: 'archive', program: 'program', shortcut: 'link', '3d / project': 'project', folder: 'folder', file: 'file' };
+
+// A file as a card: what it is, how big, and what you can do with it (opening a program says "Run").
+function fileCard(f, { pending = false } = {}) {
+  const say = (text, kind = '') => status(text, kind);
+  const btn = (label, onclick, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick });
+  const trash = btn(t.fTrash, async () => {
+    if (trash.dataset.sure !== '1') { trash.dataset.sure = '1'; trash.textContent = t.fSure; return; }
+    const res = await mf.fileAct('trash', f.path);
+    say(res.ok ? (res.forever ? t.erased : t.trashed) : res.error, res.ok ? 'good' : 'bad');
+    if (res.ok && pending) { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }
+  }, 'danger');
+  // past the bin, for good: its own button, its own "Точно?" — never the default, always asked first
+  const erase = btn(t.fErase, async () => {
+    if (erase.dataset.sure !== '1') { erase.dataset.sure = '1'; erase.textContent = t.fSure; return; }
+    const res = await mf.fileAct('erase', f.path);
+    say(res.ok ? t.erased : res.error, res.ok ? 'good' : 'bad');
+    if (res.ok && pending) { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }
+  }, 'danger');
+  const card = el('div', { className: 'filecard', title: f.path },
+    el('span', { className: 'ficon' }, icon(ICON[f.kind] || 'file')),
+    el('div', { className: 'fmeta' }, el('b', { textContent: f.name || f.path.split(/[\\/]/).pop() }), el('small', { textContent: [t.kinds[f.kind] || f.kind, f.size].filter(Boolean).join(' · ') })),
+    el('div', { className: 'facts' },
+      btn(t.vt, async (e) => {
+        const b = e?.currentTarget;
+        if (b) { b.disabled = true; b.textContent = '…'; }
+        say(t.vtWait);
+        const r = await mf.fileAct('scan', f.path).catch((err) => ({ ok: false, error: err.message }));
+        const { text, danger } = scanText(r, s.lang === 'ru');
+        say(text.replace(/\n/g, '  '), danger ? 'bad' : 'good');
+        if (b) { b.disabled = false; b.textContent = t.vt; }
+      }, 'hot'),
+      btn(f.kind === 'program' ? t.fRun : t.fOpen, () => mf.fileAct('open', f.path)),
+      btn(t.fShow, () => mf.fileAct('show', f.path)),
+      trash,
+      erase,
+      // a program: the program it belongs to, removed (Windows' own way; Installed apps opens if it can't)
+      ...(f.kind === 'program' || f.kind === 'shortcut' ? [(() => {
+        const un = btn(t.fUninstall || 'Uninstall', async () => {
+          if (un.dataset.sure !== '1') { un.dataset.sure = '1'; un.textContent = t.fSure; return; }
+          un.disabled = true; un.textContent = '…';
+          const res = await mf.fileAct('uninstall', f.path);
+          say(res.removed ? `${t.fRemoved || 'Removed'}: ${res.name}` : (t.fNotRemoved || 'It didn’t go: Installed apps is open.'), res.removed ? 'good' : 'bad');
+          un.disabled = false; un.textContent = t.fUninstall || 'Uninstall'; delete un.dataset.sure;
+        }, 'danger');
+        return un;
+      })()] : []),
+      pending ? btn('✕', () => { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }, 'x') : null));
+  interactionMenu(card.querySelector('.facts'));
+  const oldIcon = card.querySelector('.ficon');
+  if (oldIcon) oldIcon.replaceWith(fileGlyph(f.path, f.dir, mf));
+  return card;
+}
+
+function renderFiles() {
+  $('c-files').replaceChildren(...chat.files.map((f) => fileCard(f, { pending: true })));
+  $('c-files').hidden = !chat.files.length;
+}
+
+async function addFiles(infos) {
+  for (const f of infos) if (f && !chat.files.some((x) => x.path === f.path)) chat.files.push(f);
+  chat.files = chat.files.slice(-10);
+  renderFiles();
+}
+
+// "(Files: C:\a.png (image, 1.2 MB); …)" at the end of one of your messages: its text, and its files as cards
+const FILES_LINE = /\n*\(Files: ([\s\S]*)\)\s*$/;
+function splitFiles(content) {
+  const m = FILES_LINE.exec(content);
+  if (!m) return { text: content, files: [] };
+  const files = m[1].split('; ').map((part) => {
+    const k = /^(.*) \(([^,()]+)(?:, ([^()]+))?\)$/.exec(part.trim());
+    return k ? { path: k[1], name: k[1].split(/[\\/]/).pop(), kind: k[2], size: k[3] || '' } : null;
+  }).filter(Boolean);
+  return { text: content.slice(0, m.index).trim(), files };
+}
+
+async function loadChat() {
+  chat.log = await mf.chatHistory().catch(() => chat.log);
+  await Promise.all([loadThreads(),loadLog()]);
+  renderChat(true);
+}
+
+const conversations = { active: '', threads: [] };
+let sidebarClosed = false;
+try { sidebarClosed = localStorage.getItem('mf-sidebar-closed') === '1'; } catch { /* storage unavailable */ }
+function renderSidebar() {
+  const ru = s?.lang === 'ru';
+  document.querySelector('.chat-workspace').classList.toggle('sidebar-closed', sidebarClosed);
+  $('c-sidebar').inert = sidebarClosed;
+  $('c-sidebar-toggle').setAttribute('aria-expanded', String(!sidebarClosed));
+  $('c-sidebar-toggle').title = ru ? (sidebarClosed ? 'Показать беседы' : 'Скрыть беседы') : (sidebarClosed ? 'Show conversations' : 'Hide conversations');
+  $('c-sidebar-toggle').setAttribute('aria-label', $('c-sidebar-toggle').title);
+  const active = conversations.threads.find(t => t.id === conversations.active);
+  $('c-title').textContent = active?.title || (ru ? 'Новый диалог' : 'New conversation');
+  $('c-subtitle').textContent = active?.updated ? new Date(active.updated).toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  $('c-subtitle').title = ru ? 'Здесь история выбранного чата. Сохранённые предпочтения и заметки — на вкладке «Память».' : 'History of this chat. Persistent notes and preferences are on the Memory tab.';
+}
+async function loadThreads() {
+  const state = await mf.threads().catch(() => null);
+  if (!state) return;
+  Object.assign(conversations, state);
+  renderTopics();
+}
+function renderTopics() {
+  renderSidebar();
+  const ru = s?.lang === 'ru';
+  $('c-new').textContent = ru ? '＋ Новый диалог' : '＋ New chat';
+  $('c-topic-search').placeholder = ru ? 'Поиск по темам' : 'Search topics';
+  const query = $('c-topic-search').value.trim().toLowerCase();
+  const sort = $('c-topic-sort').value;
+  const dateOf = thread => Number((sort === 'created' ? thread.created : thread.updated) || thread.created || 0);
+  const ordered = [...conversations.threads].sort((a, b) => (sort === 'oldest' ? 1 : -1) * (dateOf(a) - dateOf(b)));
+  let previousDate = '';
+  $('c-topics').replaceChildren(...ordered.filter((thread) => `${thread.title} ${thread.search || ''}`.toLowerCase().includes(query)).map((thread) => {
+    const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}` });
+    const open = el('button', { type: 'button', textContent: thread.title, title: thread.title, onclick: async () => {
+      if (thread.id === conversations.active || chat.busy) return;
+      Object.assign(conversations, await mf.threadSwitch(thread.id));
+      shown.clear(); tl.live = null; chat.pending = ''; chat.live = ''; chat.log = await mf.chatHistory();
+      renderTopics(); renderChat(true);
+    } });
+    const rename = el('button', { type: 'button', className: 'topic-rename', textContent: '✎', title: ru ? 'Переименовать' : 'Rename', onclick: async () => {
+      const title = prompt(ru ? 'Название диалога' : 'Chat title', thread.title);
+      if (title && await mf.threadRename(thread.id, title)) loadThreads();
+    } });
+    row.append(open, rename);
+    const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}` });
+    row.append(date);
+    row.oncontextmenu = (e) => {
+      e.preventDefault();
+      document.querySelector('.topic-menu')?.remove();
+      const menu = el('div', { className: 'topic-menu' });
+      const close = () => menu.remove();
+      const renameButton = el('button', { type: 'button', textContent: ru ? 'Переименовать' : 'Rename', onclick: () => {
+        const input = el('input', { value: thread.title, maxLength: 60 });
+        const save = el('button', { type: 'button', textContent: ru ? 'Сохранить' : 'Save', onclick: async () => { await mf.threadRename(thread.id, input.value); close(); loadThreads(); } });
+        menu.replaceChildren(input, save); input.focus();
+      } });
+      menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton,
+        el('button', { type: 'button', className: 'danger', textContent: ru ? 'Забыть переписку' : 'Forget conversation', onclick: async () => {
+          if (chat.busy) return;
+          if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+          close();
+        } }));
+      document.body.append(menu);
+      menu.style.left = `${Math.min(e.clientX, innerWidth - 230)}px`;
+      menu.style.top = `${Math.min(e.clientY, innerHeight - 180)}px`;
+      setTimeout(() => document.addEventListener('click', (event) => { if (!menu.contains(event.target)) close(); }, { once: true }), 0);
+    };
+    rename.onclick = (e) => { e.preventDefault(); row.dispatchEvent(new MouseEvent('contextmenu', { clientX: e.clientX, clientY: e.clientY, bubbles: true })); };
+    const dateLabel = new Date(dateOf(thread) || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+    const fragment = document.createDocumentFragment();
+    if (dateLabel !== previousDate) fragment.append(el('div', { className: 'topic-date-group', textContent: dateLabel }));
+    previousDate = dateLabel;
+    fragment.append(row);
+    return fragment;
+  }));
+}
+
+// on the Chat page the Mainframe stays open when you click elsewhere (you may be watching her do something)
+function onChatPage() {
+  if (page === 'hear') loadHeard();
+  const on = page === 'chat';
+  mf.pin(on);
+  document.querySelector('.frame').classList.toggle('chatting', on);
+  if (on) {
+    loadChat();
+    setTimeout(() => $('c-input').focus(), 50);
+  }
+}
+
+// (v82) one message: who and when, then what was said — hers with its marks shown as they mean (code in a block with a
+// copy button, lists, bold: md.js), yours as you typed it. No text yet (she's still thinking): three dots.
+function bubble(role, content, extra = '', at = 0, sources = []) {
+  const { text, files } = role === 'user' ? splitFiles(content) : { text: content, files: [] };
+  const ru = s?.lang === 'ru';
+  const body = el('div', { className: 'bub' });
+  if (role === 'user') body.textContent = text;
+  else if (text) body.append(md(text, { copyLabel: ru ? ['Копировать', 'Скопировано'] : ['Copy', 'Copied'] }));
+  else { body.classList.add('typing'); body.append(el('i'), el('i'), el('i')); }
+  const links = role === 'user' ? [] : sources
+    .filter((src) => src && /^https?:\/\//i.test(String(src.url || '')))
+    .slice(0, 6)
+    .map((src) => {
+      let label = String(src.title || src.url).trim();
+      try { label = label || new URL(src.url).hostname; } catch { /* keep raw */ }
+      label = label.length > 64 ? `${label.slice(0, 61)}…` : label;
+      return el('a', { href: '#', title: src.url, textContent: label, onclick: (e) => { e.preventDefault(); mf.openUrl?.(src.url); } });
+    });
+  return el('div', { className: `msg is-${role}${extra}` },
+    el('b', { textContent: `${role === 'user' ? t.you : 'Capri'}${at ? ` · ${new Date(at).toLocaleDateString('ru-RU')} · ${hhmm(at)}` : ''}` }),
+    text || role !== 'user' ? body : null,
+    ...files.map((f) => fileCard(f)),
+    links.length ? el('details', { className: 'sources' }, el('summary', { textContent: `${ru ? 'Источники' : 'Sources'} (${links.length})` }), ...links) : null);
+}
+
+// ---- the Chat page as her log: your messages and hers, and between them what she thought and did (thoughts.js) ----
+const tl = { log: [], live: null, open: new Set() };
+let thoughtExpanded=false;
+let showThoughts = true;
+try { showThoughts = localStorage.getItem('mf-thoughts') !== '0'; } catch { /* no storage */ }
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+async function loadLog() {
+  tl.log = (await mf.thoughts?.().catch(() => null)) || tl.log;
+  tl.live = (await mf.thinking?.().catch(() => null)) || null;
+}
+// one step of hers, on one line (a click opens it whole)
+function logRow(e) {
+  const key = `${e.t}|${e.kind}`;
+  const row = el('div', { className: `logrow k-${e.kind}${tl.open.has(key) ? ' is-open' : ''}`, title: t.logKinds?.[e.kind] || e.kind },
+    el('time', { textContent: hhmm(e.t) }), el('b', { textContent: t.logKinds?.[e.kind] || e.kind }), el('span', { textContent: e.text }));
+  row.onclick = () => { if (tl.open.has(key)) tl.open.delete(key); else tl.open.add(key); row.classList.toggle('is-open'); };
+  return row;
+}
+// the switch over the log: her thoughts shown or only the conversation
+function logBar() {
+  let bar = $('c-bar');
+  if (!bar) {
+    bar = el('div', { id: 'c-bar', className: 'logbar' });
+    $('c-log').before(bar);
+  }
+  const ru = s?.lang === 'ru';
+  const b = el('button', { type: 'button', className: showThoughts ? 'hot' : '', textContent: ru ? (showThoughts ? 'Мысли и действия: видны' : 'Мысли и действия: скрыты') : (showThoughts ? 'Thoughts & steps: shown' : 'Thoughts & steps: hidden') });
+  b.onclick = () => { showThoughts = !showThoughts; try { localStorage.setItem('mf-thoughts', showThoughts ? '1' : '0'); } catch { /* fine */ } renderChat(); };
+  bar.replaceChildren(b);
+}
+
+// her hidden tags ([[feel: …]], and one still being written at the end): never shown
+const untag = (text) => String(text || '').replace(/\s*\[\[[^\]]*(?:\]\]|$)\s*/g, ' ').trim();
+// (v82) What's on the page is kept: a message or a step already shown is the same element next time (found by its key),
+// so her answer coming in piece by piece redraws one bubble, not the whole day's log a dozen times a second (which is
+// what made this tab heavy, and what lost your text selection and your place while she wrote).
+const shown = new Map(); // key -> { sig, node }
+let chatMode = 'dialog';
+let codingMode = false;
+function renderCodeModels() {
+  const select=$('code-model');
+  const chosen=select.value || s.model;
+  const names=Array.isArray(s.models) ? s.models : [];
+  select.replaceChildren(...names.map(name=>el('option',{value:name,textContent:name})));
+  select.value=names.includes(chosen)?chosen:(names.includes(s.model)?s.model:(names[0]||''));
+  $('code-provider').textContent=`Провайдер: ${s.providers?.find(p=>p.id===s.provider)?.label || s.provider || 'не выбран'}`;
+}
+function setCodingMode(on) {
+  codingMode=on; document.querySelector('.chatpage').classList.toggle('code-mode',on);
+  $('code-workspace').hidden=!on;
+  $('chat-tab-code').classList.toggle('on',on); $('chat-tab-dialog').classList.toggle('on',!on);
+  if(on) { renderCodeModels(); $('code-editor').focus(); } else { renderChat(); $('c-input').focus(); }
+}
+let agentState = { running: false, tasks: [], model: '', enabled: true };
+let agentError = '';
+const agentStatus = { running: 'В работе', waiting: 'Нужно подтверждение', stopping: 'Остановка', completed: 'Результат проверен', answered: 'Ответ подготовлен', failed: 'Не завершено', unverified: 'Есть выполненные шаги — итог не проверен', cancelled: 'Остановлено', interrupted: 'Прервано при закрытии' };
+function setChatMode(mode) {
+  chatMode = mode;
+  if (mode === 'agent') mf.agentState().then(state => { agentState = { ...agentState, ...state }; renderChatSoon(); }).catch(() => {});
+  renderChat();
+  $('c-input').focus();
+}
+function renderAgent() {
+  const log = $('c-log');
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 50;
+  const cards = agentState.tasks.map(task => {
+    const card = el('article', { className: `agent-task agent-${task.status}` });
+    card.append(el('header', {}, el('b', { textContent: agentStatus[task.status] || task.status }), el('time', { textContent: new Date(task.started).toLocaleString() })));
+    card.append(el('p', { className: 'agent-goal', textContent: task.goal }));
+    card.append(el('small', { textContent: `${task.model} · ${task.provider || 'capri'} · запросов к модели: ${task.calls}` }));
+    if(task.plan?.length)card.append(el('ul',{className:'agent-plan'},...task.plan.map(step=>el('li',{textContent:`${step.status==='done'?'✓':step.status==='running'?'→':'·'} ${step.text}`}))));
+    if (task.phase) card.append(el('p', { className: 'agent-phase', textContent: task.phase }));
+    const steps = el('ol', { className: 'agent-steps' });
+    for (const step of task.steps) steps.append(el('li', { className: `step-${step.status}` }, el('span', { textContent: `${step.status === 'done' ? '✓' : step.status === 'failed' ? '×' : '…'} ${step.label}` }), el('small', { textContent: step.error || step.target })));
+    card.append(steps);
+    if (task.approval) {
+      const approval = task.approval;
+      const box = el('div', { className: 'agent-approval' }, el('p', { textContent: approval.text }));
+      const answer = yes => { mf.answer(approval.id, yes); task.approval = null; renderChat(); };
+      box.append(el('button', { type: 'button', className: 'hot', textContent: 'Разрешить', onclick: () => answer(true) }), el('button', { type: 'button', className: 'danger', textContent: 'Отмена', onclick: () => answer(false) }));
+      card.append(box);
+    }
+    if (task.message) card.append(el('p', { className: 'agent-result', textContent: task.message }));
+    return card;
+  });
+  if (agentError) cards.unshift(el('p', { className: 'chaterr', textContent: agentError }));
+  if (!cards.length) cards.push(el('div', { className: 'agent-empty' }, el('h3', { textContent: 'Задача → действия → проверка' }), el('p', { textContent: 'Просите прямо в диалоге или голосом. Здесь появятся план, действия и результаты проверки. Капри работает с файлами, приложениями и окнами. Важные изменения требуют подтверждения.' })));
+  log.replaceChildren(...cards);
+  if (nearBottom) log.scrollTop = log.scrollHeight;
+  $('c-agent-info').textContent = agentState.enabled === false ? 'Включите управление ПК в настройках.' : `Агент работает в обычном диалоге. ${agentState.model || 'Выберите модель в настройках.'}`;
+  $('c-input').placeholder = 'Попросите Капри — задача начнётся в диалоге…';
+  setSendBusy(agentState.running);
+  $('c-send').disabled = false;
+}
+let rewinding = false;
+async function rewindMessage(message, text) {
+  if (rewinding || chat.busy) return;
+  rewinding = true;
+  try {
+    const index = chat.log.findIndex(item => item === message || (item.t === message.t && item.role === message.role && item.content === message.content));
+    const result = await mf.chatRewind(index, conversations.active);
+    Object.assign(chat, { log: result.history, pending: '', live: '', error: '', sentFiles: [], ask: null });
+    shown.clear();
+    $('c-input').value = text;
+    growInput();
+    renderChat(true);
+    $('c-input').focus();
+  } catch (error) { chat.error = error.message; renderChat(); }
+  finally { rewinding = false; }
+}
+function renderChat(toBottom = false) {
+  const agentMode = chatMode === 'agent';
+  document.querySelector('.chatpage').classList.toggle('agent-mode', agentMode);
+  $('c-agent-info').hidden = !agentMode;
+  if (agentMode) { renderAgent(); return; }
+  const log = $('c-log');
+  renderTopics();
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const items = [];
+  const used = new Set();
+  const keep = (key, sig, make) => {
+    used.add(key);
+    const had = shown.get(key);
+    if (had && had.sig === sig) return had.node;
+    const node = make();
+    shown.set(key, { sig, node });
+    return node;
+  };
+  chat.log
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .forEach((m, i) => items.push(keep(`h|${conversations.active}|${i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []), () => {
+      const node = bubble(m.role === 'user' ? 'user' : 'her', m.content.replace(/\s*\[\[[^\]]*\]\]/g, ''), '', m.t, m.sources || []);
+      if (m.role === 'user') {
+        const text = splitFiles(m.content).text;
+        const action = (glyph, title, run) => el('button', { type: 'button', title, 'aria-label': title, onclick: run }, icon(glyph));
+        node.append(el('div', { className: 'msg-actions' },
+          action('copy', s?.lang === 'ru' ? 'Копировать' : 'Copy', () => navigator.clipboard.writeText(text)),
+          action('edit', s?.lang === 'ru' ? 'Изменить с этого сообщения' : 'Edit from here', () => rewindMessage(m, text)),
+          el('button', { type: 'button', textContent: '↶', title: s?.lang === 'ru' ? 'Вернуться к этому сообщению' : 'Rewind to here', onclick: () => rewindMessage(m, text) })));
+      } else {
+        const read = el('button', { type: 'button', title: s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-label': s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-pressed': 'false' }, icon('speaker'));
+        read.onclick = () => readChatMessage(m.content, read);
+        node.append(el('div', { className: 'msg-actions' }, el('button', { type: 'button', title: s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', 'aria-label': s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', onclick: () => navigator.clipboard.writeText(untag(m.content)) }, icon('copy')), read));
+      }
+      return node;
+    })));
+  const lastUser=[...chat.log].reverse().find(m=>m.role==='user');
+  const traceAt=tl.log.findLastIndex(entry=>entry.kind==='you'&&entry.text.trim()===lastUser?.content?.trim());
+  const trace=traceAt>=0?tl.log.slice(traceAt+1).filter(entry=>!['you','say','think'].includes(entry.kind)):[];
+  const draft=tl.live?.text?.trim()||(traceAt>=0?tl.log.slice(traceAt+1).findLast(entry=>entry.kind==='think')?.text:'')||'';
+  if(showThoughts&&(trace.length||draft||tl.live)){
+    const signature=JSON.stringify([trace,draft]);
+    items.push(keep('think',signature,()=>{const details=el('details',{className:'chat-thoughts',open:thoughtExpanded},el('summary',{textContent:s.lang==='ru'?'Раздумья и действия':'Thoughts and actions'}));details.ontoggle=()=>{thoughtExpanded=details.open;};
+      for(const entry of trace)details.append(el('div',{className:'chat-thought-step'},el('b',{textContent:(t.logKinds?.[entry.kind]||entry.kind)+': '}),el('span',{textContent:entry.text})));
+      if(draft)details.append(el('small',{textContent:s.lang==='ru'?'Черновик модели — может содержать ошибки, это не итоговый ответ':'Model draft — may contain errors; not the final answer'}),el('pre',{textContent:untag(draft)}));return details;}));
+  }
+  const lastYou = [...chat.log].reverse().find((e) => e.role === 'user');
+  if (chat.pending && !(lastYou && lastYou.content.startsWith(chat.pending.slice(0, 40)))) {
+    const sent = chat.pending + (chat.sentFiles.length ? `\n\n(Files: ${chat.sentFiles.map((f) => `${f.path} (${f.kind}${f.size ? `, ${f.size}` : ''})`).join('; ')})` : '');
+    items.push(keep('pending', sent, () => bubble('user', sent)));
+  }
+  if (chat.busy || chat.live) {
+    const text = untag(chat.live);
+    const live = chat.busy && !chat.ask;
+    items.push(keep('live', `${text}|${live}|${chat.ask?.id || ''}`, () => {
+      const her = bubble('her', text || (live ? 'Думает…' : ''), live ? ' is-live' : '');
+      // her "can I?" (a command, a fix, deleting…): answered here as well as by her
+      if (chat.ask) {
+        const { id, yes, no, options: choices } = chat.ask;
+      const reply = (ok) => { mf.answer(id, ok); chat.ask = null; renderChat(); };
+        const options = el('div', { className: 'facts' }, el('button', { type: 'button', className: 'hot', textContent: yes, onclick: () => reply(true) }), el('button', { type: 'button', textContent: no, onclick: () => reply(false) }));
+        if (choices) options.replaceChildren(...choices.map(label=>el('button',{type:'button',textContent:label,onclick:()=>{mf.choose(id,label);chat.ask=null;renderChat();}})),el('button',{type:'button',className:'danger',textContent:'Отмена',onclick:()=>reply(false)}));
+        interactionMenu(options); her.append(options);
+      }
+      return her;
+    }));
+  }
+  if (chat.error) items.push(keep('error', chat.error, () => el('p', { className: 'chaterr', textContent: chat.error })));
+  if (!items.length) items.push(keep('empty', t.chatEmpty, () => el('div', { className: 'chatempty' }, el('span', { className: 'chatempty-brand', textContent: 'CAPRI' }), el('h2', { textContent: s.lang === 'ru' ? 'Привет, чум. Чем займёмся?' : 'Hey, choom. What are we working on?' }), el('p', { textContent: s.lang === 'ru' ? 'Задай вопрос, прикрепи файл или начни новую задачу.' : 'Ask a question, attach a file, or start a new task.' }))));
+  for (const key of [...shown.keys()]) if (!used.has(key)) shown.delete(key);
+  // only what changed touches the page
+  const now = [...log.children];
+  if (now.length !== items.length || items.some((n, i) => n !== now[i])) {
+    let i = 0;
+    while (i < now.length && i < items.length && now[i] === items[i]) i++;
+    for (const old of now.slice(i)) old.remove();
+    log.append(...items.slice(i));
+  }
+  if (toBottom || atBottom) log.scrollTop = log.scrollHeight;
+  const ru = s?.lang === 'ru';
+  if (!$('c-dictate')?.classList.contains('on')) $('c-input').placeholder = t.chatPlaceholder;
+  // while she answers the button stops her (what she wrote so far stays)
+  setSendBusy(chat.busy, ru);
+  $('c-send').disabled = false;
+}
+// several pieces of her answer in one frame: drawn once
+let chatQueued = false;
+function renderChatSoon() {
+  if (chatQueued) return;
+  chatQueued = true;
+  requestAnimationFrame(() => { chatQueued = false; if (page === 'chat') renderChat(); });
+}
+
+// (v82) the line you type on grows with what you write (Shift+Enter: a new line), up to a few lines
+function growInput() {
+  const box = $('c-input');
+  box.style.height = 'auto';
+  box.style.height = `${Math.min(168, Math.max(26, box.scrollHeight + 2))}px`;
+  box.style.overflowY = box.scrollHeight > 168 ? 'auto' : 'hidden';
+}
+
+// what you typed (or `asked`), with the files attached (or just `only` those)
+async function sendChat(e, asked = null, only = null) {
+  e?.preventDefault();
+  const files = only || chat.files;
+  let text = asked ?? $('c-input').value.trim();
+  if (!text && files.length) text = t.dropped;
+  if (chatMode === 'agent') {
+    if (agentState.running) { agentState = { ...agentState, ...await mf.agentStop() }; renderChat(); return; }
+    chatMode='dialog';renderChat();
+  }
+  // (v82) the button while she answers: stop (her own word for it, so it goes the same way as saying it)
+  if (chat.busy) { if (asked === null && !only) mf.chatSend(s?.lang === 'ru' ? 'стоп' : 'stop', []); return; }
+  if (!text) return;
+  if (asked === null && !files.length && /^\/(?:plugin|plugins)(?:\s|$)/i.test(text)) {
+    $('c-input').value = ''; growInput();
+    const parts = text.trim().split(/\s+/);
+    let reply;
+    if (parts[0].toLowerCase() === '/plugins') {
+      const registry = await mf.extensions();
+      const plugins = registry.plugins.filter(plugin => (!plugin.builtin || plugin.view) && plugin.enabled);
+      reply = plugins.length ? 'Включённые плагины: ' + plugins.map(plugin => `${plugin.name}: /plugin ${plugin.id}${plugin.tools.length > 1 ? ' <инструмент>' : ''}`).join('; ') : 'Нет включённых пользовательских плагинов.';
+    } else {
+      const id = parts[1], tool = parts[2];
+      if (!id) reply = 'Формат: /plugin ID [инструмент]. Список: /plugins.';
+      else { const registry = await mf.extensions(); const plugin = registry.plugins.find(p => p.id === id && p.enabled); if (plugin?.view && !tool) { const result=await mf.pluginOpenView(id); reply=result.ok ? `${plugin.name} открывается в браузере.` : `Не удалось открыть: ${result.error}`; } else { const result = await mf.extensionCommand(id, tool, {}); reply = result.ok ? `Плагин сообщил: ${result.message || result.text || 'команда выполнена'}.` : `Плагин не запущен: ${result.error || 'нет результата'}`; } }
+    }
+    chat.log.push({role:'user',content:text,t:Date.now()},{role:'assistant',content:reply,t:Date.now()});
+    renderChat(true); return;
+  }
+  if (asked === null) { $('c-input').value = ''; growInput(); }
+  if (!only) chat.files = [];
+  renderFiles();
+  Object.assign(chat, { pending: text, sentFiles: files, live: '', busy: true, error: '' });
+  renderChat(true);
+  if (!(await mf.chatSend(text, files.map((f) => f.path)))) Object.assign(chat, { busy: false, pending: '', sentFiles: [] });
+  renderChat(true);
+}
+
+async function openPluginView(id, name) {
+  const result=await mf.pluginOpenView(id);
+  $('extension-status').textContent=result.ok ? `${name}: открывается в браузере.` : `Не удалось открыть: ${result.error}`;
+  $('extension-create-shell').hidden=false;
+}
+
+function onChat(data) {
+  if (data.localAgent) {
+    const previous = agentState.tasks[0];
+    const next = data.localAgent.tasks[0];
+    if (next?.approval?.id && next.approval.id !== previous?.approval?.id) chatMode = 'agent';
+    agentState = { ...agentState, ...data.localAgent };
+  }
+  if (Array.isArray(data.history)) {
+    chat.log = data.history;
+    loadThreads();
+    // your message and her answer are in the conversation now
+    if (chat.pending && data.history.some((m) => m.role === 'user' && m.content.startsWith(chat.pending))) { chat.pending = ''; chat.sentFiles = []; }
+    if (!chat.busy) chat.live = '';
+  }
+  if (data.live) {
+    const { text, done, error } = data.live;
+    if ('ask' in data.live) chat.ask = data.live.ask;
+    if (text) chat.live = text;
+    if (done) {
+      chat.busy = false;
+      chat.ask = null;
+      chat.error = error ? (t.chatErr[error] || text || error) : '';
+      if (!error) { chat.pending = ''; chat.live = ''; } // the history that follows has them
+      else if (!text) chat.pending = '';
+      if (!error) loadChat();
+    }
+  }
+  if (page === 'chat') renderChatSoon();
+}
+
+// ---- the AI page: every service of her old menu, its key right here, and the model ----
+
+// ---- the Hearing page: hear my PC, the mic turning off by itself, and the log of what she heard ----
+let heard = [];
+async function loadHeard() {
+  heard = await mf.heardLog().catch(() => heard);
+  renderHeardLog(true);
+}
+function renderHear() { /* ("Hear my PC" is gone) */ }
+function renderHeardLog(toBottom = false) {
+  const box = $('heard-log');
+  if (!box) return; // (the list left with the Hearing tab: "Open the log" shows it)
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  box.replaceChildren(...(heard.length ? heard.map((line) => {
+    const m = /^\[(\d\d:\d\d):\d\d\] (.*)$/.exec(line);
+    return el('p', {}, el('time', { textContent: m ? m[1] : '' }), document.createTextNode(m ? m[2] : line));
+  }) : [el('p', { className: 'hint', textContent: t.heardNone })]));
+  if (toBottom || atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ---- the Role page: her role and her character, as her brain reads them (empty in the settings: hers) ----
+function renderRole() {
+  let rules = $('response-rules');
+  if (!rules) {
+    rules = el('details', { id: 'response-rules', className: 'response-rules' });
+    $('character-hint').parentElement.append(rules);
+  }
+  const open = rules.open;
+  rules.replaceChildren(
+    el('summary', { textContent: s.lang === 'ru' ? 'Сохранённые настройки роли и ответа' : 'Response and workload rules' }),
+    el('p', { className: 'hint', textContent: s.lang === 'ru'
+      ? 'Эти инструкции добавляются к роли. На ответ также влияют характер, настроение, память и история диалога. Ограничения самой модели этим переключателем не отключаются.'
+      : 'These instructions supplement the role. Character, mood, memory and conversation history also influence replies. The model’s own restrictions are unchanged.' }),
+    el('pre', { textContent: roleInstructions(s.more) }),
+  );
+  rules.open = open;
+  $('h-dialog').textContent = t.dialogTitle;
+  $('l-dialog-style').textContent = t.dialogStyle;
+  $('personality-hint').textContent = s.lang === 'ru' ? 'Стиль задаёт манеру речи. Роль — кто она и чем помогает; характер и предпочтения задаются текстом ниже. Текущий стиль применяется и в существующем диалоге.' : 'Style controls delivery. Role defines who she is and how she helps; describe character and preferences below. The current style also applies to existing conversations.';
+  let speechState = $('speech-role-state');
+  if (!speechState) { speechState = el('p', { id: 'speech-role-state', className: 'hint protocol-note' }); $('personality-hint').after(speechState); }
+  speechState.textContent = s.lang === 'ru'
+    ? `Активный речевой режим: ${s.more.allowSwearing !== false ? 'Мат и крепкие выражения' : 'Нейтральная речь'}. Включается переключателем мата, независимо от 18+.`
+    : `Active speech role: ${s.more.allowSwearing !== false ? 'Swearing and strong language' : 'Neutral language'}. Controlled by the swearing toggle, independently of 18+.`;
+  for (const [id, choices, current] of [['dialog-style', [...t.dialogOptions, ...[['calm','Спокойный','Calm'],['witty','Остроумный','Witty'],['caring','Заботливый','Caring'],['tsundere','Цундере','Tsundere'],['yandere','Яндере','Yandere'],['hypocrisy','Лицемерие','Hypocrisy']].map(([value,ru,en]) => [value,s.lang === 'ru' ? ru : en])], s.more.dialogStyle]]) {
+    const select = $(id);
+    select.replaceChildren(...choices.map(([value, label]) => el('option', { value, textContent: label })));
+    select.value = current;
+  }
+  $('h-role').textContent = t.role;
+  $('role-hint').textContent = t.roleHint;
+  $('h-character').textContent = t.character;
+  $('character-hint').textContent = t.characterHint;
+  $('role-save').textContent = t.roleSave;
+  $('role-reset').textContent = t.roleReset;
+  for (const [id, mine, theirs] of [['role', s.more.role, DEFAULT_ROLE], ['character', s.more.character, DEFAULT_CHARACTER]]) {
+    if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = mine || theirs;
+  }
+}
+
+
+const timerParts = { hours: 0, minutes: 5, seconds: 0 };
+function renderDials(ru) {
+  const root = $('timer-dials');
+  root.replaceChildren(...[['hours', ru ? 'Часы' : 'Hours', 10000], ['minutes', ru ? 'Минуты' : 'Minutes', 60], ['seconds', ru ? 'Секунды' : 'Seconds', 60]].map(([key, title, total], index) => {
+    const col = el('div', { className: 'timer-dial', tabIndex: 0 });
+    const fmt = (delta) => String((timerParts[key] + delta + total) % total).padStart(2, '0');
+    const change = (delta) => { timerParts[key] = (timerParts[key] + delta + total) % total; renderDials(ru); root.children[index]?.focus(); };
+    col.append(el('small', { textContent: title }),
+      el('button', { type: 'button', textContent: fmt(-1), onclick: () => change(-1) }),
+      el('button', { type: 'button', className: 'selected', textContent: fmt(0), title: ru ? 'Нажмите или прокрутите' : 'Click or scroll', onclick: () => change(1) }),
+      el('button', { type: 'button', textContent: fmt(1), onclick: () => change(1) }));
+    col.onwheel = (e) => { e.preventDefault(); change(e.deltaY > 0 ? 1 : -1); };
+    col.onkeydown = (e) => { if (['ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); change(e.key === 'ArrowUp' ? -1 : 1); } };
+    return col;
+  }));
+}
+
+function renderReminders() {
+  const ru = s.lang === 'ru';
+  $('h-reminders').textContent = ru ? 'Таймеры и напоминания' : 'Timers and reminders';
+  $('reminders-hint').textContent = ru ? 'Капри покажет напоминание и предложит отложить его. Настройки сохраняются после перезапуска.' : 'Capri shows each reminder and lets you snooze it. Timers survive a restart.';
+  $('reminder-voice').replaceChildren(switchLine(ru ? ['Произносить напоминания', 'если включена озвучка'] : ['Speak reminders', 'when voice replies are on'], s.more.speakReminders, set('speakReminders')));
+  $('l-reminder-type').textContent = ru ? 'Тип' : 'Type';
+  $('reminder-type').options[0].textContent = ru ? 'Таймер' : 'Timer';
+  $('reminder-type').options[1].textContent = ru ? 'Напоминание' : 'Reminder';
+  renderDials(ru);
+  $('l-reminder-at').textContent = ru ? 'Когда' : 'When';
+  $('l-reminder-text').textContent = ru ? 'Что напомнить' : 'Reminder text';
+  $('reminder-text').placeholder = ru ? 'Например: проверить духовку' : 'For example: check the oven';
+  $('reminder-start').textContent = ru ? 'Запустить' : 'Start';
+  $('h-active-reminders').textContent = ru ? 'Активные' : 'Active';
+  $('timer-presets').replaceChildren(...[[1, '1:00'], [5, '5:00'], [10, '10:00'], [15, '15:00']].map(([minutes, label]) => el('button', { type: 'button', textContent: label, onclick: () => { timerParts.hours = 0; timerParts.minutes = minutes; timerParts.seconds = 0; renderDials(ru); } })));
+  $('reminder-list').replaceChildren(...(s.reminders || []).map((r) => el('li', {},
+    el('time', { textContent: new Date(r.at).toLocaleString(ru ? 'ru-RU' : 'en-US', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }),
+    el('span', { textContent: r.text }),
+    el('button', { type: 'button', textContent: ru ? '+10 мин' : '+10 min', onclick: () => act('reminderSnooze', { id: r.id, ms: 600000 }) }),
+    el('button', { type: 'button', textContent: '✕', title: ru ? 'Удалить' : 'Remove', onclick: () => act('reminderRemove', r.id) }))));
+  if (!s.reminders?.length) $('reminder-list').append(el('li', { textContent: ru ? 'Активных таймеров нет.' : 'No active timers.' }));
+}
+
+async function startReminder() {
+  const timer = $('reminder-type').value === 'timer';
+  const duration = (timerParts.hours * 3600 + timerParts.minutes * 60 + timerParts.seconds) * 1000;
+  const at = timer ? Date.now() + duration : new Date($('reminder-at').value).getTime();
+  if (!Number.isFinite(at) || at <= Date.now() || (timer && duration <= 0)) return status(s.lang === 'ru' ? 'Укажите время в будущем.' : 'Choose a future time.', 'bad');
+  const text = $('reminder-text').value.trim() || (timer ? (s.lang === 'ru' ? 'Таймер завершён' : 'Timer finished') : '');
+  if (!text) return status(s.lang === 'ru' ? 'Напишите, о чём напомнить.' : 'Enter reminder text.', 'bad');
+  const result = await act('reminderAdd', { at, text, timer });
+  if (result?.ok) { $('reminder-text').value = ''; status(s.lang === 'ru' ? 'Напоминание создано.' : 'Reminder created.', 'good'); }
+}
+
+
+let editingNote = '';
+let moodView = null;
+let moodMotion = true;
+try { moodMotion = localStorage.getItem('mf-mood-motion') !== '0'; } catch { /* no storage */ }
+function renderMood() {
+  const state = s.mood || { dominant: 'calm', mix: [{ kind: 'calm', weight: 1 }] };
+  $('mood-name').textContent = MOODS[state.dominant]?.[0] || 'Спокойствие';
+  $('mood-motion').setAttribute('aria-pressed', String(moodMotion));
+  $('mood-test-status').textContent = state.preview ? 'Задано вручную · влияет на ответы' : `Автоматически · стиль ${Math.round((state.styleWeight || 0) * 100)}% · диалог и события`;
+  $('mood-test-auto').disabled = !state.preview;
+  document.querySelectorAll('[data-test-mood]').forEach(button => {
+    button.setAttribute('aria-pressed', String(Boolean(state.preview && state.mix.some(part => part.kind === button.dataset.testMood))));
+  });
+  $('mood-legend').replaceChildren(...state.mix.filter(part => part.weight > .025).slice(0, 5).map(part => {
+    const info = MOODS[part.kind] || MOODS.calm;
+    const chip = el('span', { className: 'mood-chip', textContent: `${info[0]} ${Math.round(part.weight * 100)}%` });
+    chip.style.setProperty('--mood-color', `rgb(${info[1].join(',')})`);
+    return chip;
+  }));
+  if (page === 'notes' && !moodView) { moodView = new MoodView($('mood-organism')); moodView.motion = moodMotion; }
+  if (moodView) { moodView.motion = moodMotion && s.more.motion !== 'reduced'; moodView.update(state); moodView.setActive(page === 'notes' && !document.hidden); }
+}
+function renderNotes() {
+  $('notes-list').replaceChildren(...(s.notes || []).map(note => el('article', { className: 'memory-note' },
+    el('b', { textContent: note.subject === 'capri' ? 'КАПРИ' : 'ПОЛЬЗОВАТЕЛЬ' }),
+    el('p', { textContent: note.text }),
+    el('small', { textContent: `${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
+    el('div', { className: 'row' },
+      el('button', { type: 'button', textContent: 'Изменить', onclick: () => { editingNote = note.id; $('note-subject').value = note.subject; $('note-text').value = note.text; $('note-cancel').hidden = false; $('note-text').focus(); } }),
+      el('button', { type: 'button', textContent: 'Удалить', onclick: () => act('noteRemove', note.id) })))));
+  if (!s.notes?.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
+}
+let settingsCategory = 'brain';
+let settingsSidebarOpen = false;
+try { settingsSidebarOpen = localStorage.getItem('mf-settings-sidebar') === '1'; } catch { /* storage unavailable */ }
+function renderLlmSettings() {
+  const root = document.querySelector('[data-page="settings"] .settings-content');
+  for (const [cat, title] of [['llm','Настройки LLM']]) {
+    let section = root.querySelector('[data-llm-controls]');
+    if (!section) { section = el('section'); section.dataset.cat = cat; section.dataset.llmControls = ''; root.append(section); }
+    section.replaceChildren(el('h3', {textContent:title}));
+    const add = (label, note, toggle, key, fallback, text = false) => {
+      const enabled = s.more[toggle] === true;
+      const field = el('fieldset', {disabled:!enabled});
+      field.style.cssText = 'border:0;padding:10px 0;min-width:0;opacity:' + (enabled ? '1' : '.4');
+      const input = text ? el('textarea', {rows:6,maxLength:4000,value:s.more[key] || '',placeholder:'Например: объясняй спокойно, подробно и с примерами'})
+        : el('input', {type:'range',min:0,max:200,step:1,value:s.more[key] ?? fallback});
+      input.id = key;
+      input.setAttribute('aria-label', label);
+      const value = el('output', {textContent:text ? '' : (Number(input.value)/100).toFixed(2)});
+      if (!text) input.oninput = () => { value.textContent = (Number(input.value)/100).toFixed(2); };
+      input.onchange = () => act('set', {key, value:text ? input.value : Number(input.value)});
+      field.append(input, value);
+      section.append(switchLine([label,note],enabled,set(toggle)), field);
+    };
+    {
+      add('Температура','Ниже — более предсказуемые слова; выше — больше разнообразия и креативности. Высокие значения могут ухудшать точность.','llmTemperatureOn','llmTemperature',85);
+      add('Штраф за повтор','0 — без дополнительного штрафа; выше — меньше повторяющихся слов. Слишком высокий штраф может ухудшать связность.','llmRepeatOn','llmRepeatPenalty',30);
+      section.append(el('p',{className:'hint',textContent:'Выключенные параметры не передаются модели. Поддержка зависит от провайдера: Anthropic — температура до 1, без штрафа; режимы подписки управляют генерацией самостоятельно.'}));
+    }
+  }
+}
+function renderSettingsSections() {
+  renderLlmSettings();
+  const ru = s.lang === 'ru';
+  document.querySelector('.page[data-page=settings]').classList.toggle('settings-sidebar-open', settingsSidebarOpen);
+  $('settings-sidebar-toggle').setAttribute('aria-expanded', String(settingsSidebarOpen));
+  $('settings-sidebar-toggle').querySelector('span').textContent = ru ? (settingsSidebarOpen ? 'Скрыть разделы' : 'Разделы настроек') : (settingsSidebarOpen ? 'Hide sections' : 'Settings sections');
+  const labels = ru ? { brain: 'Мозг и ответы', hear: 'Слух', watch: 'Экран', hands: 'Действия', look: 'Внешний вид', habits: 'Поведение', you: 'Пользователь', dl: 'Загрузки', skills: 'Скиллы', plugins: 'Плагины', keys: t.tabKeys, all: 'Все настройки' } : { brain: 'Brain and replies', hear: 'Hearing', watch: 'Screen', hands: 'Actions', look: 'Appearance', habits: 'Behaviour', you: 'User', dl: 'Downloads', skills: 'Skills', plugins: 'Plugins', keys: t.tabKeys, all: 'All settings' };
+  const descriptions = ru ? { brain: 'Модель · ответы', hear: 'Микрофон · речь', watch: 'Зрение · экран', hands: 'Инструменты · доступ', look: 'Тема · движение', habits: 'Реакции Капри', you: 'Имя · язык', dl: 'Модели · файлы', skills: 'Инструкции для задач', plugins: 'Дополнительные действия', all: 'Полный список' } : { brain: 'Model · replies', hear: 'Mic · speech', watch: 'Vision · screen', hands: 'Tools · access', look: 'Theme · motion', habits: 'Capri reactions', you: 'Name · language', dl: 'Models · files', skills: 'Task instructions', plugins: 'Extra actions', all: 'Full list' };
+  // VPN has its own page in the top navigation.
+  labels.llm = ru ? 'Настройки LLM' : 'LLM settings';
+  descriptions.llm = ru ? 'Ответы · температура · повторения' : 'Replies · temperature · repetition';
+  const allLabel = labels.all; delete labels.all; labels.all = allLabel;
+  descriptions.keys = ru ? 'Сочетания клавиш' : 'Keyboard shortcuts';
+  const nav = $('settings-sections');
+  const previousScroll = nav.scrollTop, previousScrollLeft=nav.scrollLeft;
+  nav.replaceChildren(el('div', { className: 'settings-sections__head' }, el('b', { textContent: ru ? 'НАСТРОЙКИ' : 'SETTINGS' }), el('small', { textContent: 'PROJECT CAPRI / CONFIG' })), ...Object.entries({ brain: labels.brain, llm: labels.llm, ...labels }).flatMap(([key, label], index) => {
+    const button = el('button', { type: 'button', className: `${settingsCategory === key ? 'on ' : ''}${key === 'all' ? 'settings-sections__all' : ''}`, onclick: () => { settingsCategory = key; renderSettingsSections(); if (['skills', 'plugins', 'all'].includes(key)) renderExtensions(); document.querySelector('main').scrollTop = 0; } }, el('span', { className: 'settings-sections__index', textContent: String(index + 1).padStart(2, '0') }), el('span', { className: 'settings-sections__text' }, el('b', { textContent: label }), el('small', { textContent: descriptions[key] })));
+    button.setAttribute('aria-current', settingsCategory === key ? 'page' : 'false');
+    const group = key === 'brain' ? (ru ? 'ОСНОВНОЕ' : 'ESSENTIALS') : key === 'look' ? (ru ? 'ЛИЧНОЕ' : 'PERSONAL') : key === 'skills' ? (ru ? 'РАСШИРЕНИЯ' : 'EXTENSIONS') : key === 'keys' ? (ru ? 'ОБЗОР' : 'OVERVIEW') : '';
+    return group ? [el('div', { className: 'settings-sections__group', textContent: group }), button] : [button];
+  }));
+  nav.scrollTop = previousScroll;nav.scrollLeft=previousScrollLeft;
+  const active = nav.querySelector('button.on');
+  if (active) {
+    const navBox = nav.getBoundingClientRect();
+    const activeBox = active.getBoundingClientRect();
+    if(activeBox.right>navBox.right)nav.scrollLeft+=activeBox.right-navBox.right+8;else if(activeBox.left<navBox.left)nav.scrollLeft-=navBox.left-activeBox.left+8;
+    if (activeBox.bottom > navBox.bottom - 10) nav.scrollTop += activeBox.bottom - navBox.bottom + 12;
+    else if (activeBox.top < navBox.top + 10) nav.scrollTop -= navBox.top - activeBox.top + 12;
+  }
+  for (const section of document.querySelectorAll('[data-page="settings"] .settings-content > section')) section.hidden = section.dataset.cat === 'extras' || (settingsCategory !== 'all' && section.dataset.cat !== settingsCategory);
+  $('extension-create-shell').hidden = !['skills', 'plugins', 'all'].includes(settingsCategory) || ($('extension-create-form').hidden && !$('extension-status').textContent);
+  liveMeter();
+}
+
+async function renderExtensions() {
+  const ru = s.lang === 'ru';
+  $('h-skills').textContent = ru ? 'Скиллы' : 'Skills';
+  $('h-plugins').textContent = ru ? 'Плагины' : 'Plugins';
+  $('skills-hint').textContent = ru ? 'Скилл — инструкция для Капри. Он меняет подход к задаче, но сам не запускает программу.' : 'A skill gives Capri task instructions; it does not run a program by itself.';
+  $('plugins-hint').textContent = ru ? 'Плагин добавляет инструмент агента. Встроенные группы работают сразу; новый плагин — шаблон, его код нужно настроить в папке и включить. При запуске Капри спросит разрешение.' : 'A plugin adds an agent tool. Built-in groups work immediately; a new plugin is a template to edit in its folder and enable. Capri asks before running it.';
+  $('skill-create').textContent = ru ? '+ Новый скилл' : '+ New skill';
+  $('plugin-create').textContent = ru ? '+ Новый плагин' : '+ New plugin';
+  $('skill-import').textContent = ru ? '+ Загрузить SKILL.md' : '+ Import SKILL.md';
+  $('plugin-import').textContent = ru ? '+ Загрузить плагин' : '+ Import plugin';
+  $('skill-folder').textContent = ru ? 'Папка скиллов' : 'Skills folder';
+  $('plugin-folder').textContent = ru ? 'Папка плагинов' : 'Plugins folder';
+  $('extension-examples').textContent = ru ? 'Примеры' : 'Examples';
+  $('extension-save').textContent = ru ? 'Создать' : 'Create';
+  $('extension-cancel').textContent = ru ? 'Отмена' : 'Cancel';
+  $('extension-name').placeholder = ru ? 'Название' : 'Name';
+  $('extension-description').placeholder = ru ? 'Описание или инструкция' : 'Description or instructions';
+  try {
+    const registry = await mf.extensions();
+    const rows = (kind, entries) => entries.map(entry => el('div', { className: 'extension-item' },
+      el('div', {}, el('b', { textContent: entry.name || entry.id }), el('small', { textContent: entry.description || entry.id }), kind === 'plugin' && entry.tools?.length ? el('small', { className: 'extension-item__tools', textContent: `${ru ? 'Действия' : 'Tools'}: ${entry.tools.slice(0, 6).join(', ')}${entry.tools.length > 6 ? ` +${entry.tools.length - 6}` : ''}` }) : null),
+      el('div', {className:'extension-actions'}, kind === 'plugin' && entry.view && entry.enabled ? el('button',{type:'button',textContent:ru?'Открыть':'Open',onclick:()=>openPluginView(entry.id,entry.name)}) : null,
+      el('button', { type: 'button', className: entry.enabled ? 'on' : '', textContent: entry.enabled ? (ru ? 'Включён' : 'On') : (ru ? 'Выключен' : 'Off'),
+        onclick: async () => { try { await mf.extensionToggle(kind, entry.id, !entry.enabled); await renderExtensions(); } catch (error) { $('extension-status').textContent = error.message; $('extension-create-shell').hidden = false; } } })))); 
+    const grouped = (kind, entries) => [
+      el('h4', { className: 'extension-list__heading', textContent: ru ? 'Встроенные' : 'Built in' }), ...rows(kind, entries.filter(entry => entry.builtin)),
+      el('h4', { className: 'extension-list__heading', textContent: ru ? 'Мои' : 'Mine' }),
+      ...(entries.some(entry => !entry.builtin) ? rows(kind, entries.filter(entry => !entry.builtin)) : [el('p', { className: 'hint', textContent: ru ? 'Пока пусто.' : 'Nothing here yet.' })]),
+    ];
+    $('skill-list').replaceChildren(...grouped('skill', registry.skills));
+    $('plugin-list').replaceChildren(...grouped('plugin', registry.plugins));
+    $('extension-status').textContent = registry.errors?.join(' · ') || '';
+    renderSettingsSections();
+  } catch (error) { $('extension-status').textContent = error.message || String(error); renderSettingsSections(); }
+}
+
+async function saveRole(reset = false) {
+  const patch = {};
+  for (const [id, theirs] of [['role', DEFAULT_ROLE], ['character', DEFAULT_CHARACTER]]) {
+    const text = reset ? '' : $(id).value.trim();
+    patch[id] = text === theirs.trim() ? '' : text;
+  }
+  const result = await act('saveRole', patch);
+  if (!result.ok) return;
+  for (const id of ['role', 'character']) {
+    delete $(id).dataset.dirty;
+  }
+  render();
+  status(t.roleSaved, 'good');
+}
+
+// The send button keeps its size and only swaps its mark: an arrow while it sends, a square while she works.
+function setSendBusy(busy, ru = s?.lang === 'ru') {
+  const send = $('c-send');
+  if (!send) return;
+  send.classList.toggle('is-stop', Boolean(busy));
+  send.setAttribute('aria-label', busy ? (ru ? 'Остановить' : 'Stop') : (ru ? 'Отправить' : 'Send'));
+  send.title = send.getAttribute('aria-label');
+}
+
+function render() {
+  t = { ...T.en, ...(T[s.lang] || {}) };
+  if (chatReadSpeaker?.playing && s.capri.muted) chatReadSpeaker.stop();
+  document.documentElement.lang = s.lang;
+  configureWindowEffects({muted:s.capri.muted,volume:(s.voice?.sfx??70)/100,fps:s.more?.fps});
+  cp.setMotion(s.more?.motion);
+  cp.setFps(s.more?.fps || '60');
+  $('ver').textContent = `v${s.version}`;
+  $('top-search').placeholder = t.searchPlaceholder;
+  $('top-search').setAttribute('aria-label', t.searchPlaceholder);
+  if ($('c-web')) {
+    let label = $('c-web').querySelector('.web-label');
+    if (!label) { label = el('span', { className: 'web-label' }); $('c-web').append(label); }
+    label.textContent = s.lang === 'ru' ? 'Поиск' : 'Search';
+    $('c-web').setAttribute('aria-pressed', String(s.more.chatWeb !== false));
+    $('c-web').title = s.lang === 'ru' ? 'Автопоиск перед ответом. Поиск по явному запросу остаётся доступен.' : 'Automatic search before replying. Explicit search requests remain available.';
+    $('c-web').setAttribute('aria-label', $('c-web').title);
+  }
+  renderTabs();
+  for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
+  renderBrain(); renderEars(); renderVoice(); renderWatch(); renderCapri();
+  renderDevice(); renderDownloads();
+  renderYou(); renderReply(); renderHands(); renderLook(); renderHabits(); renderKeys(); renderExtras(); renderRole(); renderHear(); renderReminders(); renderNotes(); renderMood();
+  renderSettingsSections();
+  if (['skills', 'plugins', 'all'].includes(settingsCategory)) renderExtensions();
+  if (page === 'chat') renderChat();
+  for (const [id,glyph,label] of [['get','download',s.lang==='ru'?'Загрузки':'Downloads'],['more','menu',s.lang==='ru'?'Системное меню':'System menu'],['quit','power',s.lang==='ru'?'Завершить':'Quit']]) $(id).replaceChildren(icon(glyph),el('span',{textContent:label}));
+  cp.enhance();
+}
+
+
+let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
+async function closeSettings() {if(settingsClosing)return;settingsClosing=true;const version=++settingsClosingVersion;clearTimeout(switching);let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
+function wire() {
+  $('c-sidebar-toggle').replaceChildren(icon('menu'));
+  const codeFiles = [{ name: 'Новый файл', path: null, content: '', saved: '' }];
+  let codeActive = codeFiles[0];
+  const codeEditor = $('code-editor');
+  const showCodeFile = (file) => {
+    codeActive = file; codeEditor.value = file.content;
+    updateCodePosition();
+    $('code-filename').textContent = file.path || file.name;
+    $('code-file-tabs').replaceChildren(...codeFiles.map((item) => {
+      const tab = el('div', { className: `code-file-tab${item === codeActive ? ' on' : ''}`, role: 'tab', tabIndex: 0, textContent: `${item.name}${item.content !== item.saved ? ' ●' : ''}` });
+      tab.onclick = () => { codeActive.content = codeEditor.value; showCodeFile(item); };
+      tab.onkeydown = (event) => { if (event.key === 'Enter') tab.click(); };
+      tab.append(el('button', { type: 'button', className: 'close', textContent: '×', title: 'Закрыть вкладку', onclick: async (event) => {
+        event.stopPropagation(); codeActive.content = codeEditor.value;
+        if (item.content !== item.saved) {
+          const choice = await mf.codeCloseConfirm(item.name);
+          if (choice === 2) return;
+          if (choice === 0) { const saved = await mf.codeSave(item.content, item.path); if (!saved) return; }
+        }
+        const index = codeFiles.indexOf(item); codeFiles.splice(index, 1);
+        if (!codeFiles.length) codeFiles.push({ name: 'Новый файл', path: null, content: '', saved: '' });
+        showCodeFile(codeFiles[Math.min(index, codeFiles.length - 1)]);
+      } }));
+      return tab;
+    }));
+  };
+  const updateCodePosition = () => {
+    const before = codeEditor.value.slice(0, codeEditor.selectionStart).split('\n');
+    $('code-position').textContent = `Строка ${before.length}, столбец ${before.at(-1).length + 1} · ${codeEditor.value.length} символов · UTF-8`;
+    $('code-lines').textContent = Array.from({length: codeEditor.value.split('\n').length}, (_, i) => i + 1).join('\n');
+    $('code-lines').scrollTop = codeEditor.scrollTop;
+  };
+  const changeCode = (value, selection = 0) => {
+    codeEditor.value = value; codeEditor.setSelectionRange(selection, selection);
+    codeEditor.dispatchEvent(new Event('input')); codeEditor.focus();
+  };
+  const undoCode = (redo = false) => {
+    const from = redo ? (codeActive.redo ||= []) : (codeActive.undo ||= []);
+    if (!from.length) return;
+    const to = redo ? (codeActive.undo ||= []) : (codeActive.redo ||= []);
+    to.push(codeEditor.value);
+    codeEditor.value = from.pop(); codeActive.content = codeEditor.value;
+    showCodeFile(codeActive); updateCodePosition();
+  };
+  codeEditor.addEventListener('input', () => {
+    if (codeActive.content !== codeEditor.value) {
+      (codeActive.undo ||= []).push(codeActive.content);
+      if (codeActive.undo.length > 100) codeActive.undo.shift();
+      codeActive.redo = []; codeActive.content = codeEditor.value;
+    }
+    // Updating tabs must not assign textarea.value: doing so loses the native undo and scroll position.
+    for (const tab of $('code-file-tabs').children) {
+      const item = codeFiles[[...$('code-file-tabs').children].indexOf(tab)];
+      if (item) tab.firstChild.textContent = `${item.name}${item.content !== item.saved ? ' ●' : ''}`;
+    }
+    updateCodePosition();
+  });
+  const findCode = () => {
+    const query = $('code-find').value; if (!query) return;
+    let at = codeEditor.value.indexOf(query, codeEditor.selectionEnd);
+    if (at < 0) at = codeEditor.value.indexOf(query);
+    if (at < 0) { $('code-status').textContent = 'Не найдено'; return; }
+    codeEditor.focus(); codeEditor.setSelectionRange(at, at + query.length); updateCodePosition();
+  };
+  $('code-new').onclick = () => { const file = {name:'Новый файл',path:null,content:'',saved:''}; codeFiles.push(file); showCodeFile(file); updateCodePosition(); };
+  $('code-undo').onclick = () => undoCode();
+  $('code-redo').onclick = () => undoCode(true);
+  $('code-find-next').onclick = findCode;
+  $('code-find').onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); findCode(); } };
+  $('code-replace-one').onclick = () => {
+    const query = $('code-find').value;
+    if (query && codeEditor.value.slice(codeEditor.selectionStart, codeEditor.selectionEnd) === query) {
+      codeEditor.setRangeText($('code-replace').value, codeEditor.selectionStart, codeEditor.selectionEnd, 'end');
+      codeEditor.dispatchEvent(new Event('input'));
+    }
+    findCode();
+  };
+  $('code-wrap').onclick = () => {
+    const wrap = codeEditor.wrap === 'off'; codeEditor.wrap = wrap ? 'soft' : 'off';
+    codeEditor.style.whiteSpace = wrap ? 'pre-wrap' : 'pre';
+    $('code-lines').hidden = wrap; $('code-wrap').setAttribute('aria-pressed', String(wrap));
+  };
+  codeEditor.addEventListener('scroll', () => { $('code-lines').scrollTop = codeEditor.scrollTop; });
+  codeEditor.addEventListener('click', updateCodePosition);
+  codeEditor.addEventListener('keyup', updateCodePosition);
+  codeEditor.addEventListener('keydown', (event) => {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && ['s','o','n','f','h','z','y'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      const key = event.key.toLowerCase();
+      if (key === 's') $('code-save').click();
+      else if (key === 'o') $('code-open').click();
+      else if (key === 'n') $('code-new').click();
+      else if (key === 'f' || key === 'h') $(key === 'h' ? 'code-replace' : 'code-find').focus();
+      else undoCode(key === 'y' || event.shiftKey);
+    } else if (event.key === 'Tab') {
+      event.preventDefault(); codeEditor.setRangeText('  ', codeEditor.selectionStart, codeEditor.selectionEnd, 'end'); codeEditor.dispatchEvent(new Event('input'));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const prefix = codeEditor.value.slice(0, codeEditor.selectionStart).split('\n').at(-1);
+      const indent = /^\s*/.exec(prefix)[0];
+      codeEditor.setRangeText('\n' + indent, codeEditor.selectionStart, codeEditor.selectionEnd, 'end'); codeEditor.dispatchEvent(new Event('input'));
+    }
+  });
+  showCodeFile(codeActive);
+  $('chat-tab-dialog').onclick=()=>setCodingMode(false);
+  $('chat-tab-code').onclick=()=>setCodingMode(true);
+  const openCodeFile = (f) => { if (!f) return; codeActive.content=codeEditor.value; const existing=codeFiles.find(item=>item.path===f.path); if(existing) showCodeFile(existing); else { const item={...f,saved:f.content}; codeFiles.push(item); showCodeFile(item); } $('code-status').textContent='Файл открыт'; };
+  $('code-open').onclick=async()=>{ try { openCodeFile(await mf.codeOpen()); }catch(e){$('code-status').textContent=e.message||String(e);} };
+  $('code-workspace').addEventListener('dragover', (event) => { if ([...(event.dataTransfer?.items || [])].some(item => item.kind === 'file')) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect='copy'; } });
+  $('code-workspace').addEventListener('drop', async (event) => { event.preventDefault(); event.stopPropagation(); for (const file of event.dataTransfer?.files || []) { try { openCodeFile(await mf.codeOpenPath(mf.pathForFile(file))); } catch(error) { $('code-status').textContent=error.message||String(error); } } });
+  $('code-save').onclick=async()=>{ try { codeActive.content=codeEditor.value; const f=await mf.codeSave(codeActive.content,codeActive.path); if(f){Object.assign(codeActive,{name:f.name,path:f.path,saved:codeActive.content});showCodeFile(codeActive);$('code-status').textContent='Сохранено';} }catch(e){$('code-status').textContent=e.message||String(e);} };
+  $('code-generate').onclick=async()=>{
+    const button=$('code-generate'), editor=$('code-editor'), original=editor.value, targetFile=codeActive;
+    if(!$('code-request').value.trim()) { $('code-status').textContent='Опишите задачу.'; return; }
+    button.disabled=true; $('code-status').textContent='Модель пишет код…';
+    try { const result=await mf.codeGenerate({instruction:$('code-request').value,source:original,model:$('code-model').value}); if(codeActive!==targetFile || editor.value!==original){$('code-status').textContent='Файл изменился или вкладка переключена во время ответа. Код не заменён.';return;} editor.value=result.code; editor.dispatchEvent(new Event('input')); $('code-status').textContent=`Готово: ${result.model}. Проверьте код и сохраните файл.`; }
+    catch(e){$('code-status').textContent=e.message||String(e);} finally{button.disabled=false;}
+  };
+  let moodTestBusy = false;
+  async function testMood(kind) {
+    if (moodTestBusy) return;
+    moodTestBusy = true;
+    try { s.mood = await mf.testMood(kind, $('mood-test-blend').checked); renderMood(); }
+    catch (error) { $('mood-test-status').textContent = error.message || 'Не удалось изменить настроение'; }
+    finally { moodTestBusy = false; }
+  }
+  $('mood-test-buttons').replaceChildren(...Object.entries(MOODS).map(([kind, [label, color]]) => {
+    const button = el('button', { type: 'button', textContent: label, onclick: () => testMood(kind) });
+    button.dataset.testMood = kind;
+    button.setAttribute('aria-pressed', 'false');
+    button.style.setProperty('--mood-color', `rgb(${color.join(',')})`);
+    return button;
+  }));
+  $('mood-test-auto').onclick = () => testMood(null);
+  $('mood-motion').onclick = () => { moodMotion = !moodMotion; try { localStorage.setItem('mf-mood-motion', moodMotion ? '1' : '0'); } catch { /* no storage */ } moodView?.setMotion(moodMotion); renderMood(); };
+  document.addEventListener('visibilitychange', () => moodView?.setActive(page === 'notes' && !document.hidden));
+  setInterval(async () => { if (page !== 'notes' || document.hidden) return; try { s.mood = await mf.mood(); renderMood(); } catch { /* closed window */ } }, 2500);
+  const resizeHandle = $('window-resize');
+  let resizeStart;
+  resizeHandle.onpointerdown = event => { event.preventDefault(); resizeStart = { x: event.screenX, y: event.screenY, width: outerWidth, height: outerHeight }; resizeHandle.setPointerCapture(event.pointerId); };
+  resizeHandle.onpointermove = event => { if (!resizeStart) return; mf.resize({ width: resizeStart.width + event.screenX - resizeStart.x, height: resizeStart.height + event.screenY - resizeStart.y }); };
+  resizeHandle.onpointerup = resizeHandle.onpointercancel = () => { resizeStart = null; };
+  resizeHandle.onkeydown = event => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); event.stopPropagation(); const step = event.shiftKey ? 40 : 10; mf.resize({ width: outerWidth + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), height: outerHeight + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0) }); };
+  let indexedTimer;
+  $('file-search-open').onclick = () => mf.explorerOpen();
+  $('browser-open').onclick = () => mf.browserOpen();
+  try { $('c-topic-sort').value = localStorage.getItem('mf-topic-sort') || 'newest'; } catch { /* no storage */ }
+  $('c-topic-sort').onchange = () => { try { localStorage.setItem('mf-topic-sort', $('c-topic-sort').value); } catch { /* no storage */ } renderTopics(); };
+  $('c-forget').onclick = async () => {
+    if (chat.busy) return status(s.lang === 'ru' ? 'Сначала остановите ответ.' : 'Stop the reply first.', 'bad');
+    if (!conversations.active) return;
+    if (await mf.threadForget(conversations.active)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+  };
+  let tabWheelAt = 0;
+  $('tabs').addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (Math.abs(delta) < 2 || performance.now() - tabWheelAt < 230) return;
+    tabWheelAt = performance.now();
+    stepPage(delta > 0 ? 1 : -1);
+  }, { passive: false });
+  $('tabs').addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    stepPage(event.key === 'ArrowRight' ? 1 : -1);
+    setTimeout(() => $('tabs').querySelector('.tab.on')?.focus(), 170);
+  });
+  $('note-cancel').onclick = () => { editingNote = ''; $('note-text').value = ''; $('note-cancel').hidden = true; };
+  $('note-save').onclick = async () => {
+    const result = await act('noteSave', { id: editingNote, subject: $('note-subject').value, text: $('note-text').value });
+    if (result.ok) $('note-cancel').click();
+  };
+  $('c-sidebar-toggle').onclick = () => {
+    sidebarClosed = !sidebarClosed;
+    try { localStorage.setItem('mf-sidebar-closed', sidebarClosed ? '1' : '0'); } catch { /* storage unavailable */ }
+    renderSidebar();
+  };
+  $('settings-sidebar-toggle').onclick = () => {
+    settingsSidebarOpen = !settingsSidebarOpen;
+    try { localStorage.setItem('mf-settings-sidebar', settingsSidebarOpen ? '1' : '0'); } catch { /* storage unavailable */ }
+    renderSettingsSections();
+  };
+  const effortInput = $('c-effort-range');
+  let effortAnimation = null, effortOpen = false;
+  const toggleEffort = open => {
+    if (effortOpen === open) return;
+    effortOpen = open;
+    const panel = $('c-effort-panel');
+    const opacity = panel.hidden ? 0 : Number(getComputedStyle(panel).opacity);
+    effortAnimation?.cancel(); panel.hidden = false; panel.inert = !open;
+    $('c-effort-toggle').setAttribute('aria-expanded', String(open));
+    if (calm()) { panel.hidden = !open; return; }
+    const animation = panel.animate([{ opacity, transform: `translateY(${(1-opacity)*10}px) scaleY(${.97+opacity*.03})` }, { opacity: open ? 1 : 0, transform: open ? 'translateY(0) scaleY(1)' : 'translateY(10px) scaleY(.97)' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    effortAnimation = animation;
+    animation.finished.then(() => { panel.hidden = !open; animation.cancel(); if (effortAnimation === animation) effortAnimation = null; }).catch(() => {});
+  };
+  const effortTrigger = $('c-effort-toggle');
+  let effortGesture = null, effortHold = 0, skipEffortClick = false;
+  effortTrigger.onclick = () => { if (skipEffortClick) return; toggleEffort(!effortOpen); if (effortOpen) effortInput.focus(); };
+  effortTrigger.onpointerdown = event => {
+    if (event.button !== 0) return;
+    $('c-effort-panel').dataset.keyboard = 'false';
+    effortGesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, held: false };
+    effortTrigger.setPointerCapture(event.pointerId);
+    effortHold = setTimeout(() => { if (effortGesture) { effortGesture.held = true; toggleEffort(true); } }, 250);
+  };
+  effortTrigger.onpointermove = event => {
+    if (!effortGesture || event.pointerId !== effortGesture.id) return;
+    if (!effortGesture.moved && Math.hypot(event.clientX - effortGesture.x, event.clientY - effortGesture.y) < 6) return;
+    effortGesture.moved = true; clearTimeout(effortHold); toggleEffort(true);
+    effortInput.dataset.dragging = '1';
+    const track = $('c-effort-panel').querySelector('.effort-track').getBoundingClientRect();
+    effortInput.value = Math.max(0, Math.min(4, (event.clientX - track.left) / track.width * 4));
+    showChatEffort(effortInput.value);
+  };
+  effortTrigger.onpointerup = event => {
+    if (!effortGesture || event.pointerId !== effortGesture.id) return;
+    const gesture = effortGesture; effortGesture = null; clearTimeout(effortHold);
+    skipEffortClick = gesture.moved || gesture.held;
+    setTimeout(() => { skipEffortClick = false; }, 0);
+    if (gesture.moved) effortInput.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const cancelEffortGesture = () => { if (!effortGesture) return; effortGesture = null; clearTimeout(effortHold); delete effortInput.dataset.dragging; renderChatEffort(); };
+  effortTrigger.onpointercancel = cancelEffortGesture;
+  window.addEventListener('blur', cancelEffortGesture);
+  effortInput.onpointerdown = () => { effortInput.dataset.dragging = '1'; $('c-effort-panel').dataset.keyboard = 'false'; };
+  effortInput.oninput = () => showChatEffort(effortInput.value);
+  effortInput.onchange = async () => {
+    delete effortInput.dataset.dragging;
+    const index = Math.round(Number(effortInput.value));
+    effortInput.value = index; showChatEffort(index);
+    await act('set', { key: 'chatEffort', value: effortModes[index] });
+  };
+  effortInput.addEventListener('pointerup', () => { delete effortInput.dataset.dragging; });
+  effortInput.addEventListener('pointercancel', () => { delete effortInput.dataset.dragging; renderChatEffort(); });
+  effortInput.addEventListener('keydown', event => {
+    $('c-effort-panel').dataset.keyboard = 'true';
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    effortInput.value = Math.max(0, Math.min(4, Math.round(Number(effortInput.value)) + (['ArrowRight', 'ArrowUp'].includes(event.key) ? 1 : -1)));
+    effortInput.dispatchEvent(new Event('input', { bubbles: true }));
+    effortInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  document.addEventListener('pointerdown', event => { if (!event.target.closest('#c-effort-panel,#c-effort-toggle')) toggleEffort(false); });
+  $('c-effort-panel').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleEffort(false); $('c-effort-toggle').focus(); } });
+  $('c-new').onclick = async () => {
+    if (chat.busy) return status(s.lang === 'ru' ? 'Дождитесь ответа или остановите его.' : 'Wait for or stop the current reply.', 'bad');
+    Object.assign(conversations, await mf.threadNew());
+    shown.clear(); tl.live = null; chat.log = []; chat.pending = ''; chat.live = ''; chat.error = '';
+    renderTopics(); renderChat(true); $('c-input').focus();
+  };
+  $('c-topic-search').oninput = renderTopics;
+  $('reminder-type').onchange = () => { const timer = $('reminder-type').value === 'timer'; $('timer-dials').hidden = !timer; $('timer-presets').hidden = !timer; $('reminder-at-field').hidden = timer; };
+  $('reminder-start').onclick = startReminder;
+  wireSearch();
+  $('x').onclick = closeSettings;
+  $('refresh').onclick = async () => { $('refresh').disabled = true; await act('refresh'); $('refresh').disabled = false; };
+  $('brain-folder').title = t.folder;
+  $('brain-folder').onclick = () => act('modelFolder');
+  $('model').onchange = () => {
+    const v = $('model').value;
+    if ($('model').dataset.mixed && v.includes('|')) { const [provider, ...rest] = v.split('|'); act('localModel', { provider, model: rest.join('|') }); } else act('model', v);
+  };
+  $('provider').onchange = () => {
+    const provider = $('provider').value;
+    const entry = s.providers.find(p => p.id === provider);
+    if ((entry?.keyed && !entry.hasKey) || provider === 'custom') {
+      openApiModal(); $('api-provider').value = provider; $('api-provider').dispatchEvent(new Event('change'));
+      return;
+    }
+    act('provider', provider);
+  };
+  $('key').onclick = openApiModal;
+  $('settings-api-open').onclick = openApiModal;
+  $('brain-local').onclick = () => act('provider', 'capri');
+  $('api-key-input').oninput = () => { apiVerified = false; const key = $('api-key-input').value.trim(); const detected = keyProvider(key); $('api-provider-row').hidden = !key || Boolean(detected); $('api-provider').value = detected || ''; renderApiModels(); $('api-modal-status').textContent = ''; };
+  $('api-modal-close').onclick = closeApiModal;
+  $('api-key-modal').querySelector('.api-modal__scrim').onclick = closeApiModal;
+  $('api-provider').onchange = () => { apiVerified = false; $('api-url-row').hidden = $('api-provider').value !== 'custom'; $('api-key-page').hidden = true; $('api-modal-status').textContent = ''; renderApiModels(); };
+  $('api-key-reveal').onclick = () => { const input = $('api-key-input'); input.type = input.type === 'password' ? 'text' : 'password'; $('api-key-reveal').setAttribute('aria-pressed', String(input.type === 'text')); $('api-key-reveal').setAttribute('aria-label', input.type === 'password' ? 'Показать ключ' : 'Скрыть ключ'); input.focus(); };
+  $('api-key-page').onclick = () => act('keyPage', $('api-provider').value);
+  $('api-model-search').oninput = renderApiModels;
+  $('api-key-input').onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); $('api-key-connect').click(); } };
+  $('api-key-connect').onclick = async () => {
+    const key = $('api-key-input').value.trim();
+    const provider = keyProvider(key) || $('api-provider').value;
+    if (!key || !provider) { $('api-modal-status').textContent = !key ? 'Вставьте API-ключ.' : 'Этот формат ключа используют разные сервисы. Выберите сервис ключа.'; return; }
+    $('api-provider').value = provider;
+    apiVerified = false;
+    renderApiModels();
+    const url = $('api-url').value.trim();
+    if (!key && provider !== 'custom' && !s.providers.find(p => p.id === provider)?.hasKey) { $('api-modal-status').textContent = s.lang === 'ru' ? 'Вставьте API-ключ.' : 'Paste an API key.'; $('api-key-input').focus(); return; }
+    if (provider === 'custom' && !url) { $('api-modal-status').textContent = s.lang === 'ru' ? 'Укажите адрес сервера.' : 'Enter the server URL.'; $('api-url').focus(); return; }
+    $('api-key-connect').disabled = true;
+    $('api-modal-status').textContent = s.lang === 'ru' ? 'Проверяю ключ и загружаю список моделей…' : 'Checking key and loading models…';
+    try {
+      const result = await act('aiUse', { provider, key, url });
+      if (!result.ok) throw Error(result.error || 'Connection failed');
+      apiVerified = true;
+      $('api-modal-status').textContent = s.lang === 'ru' ? `Подключено. Автоматически выбрана ${result.model}; можно изменить ниже.` : `Connected. Selected ${result.model} automatically; change it below if you like.`;
+      renderApiModels();
+    } catch (error) { $('api-modal-status').textContent = error.message || String(error); }
+    finally { $('api-key-connect').disabled = false; }
+  };
+  document.addEventListener('keydown', event => {
+    const modal = $('api-key-modal');
+    if (modal.hidden) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeApiModal(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = [...modal.querySelectorAll('button, input, select')].filter(node => !node.disabled && !node.hidden && !node.closest('[hidden]'));
+    if (!focusable.length) return;
+    const index = focusable.indexOf(document.activeElement);
+    if (event.shiftKey && index <= 0) { event.preventDefault(); focusable.at(-1).focus(); }
+    else if (!event.shiftKey && index === focusable.length - 1) { event.preventDefault(); focusable[0].focus(); }
+  }, true);
+  $('hide').onclick = () => act('toggle', { key: 'visible', on: !s.capri.visible });
+  $('bring').onclick = () => act('bring');
+  $('talk').onclick = () => act('chat');
+  $('mini-dvd').onclick = () => act('miniDvd');
+  $('mini-uyu').onclick = () => act('miniUyu');
+  $('name-save').onclick = () => act('set', { key: 'userName', value: $('name').value.trim() });
+  $('name').onkeydown = (e) => { if (e.key === 'Enter') $('name-save').click(); };
+  $('lang').onchange = () => act('set', { key: 'lang', value: $('lang').value });
+  $('mic').onchange = () => act('set', { key: 'micId', value: $('mic').value });
+  $('mic-test').onclick = micTest;
+  document.addEventListener('visibilitychange', liveMeter);
+  $('get').onclick = () => act('downloads');
+  $('dl-all').onclick = () => act('dlRecommended');
+  $('dl-folder').onclick = () => act('dlFolder');
+  $('dl-live-stop').onclick = () => act('dlCancel');
+  const importExtension = async (kind) => {
+    const result = await mf.extensionImport(kind, kind === 'plugin');
+    if (result.ok) await renderExtensions();
+    else if (!result.cancelled) { $('extension-status').textContent = result.error || 'Import failed'; $('extension-create-shell').hidden = false; }
+  };
+  $('skill-import').onclick = () => importExtension('skill');
+  $('plugin-import').onclick = () => importExtension('plugin');
+  $('skill-folder').onclick = () => mf.extensionOpen();
+  $('plugin-folder').onclick = () => mf.extensionOpen('plugin');
+  $('extension-examples').onclick = () => mf.extensionExamples();
+  const createForm = $('extension-create-form');
+  const showCreate = kind => {
+    createForm.dataset.kind = kind;
+    $('extension-create-title').textContent = kind === 'skill' ? (s.lang === 'ru' ? 'Новый скилл' : 'New skill') : (s.lang === 'ru' ? 'Новый плагин' : 'New plugin');
+    $('extension-name').value = '';
+    $('extension-description').value = '';
+    createForm.hidden = false;
+    $('extension-create-shell').hidden = false;
+    $('extension-name').focus();
+  };
+  $('skill-create').onclick = () => showCreate('skill');
+  $('plugin-create').onclick = () => showCreate('plugin');
+  $('extension-cancel').onclick = () => { createForm.hidden = true; renderSettingsSections(); };
+  $('extension-save').onclick = async () => {
+    const button = $('extension-save');
+    button.disabled = true;
+    try {
+      const result = await mf.extensionCreate(createForm.dataset.kind, $('extension-name').value, $('extension-description').value);
+      createForm.hidden = true;
+      await renderExtensions();
+      $('extension-status').textContent = s.lang === 'ru' ? `Создано и выключено: ${result.id}. Включите после настройки.` : `Created and disabled: ${result.id}. Enable after setup.`;
+    } catch (error) { $('extension-status').textContent = error.message || String(error); $('extension-create-shell').hidden = false; }
+    finally { button.disabled = false; }
+  };
+  $('more').onclick = () => act('more');
+  $('quit').onclick = () => act('quit');
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return closeSettings();
+    if (e.key === 'F1') { e.preventDefault(); return $('get').click(); } // the key hints at the bottom
+    // 1 and 3 step through the tabs, as in the game (not while typing)
+    if (e.target.closest('input, textarea, select') || e.ctrlKey || e.altKey || e.metaKey) return undefined;
+    if (e.key === '1' || e.key === 'ArrowLeft') stepPage(-1);
+    if (e.key === '3' || e.key === 'ArrowRight') stepPage(1);
+    return undefined;
+  });
+  $('c-form').onsubmit = sendChat;
+  $('c-input').addEventListener('input', growInput);
+  $('c-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
+  });
+  $('role-save').onclick = () => saveRole();
+  $('role-reset').onclick = () => saveRole(true);
+  $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
+
+  for (const id of ['role', 'character']) $(id).oninput = () => { $(id).dataset.dirty = '1'; };
+  // files: the plus, or dropped anywhere on the Chat page
+  $('c-attach').title = t.attach;
+  const addMenu = $('c-add-menu');
+  const closeAddMenu = () => { addMenu.hidden = true; $('c-attach').setAttribute('aria-expanded', 'false'); };
+  const openAddMenu = async () => {
+    addMenu.hidden = false;
+    $('c-attach').setAttribute('aria-expanded', 'true');
+    $('c-add-media').focus();
+  };
+  $('c-attach').onclick = (event) => { event.stopPropagation(); if (addMenu.hidden) openAddMenu(); else closeAddMenu(); };
+  $('c-add-menu').addEventListener('click', (event) => event.stopPropagation());
+  document.addEventListener('click', () => { if (!addMenu.hidden) closeAddMenu(); });
+  $('c-add-media').onclick = async () => { closeAddMenu(); addFiles(await mf.pickFiles()); };
+  $('c-web').onclick = async () => { const enabled = $('c-web').getAttribute('aria-pressed') !== 'true'; await act('set', { key: 'chatWeb', value: enabled }); $('c-web').setAttribute('aria-pressed', String(enabled)); };
+  // the microphone stays the last button on the right: it opens her voice chat; the pen writes what you say into the line
+  // (v96) dictation: what you say is written into the line (not sent); the pen again (or Enter) and it's off
+  const pen = $('c-dictate');
+  const ruD = () => s?.lang === 'ru';
+  const penTitle = () => { pen.title = ruD() ? 'Диктовка: говорите — я пишу в строку' : 'Dictation: talk and I write it in the line'; pen.setAttribute('aria-label', pen.title); };
+  penTitle();
+  let dictOn = false;
+  const setPen = (on) => { dictOn = on; pen.classList.toggle('on', on); pen.setAttribute('aria-pressed', on ? 'true' : 'false'); $('c-input').placeholder = on ? (ruD() ? 'Диктуйте — я пишу…' : 'Dictate, I’m writing…') : t.chatPlaceholder; };
+  pen.onclick = () => { penTitle(); setPen(!dictOn); mf.dictate(dictOn); $('c-input').focus(); };
+  mf.onDictated?.(({ on, text, error } = {}) => {
+    if (typeof on === 'boolean') setPen(on);
+    if (error) status(ruD() ? `Микрофон не открылся: ${error}` : `The mic didn't open: ${error}`, 'err');
+    if (text) {
+      const box = $('c-input');
+      const v = box.value;
+      box.value = (v + (!v || /\s$/.test(v) ? '' : ' ') + text).slice(0, 8000);
+      growInput();
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+  });
+  // sent, or the window closed: dictation ends
+  const stopPen = () => { if (dictOn) { setPen(false); mf.dictate(false); } };
+  $('c-form').addEventListener('submit', stopPen);
+  $('c-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) stopPen(); });
+  window.addEventListener('beforeunload', () => { if (dictOn) mf.dictate(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && dictOn) { setPen(false); mf.dictate(false); } });
+  // (v82) named chatPage: as `page` it hid the name of the tab that's open from everything below it in here, so
+  // "is the Chat tab open?" was never true and her steps and thinking didn't show up live
+  const chatPage = document.querySelector('.chatpage');
+  chatPage.dataset.drop = t.dropHere;
+  let depth = 0;
+  chatPage.addEventListener('dragenter', (e) => { if (chatPage.classList.contains('code-mode')) return; e.preventDefault(); depth++; chatPage.classList.add('dropping'); });
+  chatPage.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  chatPage.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; chatPage.classList.remove('dropping'); } });
+  chatPage.addEventListener('drop', () => { depth = 0; chatPage.classList.remove('dropping'); }, true);
+  chatPage.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    depth = 0;
+    chatPage.classList.remove('dropping');
+    const paths = [...(e.dataTransfer?.files || [])].map((f) => mf.pathForFile(f)).filter(Boolean);
+    if (paths.length) addFiles(await mf.fileInfo(paths));
+    $('c-input').focus();
+  });
+  // a file dropped anywhere else in the Mainframe: to the Chat page with it
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    if (chatPage.contains(e.target)) return;
+    const paths = [...(e.dataTransfer?.files || [])].map((f) => mf.pathForFile(f)).filter(Boolean);
+    if (!paths.length) return;
+    setPage('chat');
+    addFiles(await mf.fileInfo(paths));
+  });
+  mf.onChat(onChat);
+  mf.agentState().then(state => { agentState = { ...agentState, ...state }; if (state.running) chatMode = 'agent'; renderChatSoon(); }).catch(() => {});
+  // her log, live: each step as it happens, and what her brain writes while she thinks
+  mf.onThought?.((e) => { tl.log = [...tl.log, e].slice(-400); if (page === 'chat') renderChatSoon(); });
+  mf.onLive?.((now) => { tl.live = now; if (page === 'chat') renderChatSoon(); });
+}
+
+async function boot() {
+  if (page === 'keys') { page = 'settings'; settingsCategory = 'keys'; }
+  s = await mf.state();
+  t = { ...T.en, ...(T[s.lang] || {}) };
+  cp.install(document.querySelector('.frame'));
+  wire();
+  installWorkspaceGestures(stepPage);
+  applyIcons(document);
+  render();
+  mics();
+  onChatPage();
+  // (v102) opening: drawn while still folded away, then shown, then it opens on screen (no flash, no half-played animation)
+  const shown = () => {++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;glitch(); onChatPage(); };
+  if (mf.onVisible) {
+    mf.onVisible(shown);
+    mf.ready();
+    // never left folded away: shown and still waiting a moment later, it opens by itself
+    setTimeout(() => { if (document.querySelector('.frame').classList.contains('cp-pre') && document.visibilityState === 'visible') shown(); }, 1200);
+  } else shown();
+  mf.onShut?.(closeSettings);
+  mf.onChanged(async () => { s = await mf.state(); render(); });
+  mf.onOpened(async () => {
+    ++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;
+    document.querySelector('.frame').classList.add('cp-pre'); s = await mf.state(); render(); if (s.goto) goTo(s.goto); mf.ready?.();
+    setTimeout(() => { if (document.querySelector('.frame').classList.contains('cp-pre') && document.visibilityState === 'visible') glitch(); }, 1200);
+  });
+  mf.onGoto?.((where) => goTo(where));
+  // a download's bar, live (any of them): only the bar moves, the rest of the page stays as it is
+  mf.onDl?.((p) => {
+    if (!s) return;
+    s.dl = { ...(s.dl || {}), ...('live' in p && { live: p.live }), ...('pull' in p && { pull: p.pull }) };
+    renderDlLive();
+    renderBrainDl();
+  });
+  if (s.goto) goTo(s.goto);
+}
+
+boot();

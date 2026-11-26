@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
+html,body{margin:0;background:transparent;overflow:hidden;font-family:Bahnschrift,'Arial Narrow',sans-serif}
+.flash{position:absolute;inset:10px 4px 14px;background:repeating-linear-gradient(90deg,#32050ec9 0 4px,#510919d9 5px 6px);border:1px solid #ff1747;clip-path:polygon(0 0,95% 0,100% 22%,100% 100%,5% 100%,0 76%);box-shadow:inset 0 0 0 2px #ff315c55;animation:arrive .7s steps(5,end) both}
+.flash:before{content:'CAPRI // OPEN';position:absolute;top:13px;left:21px;color:#ffe9ee;font-weight:800;font-size:15px;letter-spacing:.12em;text-shadow:2px 0 #ff1747}
+.flash:after{content:'▰ ▰ ▰ ▱ ▰ ▰  001101  //  EXEC';position:absolute;left:22px;bottom:10px;color:#ff6580;font-size:10px;letter-spacing:.18em}
+body:has(#screen:target) .flash{inset:0;background:linear-gradient(90deg,#42061285,#9b0c2994 48%,#42061285),repeating-linear-gradient(0deg,#ff55810b 0 2px,#17030b23 3px 5px);border:0;box-shadow:inset 0 0 0 2px #ff47714d;clip-path:none;animation:screen-in .82s steps(1,end) both}
+body:has(#screen:target) .flash:before{content:'CAPRI // SYSTEM ACCESS';top:19px;left:28px;color:#ffbccb;font-size:11px;letter-spacing:.22em;text-shadow:1px 0 #2e000c;opacity:.8}
+body:has(#screen:target) .flash:after{content:'001101  //  EXEC  ▰▰▱▰';left:auto;right:28px;bottom:17px;color:#ffb5c685;font-size:10px}
+body:has(#screen:target) .screen-noise{display:block;position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:0;animation:noise-life .82s steps(1,end) both}
+.screen-noise{display:none}
+.screen-noise:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 3px,#ffb2c51b 4px,#17000826 5px);opacity:.6}
+.screen-noise:after{content:'';position:absolute;left:0;right:0;top:45%;height:9%;background:linear-gradient(90deg,transparent,#ff3d666b 15%,#d70e3caa 50%,#ff3d666b 85%,transparent);border-top:1px solid #ffc2d0a0;transform:translateX(-5%);animation:tear .82s steps(1,end) both}
+.screen-noise i{position:absolute;height:2px;background:#ffb5c7a8;box-shadow:12px 0 #8e0a2d,25px 0 #ff3869;animation:streak .82s steps(1,end) both}
+.screen-noise i:nth-child(1){left:8%;top:16%;width:13%}.screen-noise i:nth-child(2){right:13%;top:29%;width:19%;height:1px}.screen-noise i:nth-child(3){left:42%;top:61%;width:11%}.screen-noise i:nth-child(4){right:4%;top:76%;width:24%;height:3px}.screen-noise i:nth-child(5){left:15%;top:84%;width:9%}
+@keyframes screen-in{0%{opacity:.85;clip-path:inset(49.8% 0 49.8% 0);background-color:#ffd3df70}12%{opacity:.7;clip-path:inset(44% 0 44% 0)}27%{opacity:.48;clip-path:inset(26% 0 28% 0)}39%{opacity:.15;clip-path:inset(39% 0 38% 0)}48%{opacity:.6;clip-path:inset(0 0 0 0)}68%{opacity:.48;clip-path:none}78%{opacity:.55;clip-path:inset(20% 0 22% 0)}87%{opacity:.35;clip-path:inset(47% 0 47% 0)}100%{opacity:0;clip-path:inset(50% 0 50% 0)}}
+@keyframes noise-life{0%,12%{opacity:0}27%,68%{opacity:.8}78%{opacity:.45}100%{opacity:0}}
+@keyframes tear{0%,27%{transform:translateX(-5%)}39%{transform:translateX(5%)}48%{top:53%;transform:translateX(-3%)}68%{top:35%;transform:translateX(2%)}100%{opacity:0}}
+@keyframes streak{0%,27%{opacity:0;transform:translateX(-18px)}39%,68%{opacity:.9;transform:translateX(7px)}78%{opacity:.4;transform:translateX(-4px)}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){body:has(#screen:target) .flash{animation:screen-in .4s linear both}.screen-noise{display:none!important}}
+@keyframes arrive{0%{opacity:0;transform:translateX(-30px);clip-path:inset(0 100% 0 0)}25%{opacity:1;transform:translateX(8px);clip-path:inset(0 35% 0 0)}45%{opacity:.3;transform:translateX(-4px);clip-path:inset(32% 0 20% 0)}65%{opacity:1;transform:none;clip-path:none}83%{opacity:1}100%{opacity:0;transform:translateY(12px);clip-path:inset(80% 0 0 0)}}
+</style>  <link rel="stylesheet" href="styles/neon-motion.css">
+</head><body><div id="screen"></div><div class="flash"></div><div class="screen-noise"><i></i><i></i><i></i><i></i><i></i></div></body></html>

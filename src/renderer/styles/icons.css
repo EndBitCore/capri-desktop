@@ -1,0 +1,4 @@
+.cp-icon { width: 21px; height: 21px; display: inline-block; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: square; stroke-linejoin: miter; vertical-align: middle; pointer-events: none; }
+[data-icon] { color: var(--cp-cyan, #56d9e0); }
+.ficon, .panel__ficon { color: var(--cp-cyan, #56d9e0); }
+.ficon .cp-icon, .panel__ficon .cp-icon { width: 25px; height: 25px; }

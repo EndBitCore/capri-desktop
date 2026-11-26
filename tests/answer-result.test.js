@@ -1,0 +1,10 @@
+ 'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),llm=require('../src/main/llm');
+test('tool planning stays in the expandable debug stream and only the evidence-based answer reaches chat',async()=>{
+ const bodies=[],drafts=[],notes=[];let streamed='';const draft='Что за блядский запрос. Я думаю о торте вместо стали.';
+ const server=http.createServer((req,res)=>{let raw='';req.on('data',chunk=>raw+=chunk);req.on('end',()=>{const body=JSON.parse(raw);bodies.push(body);res.setHeader('content-type','text/event-stream');const delta=bodies.length===1?{content:draft,tool_calls:[{index:0,id:'search1',type:'function',function:{name:'search_internet',arguments:JSON.stringify({query:'сталь свойства'})}}]}:{content:'Источник сообщает: сталь содержит железо. https://example.test/steel'};res.write('data: '+JSON.stringify({choices:[{delta}]})+'\n\n');res.end('data: [DONE]\n\n');});});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));llm.PROVIDERS.resulttest={label:'Test',url:`http://127.0.0.1:${server.address().port}/v1`,local:true};
+ try{const result=await llm.chat('resulttest',{}, {model:'fixture',messages:[{role:'system',content:'Answer from tool evidence.'},{role:'user',content:'найди свойства стали'}],tools:[{type:'function',function:{name:'search_internet',parameters:{type:'object',properties:{query:{type:'string'}}}}}],singleTask:true,maxSteps:3,runTool:async()=>({ok:true,text:'Сталь содержит железо.',sources:[{url:'https://example.test/steel'}]}),onRaw:piece=>drafts.push(piece),onNote:(kind,text)=>notes.push({kind,text})},piece=>streamed+=piece,new AbortController().signal);
+ assert.match(result,/сталь содержит железо/);assert.equal(streamed,result);assert.doesNotMatch(result,/бляд|торте/);assert(drafts.join('').includes(draft));assert.equal(notes.some(n=>n.kind==='think'),false);assert.equal(bodies.length,2);assert.equal(bodies[1].messages.find(m=>m.tool_calls)?.content,'');assert.match(bodies[1].messages.find(m=>m.role==='tool').content,/Сталь содержит железо/);
+ }finally{delete llm.PROVIDERS.resulttest;server.closeAllConnections();await new Promise(r=>server.close(r));}
+});

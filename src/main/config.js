@@ -1,0 +1,178 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { app } = require('electron');
+
+const DEFAULTS = {
+  chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
+  scale: 0.6,        // sprite scale, 0.6 ≈ 250px tall
+  muted: false,
+  volume: 0.7,
+  lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
+  displayId: null,   // null = primary display
+  wander: true,      // random teleports when idle
+  possess: true,     // now and then she dives into the window she sits on and takes it over
+  visible: true,
+  welcomed: false,   // she has introduced herself (her welcome panel)
+  assistant: 'auto', // the coding assistant she watches: 'claude' or 'codex' ('auto': whichever has her hooks)
+  linked: false,     // a Claude Code event has reached her at least once
+  chatModel: null,   // the model she talks with (null: the provider's first one)
+  provider: 'capri', // her local model and built-in agent
+  convertKey: 'space', // Space + drag avoids Explorer's “+ copy” badge
+  browserOnlySearch: false,
+  browserZoom: 100,
+  shortcuts: {},      // custom global shortcuts, by action
+  apiKeys: {},       // { openai: 'sk-...' }, else the provider's env variable
+  customUrl: '',     // the 'custom' provider: any OpenAI-compatible base URL (http://host:port/v1)
+  claudeCwd: null,   // the folder Claude Code works in (null: your home folder)
+  userName: '',      // what she calls you
+  persona: '',       // how you want her, in your words (her chat)
+  dialogStyle: 'neutral', // conversational style selected on the Role page
+  personality: 'capri',   // personality preset; custom character text remains editable
+  myLines: [],       // lines of yours she says now and then, with hers
+  memories: [],      // things you asked her to remember (her chat)
+  claudeMode: 'default', // Claude Code's permission mode in her chat: 'default' only reads, 'acceptEdits' edits without asking
+  claude: true,      // she watches Claude Code (off: she just keeps you company, no word of it)
+  rest: 'auto',    // where she rests when nothing's going on: 'corner', or 'taskbar' (sitting on it)
+  theme: 'nightcity', // (v97) her only look now: Night City (the dark red 'capri' theme is gone)    // her windows: 'capri' (calm, dark and red), or 'nightcity' (Cyberpunk 2077's settings look); 'classic' is gone (read as 'capri')
+  fps: '60',         // (v101) how often she's drawn: '60' (smooth), '30', or 'anime' (on twos and ones, 12/24 fps)
+  motion: 'auto',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
+  motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
+  render: 'auto',   // how her window is drawn: 'auto', 'gl' (OpenGL) or 'software' (no graphics card), for PCs that show it black
+  follow: true,      // with several screens, she follows the pointer to the one you're on
+  jealous: true,     // she gets jealous when she sees you on another AI (bond.js)
+  closePages: true,  // jealous, she closes their pages in your browser, and pages to download them
+  reminders: [],     // the reminders she keeps: [{ id, at, text, made }] (reminders.js)
+  bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
+  pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
+  browserMiniPlayer: true,
+  fileReact: true,   // …and to your files: a download finished in Downloads, a new file on the Desktop, one deleted (watch.js)
+  webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
+  speakReminders: true, // announce reminders aloud when voice replies are enabled
+  voiceSample: null,   // normalized local reference recording and its transcript
+  seeScreen: 'asked', // her eyes: when you write or talk to her she sees your screen ('off', 'asked': when you point at it, 'always')
+  visionModel: '',  // empty: automatic; otherwise the exact local model selected for images
+  listen: 'off',     // her ears (hear.js): 'off', 'chat' (the mic button of her chat), 'wake' (always, "Hey Capri") or 'live' (v82: a conversation out loud, no name needed)
+  liveMode: true,    // (v82) her answer comes to her chat and her voice in pieces, as it's written (v83: always, not a setting)
+  answerCheck: true, // (v82) a second pass reads over her answer (v83: only an answer after her tools ran; plain talk goes live)
+  talkCheck: false,  // optional extra model call; ordinary conversation streams immediately
+  voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
+  winErrors: true,   // (v82) she reacts to Windows' own reports of trouble: a crash, a hang, a blue screen (winerrors.js)
+  commentary: 'off', // (v82) she watches the screen and comments: 'off', 'games' (while you play) or 'always'
+  commentEvery: 45,  // …a look every this many seconds (20, 45, 90 or 180), only when the screen changed
+  micId: '',         // the microphone (empty: Windows' default)
+  earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
+  earsPause: 0.7,    // seconds of quiet that end a sentence (v83: 0.7, was 0.9 — she answers sooner)
+  micGate: 0,        // (v83) her mic's threshold, 0…100 on the level meter's scale; 0: she learns the room by herself
+  bargeIn: 'clear',  // (v83) your voice cuts her off: 'any' sound of speech, 'clear' (a clear phrase, not noise or her echo), 'off'
+  stowedTalk: 'talk', // (v83) folded into her biochip (Ctrl+Alt+C): 'talk' as usual, or 'quiet' (no voice, no remarks)
+  voiceFast: true,   // (v83) kept for old settings files; plain talk always goes live now
+  brainSpeed: 'fast', // (v83) her own brain: 'fast' (big batches, stays loaded) or 'saver' (gentle on a weak PC / in a game)
+  earsClean: true,   // Windows' echo cancelling, noise suppression and auto gain on the mic
+  hearPc: false,     // she also listens to the PC's own sound (videos, calls) and remembers what was said   // …every this many seconds (5, 10, 20, 30, 60 or 120)
+  replyLen: 'normal', // how much she says: short | normal | long (Mainframe › Settings)
+  pcControl: true,   // her brain may use her hands on your PC (pctools.js); risky steps always ask first
+  fullAccess: true, // skip routine edit/overwrite/close confirmations; risky actions still ask
+  brainModel: null,  // the model of her own brain (null: the biggest in her sibling's folder)
+  brainContext: 16384, // her own brain's window, in tokens (her tools alone take ~4.5k of it): follows chatMemory
+  chatIdle: 60,
+  chatMemory: 20,     // how many of the last messages she has in mind (Mainframe › Settings › Her memory)
+  adultMode: true,    // adult topics, controlled separately from swearing
+  allowSwearing: true, // conversational profanity when it fits
+  brainAdopted: false, // she switched to her sibling's brain once, at the first launch that found it
+  setupSeen: false,  // she showed her setup window and you said later
+  brainDevice: 'auto', // where her own brain thinks: 'auto' (graphics card, the processor if it doesn't fit), 'gpu', 'hybrid', 'cpu'
+  capriData: null,   // where her sibling keeps her brain, ears and voice (null: %LOCALAPPDATA%\\Capri)
+};
+
+let cache = null;
+
+function file() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+function bindingsFile(settings) {
+  const local = process.env.LOCALAPPDATA || (process.env.USERPROFILE && path.join(process.env.USERPROFILE, 'AppData', 'Local')) || '';
+  const root = settings.capriData || process.env.CAPRI_PORTABLE || (local ? path.join(local, 'Capri') : path.join(path.dirname(file()), 'models'));
+  return path.join(root, 'bindings.json');
+}
+function readBindings(settings) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(bindingsFile(settings), 'utf8'));
+    return { shortcuts: saved.shortcuts && typeof saved.shortcuts === 'object' ? saved.shortcuts : {}, quickBinds: Array.isArray(saved.quickBinds) ? saved.quickBinds : [] };
+  } catch { return null; }
+}
+function legacyBindings(settings) {
+  const own = { shortcuts: settings.shortcuts || {}, quickBinds: settings.quickBinds || [] };
+  if (Object.keys(own.shortcuts).length || own.quickBinds.length) return own;
+  if (!process.env.CAPRI_PORTABLE || !process.env.APPDATA) return own;
+  try {
+    const previous = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA, 'capri-desktop', 'config.json'), 'utf8'));
+    return { shortcuts: previous.shortcuts || {}, quickBinds: previous.quickBinds || [] };
+  } catch { return own; }
+}
+function writeBindings(settings) {
+  const target = bindingsFile(settings);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const temporary = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify({ shortcuts: settings.shortcuts || {}, quickBinds: settings.quickBinds || [] }, null, 2));
+  fs.renameSync(temporary, target);
+}
+function ensureBindings() {
+  const settings = load();
+  if (readBindings(settings)) return bindingsFile(settings);
+  writeBindings(settings);
+  return bindingsFile(settings);
+}
+
+function load(fresh = false) {
+  if (cache && !fresh) return cache;
+  try {
+    cache = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}
+    const bindings = readBindings(cache);
+    const old = legacyBindings(cache);
+    if (bindings) {
+      const empty = !Object.keys(bindings.shortcuts).length && !bindings.quickBinds.length;
+      Object.assign(cache, empty ? old : bindings);
+      if (empty && (Object.keys(old.shortcuts).length || old.quickBinds.length)) writeBindings(cache);
+    } else if (Object.keys(old.shortcuts).length || old.quickBinds.length) {
+      Object.assign(cache, old);
+      try { writeBindings(cache); } catch (err) { console.error('[capri] could not migrate bindings:', err.message); }
+    }
+    if (cache.provider === 'openclaw') cache = { ...cache, provider: 'capri', chatModel: cache.chatModel === 'openclaw' ? null : cache.chatModel };
+    // Defaults fill missing keys; preserve explicitly saved content preferences.
+    // v0.6: her calm red windows become the default once (any other style can be picked again after)
+    if (!cache.ui6) cache = { ...cache, ui6: true };
+    if (cache.theme !== 'nightcity') cache = { ...cache, theme: 'nightcity' }; // (v97) one look: Night City
+    // v0.6.3: 8k was too small with her tools (she forgot the start of a conversation): 16k, once
+    // v0.6.5: DeepSeek and Mistral left her list (slower, no eyes): back to her own brain
+    if (cache.provider === 'mistral') cache = { ...cache, provider: 'capri', chatModel: null };
+    // Preserve saved false as well as true; migration must not change permissions.
+    if (!cache.ctx16) cache = { ...cache, brainContext: Math.max(16384, Number(cache.brainContext) || 0), ctx16: true };
+  } catch {
+    cache = { ...DEFAULTS };
+  }
+  return cache;
+}
+
+function save(patch) {
+  const previous = load();
+  cache = { ...previous, ...patch };
+  try {
+    let separated = Boolean(readBindings(cache));
+    if ('shortcuts' in patch || 'quickBinds' in patch || 'capriData' in patch) { writeBindings(cache); separated = true; }
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    const { shortcuts, quickBinds, ...general } = cache;
+    const temporary = `${file()}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(separated ? general : cache, null, 2));
+    fs.renameSync(temporary, file());
+  } catch (err) {
+    console.error('[capri] could not save config:', err.message);
+    cache = previous;
+    throw new Error(`Could not save settings: ${err.message}`, { cause: err });
+  }
+  return cache;
+}
+
+module.exports = { load, save, file, bindingsFile, ensureBindings, DEFAULTS };

@@ -1,0 +1,173 @@
+/* Her Mainframe and setup windows: near-black with a faint wine glow, and one colour, her red. Plain readable type
+   (Segoe UI), rounded controls, quiet section titles. The open-glitch is now a short fade. */
+@font-face { font-family: 'Share Tech Mono'; src: url('../../../assets/fonts/ShareTechMono-Regular.ttf') format('truetype'); }
+/* Russian: Share Tech Mono has no Cyrillic, JetBrains Mono's stands in */
+@font-face { font-family: 'Capri Mono'; src: url('../../../assets/fonts/ShareTechMono-Regular.ttf') format('truetype'); unicode-range: U+0000-03FF, U+2000-206F, U+2190-21FF, U+2200-22FF; }
+@font-face { font-family: 'Capri Mono'; src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0400-04FF; font-weight: 400; }
+@font-face { font-family: 'Capri Mono'; src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-600-normal.woff2') format('woff2'); unicode-range: U+0400-04FF; font-weight: 700; }
+
+:root {
+  color-scheme: dark;
+  /* one family of colours: near-black, and her red (was cyan and yellow) */
+  --ground: #121014; --glow: #2a1015; --field: #1c171b; --hover: #241c21; --pressed: #2e2027;
+  --edge: #3a252b; --brim: #5a2a33; --hot: #e5383b; --rose: #ff5a5f; --lit: #ff6b6f;
+  --rule: #3a252b; --cyan: #ff5a5f; --deep: #1c1418; --deep-edge: #4a2a31; --on-ink: #fff;
+  --white: #f2ebed; --faint: #9a8a90; --yellow: #ff7a7e; --bad: #ff6a70; --good: #6fd39a;
+  --well: #18131a; --well-edge: #34262c;
+  --mono: 'Capri Mono', 'Share Tech Mono', 'JetBrains Mono', Consolas, monospace;
+  --ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font: var(--ui);
+}
+
+* { box-sizing: border-box; }
+html { background: transparent; height: 100%; }
+body { margin: 0; height: 100%; background: transparent; color: var(--white); font: 13px/1.45 var(--ui); overflow: hidden; }
+
+/* the window: a thin cyan rim, slightly rounded, the wine glow at the top */
+.frame {
+  position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--rule); border-radius: 10px;
+  background: linear-gradient(var(--glow), transparent 90px), var(--ground);
+  
+}
+.frame > * { position: relative; }
+
+/* title bar: MAINFRAME, the Settings pill, the version, close */
+.bar-top { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px 22px; -webkit-app-region: drag; }
+.bar-top h1 { margin: 0; font: 700 18px/1 var(--ui); letter-spacing: .12em; color: var(--white); white-space: nowrap; }
+.bar-top h1::first-letter { color: var(--hot); }
+.bar-top .pill, .pill {
+  -webkit-app-region: no-drag; padding: 3px 16px; border: 1px solid var(--deep-edge); border-radius: 12px; background: var(--deep);
+  color: var(--cyan); font: 12px var(--ui); cursor: pointer;
+}
+.bar-top .pill:hover { border-color: var(--cyan); }
+.bar-top .ver { margin-left: auto; color: var(--faint); font: 12px var(--mono); }
+.bar-top .x { -webkit-app-region: no-drag; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--faint); font-size: 15px; display: grid; place-items: center; }
+.bar-top .x:hover { color: var(--white); background: none; }
+
+/* the tabs under the title: Mainframe, Settings, Reminders */
+.tabs { display: flex; gap: 6px; padding: 0 16px 8px 20px; }
+.tabs button {
+  flex: 1; padding: 5px 4px; border: 1px solid var(--deep-edge); border-radius: 12px; background: var(--deep);
+  color: var(--faint); font: 600 12px var(--ui); cursor: pointer; white-space: nowrap;
+}
+.tabs button:hover { color: var(--cyan); border-color: var(--cyan); }
+.tabs button.on { color: #fff; border-color: var(--hot); background: var(--hot); }
+.tabs b { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--hot); color: #fff; font-weight: 700; }
+
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 16px 10px 14px; scrollbar-width: thin; scrollbar-color: #2a2030 transparent; }
+main::-webkit-scrollbar { width: 6px; } main::-webkit-scrollbar-thumb { background: #2a2030; border-radius: 3px; }
+
+/* a section: the red rule down its left, its yellow title */
+section, details, .group { position: relative; margin: 6px 0 16px; padding: 2px 0 6px 16px; border: 0; background: none; }
+section::before, .group::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 2px; background: var(--brim); border-radius: 1px; }
+h2, summary { margin: 0 0 8px; font: 700 12px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--yellow); }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+h3 { margin: 12px 0 5px; font: 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+
+.row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+.split { justify-content: space-between; }
+.hint, .sub { margin: 4px 0 6px; color: var(--faint); font-size: 12px; white-space: pre-line; }
+.hint a { color: var(--cyan); }
+.status { min-height: 1.3em; margin: 4px 0 0; font-size: 12px; color: var(--faint); }
+.status.bad { color: var(--bad); } .status.good { color: var(--good); }
+.warn { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--brim); border-radius: 8px; background: #2a1015; font-size: 12px; }
+
+/* buttons: rounded, a teal edge, white words; the one to press brighter */
+button {
+  appearance: none; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: var(--white);
+  font: 600 12.5px var(--ui); cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: #6a3a42; background: var(--hover); }
+button:active:not(:disabled) { background: var(--pressed); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary, button.hot { border-color: var(--hot); color: #fff; background: var(--hot); }
+button.primary:hover:not(:disabled), button.hot:hover:not(:disabled) { border-color: var(--rose); background: var(--rose); }
+button.danger { color: var(--bad); border-color: #5a2830; background: transparent; }
+button.danger:hover:not(:disabled) { border-color: var(--bad); background: #22101a; }
+button.ok { border-color: #24503a; color: var(--good); opacity: 1; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+
+select, input[type='text'], input[type='password'], input[type='datetime-local'] {
+  min-width: 0; padding: 6px 10px; border: 1px solid var(--well-edge); border-radius: 7px; background: var(--well); color: var(--white);
+  font: 12.5px var(--ui); color-scheme: dark;
+}
+select { flex: 1; cursor: pointer; }
+input[type='text'], input[type='password'] { flex: 1; }
+select:focus, input:focus { outline: 1px solid var(--hot); outline-offset: 0; }
+input[type='range'] { flex: 1; accent-color: var(--hot); }
+input[type='checkbox'] { accent-color: var(--hot); width: 16px; height: 16px; }
+output { min-width: 44px; text-align: right; color: var(--faint); font: 12px var(--ui); }
+
+/* radio lines, as in her Mainframe: ring · NAME · note · (button or a yellow word) */
+.radios { display: grid; gap: 2px; margin: 6px 0; }
+.radio { display: grid; grid-template-columns: 16px auto 1fr auto; align-items: center; gap: 0 10px; padding: 3px 2px; border-radius: 3px; cursor: pointer; }
+.radio:hover { background: #ffffff08; }
+.radio i { width: 12px; height: 12px; border: 1px solid #6a5a66; border-radius: 50%; justify-self: center; }
+.radio b { font: 600 13px var(--ui); color: var(--white); }
+.radio small { color: var(--faint); font: 12px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radio em { font-style: normal; color: var(--yellow); font-size: 12px; }
+.radio button { padding: 3px 10px; font-size: 12px; }
+.radio.on i { border: 4px solid var(--hot); background: #fff; }
+.radio.on b { color: #fff; }
+.radio.on { background: #ffffff07; }
+
+/* a switch line: name, note, a check */
+.switch { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 4px 0; cursor: pointer; }
+.switch b { font: 600 13px var(--ui); color: var(--white); }
+.switch small { grid-column: 1; color: var(--faint); font-size: 11.5px; }
+.switch input { grid-row: 1 / span 2; grid-column: 2; }
+
+/* name · control rows */
+.field { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; margin: 6px 0; }
+.field > span { color: var(--white); font-size: 12.5px; }
+
+/* the setup window's rows */
+.item { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; align-items: center; padding: 8px 0; border-top: 1px solid #1c1622; }
+.item:first-of-type { border-top: 0; }
+.item b { font-weight: 700; }
+.item small { grid-column: 1; color: var(--faint); font-size: 12px; }
+.item .tag { margin-left: 8px; padding: 0 6px; font-size: 11px; letter-spacing: .03em; border: 1px solid var(--deep-edge); border-radius: 8px; color: var(--cyan); }
+.item button { grid-row: 1 / span 2; grid-column: 2; min-width: 100px; }
+.bar { grid-column: 1 / -1; height: 3px; background: var(--field); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--hot); transition: width 200ms; }
+
+/* ---- the glitch her panels come in with. It stays inside her frame: her rim never
+   move or blur; only what's inside flickers, tears into slices and splits red/cyan, and a thin scan line runs down. ---- */
+
+@keyframes glitch-on { 0% { opacity: 0; } 6% { opacity: 1; } 10% { opacity: .35; } 16% { opacity: 1; } 24% { opacity: .7; } 30%, 100% { opacity: 1; } }
+@keyframes glitch-slice {
+  0%   { clip-path: inset(0 0 100% 0); transform: none; text-shadow: none; }
+  8%   { clip-path: inset(0 0 78% 0); transform: translateX(-6px); text-shadow: -2px 0 var(--hot), 2px 0 var(--cyan); }
+  16%  { clip-path: inset(30% 0 40% 0); transform: translateX(5px); text-shadow: 2px 0 var(--hot), -2px 0 var(--cyan); }
+  26%  { clip-path: inset(0 0 45% 0); transform: translateX(-3px); text-shadow: -1px 0 var(--hot), 1px 0 var(--cyan); }
+  36%  { clip-path: inset(55% 0 0 0); transform: translateX(3px); text-shadow: 1px 0 var(--hot), -1px 0 var(--cyan); }
+  46%  { clip-path: inset(0 0 0 0); transform: translateX(-1px); text-shadow: -1px 0 var(--hot), 1px 0 var(--cyan); }
+  56%, 100% { clip-path: inset(0 0 0 0); transform: none; text-shadow: none; }
+}
+@keyframes glitch-scan { 0% { top: 0; opacity: 1; } 85% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+@keyframes glitch-flick {
+  0% { opacity: .3; transform: translateX(-3px); text-shadow: -1px 0 var(--hot), 1px 0 var(--cyan); }
+  40% { opacity: 1; transform: translateX(2px); }
+  70%, 100% { opacity: 1; transform: none; text-shadow: none; }
+}
+@keyframes glitch-title {
+  0%, 94%, 100% { text-shadow: none; }
+  95% { text-shadow: -2px 0 var(--hot), 2px 0 var(--cyan); }
+  97% { text-shadow: 2px 0 var(--hot), -2px 0 var(--cyan); }
+}
+
+.frame.glitch > :not(.scan) { animation: calm-on .18s ease-out both; }
+@keyframes calm-on { from { opacity: 0; } to { opacity: 1; } }
+
+.frame.glitch .tabs { animation-delay: .04s; } .frame.glitch main { animation-delay: .08s; } .frame.glitch .foot { animation-delay: .12s; }
+.scan { position: absolute; left: 1px; right: 1px; top: 0; height: 2px; z-index: 4; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--hot) 20%, var(--rose) 50%, var(--hot) 80%, transparent); box-shadow: 0 0 8px var(--hot); }
+
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  .frame.glitch > *, .frame.flick main, .bar-top h1 { animation: none !important; }
+}

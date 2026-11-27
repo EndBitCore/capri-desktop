@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="capri">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' data: blob:">
   <title>Capri // CONVERT</title>
   <link rel="stylesheet" href="styles/wheel.css">
   <link rel="stylesheet" href="styles/neon-motion.css">
+  <link rel="stylesheet" href="styles/theme-capri-tokens.css">
+  <link rel="stylesheet" href="styles/theme-capri-overlays.css">
 </head>
 <body>
   <div class="stage" id="stage">
@@ -28,6 +30,7 @@
         <g class="ticks" id="ticks"></g>
         <g id="sectors"></g>
         <g class="core" id="core">
+          <polygon class="w-core-poly" points="220,148 282,184 282,256 220,292 158,256 158,184"/>
           <circle class="core-bg" cx="220" cy="220" r="66"/>
           <circle class="core-ring" cx="220" cy="220" r="66"/>
           <circle class="core-signal" cx="220" cy="220" r="62"/>

@@ -58,17 +58,17 @@ app.whenReady().then(async()=>{
  const categories=await js(`Array.from(document.querySelectorAll('#settings-sections button')).map(b=>b.querySelector('b').textContent)`);
  for(const name of categories){await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent===${JSON.stringify(name)}).click()`);await wait(40);assert(await js(`document.documentElement.scrollWidth<=innerWidth`),name);const missing=await js(`Array.from(document.querySelectorAll('.settings-content section:not([hidden]) input[type=range]')).filter(e=>!e.closest('.native-range')).length`);assert.equal(missing,0,name);}
  const pick=async name=>{await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent.includes(${JSON.stringify(name)})).click()`);await wait(80);};
- await pick('Действия');await js(`Array.from(document.querySelectorAll('#hands .switch')).find(e=>e.textContent.includes('Поиск в личном браузере')).click()`);await wait(80);assert.equal(state.more.browserOnlySearch,true);
+ await pick('Экран и руки');await js(`Array.from(document.querySelectorAll('#hands .switch')).find(e=>e.textContent.includes('Поиск в личном браузере')).click()`);await wait(80);assert.equal(state.more.browserOnlySearch,true);
  await pick('Клавиши');
  for(let i=0;i<7;i++){await js(`Array.from(document.querySelectorAll('#m-keys button')).find(b=>b.textContent.includes('Добавить бинд')).click()`);await wait(60);}
  assert.equal(await js(`document.querySelectorAll('.quick-bind').length`),7);
  await js(`window.row=document.querySelector('.quick-bind');window.kind=row.querySelector('select');kind.value='action';kind.dispatchEvent(new Event('change'))`);await wait(80);assert.equal(state.more.quickBinds[0].value,'browser');
  await js(`document.querySelector('.quick-bind button[title="Удалить бинд"]').click()`);await wait(80);assert.equal(state.more.quickBinds.length,6);
  await fs.promises.writeFile(path.join(temp,'bindings.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
- await pick('Поведение');await fs.promises.writeFile(path.join(temp,'behaviour.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await pick('Капри и облик');await fs.promises.writeFile(path.join(temp,'behaviour.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
  const before=await js(`Array.from(document.querySelectorAll('#m-habits .switch')).find(e=>e.textContent.includes('Музыкальный мини-плеер')).querySelector('input').checked`);
  await js(`Array.from(document.querySelectorAll('#m-habits .switch')).find(e=>e.textContent.includes('Музыкальный мини-плеер')).click()`);await wait(80);assert.equal(state.more.browserMiniPlayer,!before);
- await pick('Слух');const disabled=await js(`document.querySelector('.settings-content input[data-key=micBoost]')===null`);
+ await pick('Голос и слух');const disabled=await js(`document.querySelector('.settings-content input[data-key=micBoost]')===null`);
  if(!disabled){await js(`window.range=document.querySelector('.settings-content input[data-key=micBoost]');window.valueBefore=Number(range.value);range.closest('.native-range').querySelector('button:last-child').click()`);await wait(80);assert(await js(`Number(document.querySelector('.settings-content input[data-key=micBoost]').value)>valueBefore`));}
  await fs.promises.writeFile(path.join(temp,'hearing.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());win.setSize(720,850);await wait(150);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));await fs.promises.writeFile(path.join(temp,'narrow.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
  assert.deepEqual(errors,[]);win.destroy();console.log('Native settings passed: all categories, shared ranges, switches, saved values and narrow layout. Screenshots: '+temp);app.quit();

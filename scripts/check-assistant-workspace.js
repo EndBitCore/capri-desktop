@@ -31,6 +31,7 @@ const history = [
 ipcMain.handle('mf:state', () => state);
 ipcMain.handle('mf:act', (_event, action, arg) => {
   if (action === 'set') {state.more[arg.key] = arg.value;if(arg.key==='micBoost')state.hearing.boost=arg.value;}
+  if (action === 'toggle') state.capri[arg.key] = Boolean(arg.on);
   return { ok: true, state };
 });
 for (const [channel, value] of Object.entries({
@@ -59,18 +60,52 @@ app.whenReady().then(async()=>{
  const go=async page=>{for(let i=0;i<8;i++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="${page}"]'))`)){await click(`#tabs button[data-page="${page}"]`);return;}await click('#tabs .next');}throw Error('Page not found '+page);};
  const shot=async name=>fs.promises.writeFile(path.join(temp,name+'.png'),(await win.webContents.capturePage()).toPNG());
  await wait(850);await go('settings');
- // Actual drag scroll, with a button as the starting point: release must not activate it.
- const nav=await rect('#settings-sections');
- await drag(nav.x+nav.width*.8,nav.y+16,nav.x+nav.width*.3,nav.y+16);
- assert(await js(`document.querySelector('#settings-sections').scrollLeft>5`));
+ // Persistent 2-column icon sidebar matching design/capri 6 groups + Все настройки.
+ const navGroups=await js(`Array.from(document.querySelectorAll('#settings-sections button.settings-nav-btn')).map(b=>({group:b.dataset.group,label:b.querySelector('b')?.textContent,hasSvg:Boolean(b.querySelector('.settings-nav-ico svg'))}))`);
+ assert.deepEqual(navGroups.map(g=>g.group),['all','brain','voice','screen','look','ext','sys']);
+ assert(navGroups.every(g=>g.hasSvg),'Every settings group button must render an SVG icon');
  assert.equal(await js(`document.querySelector('.settings-content section:not([hidden])').dataset.cat`),'brain');
- assert.equal(await js(`getSelection().toString()`),'');
- await click('#settings-sidebar-toggle');
- assert.equal(await js(`document.querySelector('#settings-sidebar-toggle').getAttribute('aria-expanded')`),'true');
  assert(await js(`(()=>{const n=document.querySelector('#settings-sections').getBoundingClientRect(),c=document.querySelector('.settings-content').getBoundingClientRect();return c.left>n.right})()`));
- await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Слух')).click()`);await wait(250);
- await shot('settings-sidebar');win.setSize(720,850);await wait(100);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));win.setSize(1120,880);await wait(100);
- await click('#settings-sidebar-toggle');
+ await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Голос и слух')).click()`);await wait(250);
+ assert.equal(await js(`document.querySelector('[data-cat="hear"]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="voice"]').hidden`),false);
+ await shot('settings-sidebar');win.setSize(720,850);await wait(120);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));win.setSize(1120,880);await wait(120);
+ // Vertical <-> Horizontal layout toggle + Pip-Boy 2-tier sorting hierarchy in Cyberpunk style.
+ await click('#settings-layout-toggle');
+ assert.equal(await js(`document.querySelector('.page[data-page="settings"]').dataset.settingsLayout`),'horizontal');
+ assert.equal(await js(`getComputedStyle(document.getElementById('settings-sections')).display`),'none');
+ assert.equal(await js(`getComputedStyle(document.getElementById('settings-h-primary')).display`),'flex');
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-primary button')).map(b=>b.textContent.trim())`),['Система','Капри','Действия','Данные']);
+ await click('#settings-h-primary button[data-primary="system"]');
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Мозг','LLM','Экран','Клавиши']);
+ await click('#settings-h-secondary button[data-sub="llm"]');
+ assert.equal(await js(`document.querySelector('[data-llm-controls]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="brain"]').hidden`),true);
+ await click('#settings-h-primary button[data-primary="capri"]');
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Облик','Слух','Голос','Поведение','Профиль']);
+ await click('#settings-h-secondary button[data-sub="voice"]');
+ assert.equal(await js(`document.querySelector('[data-cat="voice"]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="hear"]').hidden`),true);
+ await click('#settings-h-primary button[data-primary="system"]');
+ assert.equal(await js(`document.querySelector('#settings-h-secondary button.on').dataset.sub`),'llm');
+ assert.equal(await js(`document.querySelector('[data-llm-controls]').hidden`),false);
+ await click('#settings-h-primary button[data-primary="actions"]');
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Доступ','Скиллы','Плагины']);
+ await click('#settings-h-primary button[data-primary="data"]');
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Загрузки','Все настройки']);
+ await click('#settings-h-secondary button[data-sub="all"]');
+ assert.equal(await js(`document.querySelector('[data-cat="brain"]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="dl"]').hidden`),false);
+ await click('#settings-h-primary button[data-primary="capri"]');
+ await click('#settings-h-secondary button[data-sub="look"]');
+ await shot('settings-horizontal');
+ win.setSize(720,850);win.webContents.invalidate();await wait(260);assert(await js(`document.documentElement.scrollWidth<=innerWidth`),'No horizontal overflow in narrow horizontal settings mode');
+ await shot('settings-horizontal-narrow');
+ win.setSize(1120,880);win.webContents.invalidate();await wait(200);
+ await click('#settings-layout-toggle');
+ assert.equal(await js(`document.querySelector('.page[data-page="settings"]').dataset.settingsLayout`),'vertical');
+ assert.equal(await js(`document.getElementById('settings-sections').hidden`),false);
+ await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Голос и слух')).click()`);await wait(250);
  // A drag on the native settings range changes and saves the real boost value.
  await js(`document.querySelector('.settings-content input[data-key=micBoost]').scrollIntoView({block:'center'})`);await wait(100);
  const boost=await rect('input[data-key=micBoost]');
@@ -78,15 +113,58 @@ app.whenReady().then(async()=>{
  assert(state.hearing.boost>100);const beforeHold=state.hearing.boost;const plus=await rect('input[data-key=micBoost] ~ .native-range-step');const ax=Math.round(plus.x+plus.width/2),ay=Math.round(plus.y+plus.height/2);win.webContents.sendInputEvent({type:'mouseDown',x:ax,y:ay,button:'left',clickCount:1});await wait(680);win.webContents.sendInputEvent({type:'mouseUp',x:ax,y:ay,button:'left',clickCount:1});await wait(100);assert(state.hearing.boost>=beforeHold+50);
  // Upper menu supports a held horizontal gesture as well as normal clicks.
  await js(`document.querySelector('main').scrollTop=0`);const contentBefore=await rect('.settings-content'),sectionTitle=await rect('.settings-content section:not([hidden]) h2');await drag(sectionTitle.x+80,sectionTitle.y+12,sectionTitle.x+80,sectionTitle.y-60);assert.deepEqual(await rect('.settings-content'),contentBefore);assert.equal(await js(`getSelection().toString()`),'');
- const tabs=await rect('#tabs .tab-wheel'),railBefore=await rect('#tabs'),mainBefore=await rect('main'),buttonBefore=await rect('#tabs .tab.on');
- await drag(tabs.x+tabs.width/2,tabs.y+20,tabs.x+tabs.width/2-tabs.width/3*1.1,tabs.y+20,async()=>{
-  assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'settings');
-  assert.deepEqual(await rect('#tabs'),railBefore);assert.deepEqual(await rect('main'),mainBefore);
-  assert((await rect('#tabs .tab.on')).x<buttonBefore.x-20);
-  assert.equal(await js(`getComputedStyle(document.querySelector('#tabs')).transform`),'none');
- });
- assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'timers');assert((await rect('#tabs')).x>120);
- await go('role');const wrap=await rect('#tabs .tab-wheel');await drag(wrap.x+wrap.width/2,wrap.y+20,wrap.x+wrap.width/2-wrap.width/3*1.1,wrap.y+20);assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'main');
+ // Compact single-row topbar with Q/E concave tabs, no top divider, vertical linear gradient, and search modal.
+ assert.equal(await js(`Boolean(document.querySelector('.bar-top #tabs'))`),true);
+ assert.equal(await js(`getComputedStyle(document.querySelector('.bar-top')).borderBottomWidth`),'0px');
+ const frameBg=await js(`getComputedStyle(document.querySelector('.frame')).backgroundImage`);
+ assert(frameBg.includes('linear-gradient(rgb')||frameBg.includes('linear-gradient(180deg'),'Expected vertical linear gradient: '+frameBg);
+ assert(!frameBg.includes('radial-gradient'),'Expected no radial-gradient on .frame: '+frameBg);
+ assert.equal(await js(`document.querySelectorAll('#main-tabs button.tab').length`),6);
+ assert.equal(await js(`document.querySelector('#tabs .key.prev').textContent`),'Q');
+ assert.equal(await js(`document.querySelector('#tabs .key.next').textContent`),'E');
+ assert.equal(await js(`document.querySelector('#tabs').getBoundingClientRect().top<40`),true);
+ const arcCheck=await js(`(()=>{const t=p=>document.querySelector('#main-tabs .tab[data-page="'+p+'"]'),n=e=>parseFloat(e.style.getPropertyValue('--arc-y'))||0,r=e=>parseFloat(e.style.getPropertyValue('--arc-rot'))||0;return {leftY:n(t('main')),midY:n(t('settings')),rightY:n(t('role')),leftRot:r(t('main')),rightRot:r(t('role')),chCount:t('settings').querySelectorAll('.tab-ch').length}})()`);
+ assert(arcCheck.midY>arcCheck.leftY&&arcCheck.midY>arcCheck.rightY,'Center tabs should dip below edge tabs: '+JSON.stringify(arcCheck));
+ assert(arcCheck.leftRot>0&&arcCheck.rightRot<0,'Outer tabs should tilt symmetrically along arc: '+JSON.stringify(arcCheck));
+ assert(arcCheck.chCount>0,'Tab characters should wrap in .tab-ch for curved text');
+ await click('#main-tabs .tab[data-page="timers"]');
+ assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'timers');
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Q'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Q'});await wait(300);
+ assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'settings');
+ await click('#tabs .key.next');
+ assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'timers');
+ await click('#open-search');
+ assert.equal(await js(`document.querySelector('#search-modal').hidden`),false);
+ assert(await js(`document.querySelectorAll('#search-results button').length>0`));
+ await js(`{const inp=document.querySelector('#top-search');inp.value='Микрофон';inp.dispatchEvent(new Event('input'))}`);await wait(80);
+ assert(await js(`document.querySelector('#search-results').textContent.toLowerCase().includes('микрофон')`));
+ await shot('search-modal');
+ win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await wait(120);
+ assert.equal(await js(`document.querySelector('#search-modal').hidden`),true);
+ await click('#open-search');
+ await js(`{const inp=document.querySelector('#top-search');inp.value='Температура';inp.dispatchEvent(new Event('input'))}`);await wait(80);
+ await click('#search-results button');
+ assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'settings');
+ win.setSize(980,820);await wait(200);
+ assert(await js(`document.documentElement.scrollWidth<=innerWidth`),'No overflow at 980x820');
+ await shot('settings-980');
+ await go('role');await click('#tabs .key.next');assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'main');
+ await shot('main-980');
+ const footCheck=await js(`(()=>{const f=document.querySelector('.foot'),fs=getComputedStyle(f),btns=[...document.querySelectorAll('.foot button')];return {bg:fs.backgroundImage,borderTop:fs.borderTopWidth,height:f.getBoundingClientRect().height,hudV:getComputedStyle(document.querySelector('.hud-v')).display,ver:document.querySelector('.foot #ver')?.textContent,ids:btns.map(b=>b.id),heights:btns.map(b=>Math.round(b.getBoundingClientRect().height))}})()`);
+ assert.equal(footCheck.bg,'none','Footer should not render top curved divider');
+ assert.equal(footCheck.borderTop,'0px','Footer should not render top border');
+ assert(footCheck.height<=46,'Footer should be compact, got '+footCheck.height);
+ assert.equal(footCheck.hudV,'none','.hud-v badge should be hidden');
+ assert.equal(footCheck.ver,'v0.9.33');
+ assert.deepEqual(footCheck.ids,['foot-toggle-capri','foot-mute','foot-new-chat','quit']);
+ assert(footCheck.heights.every(h=>h<=30&&Math.abs(h-footCheck.heights[0])<=1),'Footer buttons should share compact uniform height: '+JSON.stringify(footCheck.heights));
+ await click('#foot-toggle-capri');assert.equal(state.capri.visible,false);assert.equal(await js(`document.getElementById('foot-toggle-lbl').textContent`),'Показать Капри');
+ await click('#foot-toggle-capri');assert.equal(state.capri.visible,true);
+ await click('#foot-mute');assert.equal(state.capri.muted,true);assert.equal(await js(`document.getElementById('foot-mute-lbl').textContent`),'Звук выкл');
+ await click('#foot-mute');assert.equal(state.capri.muted,false);
+ await click('#foot-new-chat');await wait(250);assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'chat');
+ await go('main');
+ win.setSize(1120,880);await wait(150);
  await go('chat');await click('#browser-open');await click('#file-search-open');assert.equal(browserOpens,1);assert.equal(explorerOpens,1);assert.equal(await js(`document.querySelectorAll('.chat-heading #c-new-top,.chat-heading #c-forget').length`),0);assert.equal(await js(`document.querySelector('.bar-top h1').textContent`),'PROJECT CAPRICORN');assert(await js(`document.querySelector('#c-send path').getAttribute('d').includes('M12 20V4')`));
  assert.equal(await js(`getComputedStyle(document.querySelector('.chat-brand')).display`),'none');assert.equal(await js(`getComputedStyle(document.querySelector('.msg>b')).display`),'block');
  assert(await js(`document.querySelector('#c-form').closest('.chat-conversation')!==null`));
@@ -99,6 +177,10 @@ app.whenReady().then(async()=>{
  assert.equal(state.more.chatEffort,'max');assert(await js(`new Set(dragValues).size>5`));assert.equal(await js(`document.querySelectorAll('.effort-stops button').length`),5);
  assert.equal(await js(`document.querySelector('#c-effort-range').value`),'4');
  assert(await js(`document.querySelector('#c-send svg').getBoundingClientRect().width>=18`));await shot('chat');
+ const chatFoot=await js(`(()=>{const f=document.querySelector('.foot'),c=document.querySelector('#c-form');return {display:getComputedStyle(f).display,height:f.getBoundingClientRect().height,top:f.getBoundingClientRect().top,formBottom:c.getBoundingClientRect().bottom}})()`);
+ assert.equal(chatFoot.display,'flex','Footer should be visible in chat');
+ assert(chatFoot.height>0,'Footer should have non-zero height in chat');
+ assert(chatFoot.formBottom<=chatFoot.top,'Chat composer must not overlap footer: '+JSON.stringify(chatFoot));
  // Keyboard and pointer both use the same setting, and composer still sends messages.
  await js(`document.querySelector('#c-effort-range').focus()`);
  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Left'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Left'});await wait(150);assert.equal(state.more.chatEffort,'extra');

@@ -2,6 +2,8 @@
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.motion = 'reduced'; } catch { /* fine */ }
 // Her setup window (dlwin.js): what she needs on this PC, and a button for each thing that's missing.
 
+import { applyTheme } from './themes.mjs';
+
 const dl = window.dl;
 const $ = (id) => document.getElementById(id);
 
@@ -141,6 +143,8 @@ async function get(id) {
 
 async function boot() {
   s = await dl.state();
+  applyTheme(s.theme);
+  dl.onChanged?.((d) => { if (d?.theme) applyTheme(d.theme); });
   t = { ...T.en, ...(T[s.lang] || {}) };
   document.documentElement.lang = s.lang;
   document.title = `Capri — ${t.title}`;

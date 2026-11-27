@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
+const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
 const DEFAULTS = {
   chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
@@ -35,7 +36,8 @@ const DEFAULTS = {
   claudeMode: 'default', // Claude Code's permission mode in her chat: 'default' only reads, 'acceptEdits' edits without asking
   claude: true,      // she watches Claude Code (off: she just keeps you company, no word of it)
   rest: 'auto',    // where she rests when nothing's going on: 'corner', or 'taskbar' (sitting on it)
-  theme: 'nightcity', // (v97) her only look now: Night City (the dark red 'capri' theme is gone)    // her windows: 'capri' (calm, dark and red), or 'nightcity' (Cyberpunk 2077's settings look); 'classic' is gone (read as 'capri')
+  theme: DEFAULT_THEME, // 'capri' (default) or 'nightcity'
+  uiThemeV1: true,
   fps: '60',         // (v101) how often she's drawn: '60' (smooth), '30', or 'anime' (on twos and ones, 12/24 fps)
   motion: 'auto',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
   motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
@@ -128,7 +130,8 @@ function ensureBindings() {
 function load(fresh = false) {
   if (cache && !fresh) return cache;
   try {
-    cache = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    cache = { ...DEFAULTS, ...raw };
     if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}
     const bindings = readBindings(cache);
     const old = legacyBindings(cache);
@@ -142,9 +145,9 @@ function load(fresh = false) {
     }
     if (cache.provider === 'openclaw') cache = { ...cache, provider: 'capri', chatModel: cache.chatModel === 'openclaw' ? null : cache.chatModel };
     // Defaults fill missing keys; preserve explicitly saved content preferences.
-    // v0.6: her calm red windows become the default once (any other style can be picked again after)
     if (!cache.ui6) cache = { ...cache, ui6: true };
-    if (cache.theme !== 'nightcity') cache = { ...cache, theme: 'nightcity' }; // (v97) one look: Night City
+    if (!raw.uiThemeV1) cache = { ...cache, theme: DEFAULT_THEME, uiThemeV1: true };
+    cache = { ...cache, theme: resolveTheme(cache.theme) };
     // v0.6.3: 8k was too small with her tools (she forgot the start of a conversation): 16k, once
     // v0.6.5: DeepSeek and Mistral left her list (slower, no eyes): back to her own brain
     if (cache.provider === 'mistral') cache = { ...cache, provider: 'capri', chatModel: null };

@@ -83,9 +83,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp, `${page}.png`), (await win.webContents.capturePage()).toPNG());
   }
   const categories = await js("[...document.querySelectorAll('#settings-sections button')].map(button => button.querySelector('b').textContent.trim())");
-  assert.ok(categories.includes('Скиллы') && categories.includes('Плагины'));
-  assert.equal(categories.at(-1), 'Все настройки');
-  assert.ok(!categories.includes('Роль LLM') && categories.includes('Настройки LLM'));
+  assert.deepEqual(categories, ['Все настройки', 'Мозг и LLM', 'Голос и слух', 'Экран и руки', 'Капри и облик', 'Скиллы и плагины', 'Клавиши и загрузки']);
   assert.equal(await js("document.getElementById('personality')"), null);
   assert.equal(await js("[...document.querySelector('#dialog-style').options].some(o=>o.value==='tsundere') && [...document.querySelector('#dialog-style').options].some(o=>o.value==='yandere')"), true);
   for (const [key, toggle, value] of [['llmTemperature','llmTemperatureOn',125], ['llmRepeatPenalty','llmRepeatOn',40]]) {
@@ -102,9 +100,9 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.getElementById('${key}').matches(':disabled')`), true);
     assert.equal(await js(`document.getElementById('${key}').value`), String(value));
   }
-  await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Экран').click()");
+  await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Экран и руки').click()");
   assert.equal(await js("[...document.querySelectorAll('#watch select')].some(select=>[...select.options].some(option=>option.value==='Heretic') && [...select.options].some(option=>option.textContent.includes('нет mmproj')))"),true);
-  for (const [label, category] of [['Скиллы', 'skills'], ['Плагины', 'plugins'], ['Все настройки', 'all']]) {
+  for (const [label, category] of [['Скиллы и плагины', 'skills'], ['Все настройки', 'all']]) {
     await js(`{ const button=[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === ${JSON.stringify(label)}); button.click(); document.querySelector('main').scrollTop=0; }`);
     await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     await js("document.querySelector('main').scrollTop=0");

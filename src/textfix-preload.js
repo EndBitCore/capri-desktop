@@ -6,6 +6,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (ch) => (fn) => ipcRenderer.on(ch, (_e, d) => fn(d));
 contextBridge.exposeInMainWorld('tf', {
   lang: () => ipcRenderer.invoke('tf:lang'),
+  theme: () => ipcRenderer.invoke('tf:theme'),
+  onTheme: on('tf:theme'),
   mode: (m) => ipcRenderer.send('tf:mode', m),
   close: () => ipcRenderer.send('tf:close'),
   copy: () => ipcRenderer.send('tf:copy'),

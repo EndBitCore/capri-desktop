@@ -76,11 +76,13 @@ export function installWorkspaceGestures(stepPage) {
   circularTabs(document.getElementById('tabs'), stepPage);
   const nav = document.getElementById('settings-sections');
   dragSurface(nav, { axis: 'auto' });
-  nav.addEventListener('wheel', event => {
-    if (nav.scrollWidth <= nav.clientWidth) return;
-    nav.scrollLeft += event.deltaX || event.deltaY;
-    event.preventDefault();
-  }, { passive: false });
+  for (const scroller of [nav, document.getElementById('settings-h-primary'), document.getElementById('settings-h-secondary')].filter(Boolean)) {
+    scroller.addEventListener('wheel', event => {
+      if (scroller.scrollWidth <= scroller.clientWidth) return;
+      scroller.scrollLeft += event.deltaX || event.deltaY;
+      event.preventDefault();
+    }, { passive: false });
+  }
   // Resolve arrows again after each save: their rows are rebuilt from the saved state.
   const arrows = '.native-range-step,.cp-arr,.tabs .key';
   const frame = document.querySelector('.frame');

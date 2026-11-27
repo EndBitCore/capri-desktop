@@ -17,7 +17,20 @@ export class AudioWaveform {
  draw(samples){
   const box=this.canvas.getBoundingClientRect(),dpr=devicePixelRatio||1,width=Math.max(1,box.width),height=Math.max(1,box.height);
   if(this.canvas.width!==Math.round(width*dpr)||this.canvas.height!==Math.round(height*dpr)){this.canvas.width=Math.round(width*dpr);this.canvas.height=Math.round(height*dpr);}
-  const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);ctx.strokeStyle='#5d223c';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
+  const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+  if(document.documentElement.dataset.theme==='capri'){
+   ctx.fillStyle='#07050B';ctx.fillRect(0,0,width,height);
+   ctx.fillStyle='rgba(245,22,87,0.34)';ctx.fillRect(0,height/2-.5,width,1);
+   const bars=Math.max(16,Math.min(48,Math.floor(width/6))),step=Math.max(1,Math.floor(samples.length/bars)),slot=width/bars,bw=Math.max(2,slot-2);
+   for(let i=0;i<bars;i++){
+    const v=Math.min(1,Math.abs(samples[i*step]||0)*2.8);
+    const bh=Math.max(3,v*height*.88);
+    ctx.fillStyle=i%2===0?'#26FF7A':'#F51657';
+    ctx.fillRect(i*slot+1,(height-bh)/2,bw,bh);
+   }
+   return;
+  }
+  ctx.strokeStyle='#5d223c';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,height/2);ctx.lineTo(width,height/2);ctx.stroke();
   ctx.strokeStyle='#ed5a8f';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<samples.length;i++){const x=i/(samples.length-1)*width,y=height/2-Math.max(-1,Math.min(1,samples[i]*2.4))*height*.47;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
  }
  stop(){this.level=0;++this.generation;cancelAnimationFrame(this.raf);this.stream?.getTracks().forEach(track=>track.stop());this.source?.disconnect();this.context?.close().catch(()=>{});this.stream=null;this.context=null;this.draw(new Float32Array(256));this.canvas.dataset.audioState='stopped';}

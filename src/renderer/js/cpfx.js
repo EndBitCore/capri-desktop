@@ -223,10 +223,11 @@ export const sfx = new Sfx();
 
 const GLYPHS = 'ABCDEFGHJKLMNPRSTUVXYZ0123456789#$%&@<>/\\[]{}=+*?ЖЯФЭЮБДЛИ';
 const decoding = new WeakMap();
+const isCapriTheme = () => document.documentElement.dataset.theme === 'capri';
 
 // Its words come out of noise, left to right, a few glyphs flickering ahead of them.
 export function decode(el, { dur = 420, delay = 0 } = {}) {
-  if (!el || calm()) return;
+  if (!el || calm() || isCapriTheme()) return;
   const prev = decoding.get(el);
   const final = prev && el.textContent === prev.wrote ? prev.final : el.textContent;
   if (!final.trim()) return;
@@ -262,7 +263,7 @@ const ROWS = 'section > h2, section > h3, .field, .switch, .radio, .row, .cp-ran
 
 // The rows of `page` come in one after another: a flicker, a small slide, settling smoothly; its headings decode.
 export function rise(page, { step = 26, max = 22 } = {}) {
-  if (!page || calm()) return;
+  if (!page || calm() || isCapriTheme()) return;
   const rows = [...page.querySelectorAll(ROWS)].filter((r) => r.offsetParent !== null && !r.closest('.cp-rise-skip'));
   rows.forEach((r, i) => {
     r.classList.remove('cp-rise');
@@ -287,7 +288,7 @@ export const glitches = { on: true, set(on) { this.on = on; schedule(); } };
 // A burst of the screen failing: a few bands of it torn sideways and inverted, the colours split, a lag of a
 // frame or two, and its crackle.
 export function burst(power = 1) {
-  if (!frameEl || calm()) return;
+  if (!frameEl || calm() || isCapriTheme()) return;
   const layer = frameEl.querySelector('.cp-noise');
   const bands = [];
   const n = Math.round(rnd(2, 5) * power);
@@ -311,11 +312,30 @@ const pickOne = (l) => l[Math.floor(Math.random() * l.length)];
 
 function schedule() {
   clearTimeout(glitchTimer);
-  if (!glitches.on || calm() || document.hidden) return;
+  if (!glitches.on || calm() || isCapriTheme() || document.hidden) return;
   glitchTimer = setTimeout(() => {
-    if (!document.hidden && document.hasFocus()) burst(Math.random() < 0.2 ? 1.6 : 1);
+    if (!document.hidden && document.hasFocus() && !isCapriTheme()) burst(Math.random() < 0.2 ? 1.6 : 1);
     schedule();
   }, rnd(5000, 12000));
+}
+
+export function capriStrike(hostEl = frameEl) {
+  if (!hostEl || calm()) return;
+  const fx = document.createElement('div');
+  fx.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:20;';
+  const slash = document.createElement('i');
+  slash.style.cssText = 'position:absolute;left:-10%;right:-10%;top:46%;height:3px;background:linear-gradient(90deg,transparent,#26FF7A,#F51657,transparent);box-shadow:0 0 18px #F51657;animation:capri-strike-slash 380ms cubic-bezier(.16,1,.3,1) forwards;';
+  fx.append(slash);
+  for (let i = 0; i < 6; i++) {
+    const sh = document.createElement('i');
+    const sx = ((i % 2 ? 1 : -1) * (18 + i * 9)) + 'px';
+    const sy = ((i % 3 - 1) * (14 + i * 6)) + 'px';
+    const sr = ((i - 2.5) * 28) + 'deg';
+    sh.style.cssText = `position:absolute;left:${38 + i * 4}%;top:${42 + (i % 3) * 6}%;width:8px;height:4px;background:${i % 2 ? '#26FF7A' : '#F51657'};--sx:${sx};--sy:${sy};--sr:${sr};animation:capri-shard-pop 420ms cubic-bezier(.16,1,.3,1) forwards;`;
+    fx.append(sh);
+  }
+  hostEl.append(fx);
+  setTimeout(() => fx.remove(), 460);
 }
 
 // The window opening: it snaps open from a line across its middle (in jerks, then smoothly), a scan runs down, the
@@ -334,6 +354,11 @@ export function boot(page,playSound=()=>sfx.open()) {
   frameEl.classList.remove('cp-pre'); // (v102) folded away until now (mainframe.html / shut)
   playSound();
   if (calm()) return;
+  if (isCapriTheme()) {
+    capriStrike(frameEl);
+    setTimeout(() => rise(page, { step: 22 }), 80);
+    return;
+  }
   frameEl.classList.remove('cp-boot', 'cp-closing');
   void frameEl.offsetWidth;
   frameEl.classList.add('cp-boot');quantize();
@@ -455,7 +480,7 @@ function enhanceRange(input) {
 // the bar of a range: filled up to its value
 function fillRange(r) {
   const min = Number(r.min || 0), max = Number(r.max || 100);
-  const box=r.closest('.native-range');if(box){const source=r.closest('.field')?.querySelector('output:not(.native-range-value)');box.querySelector('output').textContent=source?.textContent||r.value;box.classList.toggle('is-disabled',r.disabled);box.querySelectorAll('button').forEach(b=>b.disabled=r.disabled);}
+  const box=r.closest('.native-range');if(box){const source=r.closest('.field, fieldset')?.querySelector('output:not(.native-range-value)');box.querySelector('output').textContent=source?.textContent||r.value;box.classList.toggle('is-disabled',r.disabled);box.querySelectorAll('button').forEach(b=>b.disabled=r.disabled);}
   r.style.setProperty('--fill', `${((Number(r.value) - min) / (max - min || 1)) * 100}%`);
 }
 
@@ -474,7 +499,7 @@ export function enhance(root = document) {
 }
 
 function flick(el, cls) {
-  if (calm()) return;
+  if (calm() || isCapriTheme()) return;
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);

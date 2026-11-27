@@ -1,4 +1,5 @@
 import * as cp from './cpfx.js';
+import { applyTheme } from './themes.mjs';
 import {PlaybackClock} from './playback-clock.mjs';
 import {AudioWaveform} from './audio-waveform.mjs';
 import {icon,applyIcons} from './icons.js';
@@ -9,7 +10,7 @@ window.__startSpectrum=async()=>{await waveform.start();host.window($('waveform'
 host.onHidden?.(()=>{waveform.stop();cancelAnimationFrame(paintFrame);paintFrame=0;});
 window.addEventListener('pagehide',()=>waveform.stop());
 const clock=n=>Number.isFinite(n)?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00';
-async function configure(){const settings=await host.settings();cp.setMotion(settings.motion);cp.setFps(settings.fps||'60');configureWindowEffects(settings);}
+async function configure(){const settings=await host.settings();applyTheme(settings.theme);cp.setMotion(settings.motion);cp.setFps(settings.fps||'60');configureWindowEffects(settings);}
 let mediaState={},paintFrame=0;const timeline=new PlaybackClock();
 const dragging=new Set(),pending=new Map(),sending=new Set(),optimistic=new Map(),lastSent=new Map();
 async function action(name,value){try{const result=await host.action(name,value);$('status').textContent=result.ok?'RX.ONLINE · ПРОБЕЛ: ПАУЗА · ESC: ЗАКРЫТЬ':result.error;return result;}catch(error){$('status').textContent=error.message;}}

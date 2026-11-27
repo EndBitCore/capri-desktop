@@ -8,13 +8,15 @@ const { BrowserWindow, ipcMain, shell } = require('electron');
 const config = require('./config');
 const downloads = require('./downloads');
 const sibling = require('./sibling');
+const { resolveTheme } = require('./themes');
 
 let win = null;
 let inUse = () => []; // the ids she's using right now (main.js): her brain and her ears
 
 function state(resolveLang) {
   const used = inUse();
-  return { lang: resolveLang(config.load().lang), items: downloads.list().map((i) => ({ ...i, inUse: used.includes(i.id) })), root: sibling.root(), provider: config.load().provider };
+  const cfg = config.load();
+  return { lang: resolveLang(cfg.lang), theme: resolveTheme(cfg.theme), items: downloads.list().map((i) => ({ ...i, inUse: used.includes(i.id) })), root: sibling.root(), provider: cfg.provider };
 }
 
 /** A download going on elsewhere (her own setup at launch): the window shows it too. */
@@ -70,4 +72,8 @@ function open() {
   win.on('closed', () => { win = null; });
 }
 
-module.exports = { register, open, progress };
+function changed() {
+  if (win && !win.isDestroyed()) win.webContents.send('dl:changed', { theme: resolveTheme(config.load().theme) });
+}
+
+module.exports = { register, open, progress, changed };

@@ -2,13 +2,16 @@
 const path = require('node:path');
 const { BrowserWindow, ipcMain, nativeImage } = require('electron');
 const convert = require('./convert');
+const config = require('./config');
+const { resolveTheme, themeBg } = require('./themes');
 
 async function choose(file) {
   const preview = nativeImage.createFromPath(file);
   if (preview.isEmpty()) throw new Error('Не удалось открыть изображение для обрезки');
+  const theme = resolveTheme(config.load().theme);
   const win = new BrowserWindow({
     width: 900, height: 700, minWidth: 600, minHeight: 450, show: false, title: 'Capri // Обрезать',
-    backgroundColor: '#10090d', alwaysOnTop: true,
+    backgroundColor: themeBg(theme, '#10090d'), alwaysOnTop: true,
     webPreferences: { preload: path.join(__dirname, '..', 'crop-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   return new Promise((resolve, reject) => {
@@ -21,7 +24,11 @@ async function choose(file) {
     };
     ipcMain.on('crop:reply', reply);
     win.once('closed', () => finish(null));
-    win.webContents.once('did-finish-load', () => { win.webContents.send('crop:image', preview.toDataURL()); win.show(); });
+    win.webContents.once('did-finish-load', () => {
+      win.webContents.send('crop:theme', theme);
+      win.webContents.send('crop:image', preview.toDataURL());
+      win.show();
+    });
     win.loadURL('capri://app/src/renderer/crop.html').catch((err) => { finish(null); reject(err); });
   });
 }

@@ -7,6 +7,7 @@
 
 const path = require('node:path');
 const { BrowserWindow, ipcMain, screen, clipboard } = require('electron');
+const { resolveTheme } = require('./themes');
 
 const KEY = 'Control+Alt+E';
 const W = 440;
@@ -161,7 +162,7 @@ async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat =
     if (fromChat) await deps.focusUser?.();
     const target = await Promise.resolve(deps.pctools.foreground?.()).catch(() => 0); // where the paste goes back to
     await showNear();
-    send('tf:open', { motion: deps.motion?.() });
+    send('tf:open', { motion: deps.motion?.(), theme: resolveTheme(deps.theme?.()) });
     send('tf:reading', {});
     const got = await deps.pctools.grabSelection('', { held });
     if (!got.ok || !got.text?.trim()) {
@@ -248,11 +249,16 @@ function init(d) {
   // her version in place of your selection: the panel goes, your window (still in front, still selected) gets it
   ipcMain.handle('tf:paste', () => paste());
   ipcMain.handle('tf:lang', () => deps.lang());
+  ipcMain.handle('tf:theme', () => resolveTheme(deps.theme?.()));
   ipcMain.handle('tf:motion', () => deps.motion?.() || 'auto');
+}
+
+function changed() {
+  if (win && !win.isDestroyed()) send('tf:theme', resolveTheme(deps?.theme?.()));
 }
 
 function register(globalShortcut, key = KEY) {
   return globalShortcut.register(key, () => { grab().catch((err) => console.log('[capri] textfix:', err.message)); });
 }
 
-module.exports = { init, register, ask, direct, stop, transform, tidy, budget, KEY };
+module.exports = { init, register, changed, ask, direct, stop, transform, tidy, budget, KEY };

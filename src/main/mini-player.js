@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,screen,systemPreferences}=require('electron'),path=require('node:path'),config=require('./config'),handoffBolt=require('./handoff-bolt');
+const {app,BrowserWindow,ipcMain,screen,systemPreferences}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes'),handoffBolt=require('./handoff-bolt');
 let win=null,controller=null,poll=null,closing=false,closeTimer=null,polling=false,quitting=false,from=null,moving=null,target=null,ready=false,requested=false,captureActive=false,captureUntil=0;
 let deferred=false,preparedHandoff=null,readyResolve=null,readyPromise=Promise.resolve(),handoffVersion=0;
 function hide(){++handoffVersion;deferred=false;preparedHandoff?.then(p=>p?.cancel());preparedHandoff=null;requested=false;captureActive=false;captureUntil=0;clearInterval(poll);poll=null;clearInterval(moving);moving=null;clearTimeout(closeTimer);if(win&&!win.isDestroyed()){win.webContents.send('mini-player:hidden');win.hide();if(target)win.setBounds(target);}closing=false;}
@@ -13,7 +13,7 @@ function allowCapture(request,callback){
 }
 function register(callbacks){
  controller=callbacks;const guard=e=>{if(e.sender!==win?.webContents)throw Error('Недоступно');};
- ipcMain.handle('mini-player:state',e=>{guard(e);const c=config.load();return {fps:c.fps,motion:c.motion,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100};});
+ ipcMain.handle('mini-player:state',e=>{guard(e);const c=config.load();return {theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100};});
  ipcMain.handle('mini-player:action',async(e,action,value)=>{guard(e);try{if(action==='restore'){hide();controller.restore();return {ok:true};}if(!['toggle','pause','play','previous','next','seek','volume'].includes(action))throw Error('Неизвестная команда');if(['seek','volume'].includes(action)&&!Number.isFinite(value))throw Error('Некорректное значение');await controller.control(action,value);await push();return {ok:true};}catch(error){return {ok:false,error:error.message};}});
  ipcMain.on('mini-player:window',async(e,action)=>{guard(e);if(action==='closing')closing=true;if(action==='ready'){ready=true;readyResolve?.();show();}if(action==='capture-ready'){captureUntil=0;captureActive=true;}if(action==='capture-failed'){captureUntil=0;captureActive=false;}if(action==='closed')hide();if(action==='pause-close')await pauseAndHide();});
  app.on('before-quit',()=>{quitting=true;closing=true;clearInterval(poll);clearInterval(moving);clearTimeout(closeTimer);});
@@ -34,7 +34,7 @@ function open(options={}){
  if(!controller||config.load().browserMiniPlayer===false)return;++handoffVersion;clearTimeout(closeTimer);const wasClosing=closing;closing=false;requested=true;deferred=options.defer===true;from=options.from||null;if(win&&!win.isDestroyed()){if(wasClosing){win.webContents.send('mini-player:visible');startWave();}if(!deferred&&!win.isVisible())show();return;}
  const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,saved=config.load().miniPlayerSize||{},width=Math.min(Math.max(290,Number(saved.width)||290),area.width-20),height=Math.min(Math.max(178,Number(saved.height)||178),area.height-20);
  target={width,height,x:area.x+area.width-width-12,y:area.y+area.height-height-12};ready=false;readyPromise=new Promise(resolve=>readyResolve=resolve);
- win=new BrowserWindow({...target,show:false,frame:false,resizable:true,minWidth:290,minHeight:178,alwaysOnTop:true,skipTaskbar:true,backgroundColor:'#17090f',title:'Capri · RADIOPORT',webPreferences:{partition:'capri-mini-player',autoplayPolicy:'no-user-gesture-required',preload:path.join(__dirname,'..','mini-player-preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.setMenu(null);
+ win=new BrowserWindow({...target,show:false,frame:false,resizable:true,minWidth:290,minHeight:178,alwaysOnTop:true,skipTaskbar:true,backgroundColor:themeBg(config.load().theme,'#17090f'),title:'Capri · RADIOPORT',webPreferences:{partition:'capri-mini-player',autoplayPolicy:'no-user-gesture-required',preload:path.join(__dirname,'..','mini-player-preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});win.setMenu(null);
  let resizeTimer;win.on('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(win&&!win.isDestroyed()&&win.isVisible()){const bounds=win.getBounds();target={...bounds};config.save({miniPlayerSize:{width:bounds.width,height:bounds.height}});}},250);});
  win.on('move',()=>{if(win&&!win.isDestroyed()&&win.isVisible())target={...win.getBounds()};});
  win.webContents.session.setDisplayMediaRequestHandler(allowCapture);

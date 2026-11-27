@@ -1,4 +1,5 @@
 import { watchCursor } from './cursor-watch.js';
+import { applyTheme as applyUiTheme } from './themes.mjs';
 import { installClickEffect } from './cursor-click.js';
 import { Capri } from './capri.js';
 import { createScreenFollower } from './screen-follow.js';
@@ -125,10 +126,8 @@ async function boot() {
   };
   applyMotion(config.motion);
   reducedMotion.onSystemChange(() => applyMotion(reducedMotion.setting));
-  // her windows: Night City, or her first ones (her menu, classic.css)
-  const applyTheme = (theme) => {
-    document.documentElement.dataset.theme = 'nightcity'; // (v97) her only look ('capri' and 'classic' are gone)
-  };
+  // her windows: Capri (default), Night City, or future registered themes
+  const applyTheme = (theme) => applyUiTheme(theme);
   applyTheme(config.theme);
   // (v101) her frame rate: 60 (default), 30, or the anime way (12/24)
   let applyFps = () => {};

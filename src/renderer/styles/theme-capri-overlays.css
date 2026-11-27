@@ -1,0 +1,875 @@
+/* ==========================================================================
+   Capri Theme — Desktop Overlay, Radioport, Wheel, Textfix, Preview, Setup, Crop
+   1:1 port of design/capri/styles/overlays.css under html[data-theme="capri"].
+   ========================================================================== */
+
+/* Hide wheel hex core when another theme is active */
+.w-core-poly {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   1. Desktop Overlay Panel & Marquee Ticker (index.html)
+   Matches .ov-panel & .ov-ticker from design/capri/styles/overlays.css 1:1.
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] body:has(.panel) {
+  background: transparent !important;
+  font-family: var(--font-ui);
+}
+
+html[data-theme="capri"] .panel {
+  --ink: var(--c-ink);
+  --ink-2: var(--c-slab);
+  --paper: var(--c-paper);
+  --paper-2: var(--c-paper-2);
+  --paper-3: var(--c-muted);
+  --accent: var(--c-green);
+  --frame: var(--c-pink);
+  --echo: var(--c-violet);
+  --cyan: var(--c-green);
+  --yellow: var(--c-pink);
+  --red: var(--c-danger);
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  color: var(--c-paper) !important;
+  width: clamp(336px, 24vw, 430px);
+}
+
+html[data-theme="capri"] .panel.is-chat:not(.is-guide) {
+  --accent: var(--c-green);
+  --frame: var(--c-pink);
+  --echo: var(--c-violet);
+  width: clamp(320px, 24vw, 430px);
+}
+
+html[data-theme="capri"] .panel::before,
+html[data-theme="capri"] .panel::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-theme="capri"] .panel__frame {
+  filter: drop-shadow(5px 5px 0 var(--c-violet)) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel[data-kind="alert"] .panel__frame,
+html[data-theme="capri"] .panel[data-kind="error"] .panel__frame {
+  filter: drop-shadow(5px 5px 0 var(--c-danger)) !important;
+}
+
+html[data-theme="capri"] .panel.is-speaking .panel__frame,
+html[data-theme="capri"] .panel.is-beat .panel__frame {
+  animation: none !important;
+}
+
+html[data-theme="capri"] .panel.is-speaking .panel__convo::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] .panel__plate {
+  position: relative;
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: inset 8px 0 0 var(--c-pink) !important;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%) !important;
+  padding: 16px 18px 16px 22px !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .panel[data-kind="done"] .panel__plate,
+html[data-theme="capri"] .panel[data-kind="remind"] .panel__plate {
+  box-shadow: inset 8px 0 0 var(--c-green) !important;
+}
+
+html[data-theme="capri"] .panel[data-kind="alert"] .panel__plate,
+html[data-theme="capri"] .panel[data-kind="error"] .panel__plate {
+  box-shadow: inset 8px 0 0 var(--c-danger) !important;
+}
+
+html[data-theme="capri"] .panel__plate::before,
+html[data-theme="capri"] .panel__plate::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-theme="capri"] .panel__tail {
+  background: var(--c-ink) !important;
+}
+
+html[data-theme="capri"] .panel:not(.is-mini):not(.is-chat) .panel__plate {
+  display: grid !important;
+  grid-template-columns: 64px minmax(0, 1fr) !important;
+  gap: 14px !important;
+  align-items: start !important;
+}
+
+html[data-theme="capri"] .panel:not(.is-mini):not(.is-chat) .panel__face {
+  display: block !important;
+  width: 64px !important;
+  height: 64px !important;
+  margin: 0 !important;
+  padding: 3px !important;
+  background: var(--c-pink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%) !important;
+  overflow: hidden !important;
+}
+
+html[data-theme="capri"] .panel:not(.is-mini):not(.is-chat) .panel__face .panel__live,
+html[data-theme="capri"] .panel:not(.is-mini):not(.is-chat) .panel__face img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .panel.is-chat .panel__face,
+html[data-theme="capri"] .panel.is-mini .panel__face {
+  display: none !important;
+}
+
+html[data-theme="capri"] .panel.is-chat .panel__plate,
+html[data-theme="capri"] .panel.is-mini .panel__plate {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+
+html[data-theme="capri"] .panel__meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 6px !important;
+  font-family: var(--font-mono) !important;
+}
+
+html[data-theme="capri"] .panel__who {
+  font-family: var(--font-display) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  color: var(--c-pink-hot) !important;
+  text-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel__who::before {
+  content: '' !important;
+}
+
+html[data-theme="capri"] .panel__tag {
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  color: var(--c-muted) !important;
+  margin-left: 0 !important;
+}
+
+html[data-theme="capri"] .panel__tag:not(:empty)::before {
+  content: '' !important;
+}
+
+html[data-theme="capri"] .panel__state {
+  margin-left: auto !important;
+  padding: 3px 10px !important;
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel[data-kind="alert"] .panel__state,
+html[data-theme="capri"] .panel[data-kind="error"] .panel__state {
+  background: var(--c-danger) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .panel__line {
+  font-family: var(--font-ui) !important;
+  font-weight: 600 !important;
+  line-height: 1.38 !important;
+  color: var(--c-paper) !important;
+  text-shadow: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel__quote,
+html[data-theme="capri"] .panel__reply {
+  border-left: 3px solid var(--c-green) !important;
+  color: var(--c-paper-2) !important;
+  font-family: var(--font-mono) !important;
+}
+
+html[data-theme="capri"] .panel__progress {
+  height: 7px !important;
+  margin: 10px 0 2px !important;
+  background: var(--c-void) !important;
+  mask: none !important;
+}
+
+html[data-theme="capri"] .panel__bar {
+  background: linear-gradient(90deg, var(--c-pink), var(--c-green)) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel .panel__meter {
+  background: repeating-linear-gradient(90deg, var(--c-green) 0 2px, transparent 2px 4px) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  filter: none !important;
+}
+
+html[data-theme="capri"] .panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 2px;
+}
+
+html[data-theme="capri"] .panel__action,
+html[data-theme="capri"] .panel button {
+  --btn: var(--c-paper);
+  --notch: transparent;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 8px 14px !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  font-family: var(--font-display) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+  transition: background-color 140ms ease, color 140ms ease !important;
+}
+
+html[data-theme="capri"] .panel__action::before {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-theme="capri"] .panel__action:hover:not(:disabled),
+html[data-theme="capri"] .panel button:hover:not(:disabled) {
+  background: #31234D !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+}
+
+html[data-theme="capri"] .panel__action.is-primary,
+html[data-theme="capri"] .panel .panel__mic[data-state="listening"],
+html[data-theme="capri"] .panel .panel__mic[data-state="hearing"],
+html[data-theme="capri"] .panel .panel__mic[data-state="thinking"],
+html[data-theme="capri"] .panel .panel__dictate[data-on="1"],
+html[data-theme="capri"] .panel .panel__search[data-on="1"],
+html[data-theme="capri"] .panel .panel__web[aria-pressed="true"] {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel__action.is-primary:hover:not(:disabled) {
+  background: var(--c-green-hot) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .panel .panel__chat .panel__send {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .panel .panel__chat .panel__send:hover:not(:disabled) {
+  background: var(--c-pink-hot) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .panel .panel__input {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background: var(--c-slab) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-ui) !important;
+  caret-color: var(--c-green) !important;
+  padding: 8px 12px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .panel .panel__input:focus {
+  background: var(--c-slab-hi) !important;
+  box-shadow: inset 3px 0 0 var(--c-green) !important;
+}
+
+html[data-theme="capri"] .panel .panel__input::placeholder {
+  color: var(--c-muted) !important;
+}
+
+html[data-theme="capri"] .panel__found-tab {
+  background: var(--c-slab) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: var(--c-paper-2) !important;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .panel__found-tab.is-on {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .panel__found-item,
+html[data-theme="capri"] .panel__file {
+  background: var(--c-slab) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: inset 3px 0 0 transparent !important;
+}
+
+html[data-theme="capri"] .panel__found-item:hover {
+  background: var(--c-slab-hi) !important;
+  box-shadow: inset 3px 0 0 var(--c-green) !important;
+}
+
+html[data-theme="capri"] .ticker {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  filter: drop-shadow(3px 3px 0 var(--c-pink)) !important;
+}
+
+html[data-theme="capri"] .ticker__plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px !important;
+  background: var(--c-ink) !important;
+  color: var(--c-paper) !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .ticker__dot {
+  width: 8px !important;
+  height: 8px !important;
+  background: var(--c-green) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+html[data-theme="capri"] .ticker__verb {
+  font-family: var(--font-display) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  color: var(--c-green) !important;
+}
+
+html[data-theme="capri"] .ticker__target {
+  font-family: var(--font-ui) !important;
+  font-size: 13.5px !important;
+  color: var(--c-paper) !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Mini-Player RADIOPORT (mini-player.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] .radio-frame {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 5px 0 var(--c-pink) !important;
+  clip-path: none !important;
+}
+
+html[data-theme="capri"] .radio-frame::before,
+html[data-theme="capri"] .radio-frame::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] .radio-frame header {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  padding-top: 10px !important;
+}
+
+html[data-theme="capri"] .radio-frame header strong {
+  font-family: var(--font-display) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .radio-frame header strong span {
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] .radio-frame .cover {
+  background: var(--c-pink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 3px !important;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .radio-frame #station {
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] .radio-frame #title {
+  font-family: var(--font-display) !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .radio-frame #artist {
+  color: var(--c-paper-2) !important;
+}
+
+html[data-theme="capri"] .radio-frame input[type="range"] {
+  accent-color: var(--c-pink) !important;
+}
+
+html[data-theme="capri"] .radio-frame .controls button {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-slab) !important;
+  color: var(--c-paper) !important;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .radio-frame .controls button:hover {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .radio-frame .controls button#toggle {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .radio-frame #waveform {
+  background: var(--c-void) !important;
+  border-top: 0 !important;
+}
+
+html[data-theme="capri"] .radio-frame #player-menu {
+  background: var(--c-void) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 4px 4px 0 var(--c-pink) !important;
+}
+
+html[data-theme="capri"] .radio-frame #player-menu button:hover {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .radio-frame footer#status {
+  background: var(--c-slab) !important;
+  border-top: 0 !important;
+  color: var(--c-green) !important;
+  font-family: var(--font-mono) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Converter Wheel — Sharp Polygonal Shards (wheel.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] .stage {
+  background: transparent !important;
+}
+
+html[data-theme="capri"] .stage .red-drips,
+html[data-theme="capri"] .stage .crt-overlay,
+html[data-theme="capri"] .stage .glitch-blocks,
+html[data-theme="capri"] .stage .signal-noise,
+html[data-theme="capri"] .stage .ticks,
+html[data-theme="capri"] .stage .hud-tag,
+html[data-theme="capri"] .stage .monitor-state,
+html[data-theme="capri"] .stage .wheel .aura,
+html[data-theme="capri"] .stage .wheel .signal-ring,
+html[data-theme="capri"] .stage .wheel .core-bg,
+html[data-theme="capri"] .stage .wheel .core-ring,
+html[data-theme="capri"] .stage .wheel .core-signal {
+  display: none !important;
+}
+
+html[data-theme="capri"] .stage .wheel .w-core-poly {
+  display: block;
+  fill: var(--c-void);
+  stroke: var(--c-green);
+  stroke-width: 3;
+}
+
+html[data-theme="capri"] .stage .hud-bar,
+html[data-theme="capri"] .stage .control-strip {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 4px 4px 0 var(--c-violet) !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .stage .cap {
+  font-family: var(--font-display) !important;
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] .stage .hud-tag,
+html[data-theme="capri"] .stage .monitor-state {
+  font-family: var(--font-mono) !important;
+  color: var(--c-green) !important;
+}
+
+html[data-theme="capri"] .stage .disc {
+  will-change: auto !important;
+  filter: none !important;
+}
+
+html[data-theme="capri"] .stage .mode-chip {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  box-shadow: none !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .stage .page-dot {
+  border-color: var(--c-green) !important;
+}
+
+html[data-theme="capri"] .stage .page-dot.on {
+  background: var(--c-green) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector path {
+  fill: var(--c-slab) !important;
+  stroke: var(--c-void) !important;
+  stroke-width: 3px !important;
+  filter: none !important;
+  transition: fill 130ms ease !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector text {
+  fill: var(--c-paper) !important;
+  stroke: none !important;
+  font-family: var(--font-display) !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector .sub {
+  fill: var(--c-green) !important;
+  stroke: none !important;
+  font-family: var(--font-mono) !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector.hot path,
+html[data-theme="capri"] .stage .wheel .sector.sel path {
+  fill: var(--c-pink) !important;
+  stroke: var(--c-void) !important;
+  filter: none !important;
+}
+
+html[data-theme="capri"] .stage .wheel .sector.hot text,
+html[data-theme="capri"] .stage .wheel .sector.hot .sub,
+html[data-theme="capri"] .stage .wheel .sector.sel text,
+html[data-theme="capri"] .stage .wheel .sector.sel .sub {
+  fill: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .stage .wheel .progress {
+  stroke: var(--c-green) !important;
+}
+
+html[data-theme="capri"] .stage .wheel .count {
+  font-family: var(--font-display) !important;
+  font-size: 21px !important;
+  font-weight: 700 !important;
+  fill: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .stage .wheel .hint {
+  font-family: var(--font-mono) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  fill: var(--c-green) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. Textfix Popup (textfix.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] #box.box {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%) !important;
+  box-shadow: 5px 5px 0 var(--c-violet), inset 0 5px 0 var(--c-pink) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] #box.box::before,
+html[data-theme="capri"] #box.box::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] #box header.row {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  padding-top: 10px !important;
+}
+
+html[data-theme="capri"] #box .who b {
+  font-family: var(--font-display) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] #box .who small {
+  font-family: var(--font-mono) !important;
+  color: var(--c-green) !important;
+}
+
+html[data-theme="capri"] #box .orig {
+  background: var(--c-slab) !important;
+  border: 0 !important;
+  border-left: 3px solid var(--c-pink) !important;
+  color: var(--c-paper-2) !important;
+}
+
+html[data-theme="capri"] #box .modes button {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-slab) !important;
+  color: var(--c-paper-2) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] #box .modes button.on,
+html[data-theme="capri"] #box .modes button[aria-pressed="true"] {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #box .out {
+  background: var(--c-void) !important;
+  border: 0 !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-ui) !important;
+}
+
+html[data-theme="capri"] #box footer.row button {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] #box footer.row button.hot {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. File Preview (preview.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] .preview-frame {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  box-shadow: inset 0 5px 0 var(--c-pink) !important;
+}
+
+html[data-theme="capri"] .preview-frame::before,
+html[data-theme="capri"] .preview-frame::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] .preview-frame header {
+  background: var(--c-pink) !important;
+  border-bottom: 0 !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .preview-frame header strong,
+html[data-theme="capri"] .preview-frame header strong span {
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="capri"] .preview-frame #close {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: rgba(7, 5, 11, 0.22) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .preview-frame #close:hover {
+  background: var(--c-void) !important;
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] .preview-frame #open {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+}
+
+html[data-theme="capri"] .preview-frame .preview-info {
+  background: var(--c-slab) !important;
+  border-bottom: 0 !important;
+}
+
+html[data-theme="capri"] .preview-frame main#content {
+  background: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .preview-frame footer#status {
+  background: var(--c-slab) !important;
+  border-top: 0 !important;
+  color: var(--c-green) !important;
+  font-family: var(--font-mono) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. Downloads Setup (downloads.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] .dlframe {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 5px 5px 0 var(--c-violet), inset 0 5px 0 var(--c-pink) !important;
+}
+
+html[data-theme="capri"] .dlframe .hud,
+html[data-theme="capri"] .dlframe .scan,
+html[data-theme="capri"] .dlframe::before,
+html[data-theme="capri"] .dlframe::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] .dlframe .bar-top {
+  background: var(--c-pink) !important;
+  border-bottom: 0 !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .dlframe .bar-top h1 {
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+}
+
+html[data-theme="capri"] .dlframe .pill {
+  border: 0 !important;
+  background: var(--c-void) !important;
+  color: var(--c-green) !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme="capri"] .dlframe .item {
+  background: var(--c-slab) !important;
+  border: 0 !important;
+}
+
+html[data-theme="capri"] .dlframe button {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-display) !important;
+}
+
+html[data-theme="capri"] .dlframe button.primary {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  font-weight: 700 !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. Image Crop Tool (crop.html)
+   -------------------------------------------------------------------------- */
+html[data-theme="capri"] body:has(#selection) {
+  background: var(--c-void) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-ui) !important;
+}
+
+html[data-theme="capri"] body:has(#selection) header {
+  background: var(--c-pink) !important;
+  border-bottom: 0 !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+}
+
+html[data-theme="capri"] body:has(#selection) #selection {
+  border: 3px solid var(--c-green) !important;
+  box-shadow: 0 0 0 9999px rgba(7, 5, 11, 0.68) !important;
+}
+
+html[data-theme="capri"] body:has(#selection) footer {
+  background: var(--c-ink) !important;
+  border-top: 0 !important;
+}
+
+html[data-theme="capri"] body:has(#selection) button {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+}
+
+html[data-theme="capri"] body:has(#selection) button:hover,
+html[data-theme="capri"] body:has(#selection) button.active {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] body:has(#selection) #save {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}

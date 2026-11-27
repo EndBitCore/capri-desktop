@@ -2,6 +2,7 @@
 // up), the other things she can do with it, and Paste — her version in place of your selection.
 
 import * as cp from './cpfx.js';
+import { applyTheme } from './themes.mjs';
 
 const tf = window.tf;
 const $ = (id) => document.getElementById(id);
@@ -60,7 +61,9 @@ function modes() {
 const ready = (on) => { $('paste').disabled = !on; $('copy').disabled = !on; };
 
 async function start() {
-  const lang = await tf.lang().catch(() => 'ru');
+  const [lang, theme] = await Promise.all([tf.lang().catch(() => 'ru'), tf.theme?.().catch(() => undefined)]);
+  applyTheme(theme);
+  tf.onTheme?.((nextTheme) => applyTheme(nextTheme));
   t = T[lang] || T.en;
   document.documentElement.lang = lang;
   $('title').textContent = t.title;
@@ -73,10 +76,13 @@ async function start() {
   // her Mainframe's look and sounds: it snaps open and shut, the rows rise in, the screen tears now and then
   const box = $('box');
   cp.install(box);
-  tf.onOpen?.(({ motion } = {}) => {
+  tf.onOpen?.(({ motion, theme: openTheme } = {}) => {
+    if (openTheme) applyTheme(openTheme);
     cp.setMotion(motion || 'auto');
     cp.boot(box);
-    setTimeout(() => cp.decode($('title'), { dur: 360 }), 120);
+    if (document.documentElement.dataset.theme !== 'capri') {
+      setTimeout(() => cp.decode($('title'), { dur: 360 }), 120);
+    }
   });
   tf.onShut?.(() => cp.shut(() => {}));
   // (v95) Ctrl+C: what you selected in it, or her whole version; Enter pastes, Esc closes. A click gives it the keyboard.

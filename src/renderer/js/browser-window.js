@@ -1,10 +1,11 @@
 import * as cp from './cpfx.js';
+import { applyTheme } from './themes.mjs';
 import {applyIcons} from './icons.js';
 import {windowArrival,sharpExit,configureWindowEffects,transitionBetween} from './window-effects.mjs';
 const host=window.desktopBrowser,$=id=>document.getElementById(id),frame=document.querySelector('.frame');
 let closing=false,cancelEffect=null,layoutQueued=false,muted=false,surfaceReady=false;
 let bookmarks=[];try{bookmarks=JSON.parse(localStorage.getItem('capri-browser-bookmarks')||'[]');}catch{}
-async function configure(){const settings=await host.settings();cp.setMotion(settings.motion);cp.setFps(settings.fps);configureWindowEffects(settings);$('browser-mini-player').checked=settings.browserMiniPlayer!==false;$('browser-web-always').checked=settings.webAlways===true;$('browser-only-search').checked=settings.browserOnlySearch===true;}
+async function configure(){const settings=await host.settings();applyTheme(settings.theme);cp.setMotion(settings.motion);cp.setFps(settings.fps);configureWindowEffects(settings);$('browser-mini-player').checked=settings.browserMiniPlayer!==false;$('browser-web-always').checked=settings.webAlways===true;$('browser-only-search').checked=settings.browserOnlySearch===true;}
 function settingsMenu(open){$('browser-settings-menu').hidden=!open;$('browser-settings-toggle').setAttribute('aria-expanded',String(open));layout();}
 $('browser-open-player').onclick=()=>action('player');
 $('browser-settings-toggle').onclick=()=>settingsMenu($('browser-settings-menu').hidden);

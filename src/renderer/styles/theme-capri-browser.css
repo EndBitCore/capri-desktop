@@ -1,0 +1,300 @@
+/* ==========================================================================
+   Capri Theme — Browser Window (browser.html)
+   1:1 port of .brw-* from design/capri/styles/overlays.css under html[data-theme="capri"].
+   ========================================================================== */
+
+html[data-theme="capri"] body {
+  margin: 0;
+  background: var(--c-ink) !important;
+  color: var(--c-paper);
+  font-family: var(--font-ui);
+}
+
+html[data-theme="capri"] .browser-frame {
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
+
+html[data-theme="capri"] .browser-frame::before,
+html[data-theme="capri"] .browser-frame::after {
+  display: none !important;
+}
+
+html[data-theme="capri"] .desktop-titlebar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 18px !important;
+  background: var(--c-pink) !important;
+  border-bottom: 0 !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+}
+
+html[data-theme="capri"] .desktop-titlebar strong,
+html[data-theme="capri"] .desktop-titlebar strong small {
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+}
+
+html[data-theme="capri"] .window-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-theme="capri"] .window-controls button {
+  width: 30px !important;
+  height: 24px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background: rgba(7, 5, 11, 0.22) !important;
+  color: var(--c-void) !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease, color 120ms ease !important;
+}
+
+html[data-theme="capri"] .window-controls button:hover {
+  background: var(--c-void) !important;
+  color: var(--c-green) !important;
+}
+
+html[data-theme="capri"] .window-controls button#browser-close:hover {
+  background: var(--c-void) !important;
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] #top-panel {
+  background: var(--c-slab) !important;
+  border-bottom: 0 !important;
+}
+
+html[data-theme="capri"] #browser-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 6px !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+}
+
+html[data-theme="capri"] #browser-navigation button,
+html[data-theme="capri"] .browser-settings-toggle {
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-display) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] #browser-navigation button:hover,
+html[data-theme="capri"] .browser-settings-toggle:hover {
+  background: #31234D !important;
+  color: #fff !important;
+}
+
+html[data-theme="capri"] #browser-navigation #player {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #browser-navigation #player:hover {
+  background: var(--c-pink-hot) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #browser-navigation #mute[aria-pressed="true"],
+html[data-theme="capri"] #browser-navigation #bookmark[aria-pressed="true"] {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #address {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background: var(--c-void) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 13.5px !important;
+  padding: 7px 12px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] #address:focus {
+  background: var(--c-slab-hi) !important;
+  box-shadow: inset 4px 0 0 var(--c-green) !important;
+}
+
+html[data-theme="capri"] #address::placeholder {
+  color: var(--c-muted);
+}
+
+html[data-theme="capri"] .browser-settings-bar {
+  background: var(--c-slab) !important;
+}
+
+html[data-theme="capri"] .browser-settings {
+  background: var(--c-void) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: var(--cut-asym) !important;
+  box-shadow: 4px 4px 0 var(--c-pink), 0 18px 36px rgba(0, 0, 0, 0.85) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .browser-settings h2 {
+  font-family: var(--font-display);
+  color: var(--c-pink-hot) !important;
+  font-size: 14px;
+  text-transform: uppercase;
+}
+
+html[data-theme="capri"] .browser-settings .zoom-setting button,
+html[data-theme="capri"] #browser-open-player {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+  font-family: var(--font-display);
+}
+
+html[data-theme="capri"] #browser-open-player {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  font-weight: 700;
+}
+
+html[data-theme="capri"] .browser-preference input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 40px;
+  height: 20px;
+  background: var(--c-ink) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  position: relative;
+  cursor: pointer;
+}
+
+html[data-theme="capri"] .browser-preference input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--c-pink);
+  transition: transform 0.16s var(--ease-snap), background 0.16s var(--ease-snap);
+}
+
+html[data-theme="capri"] .browser-preference input[type="checkbox"]:checked {
+  background: var(--c-green-tint) !important;
+}
+
+html[data-theme="capri"] .browser-preference input[type="checkbox"]:checked::after {
+  transform: translateX(20px);
+  background: var(--c-green);
+}
+
+html[data-theme="capri"] #bookmarks {
+  background: transparent !important;
+  border-bottom: 0 !important;
+  padding: 2px 16px 8px !important;
+  gap: 6px;
+}
+
+html[data-theme="capri"] #bookmarks a,
+html[data-theme="capri"] #bookmarks button {
+  padding: 5px 11px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background: var(--c-ink) !important;
+  color: var(--c-paper-2) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 13px !important;
+}
+
+html[data-theme="capri"] #bookmarks a:hover,
+html[data-theme="capri"] #bookmarks button:hover {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #side-panel {
+  background: var(--c-slab) !important;
+  border-right: 0 !important;
+}
+
+html[data-theme="capri"] .sidebar-heading {
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.09em;
+  color: var(--c-pink-hot) !important;
+}
+
+html[data-theme="capri"] #tab-list button,
+html[data-theme="capri"] #tab-list .browser-tab {
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  background: var(--c-ink) !important;
+  color: var(--c-paper-2) !important;
+  padding: 9px 11px !important;
+  font-size: 13.5px !important;
+}
+
+html[data-theme="capri"] #tab-list button:hover,
+html[data-theme="capri"] #tab-list .browser-tab:hover {
+  background: var(--c-slab-hi) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] #tab-list [aria-selected="true"],
+html[data-theme="capri"] #tab-list .is-active {
+  background: var(--c-pink-tint) !important;
+  color: var(--c-paper) !important;
+  box-shadow: inset 4px 0 0 var(--c-green) !important;
+}
+
+html[data-theme="capri"] #tab-new {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+html[data-theme="capri"] .panel-reveal {
+  background: var(--c-pink) !important;
+  border: 0 !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #browser-area {
+  background: var(--c-void) !important;
+  border: 0 !important;
+}

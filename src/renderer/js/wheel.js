@@ -4,6 +4,7 @@
 // slice you point at and hits again when it's done; now and then it glitches, as she does.
 
 import { Voice } from './voice.js';
+import { applyTheme } from './themes.mjs';
 
 const W = window.wheel;
 const $ = (id) => document.getElementById(id);
@@ -102,6 +103,11 @@ for (let i = 0; i < 24; i++) {
 function polar(a, rad) { return [C + rad * Math.sin(a), C - rad * Math.cos(a)]; }
 function sectorPath(a0, a1) {
   const [x0, y0] = polar(a0, R), [x1, y1] = polar(a1, R), [x2, y2] = polar(a1, r), [x3, y3] = polar(a0, r);
+  if (document.documentElement.dataset.theme === 'capri') {
+    const mid = (a0 + a1) / 2;
+    const [xm, ym] = polar(mid, R + 6);
+    return `M${x0} ${y0} L${xm} ${ym} L${x1} ${y1} L${x2} ${y2} L${x3} ${y3} Z`;
+  }
   const big = a1 - a0 > Math.PI ? 1 : 0;
   return `M${x0} ${y0} A${R} ${R} 0 ${big} 1 ${x1} ${y1} L${x2} ${y2} A${r} ${r} 0 ${big} 0 ${x3} ${y3} Z`;
 }
@@ -182,7 +188,7 @@ function sectorAt(px, py) {
 // now and then, while it's up, it glitches the way she does (never while you watch it work)
 function bugs() {
   clearTimeout(bugTimer);
-  if (still) return;
+  if (still || document.documentElement.dataset.theme === 'capri') return;
   bugTimer = setTimeout(() => {
     if (state === 'choosing' || state === 'waiting') {
       disc.classList.remove('bug'); void disc.offsetWidth; disc.classList.add('bug');
@@ -196,7 +202,7 @@ function bugs() {
 
 function sweeps() {
   clearTimeout(sweepTimer);
-  if (still || state === 'off') return;
+  if (still || state === 'off' || document.documentElement.dataset.theme === 'capri') return;
   sweepTimer = setTimeout(() => {
     if (state === 'choosing' || state === 'waiting') {
       disc.classList.remove('sweep'); void disc.offsetWidth; disc.classList.add('sweep');
@@ -309,7 +315,8 @@ W.onProgress(({ pct = 0 } = {}) => {
   $('count').textContent = `${Math.round(pct * 100)}%`;
 });
 
-W.onOpen(({ lang = 'ru', motion = 'auto', volume = 0.6 } = {}) => {
+W.onOpen(({ lang = 'ru', motion = 'auto', volume = 0.6, theme } = {}) => {
+  applyTheme(theme);
   opening++;
   t = T[lang] || T.en;
   still = motion === 'reduced';

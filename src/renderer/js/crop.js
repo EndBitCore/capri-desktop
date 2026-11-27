@@ -38,4 +38,7 @@ document.getElementById('save').addEventListener('click', () => {
   if (rect.width > 0.005 && rect.height > 0.005) window.crop.reply(rect);
 });
 window.crop.onImage((data) => { image.src = data; draw(); });
+window.crop.onTheme?.((theme) => {
+  document.documentElement.dataset.theme = theme === 'nightcity' ? 'nightcity' : 'capri';
+});
 draw();

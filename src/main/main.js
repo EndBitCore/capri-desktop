@@ -38,6 +38,7 @@ process.on('unhandledRejection', (err) => {
 });
 
 const config = require('./config');
+const { THEMES, resolveTheme } = require('./themes');
 const { TRAY, LANGS } = require('./labels');
 const LANG_EN = { fr: 'French', en: 'English', es: 'Spanish', pt: 'Portuguese (Brazil)', ru: 'Russian' };
 const { createBridge } = require('./bridge');
@@ -734,7 +735,7 @@ function mainframeState() {
     notes: readMemory().personalNotes || [],
     mood: currentMood().snapshot(),
     more: {
-      scale: cfg.scale, theme: 'nightcity', fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
+      scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, convertWheel: cfg.convertWheel !== false, convertKey: cfg.convertKey === 'ctrl' ? 'ctrl' : 'space', shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact !== false, browserMiniPlayer:cfg.browserMiniPlayer!==false, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
@@ -989,6 +990,7 @@ async function mainframeAct(name, arg) {
       if (config.load().visible === false) toggleVisible(true);
       return setTimeout(() => sendCommand('intro'), 600);
     case 'more': mainframe.hide(); return trayMenu?.popup({ window: overlay });
+    case 'stop': shortcutAction('stop'); return null;
     case 'quit': return quitWithFarewell();
     // her reminders, kept in her settings (the overlay picks the change up: reminders.sync)
     case 'reminderAdd': {
@@ -1341,6 +1343,15 @@ function rebuildTray() {
     {
       label: t.groupLook,
       submenu: [
+        {
+          label: t.theme || (resolveLang(cfg.lang) === 'ru' ? 'Тема' : 'Theme'),
+          submenu: THEMES.map((th) => ({
+            label: th.label[resolveLang(cfg.lang) === 'ru' ? 'ru' : 'en'] || th.label.en,
+            type: 'radio',
+            checked: resolveTheme(cfg.theme) === th.id,
+            click: () => updateConfig({ theme: th.id }),
+          })),
+        },
         {
       label: t.size,
       submenu: [[t.small, 0.45], [t.medium, 0.6], [t.large, 0.8]].map(([label, scale]) => ({
@@ -2990,13 +3001,14 @@ function registerIpc() {
   wheel.init({
     enabled: () => config.load().convertWheel !== false,
     lang: () => resolveLang(config.load().lang),
+    theme: () => resolveTheme(config.load().theme),
     motion: () => config.load().motion || 'auto',
     volume: () => { const c = config.load(); return c.muted ? 0 : Number.isInteger(c.sfxVol) ? c.sfxVol / 100 : Number(c.volume ?? 0.7); }, // (v114) her sounds' volume
     note: (line) => thoughts.add('tool', line),
     // her lightning where the new file comes out: in her overlay's coordinates
     bolt: (pt) => { if (!overlay || overlay.isDestroyed()) return; const b = overlay.getBounds(); sendCommand('convertBolt', { x: pt.x - b.x, y: pt.y - b.y }); },
   });
-  textfix.init({ config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   // "исправь выделенный текст", "переведи выделенное и вставь" — said or typed to her: the same panel, that job
   ipcMain.handle('textfix:ask', (_e, { mode = 'fix', paste = false } = {}) => textfix.ask({ mode, paste }));
   // "исправь ошибки", "сделай текст короче", "исправь раскладку": done in place, no panel

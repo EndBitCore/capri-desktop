@@ -134,6 +134,8 @@ function changed() {
   require('./browser-window').changed();
   require('./mini-player').changed();
   require('./explorer-window').changed();
+  require('./dlwin').changed?.();
+  require('./textfix').changed?.();
   if (win && !win.isDestroyed() && win.isVisible()) win.webContents.send('mf:changed');
 }
 

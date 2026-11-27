@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('dl', {
   folder: () => ipcRenderer.send('dl:folder'),
   later: () => ipcRenderer.send('dl:later'),
   onProgress: (fn) => ipcRenderer.on('dl:progress', (_e, p) => fn(p)),
+  onChanged: (fn) => ipcRenderer.on('dl:changed', (_e, d) => fn(d)),
 });

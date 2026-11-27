@@ -9,6 +9,7 @@ const { BrowserWindow, ipcMain, screen } = require('electron');
 const convert = require('./convert');
 const filee = require('./filee-bridge');
 const crop = require('./crop');
+const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
 const SIZE = 440; // room for a readable 360 px dial, controls and lightning
 let win = null;
@@ -42,7 +43,7 @@ function create() {
       const area = screen.getPrimaryDisplay().workArea;
       win.setBounds({ x: Math.round(area.x + (area.width - SIZE) / 2), y: Math.round(area.y + (area.height - SIZE) / 2), width: SIZE, height: SIZE });
       win.showInactive();
-      win.webContents.send('wheel:open', { lang: 'ru', motion: 'auto', volume: 0 });
+      win.webContents.send('wheel:open', { lang: 'ru', theme: DEFAULT_THEME, motion: 'auto', volume: 0 });
       setTimeout(() => { if (!win?.isDestroyed()) win.webContents.send('wheel:preview'); }, 80);
     }
   });
@@ -59,7 +60,7 @@ function open(pt) {
   const x = Math.round(Math.min(Math.max(dip.x - SIZE / 2, area.x - SIZE / 2 + 40), area.x + area.width - SIZE / 2 - 40));
   const y = Math.round(Math.min(Math.max(dip.y - SIZE / 2, area.y - SIZE / 2 + 40), area.y + area.height - SIZE / 2 - 40));
   const bounds = { x, y, width: SIZE, height: SIZE };
-  const settings = { lang: deps.lang(), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 };
+  const settings = { lang: deps.lang(), theme: resolveTheme(deps.theme?.()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 };
   shownAt = Date.now();
   if (!ready) { pending = { bounds, settings }; return; }
   win.setBounds(bounds);

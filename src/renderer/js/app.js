@@ -1043,7 +1043,12 @@ async function boot() {
   // entrance: her face big in the corner says hi, then she dives down to her spot
   // (put away last time: she starts in her biochip)
   // A saved hidden state stays hidden after restart.
-  if (config.visible === false) {
+  if (new URLSearchParams(location.search).has('resume')) {
+    capri.p.alpha = 1;
+    capri.drawFrame();
+    capri.hidden = false;
+    capri.root.hidden = false;
+  } else if (config.visible === false) {
     await wait(INTRO_DELAY_MS);
     await capri.introStowed();
   } else if (intro) {

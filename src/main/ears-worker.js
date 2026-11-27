@@ -1,6 +1,6 @@
 'use strict';
 
-// Her ears, in their own thread: NVIDIA Parakeet TDT v3 (through sherpa-onnx) takes a moment to decode a sentence,
+// Her ears, in their own thread: GigaAM v3 (through sherpa-onnx) takes a moment to decode a sentence,
 // and that must never freeze her window or her menu.
 // In:  { id, op: 'hear', kind: 'transducer', dir, threads, pcm: Int16 PCM, 16 kHz mono }  |  { id, op: 'close' }
 // Out: { id, text } or { id, error }
@@ -20,11 +20,11 @@ function open(kind, dir, threads) {
   recognizer = null;
   const sherpa = require('sherpa-onnx-node');
   const common = { tokens: path.join(dir, 'tokens.txt'), numThreads: threads || 2, provider: 'cpu', debug: 0 };
-  // Parakeet: a NeMo TDT transducer on 80 mel bands, greedy search (as the native Capri runs it)
+  // GigaAM v3: a NeMo transducer on 80 mel bands, with sherpa-onnx's greedy search.
   recognizer = new sherpa.OfflineRecognizer({
     featConfig: { sampleRate: 16000, featureDim: 80 },
     modelConfig: {
-      transducer: { encoder: path.join(dir, 'encoder.int8.onnx'), decoder: path.join(dir, 'decoder.int8.onnx'), joiner: path.join(dir, 'joiner.int8.onnx') },
+      transducer: { encoder: path.join(dir, 'encoder.int8.onnx'), decoder: path.join(dir, 'decoder.onnx'), joiner: path.join(dir, 'joiner.onnx') },
       modelType: 'nemo_transducer', ...common,
     },
   });

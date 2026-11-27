@@ -67,7 +67,7 @@ const T = {
     getAll: 'Get her files', quit: 'Quit Capri',
     ears: 'Hearing', earsModel: 'Her ears', mic: 'Mic', micDefault: 'default', test: 'Test',
     listen: { off: ['Off', 'she doesn’t listen'], chat: ['Chat', 'listens even when the chat is closed'], wake: ['“Hey Capri”', 'always, say her name'], live: ['Live talk', 'always listening, answers aloud, cut in anytime'] },
-    models: { parakeet3: ['Parakeet v3', 'Russian and English at once, with commas and capitals'] },
+    models: { gigaam3: ['GigaAM v3', 'Russian speech, with punctuation and text normalization'] },
     get: 'Get', using: (m) => `Hearing with: ${m}`, noEars: 'Her ears aren’t downloaded yet: pick “In the chat” and she offers them, or press Get.',
     sens: 'Sensitivity', sensList: [['low', 'Low (noisy room)'], ['normal', 'Normal'], ['high', 'High (quiet voice)']],
     pause: 'Sentence ends after', pauseList: [[0.5, '0.5 s of quiet (quickest)'], [0.6, '0.6 s'], [0.7, '0.7 s'], [0.9, '0.9 s'], [1.3, '1.3 s (slow speech)']],
@@ -106,7 +106,7 @@ const T = {
     senseNote: (t) => `Сейчас: ${t}`, senseOff: 'Она не смотрит на экран. Включите «Понимать экран», и она поймёт, что значит «это».',
     senseCost: 'Каждый взгляд — картинка для её мозга: локальный бесплатно, облачный ключ платит за каждую.',
     lookNow: 'Посмотри сейчас', everyLabel: 'Каждые', commentEvery: 'Комментарии раз в',
-    hide: 'Скрыть Капри', show: 'Показать', bring: 'Позвать сюда', talk: 'Говорить',
+    hide: 'Скрыть Капри', show: 'Показать Капри', bring: 'Позвать сюда', talk: 'Говорить',
     name: 'Звать меня', save: 'Сохранить', lang: 'Язык', auto: 'Авто',
     pcControl: ['Управлять ПК', 'приложения, файлы, документы, печать, проверка'], pcReact: ['Реагировать на ПК', 'батарея, флешка, игра, нагрузка'], fileReact: ['Замечать файлы', 'скачался файл, удалили файлы'], webAlways: ['Всегда искать в интернете', 'сверяется с сетью перед ответом'], fullAccess: ['Меньше подтверждений', 'обычные правки, замена файлов и закрытие приложений; удаление, команды и экран — с подтверждением'],
     handsHint: 'Управление ПК включает инструменты действий. Упрощённые подтверждения действуют для обычных правок, замены файлов и закрытия приложений. Удаление, установка, произвольные команды и управление экраном требуют подтверждения.',
@@ -126,7 +126,7 @@ const T = {
     getAll: 'Скачать файлы', quit: 'Выйти',
     ears: 'Слух', earsModel: 'Её уши', mic: 'Микрофон', micDefault: 'по умолчанию', test: 'Тест',
     listen: { off: ['Выкл', 'не слушает'], chat: ['В чате', 'кнопка микрофона в чате'], wake: ['«Эй, Капри»', 'всегда, позовите по имени'], live: ['Живой разговор', 'слушает всегда, отвечает вслух, можно перебить'] },
-    models: { parakeet3: ['Parakeet v3', 'русский и английский сразу, с запятыми и заглавными'] },
+    models: { gigaam3: ['GigaAM v3', 'русская речь, с пунктуацией и нормализацией текста'] },
     get: 'Скачать', using: (m) => `Слышит через: ${m}`, noEars: 'Уши ещё не скачаны: выберите «В чате», и она предложит, или нажмите «Скачать».',
     sens: 'Чувствительность', sensList: [['low', 'Низкая (шумно)'], ['normal', 'Обычная'], ['high', 'Высокая (тихий голос)']],
     pause: 'Конец фразы после', pauseList: [[0.5, '0,5 с тишины (быстрее всего)'], [0.6, '0,6 с'], [0.7, '0,7 с'], [0.9, '0,9 с'], [1.3, '1,3 с (медленная речь)']],
@@ -241,7 +241,7 @@ const DL_NAMES = {
   vcredist: ['Microsoft Visual C++ Runtime — нужен мозгу и ушам', 'Microsoft Visual C++ Runtime — her brain and ears need it'],
   'engine-cpu': ['Движок для процессора (без видеокарты)', 'Processor-only engine (no graphics card)'],
   engine: ['Движок мозга (llama.cpp)', 'Brain engine (llama.cpp)'], 'gemma-e4b': ['Gemma 4 E4B — видит экран, от 6 ГБ видеопамяти', 'Gemma 4 E4B — sees, 6 GB of video memory'],
-  'ears-v3': ['Уши: русский + английский (Parakeet v3)', 'Ears: Russian + English (Parakeet v3)'],
+  'ears-v3': ['Уши: русский (GigaAM v3)', 'Ears: Russian (GigaAM v3)'],
 };
 const dlName = (id) => (DL_NAMES[id] || [id, id])[s?.lang === 'ru' ? 0 : 1];
 const dlAmount = (k, bytes) => (bytes >= 1e9 ? `${(bytes / 1073741824).toFixed(1)} ${k.gb}` : `${Math.max(1, Math.round(bytes / 1048576))} ${k.mb}`);
@@ -766,7 +766,7 @@ function renderCapri() {
   permissions.append(el('p', { className: 'hint protocol-note', textContent: s.lang === 'ru'
     ? 'Мат и 18+ независимы и применяются со следующего ответа, включая его проверку. 18+ разрешает взрослые темы, но не меняет модель и ограничения её провайдера. Прежние ответы остаются в истории: для чистой проверки начните новый диалог.'
     : 'Swearing and 18+ are independent and apply from the next reply, including review. 18+ enables adult topics; it does not change the model or provider restrictions. Start a new conversation to test without previous replies influencing it.' }));
-  $('hide').textContent = s.capri.visible ? t.hide : t.show;
+  $('hide').textContent = s.capri.screenHidden ? t.show : t.hide;
   $('bring').textContent = t.bring;
   $('talk').textContent = t.talk;
   if ($('home-hands-quick')) {
@@ -780,8 +780,8 @@ function renderCapri() {
     $(id).textContent = label + (s.capri[key] ? ' ✓' : '');
   }
   $('capri-keys').textContent = s.lang === 'ru'
-    ? 'Ctrl+Alt+C — показать/скрыть Capri. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
-    : 'Ctrl+Alt+C — show/hide. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
+    ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
+    : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
 }
 
 function renderEars() {
@@ -796,16 +796,16 @@ function renderEars() {
   const ru = s.lang === 'ru';
   if (isCapriTheme()) {
     $('ears-models').replaceChildren(fieldWithHint(
-      t.models.parakeet3[0],
-      t.models.parakeet3[1],
-      !h.models.parakeet3
+      t.models.gigaam3[0],
+      t.models.gigaam3[1],
+      !h.models.gigaam3
         ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') })
         : el('span', { className: 'sub', textContent: ru ? 'Установлено ✓' : 'Installed ✓' }),
     ));
   } else {
     $('ears-models').replaceChildren(radio({
-      on: true, name: t.models.parakeet3[0], note: t.models.parakeet3[1],
-      end: !h.models.parakeet3 ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') }) : null,
+      on: true, name: t.models.gigaam3[0], note: t.models.gigaam3[1],
+      end: !h.models.gigaam3 ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') }) : null,
       onClick: () => {},
     }));
   }
@@ -962,7 +962,7 @@ function renderHomeStage() {
   else if ($('home-open-chat')) $('home-open-chat').textContent = ru ? 'Открыть чат' : 'Open chat';
   if ($('home-quick-talk')) $('home-quick-talk').textContent = t.talk;
   if ($('home-quick-bring')) $('home-quick-bring').textContent = t.bring;
-  if ($('home-quick-hide')) $('home-quick-hide').textContent = s.capri.visible ? t.hide : t.show;
+  if ($('home-quick-hide')) $('home-quick-hide').textContent = s.capri.screenHidden ? t.show : t.hide;
   if ($('home-mood-label')) {
     const dom = s.mood?.dominant || 'calm';
     $('home-mood-label').textContent = MOODS[dom]?.[0] || (ru ? 'Спокойствие' : 'Calm');
@@ -1032,7 +1032,7 @@ function renderKeys() {
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
     field(ru ? 'Клавиша конвертера' : 'Converter drag key', choice(ru ? [['space', 'Пробел (без «+ копирование»)'], ['ctrl', 'Ctrl (копирование)']] : [['space', 'Space (no copy badge)'], ['ctrl', 'Ctrl (copy badge)']], m.convertKey || 'space', set('convertKey'))),
-    ...Object.entries({ visible: ru ? 'Показать / скрыть' : 'Show / hide', chat: ru ? 'Открыть чат' : 'Open chat', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
       const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
@@ -1042,7 +1042,7 @@ function renderKeys() {
       const key = bindRecorder(bind.key, (pressed) => save(pressed), ru, true);
       const type = choice(ru ? [['prompt', 'Запрос Капри'], ['app', 'Программа'], ['site', 'Сайт'], ['action', 'Действие']] : [['prompt', 'Ask Capri'], ['app', 'App'], ['site', 'Website'], ['action', 'Action']], bind.type, () => save());
       const value = el('input', { type: 'text', value: bind.value, placeholder: ru ? 'Текст запроса, название программы или https://сайт' : 'Prompt, app name or https://website' });
-      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Файлы':'Files'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Показать / скрыть Капри':'Show / hide Capri'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
+      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Файлы':'Files'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Свернуть / развернуть в биочип':'Fold / unfold into biochip'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
       const showValue=()=>{actionValue.hidden=type.value!=='action';value.hidden=type.value==='action';};showValue();type.addEventListener('change',showValue);
       value.maxLength = 300;
       let inputTimer;
@@ -2637,11 +2637,10 @@ function setSendBusy(busy, ru = s?.lang === 'ru') {
 
 function renderFooter() {
   const ru = s.lang === 'ru';
-  const hidden = s.capri.visible === false;
+  const hidden = Boolean(s.capri.screenHidden);
   const muted = Boolean(s.capri.muted);
-  const fmtKey = (key, fallback) => (key || fallback).replaceAll('Control', 'Ctrl');
-  $('foot-toggle-key').textContent = fmtKey(s.more?.shortcuts?.visible, 'Control+Alt+C');
-  $('foot-toggle-lbl').textContent = hidden ? (ru ? 'Показать Капри' : 'Show Capri') : (ru ? 'Скрыть Капри' : 'Hide Capri');
+  $('foot-toggle-key').textContent = (s.more?.shortcuts?.visible || 'Control+Alt+C').replaceAll('Control', 'Ctrl');
+  $('foot-toggle-lbl').textContent = hidden ? (ru ? 'Показать Капри' : 'Show Capri') : (ru ? 'Свернуть Капри' : 'Fold Capri');
   $('foot-toggle-capri').classList.toggle('is-active', hidden);
   $('foot-toggle-capri').setAttribute('aria-pressed', String(hidden));
   $('foot-mute-lbl').textContent = muted ? (ru ? 'Звук выкл' : 'Muted') : (ru ? 'Без звука' : 'Mute');
@@ -3061,7 +3060,7 @@ function wire() {
     if (event.shiftKey && index <= 0) { event.preventDefault(); focusable.at(-1).focus(); }
     else if (!event.shiftKey && index === focusable.length - 1) { event.preventDefault(); focusable[0].focus(); }
   }, true);
-  $('hide').onclick = () => act('toggle', { key: 'visible', on: !s.capri.visible });
+  $('hide').onclick = () => act('toggle', { key: 'screenHidden', on: !s.capri.screenHidden });
   $('bring').onclick = () => act('bring');
   $('talk').onclick = () => act('chat');
   $('mini-dvd').onclick = () => act('miniDvd');
@@ -3110,7 +3109,7 @@ function wire() {
     finally { button.disabled = false; }
   };
   const startNewChatFooter = () => $('c-new').click();
-  $('foot-toggle-capri').onclick = () => act('toggle', { key: 'visible', on: !s.capri.visible });
+  $('foot-toggle-capri').onclick = () => act('toggleStow');
   $('foot-mute').onclick = () => act('toggle', { key: 'muted', on: !s.capri.muted });
   $('foot-new-chat').onclick = startNewChatFooter;
   $('quit').onclick = () => act('quit');

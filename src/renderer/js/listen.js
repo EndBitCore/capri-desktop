@@ -239,7 +239,7 @@ export class Listen {
       return false;
     }
     if (!ask) return false;
-    const size = 487e6; // Parakeet v3
+    const size = 231897202; // GigaAM v3
     const choice = await this.offer(t.need, fmt(t.needHow, { size: `${mb(size)} MB` }), [
       { id: 'get', label: t.get, primary: true }, { id: 'later', label: t.later },
     ]);

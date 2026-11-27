@@ -97,7 +97,7 @@ function makeMainframeState() {
       screens: 1,
       chatWeb: true,
     },
-    hearing: { listen: 'off', micId: '', model: 'parakeet3', using: '', models: { parakeet3: false }, sens: 'normal', pause: 0.7, gate: 0, boost: 100, clean: true, barge: 'clear' },
+    hearing: { listen: 'off', micId: '', model: 'gigaam3', using: '', models: { gigaam3: false }, sens: 'normal', pause: 0.7, gate: 0, boost: 100, clean: true, barge: 'clear' },
     watch: { see: 'asked', hands: true, commentary: 'off', commentEvery: 45, visionModel: '', visionModels: [] },
     voice: { on: false, model: 's2.1-pro', lang: 'auto', smooth: true, sfx: 70 },
     keys: { hotkey: 'Ctrl+Alt+C', talk: 'Ctrl+Alt+Space', stop: 'F8', fix: 'Ctrl+Alt+E', mouse: 'off', textMenu: false },

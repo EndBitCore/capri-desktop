@@ -11,7 +11,7 @@ const T = {
   en: {
     title: 'Set her up', intro: 'What she needs to think and hear on this PC. Everything is downloaded once, from the same places as her native sibling, into {root}, and runs offline. What she already has is ticked.',
     brain: 'Brain', ears: 'Ears', smart: 'smartest',
-    'ears-v3': ['Ears: Russian + English (Parakeet v3)', 'Hears Russian and English, even in one sentence, and writes them with commas and capitals.'],
+    'ears-v3': ['Ears: Russian (GigaAM v3)', 'Recognizes Russian speech with punctuation and text normalization.'],
     engine: ['Brain engine (llama.cpp, graphics card)', 'Needed to think on this PC.'],
     'gemma-e4b': ['Gemma 4 E4B', 'Smart, sees your screen. 6 GB of video memory or more.'],
     get: 'Download', have: 'Ready', cancel: 'Stop', remove: 'Delete', sure: 'Sure? Delete', using: 'in use', removed: 'Deleted: the space is free again.',
@@ -22,7 +22,7 @@ const T = {
   ru: {
     title: 'Настроить Капри', intro: 'Что ей нужно, чтобы думать и слышать на этом ПК. Всё скачивается один раз, из тех же мест, что и у её «сестры», в {root}, и работает без интернета. То, что уже есть, отмечено.',
     brain: 'Мозг', ears: 'Уши', smart: 'умнее всех',
-    'ears-v3': ['Уши: русский + английский (Parakeet v3)', 'Слышит русский и английский, даже в одной фразе, и пишет с запятыми и заглавными.'],
+    'ears-v3': ['Уши: русский (GigaAM v3)', 'Распознаёт русскую речь с пунктуацией и нормализацией текста.'],
     engine: ['Движок мозга (llama.cpp, видеокарта)', 'Нужен, чтобы думать на этом ПК.'],
     'gemma-e4b': ['Gemma 4 E4B', 'Умная, видит экран. Видеопамять от 6 ГБ.'],
     get: 'Скачать', have: 'Готово', cancel: 'Стоп', remove: 'Удалить', sure: 'Точно удалить?', using: 'используется', removed: 'Удалено: место освобождено.',

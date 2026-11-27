@@ -49,10 +49,15 @@ const ITEMS = [
   },
   // her ears (speech to text on this PC, sherpa-onnx): the same folders as her native sibling's
   {
-    // NVIDIA Parakeet TDT 0.6B v3: Russian and English (and 23 more), with capitals and punctuation
-    id: 'ears-v3', group: 'ears', recommended: true, ears: 'parakeet3',
-    files: [{ url: `${SHERPA}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2`, mirrors: ['https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/assets/719769366?download=1'], sha: '1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9', size: 487211443, unpack: 'tarbz2', inside: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', to: 'ears/parakeet-tdt-0.6b-v3-int8' }],
-    check: () => ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'].every((f) => fs.existsSync(path.join(root(), 'ears/parakeet-tdt-0.6b-v3-int8', f))),
+    // GigaAM v3 Russian transducer, with punctuation and text normalization (MIT).
+    id: 'ears-v3', group: 'ears', recommended: true, ears: 'gigaam3',
+    files: [
+      { url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16/resolve/a6039be7cee829a9044a69ac0ebaf1c191217c97/encoder.int8.onnx', sha: '369f35a71bf288d3b8e0391fabd8dba5f2314088d440bca474056b7b4b6e66bf', size: 224570820, to: 'ears/giga-am-v3-ru/encoder.int8.onnx' },
+      { url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16/resolve/a6039be7cee829a9044a69ac0ebaf1c191217c97/decoder.onnx', sha: '38fc7475443ea2a26f63211ca350f73ac50fff824ab7a3876ee2bd610c53bbc4', size: 4600132, to: 'ears/giga-am-v3-ru/decoder.onnx' },
+      { url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16/resolve/a6039be7cee829a9044a69ac0ebaf1c191217c97/joiner.onnx', sha: '602ff7017a93311aad34df1437c8d7f49911353c13d6eae7a6ee7b041339465c', size: 2712896, to: 'ears/giga-am-v3-ru/joiner.onnx' },
+      { url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16/resolve/a6039be7cee829a9044a69ac0ebaf1c191217c97/tokens.txt', sha: null, size: 13354, to: 'ears/giga-am-v3-ru/tokens.txt' },
+    ],
+    check: () => ['encoder.int8.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt'].every((f) => fs.existsSync(path.join(root(), 'ears/giga-am-v3-ru', f))),
   },
 ];
 
@@ -275,14 +280,14 @@ function cancel() {
   running?.abort.abort();
 }
 
-/** What she needs and doesn't have yet, in order: the engine, one brain (Gemma 4 E4B), her ears (Parakeet v3). */
+/** What she needs and doesn't have yet, in order: the engine, one brain (Gemma 4 E4B), her ears (GigaAM v3). */
 function essentials(lang) {
   const l = list();
   const need = [];
   if (process.platform === 'win32' && !l.find((i) => i.id === 'vcredist').installed) need.push('vcredist');
   if (!l.find((i) => i.id === 'engine').installed) need.push('engine');
   if (!l.some((i) => i.model && i.installed)) need.push('gemma-e4b');
-  // one pair of ears for every language she knows (Parakeet v3: Russian and English at once, with punctuation)
+  // GigaAM v3 is the Russian model, with punctuation and text normalization.
   if (require('./ears').suggest(lang) && !l.find((i) => i.id === 'ears-v3')?.installed) need.push('ears-v3');
   return process.platform === 'win32' ? need : need.filter((id) => id !== 'engine' && id !== 'vcredist');
 }

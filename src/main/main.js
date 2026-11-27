@@ -118,12 +118,12 @@ function agentLedger() { return taskLedger ||= new (require('./task-harness').Ta
 function agentCapabilities() {
   const hearing = downloads.list().find(item => item.id === 'ears-v3');
   const registry = extensions().list();
-  return { ok: true, hearing: { ready: Boolean(hearing?.installed), model: 'Parakeet TDT v3 (локально)', download: 'ears-v3', bytes: 487170055 }, localModels: sibling.ggufs(), pcControl: config.load().pcControl !== false, specialists: registry.plugins.map(p => ({ id:p.id, name:p.name, enabled:p.enabled, tools:p.tools })), skills: registry.skills.map(s => ({ id:s.id, name:s.name, enabled:s.enabled })), authoring: { skills: 'create_skill writes SKILL.md with reusable instructions', plugins: 'create_plugin writes a Node.js tool and manifest, checks syntax, and leaves it disabled until enabled in Settings > Plugins' }, note: 'Hearing readiness means model files exist; it does not prove that the microphone is selected or speech was captured.' };
+  return { ok: true, hearing: { ready: Boolean(hearing?.installed), model: 'GigaAM v3 (локально, русский)', download: 'ears-v3', bytes: 231897202 }, localModels: sibling.ggufs(), pcControl: config.load().pcControl !== false, specialists: registry.plugins.map(p => ({ id:p.id, name:p.name, enabled:p.enabled, tools:p.tools })), skills: registry.skills.map(s => ({ id:s.id, name:s.name, enabled:s.enabled })), authoring: { skills: 'create_skill writes SKILL.md with reusable instructions', plugins: 'create_plugin writes a Node.js tool and manifest, checks syntax, and leaves it disabled until enabled in Settings > Plugins' }, note: 'Hearing readiness means model files exist; it does not prove that the microphone is selected or speech was captured.' };
 }
 async function installAgentCapability(component, confirm, signal) {
   if (component !== 'hearing') return { ok:false, error:'Неизвестный компонент.' };
   if (agentCapabilities().hearing.ready) return { ok:true, ready:true, alreadyInstalled:true };
-  if (!(await confirm({ kind:'install', text:'локальное распознавание речи Parakeet v3 — 487 МБ, бесплатно', why:'Скачивание из встроенного каталога Capri; звук обрабатывается на этом ПК.' }))) return {ok:false,declined:true,error:'the user said no'};
+  if (!(await confirm({ kind:'install', text:'локальное распознавание русской речи GigaAM v3 — 232 МБ, бесплатно', why:'Скачивание из встроенного каталога Capri; звук обрабатывается на этом ПК.' }))) return {ok:false,declined:true,error:'the user said no'};
   signal.throwIfAborted();
   const cancel = () => { if(downloads.current()?.id === 'ears-v3') downloads.cancel(); };
   signal.addEventListener('abort',cancel,{once:true});
@@ -469,6 +469,7 @@ function raiseOverlay() {
 function keepUp() {
   if (farewelling) return;
   if (!overlay || overlay.isDestroyed()) return;
+  if (config.load().screenHidden) return;
   if (overlay.isMinimized()) overlay.restore();
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -515,12 +516,12 @@ function createOverlay() {
 
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setIgnoreMouseEvents(true);
-  overlay.loadURL('capri://app/src/renderer/index.html');
+  overlay.loadURL(config.load().screenHidden ? 'about:blank' : 'capri://app/src/renderer/index.html');
   // always shown: put away, she's still there as her biochip in the corner. Sized again first:
   // Windows keeps a new window inside the work area, and resting on the taskbar it covers it too.
   overlay.once('ready-to-show', () => {
     fitOverlay();
-    if (config.load().visible !== false) overlay.showInactive();
+    if (!config.load().screenHidden) overlay.showInactive();
   });
   // Her renderer dying (a crash, out of memory, killed by an overzealous antivirus) used to leave her tray icon
   // up with nothing behind it: no window, nothing to click back into, and relaunching Capri did nothing (the
@@ -531,18 +532,19 @@ function createOverlay() {
     console.error('[capri] renderer gone:', details.reason);
     if (details.reason === 'clean-exit') return; // app.quit() tearing her window down on purpose
     if (overlay?.isDestroyed()) return;
+    if (config.load().screenHidden) return;
     revives++;
     const wait = Math.min(30000, 1000 * 2 ** Math.min(revives, 5));
     thoughts.add('error', `окно пропало (${details.reason}): перезагружаю через ${Math.round(wait / 1000)} с`);
     setTimeout(() => {
-      if (!overlay || overlay.isDestroyed() || quitting()) return;
+      if (!overlay || overlay.isDestroyed() || quitting() || config.load().screenHidden) return;
       overlay.webContents.reload();
     }, wait);
   });
   overlay.webContents.on('unresponsive', () => {
     console.error('[capri] renderer unresponsive');
     setTimeout(() => {
-      if (overlay && !overlay.isDestroyed() && overlay.webContents.isWaitingForResponse() && !quitting()) overlay.webContents.forcefullyCrashRenderer();
+      if (overlay && !overlay.isDestroyed() && overlay.webContents.isWaitingForResponse() && !quitting() && !config.load().screenHidden) overlay.webContents.forcefullyCrashRenderer();
     }, 15000);
   });
   overlay.webContents.on('did-finish-load', () => { revives = 0; });
@@ -578,14 +580,14 @@ let autoSetupRunning = false;
 let autoDl = null;
 async function autoSetup() {
   if (autoSetupRunning) return;
-  ears.forgetOld(); // the old Russian-only ears (GigaAM) off the disk
+  ears.forgetOld(); // superseded speech models off the disk
   const lang = resolveLang(config.load().lang);
   // only what she can't work without (v48): the Visual C++ runtime, the engine, Gemma 4 E4B (her main brain) and ears
   // for your language. Any other brain or ears: picked and downloaded by you in Settings › Brain on this PC
   const need = downloads.essentials(lang);
   if (!need.length) return;
   autoSetupRunning = true;
-  const names = { vcredist: 'Visual C++ Runtime', engine: 'engine', 'engine-cpu': 'engine (CPU)', 'gemma-e4b': 'Gemma 4 E4B', 'ears-v3': 'Parakeet v3' };
+  const names = { vcredist: 'Visual C++ Runtime', engine: 'engine', 'engine-cpu': 'engine (CPU)', 'gemma-e4b': 'Gemma 4 E4B', 'ears-v3': 'GigaAM v3' };
   const failed = [];
   try {
     for (const [n, id] of need.entries()) {
@@ -639,27 +641,35 @@ function sendCommand(name, payload = {}) {
   overlay?.webContents.send('capri:command', { name, ...payload });
 }
 
-// Ctrl+Alt+C: she folds herself away into her biochip in the corner, or comes back out of it.
-function toggleVisible(force) {
-  const visible = typeof force === 'boolean' ? force : !config.load().visible;
-  config.save({ visible });
-  if (!visible) {
+// Hide Capri completely; Ctrl+Alt+C remains the separate biochip (stow) action.
+function toggleScreenHidden(force) {
+  const hidden = typeof force === 'boolean' ? force : !config.load().screenHidden;
+  let loaded = null;
+  config.save({ screenHidden: hidden });
+  if (hidden) {
     localAgent?.stop();
     for (const ctl of chats.values()) ctl.abort?.();
     computer.stop(); textfix.stop(); prewarmAbort?.abort();
     brain.stop(); ears.unload(); thoughts.liveEnd();
-    windowWatch?.stop(); music.stop(); watch.stop(); // Keep the independent file wheel available while Capri is hidden.
     if (overlay && !overlay.isDestroyed()) {
       overlay.hide();
       overlay.webContents.setAudioMuted(true);
       overlay.loadURL('about:blank');
     }
   } else {
-    // Restore the companion and its watchers through the normal startup path.
-    app.relaunch(); app.quit(); return;
+    if (overlay && !overlay.isDestroyed()) {
+      loaded = overlay.loadURL('capri://app/src/renderer/index.html?resume=1').then(() => {
+        if (overlay && !overlay.isDestroyed() && !config.load().screenHidden) {
+          overlay.webContents.setAudioMuted(false);
+          overlay.showInactive();
+          fitOverlay();
+        }
+      }).catch((err) => console.error('[capri] renderer reload:', err.message));
+    }
   }
   rebuildTray();
   mainframe.changed();
+  return loaded;
 }
 
 // 'auto' -> the first system language Capri speaks, English otherwise.
@@ -723,7 +733,7 @@ function mainframeState() {
     modelsError: chatModels ? '' : chatError || '',
     brain: cfg.provider === 'capri' ? (brain.running() ? ({ cpu: 'cpu', hybrid: 'hybrid' }[brain.where()] || 'on') : 'off') : '',
     capri: {
-      visible: cfg.visible !== false, wander: Boolean(cfg.wander), possess: Boolean(cfg.possess), pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess),
+      visible: cfg.visible !== false, screenHidden: Boolean(cfg.screenHidden), wander: Boolean(cfg.wander), possess: Boolean(cfg.possess), pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess),
       jealous: cfg.jealous !== false, muted: Boolean(cfg.muted), miniDvd: Boolean(cfg.miniDvd), miniUyu: Boolean(cfg.miniUyu),
     },
     missing: downloads.missingEssentials(),
@@ -750,7 +760,7 @@ function mainframeState() {
     },
     hearing: {
       listen: ['chat', 'wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
-      model: 'parakeet3', using: ears.choose(resolveLang(cfg.lang)),
+      model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
       gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false, barge: ['off', 'clear', 'any'].includes(cfg.bargeIn) ? cfg.bargeIn : 'clear',
@@ -967,9 +977,11 @@ async function mainframeAct(name, arg) {
       autoSetup().finally(() => mainframe.changed());
       return null;
     }
+    case 'toggleStow': return shortcutAction('visible');
     case 'toggle': {
       const { key, on } = arg || {};
-      if (key === 'visible') return toggleVisible(Boolean(on));
+      if (key === 'visible') return toggleScreenHidden(!Boolean(on));
+      if (key === 'screenHidden') return toggleScreenHidden(Boolean(on));
       return ['wander', 'possess', 'pcControl', 'fullAccess', 'jealous', 'muted'].includes(key) && updateConfig({ [key]: Boolean(on) });
     }
     case 'miniDvd':
@@ -978,16 +990,20 @@ async function mainframeAct(name, arg) {
       const on = !config.load()[key];
       updateConfig({ [key]: on });
       if (on) {
-        if (config.load().visible === false) toggleVisible(true);
+        if (config.load().screenHidden) toggleScreenHidden(false);
         else sendCommand('stow', { on: true });
       }
       return;
     }
-    case 'bring': mainframe.hide(); return sendCommand('teleport');
-    case 'chat': mainframe.hide(); return sendCommand('chat');
+    case 'bring':
+      mainframe.hide();
+      return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('teleport')) : sendCommand('teleport');
+    case 'chat':
+      mainframe.hide();
+      return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('chat')) : sendCommand('chat');
     case 'intro': // her intro again (Mainframe › Look): out of her biochip first if she's put away
       mainframe.hide();
-      if (config.load().visible === false) toggleVisible(true);
+      if (config.load().screenHidden) return toggleScreenHidden(false).then(() => sendCommand('intro'));
       return setTimeout(() => sendCommand('intro'), 600);
     case 'more': mainframe.hide(); return trayMenu?.popup({ window: overlay });
     case 'stop': shortcutAction('stop'); return null;
@@ -1151,7 +1167,7 @@ const validBindKey = (key) => {
 const shortcutKey = (cfg, action) => validBindKey(cfg.shortcuts?.[action]) ? cfg.shortcuts[action] : SHORTCUTS[action][0];
 function shortcutAction(action) {
   if (action === 'visible') {
-    if (config.load().visible === false) toggleVisible(true);
+    if (config.load().screenHidden) toggleScreenHidden(false);
     else sendCommand('toggleStow');
   }
   if (action === 'chat') sendCommand('chat');
@@ -1242,9 +1258,9 @@ function rebuildTray() {
   const xp = cfg.bond?.xp || 0;
   const stage = [0, 100, 300, 550, 850].filter((at) => xp >= at).length - 1;
 
-  if (cfg.visible === false) {
+  if (cfg.screenHidden) {
     const menu = Menu.buildFromTemplate([
-      {label: 'Показать Капри', click: () => toggleVisible(true)},
+      {label: 'Показать Капри', click: () => toggleScreenHidden(false)},
       {label: 'Настройки', click: () => mainframe.open('settings')},
       {type:'separator'}, {label:t.quit, click: () => app.quit()},
     ]);
@@ -1254,7 +1270,7 @@ function rebuildTray() {
     // the everyday things first, the rest grouped
     { label: t.talk, click: () => sendCommand('chat') },
     { label: t.lookNow, click: () => sendCommand('look') },
-    { label: cfg.visible ? t.hide : t.show, click: () => toggleVisible() },
+    { label: t.hide, click: () => toggleScreenHidden(true) },
     { type: 'separator' },
     {
       label: t.chatModel,
@@ -2944,7 +2960,7 @@ function registerIpc() {
       const lang = resolveLang(c.lang);
       const heard = await ears.hear(lang, pcm);
       // Russian speech (whatever her language): numbers as digits, English names said in Russian back in English
-      // (speechfix.js). An English sentence is left as Parakeet wrote it.
+      // (speechfix.js). English loanwords are left as GigaAM wrote them.
       return { ok: true, text: /[а-яё]/i.test(heard) ? speechfix.fix(heard) : heard };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -3690,6 +3706,7 @@ function main() {
   if (process.platform === 'win32') app.setAppUserModelId('capri.desktop');
 
   app.whenReady().then(async () => {
+    if (config.load().visible === false) config.save({ visible: true, screenHidden: true }); // migrate the old hide flag
     // the spellchecker "fix what I selected" asks (preload.js host.spell): Russian and English, when this PC has them
     try {
       const ses = session.defaultSession;
@@ -3738,13 +3755,13 @@ function main() {
     // she's answering you.
     winerrors.start({
       ps: apps.powershell,
-      enabled: () => { const c = config.load(); return c.visible !== false && c.pcReact !== false && c.winErrors !== false && !chats.size; },
+      enabled: () => { const c = config.load(); return !c.screenHidden && c.pcReact !== false && c.winErrors !== false && !chats.size; },
       onError: (e) => { thoughts.add('note', `Windows: ${e.event}`); sendCommand('winError', e); },
     });
     createBridge({
       port: PORT,
       // her own Claude Code chat's hooks would cover its answer with theirs
-      onEvent: (evt) => config.load().visible !== false && !llm.isChatSession(evt.session_id) && overlay?.webContents.send('claude:event', evt),
+      onEvent: (evt) => !config.load().screenHidden && !llm.isChatSession(evt.session_id) && overlay?.webContents.send('claude:event', evt),
       onDebug: DEV ? debugHandler : null,
     });
     registerShortcuts();
@@ -3796,12 +3813,12 @@ async function migrateStorageOnce() {
     // your Downloads and Desktop: a download finished, a file deleted; she reacts like to the rest of your PC (watch.js)
     watch.start({ downloads: app.getPath('downloads'), desktop: app.getPath('desktop') }, (ev) => {
       const c = config.load();
-      if (c.visible === false || c.pcReact === false || c.fileReact === false) return;
+      if (c.screenHidden || c.pcReact === false || c.fileReact === false) return;
       thoughts.add('note', watch.describe(ev));
       overlay?.webContents.send('files:changed', { ...ev, event: watch.describe(ev) });
     });
     pcfacts.refresh().catch(() => null).then((f) => setTimeout(() => {
-      if (config.load().visible === false) return;
+      if (config.load().screenHidden) return;
       require('./fileindex').start(f?.folders || {}).then(() => thoughts.add('note', `индекс файлов готов: ${require('./fileindex').status().files} файлов`)).catch(() => {});
     }, 60000)); // a minute after launch: her start, and yours, come first
     // her thinking right now: in her Mainframe's Log tab and under her line in her chat
@@ -3829,7 +3846,7 @@ async function migrateStorageOnce() {
     // not allocate gigabytes of VRAM or start inference after launch.
     setTimeout(() => launch.launchables().catch(() => {}), 20000); // what she can open, before you ask
     music.watch((state) => sendCommand('music', state)); // green notes over her head while music plays
-    if (config.load().visible === false) toggleVisible(false);
+    if (config.load().screenHidden) toggleScreenHidden(true);
     // a screen plugged in, unplugged, or rearranged: her window fitted again, and she learns of it
     const screensChanged = () => {
       fitOverlay();

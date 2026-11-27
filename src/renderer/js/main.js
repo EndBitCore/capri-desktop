@@ -457,7 +457,7 @@ async function autoSetup() {
   const need = downloads.essentials(lang);
   if (!need.length) return;
   autoSetupRunning = true;
-  const names = { vcredist: 'Visual C++ Runtime', engine: 'engine', 'engine-cpu': 'engine (CPU)', 'gemma-e4b': 'Gemma 4 E4B', 'ears-v3': 'Parakeet v3' };
+  const names = { vcredist: 'Visual C++ Runtime', engine: 'engine', 'engine-cpu': 'engine (CPU)', 'gemma-e4b': 'Gemma 4 E4B', 'ears-v3': 'GigaAM v3' };
   const failed = [];
   try {
     for (const [n, id] of need.entries()) {
@@ -591,7 +591,7 @@ function mainframeState() {
     },
     hearing: {
       listen: ['chat', 'wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
-      model: 'parakeet3', using: ears.choose(resolveLang(cfg.lang)),
+      model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
       gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false, barge: ['off', 'clear', 'any'].includes(cfg.bargeIn) ? cfg.bargeIn : 'clear',
@@ -2134,7 +2134,7 @@ function registerIpc() {
       const lang = resolveLang(c.lang);
       const heard = await ears.hear(lang, pcm);
       // Russian speech (whatever her language): numbers as digits, English names said in Russian back in English
-      // (speechfix.js). An English sentence is left as Parakeet wrote it.
+      // (speechfix.js). English loanwords are left as GigaAM wrote them.
       return { ok: true, text: /[а-яё]/i.test(heard) ? speechfix.fix(heard) : heard };
     } catch (err) {
       return { ok: false, error: err.message };

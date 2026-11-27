@@ -1,11 +1,6 @@
 'use strict';
 
-// Her ears: what she hears (your microphone, or your PC's own sound) turned into text on this PC, offline, by
-// sherpa-onnx. One model hears everything: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), the ears of the native
-// Capri. It hears Russian and English (and 23 more European languages), works out by itself which one each
-// sentence is in, and writes it properly: capitals, commas, full stops, question marks. "Открой Discord" stays
-// "Открой Discord", and an English sentence comes out in English. Downloaded in her setup, into the same folder
-// as her native sibling's (%LOCALAPPDATA%\Capri\ears). The sound never leaves the PC.
+// Local Russian speech recognition through sherpa-onnx and GigaAM v3. The sound never leaves the PC.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -14,28 +9,27 @@ const { Worker } = require('node:worker_threads');
 const sibling = require('./sibling');
 
 const MODELS = {
-  parakeet3: {
-    item: 'ears-v3', kind: 'transducer', dir: 'parakeet-tdt-0.6b-v3-int8', files: ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
-    langs: ['bg', 'hr', 'cs', 'da', 'nl', 'en', 'et', 'fi', 'fr', 'de', 'el', 'hu', 'it', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'es', 'sv', 'ru', 'uk'],
+  gigaam3: {
+    item: 'ears-v3', kind: 'transducer', dir: 'giga-am-v3-ru', files: ['encoder.int8.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt'],
+    langs: ['ru'],
   },
 };
 const IDLE_MS = 10 * 60 * 1000; // the model takes ~650 MB of memory: let go of it when nobody talks
 
-// The Russian-only ears earlier builds downloaded (GigaAM: no capitals, no commas, English words as Russian
-// nonsense). Nothing hears with them now, so their folder is cleared away (forgetOld).
-const OLD = ['giga-am-v2-ru-ctc'];
+// Superseded speech models are removed on the next setup pass.
+const OLD = ['giga-am-v2-ru-ctc', 'parakeet-tdt-0.6b-v3-int8'];
 
 const folder = (id) => path.join(sibling.root(), 'ears', MODELS[id].dir);
 const installed = (id) => Boolean(MODELS[id]) && MODELS[id].files.every((f) => fs.existsSync(path.join(folder(id), f)));
 
-/** The model that hears this language, when it's on this PC. (`wanted` is kept for old settings: any value means Parakeet v3.) */
+/** The model that hears this language, when it's on this PC. */
 // eslint-disable-next-line no-unused-vars
 function choose(lang, wanted = 'auto') {
-  return MODELS.parakeet3.langs.includes(lang) && installed('parakeet3') ? 'parakeet3' : null;
+  return MODELS.gigaam3.langs.includes(lang) && installed('gigaam3') ? 'gigaam3' : null;
 }
 
 /** The model to download for this language when none is there. */
-const suggest = (lang) => (MODELS.parakeet3.langs.includes(lang) ? 'parakeet3' : null);
+const suggest = (lang) => (MODELS.gigaam3.langs.includes(lang) ? 'gigaam3' : null);
 
 let keep = () => false; // (v83) she's listening all the time ("Hey Capri", live talk): her ears stay loaded
 let worker = null;
@@ -87,7 +81,7 @@ function status(lang, wanted = 'auto') {
   };
 }
 
-/** Whatever Parakeet writes, tidied: no spaces before punctuation, one space between words, a capital to start. */
+/** Normalize spacing and capitalization around GigaAM's punctuated transcription. */
 function tidy(text) {
   let s = String(text || '').replace(/\s+/g, ' ').replace(/\s+([.,!?;:…])/g, '$1').trim();
   if (!s) return '';
@@ -98,8 +92,8 @@ function tidy(text) {
 /** A sentence (16 kHz mono Int16 PCM) as text, with its punctuation. */
 // eslint-disable-next-line no-unused-vars
 async function hear(lang, pcm, wanted = 'auto') {
-  // any language Parakeet knows: it works out the language itself, so a Russian setting still hears English
-  const model = installed('parakeet3') ? 'parakeet3' : null;
+  if (!MODELS.gigaam3.langs.includes(lang)) throw new Error('GigaAM v3 recognizes Russian speech only');
+  const model = choose(lang);
   if (!model) throw new Error('her ears aren’t downloaded');
   return tidy(await hearWith(model, pcm));
 }
@@ -122,8 +116,8 @@ function hearWith(model, pcm) {
 
 /** (v83) Her ears loaded now (a moment of silence decoded), so the first thing you say isn't waiting for them. */
 async function warm() {
-  if (!installed('parakeet3') || worker) return false;
-  await hearWith('parakeet3', new Int16Array(3200)).catch(() => '');
+  if (!installed('gigaam3') || worker) return false;
+  await hearWith('gigaam3', new Int16Array(3200)).catch(() => '');
   return true;
 }
 
@@ -132,7 +126,7 @@ function keepWhile(fn) {
   keep = typeof fn === 'function' ? fn : () => false;
 }
 
-/** The old ears' folders, gone from the disk (~240 MB). Quietly: a folder in use or locked just stays. */
+/** Superseded ears' folders, quietly removed when possible. */
 function forgetOld() {
   for (const dir of OLD) {
     try { fs.rmSync(path.join(sibling.root(), 'ears', dir), { recursive: true, force: true }); } catch { /* stays */ }

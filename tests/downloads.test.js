@@ -30,9 +30,9 @@ test('downloadable assets are absent on a fresh profile; system runtime is detec
 
 test('her own setup at launch fetches only what she needs: the engine, one brain, ears for your language', () => {
   const win = process.platform === 'win32';
-  assert.deepEqual(dl.essentials('ru'), [...(win ? ['engine'] : []), 'gemma-e4b', 'ears-v3']); // one pair of ears: Russian + English
-  assert.deepEqual(dl.essentials('en').slice(-1), ['ears-v3']);
-  assert.deepEqual(dl.essentials('fr').slice(-1), ['ears-v3']);
+  assert.deepEqual(dl.essentials('ru'), [...(win ? ['engine'] : []), 'gemma-e4b', 'ears-v3']); // GigaAM v3: Russian speech
+  assert.deepEqual(dl.essentials('en').slice(-1), ['gemma-e4b']);
+  assert.deepEqual(dl.essentials('fr').slice(-1), ['gemma-e4b']);
   // a brain already there (any of them): no second one
   const e4b = dl.ITEMS.find((i) => i.id === 'gemma-e4b');
   for (const f of e4b.files) { const p = path.join(tmp, 'Capri', f.to); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, ''); fs.truncateSync(p, f.size); }

@@ -30,7 +30,7 @@ function register(){
    if(action==='reveal'){shell.showItemInFolder(service.absolute(files[0]));return {ok:true};}
    if(action==='trash'){
     if(!files.length)return {ok:false};const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','В корзину'],defaultId:0,cancelId:0,title:'Перемещение в корзину',message:`Переместить в корзину: ${files.length} объектов?`,detail:files.slice(0,12).join('\n')});if(answer.response!==1)return {ok:false,cancelled:true};
-    const completed=[];for(const file of files){try{await shell.trashItem(service.mutable(file));completed.push(file);}catch(error){return {ok:false,error:error.message,completed};}}return {ok:true,completed};
+    const completed=[],closed=[];for(const file of files){try{const result=await require('./unlock').remove(service.mutable(file),{trash:f=>shell.trashItem(f)});completed.push(file);closed.push(...result.killed);}catch(error){return {ok:false,error:error.message,completed,closed};}}return {ok:true,completed,closed:[...new Set(closed)]};
    }
    throw Error('Неизвестная операция.');
   }catch(error){return {ok:false,error:error.message};}

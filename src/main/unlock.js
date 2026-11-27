@@ -125,7 +125,9 @@ function mayRun(file) {
   try { return fs.statSync(file).isDirectory() || RUNNABLE.test(file); } catch { return false; }
 }
 
-const locked = (err) => /EBUSY|EPERM|EACCES|used by another process|being used|in use|используется|занят|access is denied|отказано в доступе|could not|failed/i.test(String(err?.code || '') + String(err?.message || ''));
+// Electron's trashItem reports a Windows shell failure as "Operation was aborted",
+// including when the shell cannot move a locked folder to the Recycle Bin.
+const locked = (err) => /EBUSY|EPERM|EACCES|used by another process|being used|in use|используется|занят|access is denied|отказано в доступе|could not|failed|operation was aborted/i.test(String(err?.code || '') + String(err?.message || ''));
 
 // As administrator (Windows asks "allow?"): read-only/system marks off, then deleted (to the Recycle Bin or for good);
 // still there (owned by Windows / TrustedInstaller, no rights): ownership taken for the Administrators group, full
@@ -153,6 +155,7 @@ if (Test-Path -LiteralPath $p) { 'LEFT' } else { 'GONE' }`;
 
 /** Deletes it as administrator (the Windows prompt first). { ok, declined } */
 async function removeAsAdmin(file, { toBin = false } = {}) {
+  protectApplication(file);
   const res = await require('./doctor').admin(adminScript(file, toBin), 5 * 60000);
   if (res.declined) return { ok: false, declined: true };
   return { ok: /GONE/.test(res.output) && !fs.existsSync(file) };
@@ -160,12 +163,23 @@ async function removeAsAdmin(file, { toBin = false } = {}) {
 
 const denied = (err) => /EPERM|EACCES|access is denied|отказано в доступе|permission|no rights|try as administrator|still there/i.test(String(err?.code || '') + String(err?.message || ''));
 
+function protectApplication(file) {
+  const target = path.resolve(file).toLowerCase();
+  const appRoot = path.resolve(__dirname, '../..').toLowerCase();
+  const executable = path.resolve(process.execPath).toLowerCase();
+  const contains = (parent, child) => parent === child || child.startsWith(parent + path.sep);
+  if (contains(target, appRoot) || contains(appRoot, target) || contains(target, executable)) {
+    throw Object.assign(new Error('Это файлы работающей Капри. Их удаление повредит приложение. Выберите другую папку.'), { code: 'CAPRI_SELF_DELETE' });
+  }
+}
+
 /**
  * Deletes a file or folder (for good, or to the Recycle Bin with `trash(file)`); if Windows says it's in use, closes
  * what holds it and tries once more; if it still won't go for want of rights (and `elevate`), as administrator: Windows
  * asks you first. { ok, killed, kept, admin } — throws if it still can't (err.code 'DECLINED' when you said no).
  */
 async function remove(file, { forever = false, trash, elevate = true } = {}) {
+  protectApplication(file);
   const attempt = async () => {
     if (forever || !trash) fs.rmSync(file, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
     else await trash(file);

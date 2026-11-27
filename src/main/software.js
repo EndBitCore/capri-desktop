@@ -306,6 +306,14 @@ function folderMatches(dir, name) {
   return path.resolve(dir).split(/[\\/]/).slice(-2).some((part) => wordsOf(part).some((w) => own.has(w)));
 }
 
+function uninstallLaunch(command) {
+  const match = /^\s*(?:"([^"]+)"|(.+?\.exe))(?=\s|$)\s*([\s\S]*)$/i.exec(String(command || ''));
+  if (!match) throw new Error('Не удалось прочитать команду деинсталлятора Windows.');
+  const quote = value => "'" + value.replace(/'/g, "''") + "'";
+  const args = match[3] ? ` -ArgumentList ${quote(match[3])}` : '';
+  return `$p = Start-Process -FilePath ${quote(match[1] || match[2])}${args} -PassThru -ErrorAction Stop; $null = $p.Handle; $p.WaitForExit(); $global:CapriCode = $p.ExitCode`;
+}
+
 async function uninstallNow(text, selected = null) {
   if (!selected && isEdge(text)) {
     const job = await consoleJob('удаление Microsoft Edge', EDGE, { asAdmin: true });
@@ -328,11 +336,11 @@ async function uninstallNow(text, selected = null) {
     // winget first (quiet), else the program's own uninstaller (quiet if it has a quiet one)
     const own = app?.quiet || (app?.uninstall && /msiexec/i.test(app.uninstall) ? `${app.uninstall.replace(/\/I(?=\s*\{)/i, '/X')} /passive /norestart` : app?.uninstall) || '';
     remove = [
-      selected ? '$w = $null' : `$w = Get-Command winget -ErrorAction SilentlyContinue`,
+      `$w = Get-Command winget -ErrorAction SilentlyContinue`,
       `$global:CapriCode = 1`,
       k ? `if ($w) { winget uninstall --id '${q(k.id)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }` : '',
       `if ($global:CapriCode -ne 0 -and $w) { winget uninstall --name '${q(name)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }`,
-      own ? `if ($global:CapriCode -ne 0) { Write-Host 'Запускаю его собственный деинсталлятор…'; $p = Start-Process cmd.exe -ArgumentList '/c', '"${q(own).replace(/"/g, '\\"')}"' -PassThru; $null = $p.Handle; $p.WaitForExit(); $global:CapriCode = $p.ExitCode }` : '',
+      own ? `if ($global:CapriCode -ne 0) { Write-Host 'Запускаю его собственный деинсталлятор…'; ${uninstallLaunch(own)} }` : '',
     ].filter(Boolean).join('\n');
   }
   // the program running (in the tray, in the background) is the usual reason an uninstaller fails: closed first, like
@@ -370,4 +378,4 @@ async function uninstallNow(text, selected = null) {
   };
 }
 
-module.exports = { uninstallExact: id => uninstallNow('', id), install, uninstall, openAppsPage, known, cleanName, pick, search, programs, isEdge, folderOf, safeDir, folderMatches };
+module.exports = { uninstallLaunch, uninstallExact: id => uninstallNow('', id), install, uninstall, openAppsPage, known, cleanName, pick, search, programs, isEdge, folderOf, safeDir, folderMatches };

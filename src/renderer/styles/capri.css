@@ -1049,6 +1049,13 @@ html[data-motion='full'] .panel__effort[data-mode='heavy'] { animation: panel-ef
 /* files dropped on her window (or from her magnifier): cards with what to do */
 .panel.is-dropping .panel__frame { outline: 2px dashed var(--accent, #37f08a); outline-offset: 3px; }
 .panel__files-head { display: flex; align-items: center; justify-content: space-between; }
+.panel__attachments { display:flex; flex-wrap:wrap; gap:5px; max-height:100px; overflow-y:auto; margin:6px 0; }
+.panel__attachments[hidden] { display:none; }
+.panel__attachment { display:flex; align-items:center; gap:6px; max-width:100%; min-width:0; padding:4px 6px; background:#ffffff0a; border:1px solid #37f08a55; border-radius:6px; }
+.panel__attachment > span:not(.file-glyph) { min-width:0; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.panel__attachment > img { width:42px; height:34px; object-fit:cover; border-radius:3px; }
+.panel__attachment > button { padding:0 3px; border:0; background:none; color:inherit; cursor:pointer; }
+.panel__chat .panel__attach { order:2; padding:4px 9px; }
 .panel__file { padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; gap: 5px; }
 .panel__file.is-gone { opacity: .45; }
 .panel__file-btns { display: flex; flex-wrap: wrap; gap: 4px; }

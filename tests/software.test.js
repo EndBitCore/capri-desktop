@@ -37,3 +37,22 @@ test('the installed program she means, not its updater', () => {
 test('install and uninstall are among her tools', () => {
   for (const n of ['install_app', 'uninstall_app', 'open_installed_apps']) assert.ok(pc.TOOLS.some((t) => t.function.name === n), n);
 });
+
+test('registered uninstaller preserves quoted executable and arguments without cmd', () => {
+  const command = sw.uninstallLaunch('"C:\\Users\\Example User\\Chromium\\Installer\\setup.exe" --uninstall');
+  assert(command.includes("-FilePath 'C:\\Users\\Example User\\Chromium\\Installer\\setup.exe'"));
+  assert(command.includes("-ArgumentList '--uninstall'"));
+  assert(!command.includes('cmd.exe'));
+  assert(sw.uninstallLaunch('MsiExec.exe /X{123}').includes("-FilePath 'MsiExec.exe'"));
+});
+
+test('uninstaller launcher actually starts an executable with a spaced path', {skip:process.platform!=='win32'}, () => {
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'capri launch '));
+  const exe=path.join(dir,'safe process.exe');
+  try {
+    fs.copyFileSync(process.execPath,exe);
+    const script=sw.uninstallLaunch('"' + exe + '" --version')+'; exit $global:CapriCode';
+    execFileSync('powershell.exe',['-NoProfile','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{windowsHide:true,timeout:15000});
+  } finally {fs.rmSync(exe,{force:true});fs.rmdirSync(dir);}
+});

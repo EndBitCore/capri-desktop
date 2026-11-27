@@ -1546,58 +1546,28 @@ const chat = { log: [], pending: '', live: '', busy: false, error: '', files: []
 
 const ICON = { image: 'image', video: 'video', audio: 'audio', pdf: 'pdf', document: 'file', spreadsheet: 'sheet', slides: 'slides', text: 'text', code: 'code', archive: 'archive', program: 'program', shortcut: 'link', '3d / project': 'project', folder: 'folder', file: 'file' };
 
-// A file as a card: what it is, how big, and what you can do with it (opening a program says "Run").
+// Chat attachments stay pinned to the message; file operations live in Explorer.
 function fileCard(f, { pending = false } = {}) {
-  const say = (text, kind = '') => status(text, kind);
-  const btn = (label, onclick, cls = '') => el('button', { type: 'button', textContent: label, className: cls, onclick });
-  const trash = btn(t.fTrash, async () => {
-    if (trash.dataset.sure !== '1') { trash.dataset.sure = '1'; trash.textContent = t.fSure; return; }
-    const res = await mf.fileAct('trash', f.path);
-    say(res.ok ? (res.forever ? t.erased : t.trashed) : res.error, res.ok ? 'good' : 'bad');
-    if (res.ok && pending) { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }
-  }, 'danger');
-  // past the bin, for good: its own button, its own "Точно?" — never the default, always asked first
-  const erase = btn(t.fErase, async () => {
-    if (erase.dataset.sure !== '1') { erase.dataset.sure = '1'; erase.textContent = t.fSure; return; }
-    const res = await mf.fileAct('erase', f.path);
-    say(res.ok ? t.erased : res.error, res.ok ? 'good' : 'bad');
-    if (res.ok && pending) { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }
-  }, 'danger');
-  const card = el('div', { className: 'filecard', title: f.path },
-    el('span', { className: 'ficon' }, icon(ICON[f.kind] || 'file')),
-    el('div', { className: 'fmeta' }, el('b', { textContent: f.name || f.path.split(/[\\/]/).pop() }), el('small', { textContent: [t.kinds[f.kind] || f.kind, f.size].filter(Boolean).join(' · ') })),
-    el('div', { className: 'facts' },
-      btn(t.vt, async (e) => {
-        const b = e?.currentTarget;
-        if (b) { b.disabled = true; b.textContent = '…'; }
-        say(t.vtWait);
-        const r = await mf.fileAct('scan', f.path).catch((err) => ({ ok: false, error: err.message }));
-        const { text, danger } = scanText(r, s.lang === 'ru');
-        say(text.replace(/\n/g, '  '), danger ? 'bad' : 'good');
-        if (b) { b.disabled = false; b.textContent = t.vt; }
-      }, 'hot'),
-      btn(f.kind === 'program' ? t.fRun : t.fOpen, () => mf.fileAct('open', f.path)),
-      btn(t.fShow, () => mf.fileAct('show', f.path)),
-      trash,
-      erase,
-      // a program: the program it belongs to, removed (Windows' own way; Installed apps opens if it can't)
-      ...(f.kind === 'program' || f.kind === 'shortcut' ? [(() => {
-        const un = btn(t.fUninstall || 'Uninstall', async () => {
-          if (un.dataset.sure !== '1') { un.dataset.sure = '1'; un.textContent = t.fSure; return; }
-          un.disabled = true; un.textContent = '…';
-          const res = await mf.fileAct('uninstall', f.path);
-          say(res.removed ? `${t.fRemoved || 'Removed'}: ${res.name}` : (t.fNotRemoved || 'It didn’t go: Installed apps is open.'), res.removed ? 'good' : 'bad');
-          un.disabled = false; un.textContent = t.fUninstall || 'Uninstall'; delete un.dataset.sure;
-        }, 'danger');
-        return un;
-      })()] : []),
-      pending ? btn('✕', () => { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); }, 'x') : null));
-  interactionMenu(card.querySelector('.facts'));
-  const oldIcon = card.querySelector('.ficon');
+  const remove = pending ? el('button', {
+    type: 'button', textContent: '×', className: 'filechip-remove',
+    title: s?.lang === 'ru' ? 'Убрать вложение' : 'Remove attachment',
+    'aria-label': s?.lang === 'ru' ? 'Убрать вложение' : 'Remove attachment',
+    onclick: () => { chat.files = chat.files.filter((x) => x.path !== f.path); renderFiles(); },
+  }) : null;
+  const card = el('div', { className: 'filechip', title: f.name || f.path },
+    el('span', { className: 'filechip-icon' }, icon(ICON[f.kind] || 'file')),
+    el('span', { className: 'filechip-name', textContent: f.name || f.path.split(/[\\/]/).pop() }),
+    f.size ? el('small', { className: 'filechip-size', textContent: f.size }) : null,
+    remove);
+  const oldIcon = card.querySelector('.filechip-icon');
   if (oldIcon) oldIcon.replaceWith(fileGlyph(f.path, f.dir, mf));
+  if (f.kind === 'image') mf.fileThumbnail?.(f.path).then((src) => {
+    if (!src) return;
+    const thumb = el('img', { className: 'filechip-thumb', src, alt: f.name || 'Image' });
+    card.querySelector('.file-glyph')?.replaceWith(thumb);
+  }).catch(() => {});
   return card;
 }
-
 function renderFiles() {
   $('c-files').replaceChildren(...chat.files.map((f) => fileCard(f, { pending: true })));
   $('c-files').hidden = !chat.files.length;
@@ -1662,6 +1632,7 @@ function renderTopics() {
     const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}` });
     const open = el('button', { type: 'button', textContent: thread.title, title: thread.title, onclick: async () => {
       if (thread.id === conversations.active || chat.busy) return;
+      editingMessage = null;
       Object.assign(conversations, await mf.threadSwitch(thread.id));
       shown.clear(); tl.live = null; chat.pending = ''; chat.live = ''; chat.log = await mf.chatHistory();
       renderTopics(); renderChat(true);
@@ -1838,18 +1809,21 @@ function renderAgent() {
   $('c-send').disabled = false;
 }
 let rewinding = false;
+let editingMessage = null;
 async function rewindMessage(message, text) {
-  if (rewinding || chat.busy) return;
+  if (rewinding) return;
   rewinding = true;
   try {
-    const index = chat.log.findIndex(item => item === message || (item.t === message.t && item.role === message.role && item.content === message.content));
-    const result = await mf.chatRewind(index, conversations.active);
-    Object.assign(chat, { log: result.history, pending: '', live: '', error: '', sentFiles: [], ask: null });
-    shown.clear();
+    const index = chat.log.findIndex(item => item === message || (item.role === message.role && item.content === message.content && (!message.t || item.t === message.t)));
+    if (index < 0) throw new Error('Сообщение обновилось. Повторите нажатие.');
+    editingMessage = { index, thread: conversations.active };
+    chat.files = splitFiles(message.content).files;
     $('c-input').value = text;
+    renderFiles();
     growInput();
-    renderChat(true);
     $('c-input').focus();
+    $('c-input').setSelectionRange(text.length, text.length);
+    $('c-input').scrollIntoView({ block: 'nearest' });
   } catch (error) { chat.error = error.message; renderChat(); }
   finally { rewinding = false; }
 }
@@ -1959,7 +1933,9 @@ async function sendChat(e, asked = null, only = null) {
   e?.preventDefault();
   const files = only || chat.files;
   let text = asked ?? $('c-input').value.trim();
-  if (!text && files.length) text = t.dropped;
+  if (!text && files.length) text = s?.lang === 'ru'
+    ? 'Изучи прикреплённые файлы: прочитай документы, опиши изображения и видео и ответь по их содержимому.'
+    : 'Inspect the attached files: read documents, describe images and videos, and answer from their contents.';
   if (chatMode === 'agent') {
     if (agentState.running) { agentState = { ...agentState, ...await mf.agentStop() }; renderChat(); return; }
     chatMode='dialog';renderChat();
@@ -1967,6 +1943,14 @@ async function sendChat(e, asked = null, only = null) {
   // (v82) the button while she answers: stop (her own word for it, so it goes the same way as saying it)
   if (chat.busy) { if (asked === null && !only) mf.chatSend(s?.lang === 'ru' ? 'стоп' : 'stop', []); return; }
   if (!text) return;
+  if (editingMessage) {
+    try {
+      const result = await mf.chatRewind(editingMessage.index, editingMessage.thread);
+      Object.assign(chat, { log: result.history, pending: '', live: '', error: '', sentFiles: [], ask: null });
+      editingMessage = null;
+      shown.clear();
+    } catch (error) { chat.error = error.message; renderChat(); return; }
+  }
   if (asked === null && !files.length && /^\/(?:plugin|plugins)(?:\s|$)/i.test(text)) {
     $('c-input').value = ''; growInput();
     const parts = text.trim().split(/\s+/);
@@ -2002,7 +1986,6 @@ function onChat(data) {
   if (data.localAgent) {
     const previous = agentState.tasks[0];
     const next = data.localAgent.tasks[0];
-    if (next?.approval?.id && next.approval.id !== previous?.approval?.id) chatMode = 'agent';
     agentState = { ...agentState, ...data.localAgent };
   }
   if (Array.isArray(data.history)) {
@@ -2989,6 +2972,7 @@ function wire() {
   $('c-effort-panel').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleEffort(false); $('c-effort-toggle').focus(); } });
   const startNewChat = async () => {
     if (chat.busy) return status(s.lang === 'ru' ? 'Дождитесь ответа или остановите его.' : 'Wait for or stop the current reply.', 'bad');
+    editingMessage = null;
     Object.assign(conversations, await mf.threadNew());
     shown.clear(); tl.live = null; chat.log = []; chat.pending = ''; chat.live = ''; chat.error = '';
     setCodingMode(false);
@@ -3213,7 +3197,7 @@ function wire() {
     addFiles(await mf.fileInfo(paths));
   });
   mf.onChat(onChat);
-  mf.agentState().then(state => { agentState = { ...agentState, ...state }; if (state.running) chatMode = 'agent'; renderChatSoon(); }).catch(() => {});
+  mf.agentState().then(state => { agentState = { ...agentState, ...state }; renderChatSoon(); }).catch(() => {});
   // her log, live: each step as it happens, and what her brain writes while she thinks
   wireVerticalSettingsKeyboard();
   wireHorizontalSettingsKeyboard();

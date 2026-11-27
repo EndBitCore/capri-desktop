@@ -104,6 +104,8 @@ contextBridge.exposeInMainWorld('host', {
   // files dropped on her chat window, or from her magnifier: what they are, and what to do with them
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   filesInfo: (paths) => ipcRenderer.invoke('files:info', paths),
+  fileThumbnail: file => ipcRenderer.invoke('mf:fileThumbnail', file),
+  pickFiles: () => ipcRenderer.invoke('mf:pickFiles'),
   fileAct: (action, path) => ipcRenderer.invoke('files:act', { action, path }),
   startDrag: (file) => ipcRenderer.send('files:drag', String(file)),
   fileIcon: (file) => ipcRenderer.invoke('files:icon', String(file)), // a program's own icon

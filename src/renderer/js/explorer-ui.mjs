@@ -52,7 +52,7 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   filter.oninput=draw;dialog.append(title,meta,tools,crumb,filter,items);dialog.onclose=()=>dialog.remove();document.body.append(dialog);draw();dialog.showModal();
  }
  async function pack(format){const result=await call({action:'archive-create',files:files(),folder,format,name:selectedRows().length===1?selectedRows()[0].name:'Архив'});if(result){await load(true);status.textContent='Создан архив: '+result.path;}}
- async function openSelected(){const row=selectedRows()[0];if(!row)return;if(row.drive||row.dir)return visit(row.path,true,position,true);if(apps){const result=await host.programsFolder(row.id);if(!result.ok)throw Error(result.error||'Папка программы не найдена.');return;}if(isArchive(row))return showArchive(row);await call({action:'open',files:[row.path]});}
+ async function openSelected(){const row=selectedRows()[0];if(!row)return;if(apps)return trash();if(row.drive||row.dir)return visit(row.path,true,position,true);if(isArchive(row))return showArchive(row);await call({action:'open',files:[row.path]});}
  async function clipboard(move){const result=await call({action:'clipboard',files:files(),move});if(result){clipboardReady=true;status.textContent=`${result.count} объектов: ${move?'вырезано':'скопировано'}. Откройте папку назначения и вставьте.`;}}
  async function paste(){const result=await call({action:'paste',folder});if(result){await load(true);selected.clear();for(const file of result.completed||[])selected.add(file);paintSelection();}}
  async function rename(){const row=selectedRows()[0];if(!row)return;const name=await askName('Новое имя',row.name);if(name){const result=await call({action:'rename',files:[row.path],name});treeCache.clear();await load(true);if(result){selected.clear();selected.add(result.path);paintSelection();}}}
@@ -71,8 +71,12 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
  const mapToggle=btn('Карта',()=>{mapPane.hidden=!mapPane.hidden;mapToggle.setAttribute('aria-pressed',String(!mapPane.hidden));});mapToggle.setAttribute('aria-pressed','true');commands.append(hidden,mapToggle);
  function updateActions(){
   const count=selected.size,real=Boolean(folder)&&!apps;actions.trash.textContent=apps?'Удалить программу':'В корзину';
+  actions.open.textContent=apps?'Удалить программу':'Открыть';
+  for(const [id,b]of Object.entries(actions))b.hidden=apps&&id!=='open';
+  for(const id of ['archive','extract','zip','7z'])actions[id].hidden=apps;
+  hidden.hidden=apps;mapToggle.hidden=apps;
   for(const [id,b]of Object.entries(actions))b.disabled=busy||(['new-folder','new-file','paste'].includes(id)?!real:id==='open'||id==='preview'||id==='rename'||id==='properties'||id==='reveal'?count!==1:count===0)||apps&&['copy','cut','rename','reveal','properties','preview'].includes(id);
-  for(const id of ['copy','cut','rename','trash'])if(selectedRows().some(r=>r.drive))actions[id].disabled=true;
+  for(const id of ['copy','cut','rename','trash'])if(!apps&&selectedRows().some(r=>r.drive))actions[id].disabled=true;
   for(const id of ['archive','extract'])actions[id].disabled=busy||apps||count!==1||!isArchive(selectedRows()[0]);
   for(const id of ['zip','7z'])actions[id].disabled=busy||apps||count===0||selectedRows().some(r=>r.drive);
   back.disabled=busy||position<=0;forward.disabled=busy||position>=history.length-1;up.disabled=busy||!folder||apps;reload.disabled=busy;address.disabled=busy;search.disabled=busy;
@@ -134,7 +138,7 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
    if(folder&&!query&&!apps)host.programsScan(folder,refresh).then(result=>{if(ticket!==sequence)return;const sizes=new Map(result.rows.map(row=>[row.path.toLowerCase(),row]));rows=rows.map(row=>{const size=sizes.get(row.path.toLowerCase());return size?{...row,bytes:size.bytes,partial:size.partial}:row;});render();status.textContent+=result.partial?' · Размеры частичные':' · Размеры готовы';}).catch(error=>{if(ticket===sequence)status.textContent+=' · Размеры недоступны: '+error.message;});
   }catch(error){if(ticket===sequence){rows=[];render();status.textContent='Ошибка: '+error.message;}}
  }
- function showContext(x,y){context.replaceChildren();for(const [id,b]of Object.entries(actions)){if(b.disabled)continue;const copy=btn(b.textContent,()=>{context.hidden=true;b.click();});copy.setAttribute('role','menuitem');context.append(copy);}context.hidden=false;context.style.left=Math.min(x,innerWidth-220)+'px';context.style.top=Math.max(8,Math.min(y,innerHeight-context.offsetHeight-12))+'px';context.querySelector('button')?.focus();}
+ function showContext(x,y){context.replaceChildren();for(const [id,b]of Object.entries(actions)){if(b.disabled||b.hidden)continue;const copy=btn(b.textContent,()=>{context.hidden=true;b.click();});copy.setAttribute('role','menuitem');context.append(copy);}context.hidden=false;context.style.left=Math.min(x,innerWidth-220)+'px';context.style.top=Math.max(8,Math.min(y,innerHeight-context.offsetHeight-12))+'px';context.querySelector('button')?.focus();}
  context.onkeydown=e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const buttons=[...context.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);buttons[(index+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length]?.focus();}if(e.key==='Escape')context.hidden=true;};
  document.addEventListener('pointerdown',e=>{if(!context.contains(e.target))context.hidden=true;});
  async function drop(event,destination){const internal=event.dataTransfer.getData('application/x-capri-files');let files=[];try{files=internal?JSON.parse(internal):[...event.dataTransfer.files].map(file=>host.pathForFile(file)).filter(Boolean);}catch{}if(!files.length)return;await perform(async()=>{await call({action:'transfer',files,folder:destination,move:Boolean(internal&&!event.ctrlKey)});treeCache.clear();await load(true);});}
@@ -154,6 +158,13 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   if(['ArrowDown','ArrowUp'].includes(event.key)&&event.target.closest('.explorer-list')){event.preventDefault();const current=visible.findIndex(row=>row.id===event.target.closest('tr')?.dataset.id),index=Math.max(0,Math.min(visible.length-1,current+(event.key==='ArrowDown'?1:-1)));if(visible[index]){selection(visible[index],event,index);body.children[index]?.focus();}}
   if(event.key==='Escape'){context.hidden=true;selected.clear();paintSelection();}
  });
+ root.addEventListener('mousedown',event=>{
+  if(event.button!==3&&event.button!==4)return;
+  event.preventDefault();event.stopPropagation();
+  const button=event.button===3?back:forward;
+  if(!button.disabled)button.click();
+ });
+ root.addEventListener('auxclick',event=>{if(event.button===3||event.button===4)event.preventDefault();});
  host.onPreviewStep?.(direction=>{const index=visible.findIndex(row=>selected.has(row.id)),next=visible[index+direction];if(next&&!apps){selection(next,{},index+direction);perform(previewSelected);}});
  host.onRefresh?.(()=>{if(busy)pendingRefresh=true;else load();});
  load();return {load,visit,focus:()=>search.focus()};

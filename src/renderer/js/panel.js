@@ -162,6 +162,18 @@ export class Panel {
     this.taskProgressEl = panel.querySelector('.panel__task-progress');
     applyIcons(panel);
     this.chatInput = panel.querySelector('.panel__input');
+    this.attachments = [];
+    this.attachmentBar = document.createElement('div');
+    this.attachmentBar.className = 'panel__attachments';
+    this.attachmentBar.hidden = true;
+    this.chatForm.before(this.attachmentBar);
+    const attach = document.createElement('button');
+    attach.type = 'button';
+    attach.className = 'panel__action panel__attach';
+    attach.textContent = '+';
+    attach.title = 'Прикрепить файлы';
+    attach.onclick = async () => this.onFiles?.(await window.host.pickFiles());
+    this.chatForm.append(attach);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
     this.chatMic = panel.querySelector('.panel__mic');
@@ -234,13 +246,22 @@ export class Panel {
         return;
       }
       const text = this.chatInput.value.trim();
-      if (!text || this.chatInput.disabled) return;
+      if ((!text && !this.attachments.length) || this.chatInput.disabled) return;
       this.chatInput.value = '';
-      this.current?.onSend?.(text);
+      if (this.attachments.length) {
+        const files = this.attachments;
+        this.attachments = [];
+        this.renderAttachments();
+        this.onAsk?.(text || 'Изучи прикреплённые файлы и опиши их содержимое.', files);
+      } else this.current?.onSend?.(text);
     });
     this.chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.searching) { this.setSearching(false); return; }
       if (e.key === 'Escape') this.hide();
+    });
+    this.chatInput.addEventListener('pointerdown', () => {
+      window.host.focusOverlay?.(true);
+      setTimeout(() => this.chatInput.focus(), 0);
     });
     this.chatClose.addEventListener('click', () => this.hide());
 
@@ -909,6 +930,38 @@ export class Panel {
 
   // Files as cards under her line: what each is, and buttons — what is it?, open (run), in folder, delete, and for a
   // program, remove the program it belongs to. Deleting asks "sure?" first.
+  attachFiles(infos) {
+    for (const file of infos || []) if (file?.path && !this.attachments.some(f => f.path === file.path)) this.attachments.push(file);
+    this.attachments = this.attachments.slice(-10);
+    this.found.hidden = true;
+    if (this.searching) this.setSearching(false);
+    this.renderAttachments();
+    window.host.focusOverlay?.(true);
+    this.chatInput.focus();
+    setTimeout(() => {
+      if (this.current?.chat && !this.chatInput.disabled) this.chatInput.focus();
+    }, 150);
+  }
+
+  renderAttachments() {
+    this.attachmentBar.replaceChildren(...this.attachments.map(file => {
+      const chip = document.createElement('div');
+      chip.className = 'panel__attachment';
+      chip.title = file.name;
+      const glyph = fileGlyph(file.path, file.dir);
+      const name = Object.assign(document.createElement('span'), {textContent:file.name});
+      const remove = Object.assign(document.createElement('button'), {type:'button',textContent:'×',title:'Убрать вложение'});
+      remove.onclick = event => {event.stopPropagation();this.attachments=this.attachments.filter(f=>f.path!==file.path);this.renderAttachments();};
+      chip.append(glyph,name,remove);
+      if (file.kind === 'image') window.host.fileThumbnail(file.path).then(src => {
+        if (src) glyph.replaceWith(Object.assign(document.createElement('img'), {src,alt:file.name}));
+      }).catch(()=>{});
+      return chip;
+    }));
+    this.attachmentBar.hidden = !this.attachments.length;
+    this.place();
+  }
+
   showFiles(infos, { back = null } = {}) {
     const ru = (document.documentElement.lang || navigator.language || '').startsWith('ru');
     const L = ru

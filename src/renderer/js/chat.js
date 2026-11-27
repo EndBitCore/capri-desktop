@@ -1,3 +1,4 @@
+import { attachmentContext } from './attachment-context.mjs';
 // Talking to her: you type in her panel, and a model (setup.js picks which) answers as her, in
 // writing. The replies are AI-generated, and the panel says so on every chat.
 // She can do a few things on your PC when you ask (Windows): open an app or a game, play music or
@@ -476,8 +477,9 @@ export class Chat {
     // files dropped on her window: her chat opens (if it wasn't), and the files come as cards with what to do
     this.panel.onFiles = async (infos) => {
       if (!infos?.length) return;
-      if (!this.open) await this.start({ quiet: true });
-      this.panel.showFiles(infos);
+      if (!this.open) await this.start();
+      if (!this.open) return;
+      this.panel.attachFiles(infos);
     };
     this.panel.onAsk = (text, files) => this.sendFromOutside(text, files);
     this.hands = false;    // her brain can act on your PC through tools (pctools.js in main)
@@ -810,13 +812,14 @@ export class Chat {
     // with her hands (tools) her brain picks what to do from any words; the phrase matching is only for brains without them
     // a plain command (open cmd, the settings, the volume, pause…) is done at once, with her hands too, and
     // her brain isn't asked at all: a small model can answer in English, pick the wrong app or refuse, this can't
-    const explicitLook = this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
+    const { analysisOnly } = attachmentContext(text, this.history);
+    const explicitLook = !analysisOnly && this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
     if (explicitLook) return this.sendLook(text, id);
     const web = webAsked(text);
-    if (web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
-    const fix = textFixAsked(text);
+    if (!analysisOnly && web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
+    const fix = !analysisOnly && textFixAsked(text);
     if (fix) return this.sendTextFix(fix, id);
-    if (this.hands && !this.agent) {
+    if (!analysisOnly && this.hands && !this.agent) {
       const steps = this.plainSteps(text);
       if (steps) {
         this.host.thinking?.('start');
@@ -852,7 +855,7 @@ export class Chat {
         if (lines.length) this.panel.stream(`${lines.join('\n')}\n…`);
       }
     }
-    const asked = (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
+    const asked = analysisOnly ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
     if (asked?.kind === 'look') return this.sendLook(text, id);
     const early = asked && asked.kind !== 'close' ? this.doNow(asked) : null;
     // a plain switch (music, video, a program's control, the volume): done, and said in her own short line; her brain
@@ -906,7 +909,7 @@ export class Chat {
     let watchdog;
     try {
       res = await Promise.race([
-        this.host.chatSend({ id, messages, tools: this.hands && !early && asked?.kind !== 'close', handled: Boolean(early) || asked?.kind === 'close', voice: this.spoken }),
+        this.host.chatSend({ id, messages, tools: !analysisOnly && this.hands && !early && asked?.kind !== 'close', handled: Boolean(early) || asked?.kind === 'close', voice: this.spoken }),
         new Promise((_, reject) => {
           watchdog = setInterval(() => { if (Date.now() - this.beatAt > STUCK_MS) reject(new Error('stuck')); }, 5000);
         }),
@@ -959,7 +962,7 @@ export class Chat {
     this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel }); // the rest of it, said (Claude Code's comes in one piece)
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
-    if (!this.agent) this.after(res.text, answer, asked, early, text);
+    if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);
     if (!this.hands) this.listApps(); // phrase matching needs it; tool-driven conversation does not
   }
 

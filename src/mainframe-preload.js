@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('mf', {
   // files dropped in or picked: their paths, what they are, and what to do with them
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   fileInfo: (paths) => ipcRenderer.invoke('mf:fileInfo', paths),
+  fileThumbnail: (file) => ipcRenderer.invoke('mf:fileThumbnail', file),
   pickFiles: () => ipcRenderer.invoke('mf:pickFiles'),
   fileAct: (action, path) => ipcRenderer.invoke('mf:fileAct', { action, path }),
   programsScan: (folder, refresh=false) => ipcRenderer.invoke('programs:scan', folder, refresh),

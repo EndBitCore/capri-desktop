@@ -16,6 +16,37 @@ const unlock = require('../src/main/unlock');
 const software = require('../src/main/software');
 Module._load = load;
 
+test('deleting Capri itself is blocked before closing processes or removing files', async () => {
+  const appRoot=path.resolve(__dirname,'..');
+  for(const target of [appRoot,path.dirname(appRoot),path.join(appRoot,'src'),process.execPath]) {
+    await assert.rejects(unlock.remove(target,{trash:()=>{throw Error('must not be called');}}),{code:'CAPRI_SELF_DELETE'});
+  }
+  assert(fs.existsSync(path.join(appRoot,'package.json')));
+});
+
+test('generic Windows recycle abort is eligible for lock recovery', () => {
+  assert.equal(unlock.locked(new Error('Operation was aborted')),true);
+  assert.equal(unlock.locked(new Error('stopped')),false);
+});
+
+test('recycle abort closes a reported locker and retries the same folder', {skip:process.platform!=='win32'}, async () => {
+  const doctor=require('../src/main/doctor'),original=doctor.ps;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'capri-unlock-retry-'));
+  const folder=path.join(dir,'target');fs.mkdirSync(folder);
+  let scans=0,attempts=0;
+  doctor.ps=async()=>({output:++scans===1?'':'закрыт процесс: FixtureLocker'});
+  try {
+    const result=await unlock.remove(folder,{elevate:false,trash:async file=>{
+      assert.equal(file,folder);
+      if(++attempts===1)throw Error('Operation was aborted');
+      fs.rmdirSync(file);
+    }});
+    assert.equal(attempts,2);
+    assert.deepEqual(result.killed,['FixtureLocker']);
+    assert.equal(fs.existsSync(folder),false);
+  } finally {doctor.ps=original;if(fs.existsSync(folder))fs.rmdirSync(folder);fs.rmdirSync(dir);}
+});
+
 test('what Capri-Free printed, read back', () => {
   const r = unlock.read('Закрываю…\nзакрыт процесс: Discord\nзакрыт процесс: Discord\nоставлен (системный): svchost\nне закрылся: Elevated\nперезапущен проводник\n');
   assert.deepEqual(r, { killed: ['Discord'], kept: ['svchost'], failed: ['Elevated'], explorer: true });

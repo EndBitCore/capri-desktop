@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="styles/neon-motion.css">
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/theme-capri-overlays.css">
+  <link rel="stylesheet" href="styles/voice-input.css">
 </head>
 <body>
   <div id="capri" class="capri">
@@ -48,7 +49,6 @@
           <p class="panel__summary" hidden></p>
           <ol class="panel__log" hidden></ol>
           <div class="panel__actions" hidden></div>
-          <div class="panel__found" hidden></div>
           <section class="panel__sources" hidden><button class="panel__sources-toggle" type="button" aria-expanded="false">▸ Источники</button><div class="panel__sources-list" hidden></div></section>
           <div class="panel__task-progress" hidden>
             <div class="panel__task-label"></div>
@@ -62,10 +62,7 @@
             <button class="panel__action panel__dictate" type="button" data-on="0" hidden>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 20h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
             </button>
-            <button class="panel__action panel__web" type="button" aria-pressed="false" title="Поиск в сети" aria-label="Поиск в сети">🌐</button>
-            <button class="panel__action panel__search" type="button" data-on="0">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-            </button>
+            <button class="panel__action panel__web" type="button" aria-pressed="false" title="Поиск в сети" aria-label="Поиск в сети"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
             <button class="panel__action is-primary panel__send" type="submit"></button>
             <button class="panel__action panel__close" type="button">✕</button>
           </form>

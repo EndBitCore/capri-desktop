@@ -1,11 +1,11 @@
 // The transmission panel next to Capri, and the one-line ticker she wears while Claude works.
 
 import { clamp, ease, reducedMotion } from './util.js';
-import { scanText } from './scanline.js';
 import { icon, applyIcons } from './icons.js';
 import { interactionMenu } from './interaction.js';
 import { fileGlyph } from './file-icons.js';
 import { taskProgress } from './task-progress.mjs';
+import { createVoiceInput } from './voice-input.mjs';
 
 const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
@@ -31,72 +31,6 @@ const COUNT_MS = 700; // her report's numbers counting up
 // her calm windows (the "capri" theme): text as it comes, no decoding noise or glitch on her answers
 const INSTANT = () => document.documentElement.dataset.theme === 'capri';
 
-// A piece of a document's text with your words lit up: plain text nodes and <mark>s (never HTML from the file).
-function lit(snippet, marks = []) {
-  const p = document.createElement('q');
-  p.className = 'panel__found-inside';
-  p.title = snippet;
-  let at = 0;
-  for (const [s, e] of [...(marks || [])].sort((a, b) => a[0] - b[0])) {
-    if (s < at || e <= s || e > snippet.length) continue;
-    if (s > at) p.append(snippet.slice(at, s));
-    p.append(Object.assign(document.createElement('mark'), { textContent: snippet.slice(s, e) }));
-    at = e;
-  }
-  if (at < snippet.length) p.append(snippet.slice(at));
-  return p;
-}
-
-// A delete button that asks first, the same way everywhere: first click "Точно?" (lit red, back by itself after 3 s),
-// second click does it. While it runs: "…"; after, the button is itself again (so a failed delete can be tried again).
-function askFirst(b, label, sure, run) {
-  b.onclick = async (e) => {
-    e.stopPropagation();
-    e.stopImmediatePropagation?.();
-    if (b.disabled) return;
-    if (b.dataset.sure !== '1') {
-      b.dataset.sure = '1';
-      b.classList.add('is-sure');
-      b.textContent = sure;
-      clearTimeout(b.sureTimer);
-      b.sureTimer = setTimeout(() => { delete b.dataset.sure; b.classList.remove('is-sure'); b.textContent = label; }, 3000);
-      return;
-    }
-    clearTimeout(b.sureTimer);
-    delete b.dataset.sure;
-    b.classList.remove('is-sure');
-    b.disabled = true;
-    b.textContent = '…';
-    try { await run(); } finally { b.disabled = false; b.textContent = label; }
-  };
-  return b;
-}
-
-// why a delete didn't go, in plain words
-function whyNot(r, ru) {
-  if (r?.code === 'DECLINED') return ru ? 'Нужны права администратора, а в окне Windows нажали «Нет». Нажми ещё раз и разреши.' : 'It needs administrator rights and the Windows prompt was declined. Try again and allow it.';
-  if (r?.code === 'PROTECTED') return ru ? 'Windows защищает этот файл: даже с правами администратора он остался (системный или занят системой).' : 'Windows protects this file: it stayed even as administrator (a system file, or in use by Windows).';
-  if (/gone/.test(r?.error || '')) return ru ? 'Файла уже нет.' : 'The file is already gone.';
-  return r?.error || (ru ? 'Не вышло.' : 'Didn’t work.');
-}
-const doneLine = (r, ru, forever) => {
-  const base = forever ? (ru ? 'Удалено навсегда.' : 'Deleted for good.') : (ru ? 'В корзине.' : 'In the Recycle Bin.');
-  const admin = r.admin ? (ru ? ' (с правами администратора)' : ' (as administrator)') : '';
-  const closed = r.closed?.length ? (ru ? ` Закрыла, что его держало: ${r.closed.join(', ')}.` : ` Closed what held it: ${r.closed.join(', ')}.`) : '';
-  return `${base}${admin}${closed}`;
-};
-
-// a file's look in her magnifier: a program's own icon, else a sign of its kind
-const EXT_ICON = [
-  [/^(zip|rar|7z|tar|gz|tgz|bz2|xz|cab|iso)$/, 'archive'], [/^(mp4|mkv|avi|mov|webm|wmv|flv|m4v|mpg|mpeg|3gp|ts)$/, 'video'],
-  [/^(mp3|wav|ogg|flac|m4a|aac|opus|wma|mid|midi)$/, 'audio'], [/^(png|jpe?g|gif|webp|bmp|ico|svg|tiff?|heic|avif|psd|kra)$/, 'image'],
-  [/^(txt|md|log|ini|cfg|conf|nfo|rtf)$/, 'text'], [/^pdf$/, 'pdf'], [/^(docx?|odt)$/, 'file'], [/^(xlsx?|ods|csv|tsv)$/, 'sheet'], [/^(pptx?|odp)$/, 'slides'],
-  [/^(js|mjs|cjs|ts|tsx|jsx|py|java|cs|cpp|c|h|hpp|go|rs|rb|php|html?|css|json|xml|ya?ml|toml|sh|ps1|bat|cmd|sql|lua|kt)$/, 'code'],
-  [/^(exe|msi|lnk|appx|msix|url|com|scr)$/, 'program'], [/^(dll|sys|dat|bin|tmp)$/, 'program'], [/^(ttf|otf|woff2?)$/, 'font'], [/^(torrent)$/, 'magnet'],
-];
-const PROGRAM = /\.(exe|lnk|url|msi|ico)$/i;
-function iconFor(file, dir = false) { return fileGlyph(file, dir, window.host); }
-
 export class Panel {
   constructor({ panel, ticker, labels }) {
     this.el = panel;
@@ -109,6 +43,10 @@ export class Panel {
     this.stopStream(); // her chat answer, decoding in (stream)
     this.streamTo = [];
     this.portrait = panel.querySelector('.panel__face img');
+    this.portrait.addEventListener('error', () => {
+      const fallback = FACE_DIR + FACES.calm;
+      if (this.portrait.getAttribute('src') !== fallback) this.portrait.src = fallback;
+    });
     this.face = panel.querySelector('.panel__face');
     this.live = panel.querySelector('.panel__live'); // Capri herself, as she is on screen right now (mirror())
     this.liveCtx = this.live?.getContext('2d');
@@ -170,7 +108,7 @@ export class Panel {
     const attach = document.createElement('button');
     attach.type = 'button';
     attach.className = 'panel__action panel__attach';
-    attach.textContent = '+';
+    attach.append(icon('plus'));
     attach.title = 'Прикрепить файлы';
     attach.onclick = async () => this.onFiles?.(await window.host.pickFiles());
     this.chatForm.append(attach);
@@ -183,6 +121,10 @@ export class Panel {
     this.chatDictate = panel.querySelector('.panel__dictate');
     this.onDictate = null;
     this.chatDictate?.addEventListener('click', () => this.onDictate?.());
+    this.voiceInput = createVoiceInput(this.chatForm, () => {
+      if (this.onVoiceStop) this.onVoiceStop();
+      else this.onVoiceCancel?.();
+    });
     this.chatWeb = panel.querySelector('.panel__web');
     this.chatWeb?.addEventListener('click', () => this.onWebSearch?.(this.chatWeb.getAttribute('aria-pressed') !== 'true'));
     this.chatEffort = panel.querySelector('.panel__effort');
@@ -222,29 +164,10 @@ export class Panel {
       const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
       if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
     });
-    // the magnifier: her index of your files (names and the text inside), searched as you type
-    this.chatSearch = panel.querySelector('.panel__search');
-    this.found = panel.querySelector('.panel__found');
-    this.searching = false;
-    this.chatSearch.addEventListener('click', () => this.setSearching(!this.searching));
-    this.chatInput.addEventListener('input', () => {
-      if (!this.searching) return;
-      clearTimeout(this.searchTimer);
-      this.searchTimer = setTimeout(() => this.runSearch(), 180);
-    });
     this.chatForm.addEventListener('submit', (e) => {
       e.preventDefault();
       // while she thinks the arrow is a square: stop her
       if (this.chatSend.dataset.stop === '1') { this.current?.onStop?.(); return; }
-      if (this.searching) {
-        // Enter: the first one found; nothing found: it was meant for her, so it goes to her chat
-        const typed = this.chatInput.value.trim();
-        if (this.foundList?.length && !this.foundList[0].dir) { this.openFound(0); return; }
-        if (this.foundList?.length && this.foundList[0].dir) { this.goInto(this.foundList[0].path); return; }
-        this.setSearching(false);
-        if (typed) this.current?.onSend?.(typed);
-        return;
-      }
       const text = this.chatInput.value.trim();
       if ((!text && !this.attachments.length) || this.chatInput.disabled) return;
       this.chatInput.value = '';
@@ -256,7 +179,6 @@ export class Panel {
       } else this.current?.onSend?.(text);
     });
     this.chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.searching) { this.setSearching(false); return; }
       if (e.key === 'Escape') this.hide();
     });
     this.chatInput.addEventListener('pointerdown', () => {
@@ -431,7 +353,7 @@ export class Panel {
   // You're in her window right now: the pointer on it, typing in it, her file search or file cards open.
   inUse() {
     if (this.el.hidden || this.leaving) return false;
-    return Boolean(this.searching || (this.found && !this.found.hidden) || this.el.matches(':hover') || this.el.contains(document.activeElement) && document.hasFocus());
+    return Boolean(this.el.matches(':hover') || this.el.contains(document.activeElement) && document.hasFocus());
   }
 
   say(msg) {
@@ -721,7 +643,6 @@ export class Panel {
   renderChat(chat) {
     this.el.classList.toggle('is-chat', Boolean(chat));
     this.el.classList.toggle('is-mini', Boolean(chat?.mini));
-    if (this.searching) { this.searching = false; this.chatSearch.dataset.on = '0'; this.found.hidden = true; this.chatSend.hidden = false; }
     this.line.classList.remove('is-streaming');
     this.chatForm.hidden = !chat;
     if (!chat) this.setTaskProgress(null);
@@ -786,155 +707,11 @@ export class Panel {
     if (was) this.place();
   }
 
-  // The magnifier on or off: the line you type searches your files instead of talking to her.
-  setSearching(on) {
-    const ru = (document.documentElement.lang || navigator.language || '').startsWith('ru');
-    this.searching = on;
-    this.chatSearch.dataset.on = on ? '1' : '0';
-    // while searching: room for what you type (Enter opens the first one found)
-    this.chatSend.hidden = on;
-    if (on) this.chatMic.hidden = true;
-    else this.chatMic.hidden = !this.current?.chat?.mic;
-    if (this.chatDictate) this.chatDictate.hidden = this.chatMic.hidden;
-    this.chatSearch.title = on ? (ru ? 'Назад к чату' : 'Back to the chat') : (ru ? 'Поиск по файлам ПК' : 'Search the files on this PC');
-    this.chatInput.placeholder = on ? (ru ? 'Поиск файлов: имя или текст внутри…' : 'Search files: a name or text inside…') : this.current?.chat?.placeholder || '';
-    if (!on) {
-      this.found.hidden = true;
-      this.found.replaceChildren();
-      this.foundList = [];
-      this.scope = '';
-      this.chatInput.value = '';
-    } else this.runSearch();
-    this.chatInput.focus();
-    this.place();
-  }
-
-  async runSearch({ ifChanged = false } = {}) {
-    const ru = (document.documentElement.lang || navigator.language || '').startsWith('ru');
-    const query = this.chatInput.value.trim();
-    const scope = this.scope || '';
-    const res = await window.host.indexSearch(query, scope).catch(() => ({ hits: [], status: {} }));
-    if (!this.searching || query !== this.chatInput.value.trim() || scope !== (this.scope || '')) return;
-    // (a live look: drawn again only when what's there changed, and never under a waiting "Точно?")
-    const sig = `${query}|${scope}|${(res.hits || []).map((h) => h.path).join('|')}`;
-    if (ifChanged && (sig === this.foundSig || this.found.querySelector('.is-sure'))) {
-      clearTimeout(this.liveTimer);
-      this.liveTimer = setTimeout(() => { if (this.searching) this.runSearch({ ifChanged: true }); }, 3000);
-      return;
-    }
-    const changed = ifChanged && this.foundSig;
-    this.foundSig = sig;
-    this.foundList = res.hits || [];
-    const st = res.status || {};
-    const row = (cls, text) => Object.assign(document.createElement('p'), { className: cls, textContent: text });
-    const n = (x) => Number(x || 0).toLocaleString(ru ? 'ru-RU' : 'en-US');
-    const allCount = st.all?.count || 0;
-    const listing = !allCount && st.all?.builtAt ? (ru ? 'не удалось составить' : 'couldn’t list them') : (ru ? 'составляю список…' : 'listing…');
-    const headText = row('panel__found-head-text', ru
-      ? `Все файлы ПК: ${allCount ? n(allCount) : listing}${st.all?.building && allCount ? ' (обновляю)' : ''} · по тексту: ${n(st.withText)} документов${st.building ? ' (индексирую)' : ''}`
-      : `All files: ${allCount ? n(allCount) : listing}${st.all?.building && allCount ? ' (refreshing)' : ''} · by text: ${n(st.withText)} documents${st.building ? ' (indexing)' : ''}`);
-    // looked at again every 3 s: a file that appears (or goes) shows up by itself, the list drawn again only then
-    clearTimeout(this.liveTimer);
-    this.liveTimer = setTimeout(() => { if (this.searching) this.runSearch({ ifChanged: true }); }, 3000);
-    const head = document.createElement('div');
-    head.className = 'panel__found-head panel__found-bar';
-    head.append(headText);
-    const items = this.foundList.map((h, i) => {
-      const item = document.createElement('div');
-      item.className = 'panel__found-item';
-      const name = Object.assign(document.createElement('b'), { textContent: h.name, title: h.path });
-      const where = Object.assign(document.createElement('span'), { textContent: res.browsing ? '' : h.folder, title: h.path });
-      // found by what's inside: the text there, your words lit up (marks: [start, end] in the snippet)
-      const inside = h.snippet ? lit(h.snippet, h.marks) : null;
-      // small buttons (their words on hover): the room goes to the name
-      const open = Object.assign(document.createElement('button'), { type: 'button', className: 'panel__found-btn is-icon', textContent: '', title: ru ? 'Открыть' : 'Open' });
-      const folder = Object.assign(document.createElement('button'), { type: 'button', className: 'panel__found-btn is-icon', textContent: '', title: ru ? 'Показать в папке' : 'Show in folder' });
-      open.append(icon('open')); folder.append(icon('folder'));
-      open.onclick = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); this.openFound(h); };
-      folder.onclick = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); this.openFound(h, true); };
-      open.draggable = false;
-      folder.draggable = false;
-      // a folder: into it, here (open shows it in Explorer); a file: opened — but never when one of her
-      // own buttons was the real target: her overlay forwards mouse events to the desktop under it, and
-      // that forwarding can replay a click past stopPropagation, so the row's own handler double-guards
-      // by checking the target itself instead of trusting propagation alone (folder and more buttons were losing to this).
-      item.onclick = (e) => {
-        if (e.target.closest('button')) return;
-        if (h.dir) this.goInto(h.path); else this.openFound(h);
-      };
-      // dragged out: a real file (to her Mainframe's chat, a folder, another app)
-      item.draggable = true;
-      item.ondragstart = (e) => { e.preventDefault(); window.host.startDrag?.(h.path); };
-      const more = Object.assign(document.createElement('button'), { type: 'button', className: 'panel__found-btn is-icon', textContent: '⋯', title: ru ? 'Что это, удалить…' : 'What is it, delete…' });
-      more.onclick = async (e) => { e.stopPropagation(); e.stopImmediatePropagation(); this.showFiles(await window.host.filesInfo([h.path]), { back: { query, scope } }); };
-      more.draggable = false;
-      // to the Recycle Bin right here, without leaving the search: asks "Точно?" first
-      const status = Object.assign(document.createElement('span'), { className: 'panel__found-status' });
-      const bin = askFirst(Object.assign(document.createElement('button'), { type: 'button', className: 'panel__found-btn is-icon is-danger', textContent: '', title: ru ? 'В корзину' : 'To Recycle Bin', draggable: false }), 'DEL', ru ? 'Точно?' : 'Sure?', async () => {
-        status.textContent = ru ? 'Удаляю… (если Windows спросит разрешение — нажми «Да»)' : 'Deleting… (if Windows asks for permission, click Yes)';
-        const r = await window.host.fileAct('trash', h.path).catch((err) => ({ ok: false, error: err.message }));
-        if (r?.ok) {
-          status.textContent = doneLine(r, ru, false);
-          item.classList.add('is-gone');
-          this.foundList = (this.foundList || []).filter((x) => x !== h);
-          setTimeout(() => { item.remove(); this.place(); }, 900);
-        } else {
-          status.textContent = whyNot(r, ru);
-          item.classList.add('is-failed');
-        }
-        this.place();
-      });
-      bin.append(icon('trash'));
-      const text = document.createElement('div');
-      text.className = 'panel__found-text';
-      text.append(name, ...(inside ? [inside] : []), where, status);
-      if (inside) item.classList.add('has-text');
-      item.append(iconFor(h.path, h.dir), text, open, folder, bin, more);
-      return item;
-    });
-    const none = query && !items.length ? [row('panel__found-none', ru ? 'Ничего не нашла.' : 'Nothing found.')] : [];
-    // her tabs: everything, Desktop, Downloads, Documents, each drive
-    const NAMES = ru ? { all: 'Все', desktop: 'Рабочий стол', downloads: 'Загрузки', documents: 'Документы' } : { all: 'All', desktop: 'Desktop', downloads: 'Downloads', documents: 'Documents' };
-    const tabs = document.createElement('div');
-    tabs.className = 'panel__found-tabs';
-    for (const sc of res.scopes || [{ id: '', name: 'all' }]) {
-      const b = Object.assign(document.createElement('button'), { type: 'button', className: `panel__found-tab${sc.id === scope ? ' is-on' : ''}`, textContent: sc.label || NAMES[sc.name] || sc.name, title: sc.id || '' });
-      b.onclick = (e) => { e.stopPropagation(); this.scope = sc.id; this.runSearch(); this.chatInput.focus(); };
-      tabs.append(b);
-    }
-    // tabs: the one you're in (or inside), lit
-    const ids = (res.scopes || []).map((sc) => sc.id).filter(Boolean);
-    const root = ids.filter((id) => scope.toLowerCase().startsWith(id.toLowerCase())).sort((a, b) => b.length - a.length)[0] || '';
-    for (const b of tabs.children) b.classList.toggle('is-on', (b.title || '') === root);
-    // inside a folder of a tab: where you are, and up
-    const where = [];
-    if (scope && scope !== root) {
-      const bar = document.createElement('div');
-      bar.className = 'panel__found-path';
-      const up = Object.assign(document.createElement('button'), { type: 'button', className: 'panel__found-btn', textContent: ru ? '↑ Вверх' : '↑ Up' });
-      up.onclick = (e) => { e.stopPropagation(); this.goInto(scope.replace(/[\\/][^\\/]+[\\/]?$/, '')); };
-      bar.append(up, Object.assign(document.createElement('span'), { textContent: scope, title: scope }));
-      where.push(bar);
-    }
-    const empty = res.browsing && !items.length ? [row('panel__found-none', ru ? 'Здесь пусто.' : 'Nothing here.')] : [];
-    const hint = !query && !scope ? [row('panel__found-none', ru ? 'Напиши имя файла или текст внутри — или выбери вкладку.' : 'Type a file name or text inside, or pick a tab.')] : [];
-    const list = document.createElement('div');
-    list.className = 'panel__found-list';
-    list.append(...items, ...none, ...empty, ...hint);
-    this.found.replaceChildren(tabs, head, ...where, list);
-    this.found.hidden = false;
-    // a file came (or went) while you looked: the list lands again with a glitch (Night City) / a short fade
-    if (changed) { this.found.classList.remove('is-refreshed'); void this.found.offsetWidth; this.found.classList.add('is-refreshed'); }
-    this.place();
-  }
-
   // Files as cards under her line: what each is, and buttons — what is it?, open (run), in folder, delete, and for a
   // program, remove the program it belongs to. Deleting asks "sure?" first.
   attachFiles(infos) {
     for (const file of infos || []) if (file?.path && !this.attachments.some(f => f.path === file.path)) this.attachments.push(file);
     this.attachments = this.attachments.slice(-10);
-    this.found.hidden = true;
-    if (this.searching) this.setSearching(false);
     this.renderAttachments();
     window.host.focusOverlay?.(true);
     this.chatInput.focus();
@@ -962,107 +739,6 @@ export class Panel {
     this.place();
   }
 
-  showFiles(infos, { back = null } = {}) {
-    const ru = (document.documentElement.lang || navigator.language || '').startsWith('ru');
-    const L = ru
-      ? { vt: 'Проверить на вирусы', vtWait: 'Проверяю Защитником Windows…', what: 'Что это?', open: 'Открыть', run: 'Запустить', show: 'В папке', trash: 'В корзину', erase: 'Удалить навсегда', uninstall: 'Удалить программу', sure: 'Точно?', trashed: 'Отправлено в корзину.', erased: 'Удалено навсегда, мимо корзины.', removed: 'Программа удалена.', notRemoved: 'Сама не удалилась — открыла «Установленные приложения».', ask: 'Что это за файл? Загляни внутрь, если можешь.', head: 'Файлы' }
-      : { vt: 'Scan for viruses', vtWait: 'Checking with Windows Defender…', what: 'What is it?', open: 'Open', run: 'Run', show: 'In folder', trash: 'To Recycle Bin', erase: 'Delete for good', uninstall: 'Uninstall', sure: 'Sure?', trashed: 'Sent to the Recycle Bin.', erased: 'Deleted for good, no Recycle Bin.', removed: 'Program removed.', notRemoved: 'It didn’t go: Installed apps is open.', ask: 'What is this file? Look inside if you can.', head: 'Files' };
-    const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || '' });
-    const cards = (infos || []).filter(Boolean).map((f) => {
-      const card = make('div', 'panel__file');
-      const meta = make('div', 'panel__found-text');
-      const KINDS = ru ? { image: 'картинка', video: 'видео', audio: 'звук', pdf: 'PDF', document: 'документ', spreadsheet: 'таблица', slides: 'презентация', text: 'текст', code: 'код', archive: 'архив', program: 'программа', shortcut: 'ярлык', folder: 'папка', file: 'файл' } : {};
-      const top = make('div', 'panel__file-top');
-      top.append(iconFor(f.path, f.dir), make('b', '', f.name));
-      meta.append(top, Object.assign(make('span', '', [KINDS[f.kind] || f.kind, f.size].filter(Boolean).join(' · ')), { title: f.path }));
-      const btns = make('div', 'panel__file-btns');
-      const btn = (label, fn, cls = '') => {
-        const b = make('button', `panel__found-btn ${cls}`, label);
-        b.type = 'button';
-        b.onclick = (e) => { e.stopPropagation(); fn(b); };
-        return b;
-      };
-      const status = make('span', 'panel__file-status');
-      const program = f.kind === 'program' || f.kind === 'shortcut';
-      btns.append(
-        // Windows Defender, here on this PC
-        ...(f.dir ? [] : [btn(L.vt, async (b) => {
-          b.disabled = true;
-          b.textContent = '…';
-          status.textContent = L.vtWait;
-          status.classList.remove('is-danger');
-          this.place();
-          const r = await window.host.fileAct('scan', f.path).catch((err) => ({ ok: false, error: err.message }));
-          const { text, danger } = scanText(r, ru);
-          status.textContent = text;
-          status.classList.toggle('is-danger', danger);
-          b.disabled = false;
-          b.textContent = L.vt;
-          this.place();
-        }, 'is-hot')]),
-        btn(f.kind === 'program' ? L.run : L.open, () => window.host.fileAct('open', f.path)),
-        btn(L.show, () => window.host.fileAct('show', f.path)),
-        // to the bin / for good / the program: each asks "Точно?" first, and is itself again after (a retry is a click away)
-        askFirst(btn(L.trash, () => {}, 'is-danger'), L.trash, L.sure, async () => {
-          status.textContent = ru ? 'Удаляю… (если Windows спросит разрешение — нажми «Да»)' : 'Deleting… (if Windows asks for permission, click Yes)';
-          const r = await window.host.fileAct('trash', f.path).catch((err) => ({ ok: false, error: err.message }));
-          status.textContent = r?.ok ? doneLine(r, ru, false) : whyNot(r, ru);
-          card.classList.toggle('is-gone', Boolean(r?.ok));
-          this.place();
-        }),
-        askFirst(btn(L.erase, () => {}, 'is-danger'), L.erase, L.sure, async () => {
-          status.textContent = ru ? 'Удаляю навсегда… (если Windows спросит разрешение — нажми «Да»)' : 'Deleting for good… (if Windows asks for permission, click Yes)';
-          const r = await window.host.fileAct('erase', f.path).catch((err) => ({ ok: false, error: err.message }));
-          status.textContent = r?.ok ? doneLine(r, ru, true) : whyNot(r, ru);
-          card.classList.toggle('is-gone', Boolean(r?.ok));
-          this.place();
-        }),
-        ...(program ? [askFirst(btn(L.uninstall, () => {}, 'is-danger'), L.uninstall, L.sure, async () => {
-          status.textContent = ru ? `Удаляю ${f.name}… окно консоли открыто.` : `Removing ${f.name}… a console window is open.`;
-          const r = await window.host.fileAct('uninstall', f.path).catch(() => ({}));
-          const closed = r.closed?.length ? (ru ? ` Закрыла: ${r.closed.join(', ')}.` : ` Closed: ${r.closed.join(', ')}.`) : '';
-          status.textContent = r.removed ? `${L.removed} (${r.name})${closed}` : `${L.notRemoved}${closed}`;
-          this.place();
-        })] : []),
-      );
-      interactionMenu(btns);
-      card.append(meta, btns, status);
-      return card;
-    });
-    if (!cards.length) return;
-    if (this.searching) this.setSearching(false);
-    const close = make('button', 'panel__found-btn', '✕');
-    close.type = 'button';
-    close.onclick = (e) => { e.stopPropagation(); this.found.hidden = true; this.found.replaceChildren(); this.place(); };
-    const head = make('div', 'panel__found-head panel__files-head');
-    // opened from a search: back to it, where you were
-    const toSearch = back ? Object.assign(make('button', 'panel__found-btn', ru ? '← К поиску' : '← Back to search'), { type: 'button' }) : null;
-    if (toSearch) toSearch.onclick = (e) => { e.stopPropagation(); this.scope = back.scope || ''; this.chatInput.value = back.query || ''; this.setSearching(true); };
-    head.append(...(toSearch ? [toSearch] : []), make('span', '', `${L.head}: ${cards.length}`), close);
-    const list = make('div', 'panel__found-list');
-    list.append(...cards);
-    this.found.replaceChildren(head, list);
-    this.found.hidden = false;
-    this.place();
-  }
-
-  // into a folder, in her magnifier (what you type then searches in there)
-  goInto(dir) {
-    const sep = dir.includes('\\') || /^[A-Za-z]:$/.test(dir) ? '\\' : '/';
-    this.scope = /[\\/]$/.test(dir) ? dir : `${dir}${sep}`;
-    this.chatInput.value = '';
-    this.runSearch();
-    this.chatInput.focus();
-  }
-
-  openFound(i, reveal = false) {
-    const hit = typeof i === 'object' ? i : this.foundList?.[i];
-    // found by the text inside: the words as they are written in it, to be selected in the program that opens it
-    const [m] = hit?.marks || [];
-    const find = !reveal && hit?.snippet && m ? hit.snippet.slice(m[0], m[1]) : '';
-    if (hit) window.host.indexOpen(hit.path, reveal, find);
-    if (hit && !reveal && !hit.dir) this.setSearching(false); // opened: back to her chat
-  }
 
   // A chat turn: what you said goes up top, her answer starts coming in under it (stream), without
   // announcing the panel all over again.
@@ -1168,6 +844,7 @@ export class Panel {
   // The microphone button of her chat: off, listening, hearing you, or working out what you said.
   setMic(state) {
     this.chatMic.dataset.state = state;
+    this.setVoiceInputActive(state === 'listening' || state === 'hearing' || this.chatDictate?.dataset.on === '1');
     this.el.dataset.mic = state; // (v98) the bars at the bottom of her panel show your voice while she listens
     if (!this.meter) {
       this.meter = document.createElement('span');
@@ -1175,10 +852,14 @@ export class Panel {
       this.el.querySelector('.panel__plate')?.append(this.meter);
     }
     if (state === 'off') this.meter.style.width = '28px';
-    this.chatMic.setAttribute('aria-pressed', state === 'off' ? 'false' : 'true');
+    this.chatMic.setAttribute('aria-pressed', state === 'off' || state === 'wake' ? 'false' : 'true');
+    const ru = (document.documentElement.lang || 'ru').startsWith('ru');
+    this.chatMic.title = state === 'wake' ? (ru ? 'Ожидание «Эй, Капри»' : 'Waiting for “Hey Capri”') : (this.current?.chat?.mic || (ru ? 'Микрофон' : 'Microphone'));
+    this.chatMic.setAttribute('aria-label', this.chatMic.title);
   }
 
   setMicLevel(level) {
+    this.voiceInput.level(level);
     this.chatMic.style.setProperty('--level', level.toFixed(2));
     if (this.meter) this.meter.style.width = `${Math.round(28 + Math.min(1, level * 1.6) * 170)}px`;
   }
@@ -1187,7 +868,13 @@ export class Panel {
   setDictate(on) {
     if (!this.chatDictate) return;
     this.chatDictate.dataset.on = on ? '1' : '0';
+    this.setVoiceInputActive(on || ['listening','hearing'].includes(this.chatMic.dataset.state));
     this.chatDictate.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  setVoiceInputActive(active) {
+    if (active && !this.chatForm.classList.contains('voice-mode')) this.voiceDraftBefore = this.chatInput.value;
+    this.voiceInput.setActive(active);
   }
 
   // (v95) dictated words added to the line, after what's already typed there
@@ -1450,21 +1137,7 @@ export class Panel {
     // lean: the side she wants it on (away from what she's pointing at), else toward the middle
     const towardLeft = lean ? lean < 0 : x > w / 2;
 
-    // while her magnifier (or file cards) is open the panel stays where it is: its bottom edge pinned, the list
-    // growing up from it, not following her about or flipping under her as the list changes (it "teleported")
-    const browsing = !this.el.hidden && (this.searching || (this.found && !this.found.hidden));
-    if (!browsing) this.pin = null;
-    if (browsing && this.pin) {
-      // it goes along with her (dragged, walking), at the same place by her; only its height changing doesn't move
-      // its bottom edge or flip it under her
-      const pw = this.el.offsetWidth;
-      const ph = this.el.offsetHeight;
-      const left = clamp(x + this.pin.dx, margin, w - pw - margin);
-      const bottom = (this.pin.below ? y : crown) + this.pin.dy;
-      const top = clamp(bottom - ph, margin, Math.max(margin, (this.view.h || bottom + ph) - ph - margin));
-      this.el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
-      this.el.style.setProperty('--tail-x', `${clamp(x - left, 24, pw - 24)}px`);
-    } else if (!this.el.hidden) {
+    if (!this.el.hidden) {
       const pw = this.el.offsetWidth;
       const ph = this.el.offsetHeight;
       let left = towardLeft ? x - pw + 46 : x - 46;
@@ -1479,7 +1152,6 @@ export class Panel {
       this.el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
       this.el.style.setProperty('--tail-x', `${clamp(x - left, 24, pw - 24)}px`);
       this.el.dataset.below = below ? 'true' : 'false';
-      if (browsing) this.pin = { dx: left - x, dy: top + ph - (below ? y : crown), below };
     }
 
     if (!this.tickerEl.hidden) {

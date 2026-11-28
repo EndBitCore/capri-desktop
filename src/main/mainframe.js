@@ -9,7 +9,7 @@ const { BrowserWindow, ipcMain, screen } = require('electron');
 const config = require('./config');
 
 const W = 980;
-const H = 820;
+const H = 720;
 let win = null;
 let hooks = null;
 let pinned = false;

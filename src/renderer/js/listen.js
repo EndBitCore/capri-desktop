@@ -52,14 +52,21 @@ export class Listen {
       onText: (text) => { this.lastVoice = Date.now(); this.heard(text); },
       onState: (state) => {
         if (state === 'hearing' || state === 'off') this.lastVoice = Date.now();
-        this.panel.setMic(state);
+        const waiting = this.mode === 'wake' && !this.wakeChat && !this.wakePending && !this.dictating;
+        this.panel.setMic(state !== 'off' && waiting ? 'wake' : state);
         if (state === 'listening' || state === 'off') this.speaker?.duck(false);
         if (state === 'off' && this.dictating) this.dictate(null); // the mic went (unplugged, the button): dictation ends
         if (!this.dictating) this.panel.setPlaceholder(state === 'off' ? null : this.t.heard);
       },
-      onLevel: (level) => this.panel.setMicLevel(level),
+      onLevel: (level) => {
+        this.panel.setMicLevel(level);
+        if (this.dictating === 'mf' && performance.now() - (this.mfLevelAt || 0) >= 60) {
+          this.mfLevelAt = performance.now(); this.host.dictateMf?.({ level });
+        }
+      },
       // Loudness is only a candidate: lower the voice, retain the answer until words are recognized.
       onSpeechStart: () => {
+        if (this.mode === 'wake' && !this.wakeChat && !this.wakePending && !this.dictating) return;
         if (this.speaker.playing) this.speaker.duck(true);
       },
     });
@@ -98,7 +105,9 @@ export class Listen {
       if (this.spokenLog.length > 12) this.spokenLog.shift();
       return sayAloud(text, feel, opts);
     };
-    panel.onMic = () => this.toggle();
+    panel.onMic = () => this.dictate(this.dictating === 'chat' ? null : 'chat');
+    panel.onVoiceStop = () => this.dictating ? this.dictate(null) : this.hear.stop();
+    panel.onVoiceCancel = () => this.cancelVoice();
     panel.onDictate = () => this.dictate(this.dictating === 'chat' ? null : 'chat');
     this.dictating = null; // (v95) 'chat': what you say goes into her chat's line; 'pc': typed into the window in front
     host.onEarsProgress((p) => this.progress(p));
@@ -119,7 +128,7 @@ export class Listen {
 
   async voiceListening(talking) {
     clearTimeout(this.voiceMicTimer);
-    if (talking && !this.hear.on && !this.voiceMicPending) {
+    if (talking && this.mode === 'live' && !this.hear.on && !this.voiceMicPending) {
       this.voiceMicPending = true;
       try { this.voiceMic = await this.begin(false); }
       finally { this.voiceMicPending = false; }
@@ -139,6 +148,7 @@ export class Listen {
   // finished answering, so the next turn starts from a prompt her brain has already read. At most once every 2 s, and
   // never while she is answering (her brain is busy with that anyway).
   readAhead() {
+    if (this.mode === 'wake' && !this.wakeChat && !this.wakePending) return;
     if (this.mode === 'off' || this.chat?.turn || this.chat?.agent) return;
     const now = Date.now();
     if (now - (this.readAt || 0) < 2000) return;
@@ -161,23 +171,24 @@ export class Listen {
     const tune = { sens: cfg.earsSens, pause: cfg.earsPause, clean: cfg.earsClean !== false, micId: cfg.micId || '', gate: Number(cfg.micGate) || 0, barge: cfg.bargeIn || 'clear', boost: Number(cfg.micBoost) || 100, echo: cfg.micEcho == null ? cfg.earsClean !== false : cfg.micEcho !== false };
     if (this.hear.tune(tune)) {
       this.hear.stop();
-      if (this.mode !== 'off') this.begin(true);
+      if (this.mode === 'live' || this.mode === 'wake') this.begin(true);
     }
     this.pc.tune({ sens: cfg.earsSens, pause: cfg.earsPause });
     this.speaker.configure(cfg); // (v59) her voice on or off, its language
     this.setPc(false); // ("Hear my PC" is gone: it only ever caught other people's voices from calls)
     // (v82) 'live': a conversation out loud, like a call — she listens all the time, no name needed, answers aloud
     // as her answer is written, and you can talk over her to cut in
-    const mode = ['chat', 'wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off';
+    const mode = ['wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off';
     // Listening mode and spoken replies are independent; voiceOn is authoritative.
     const changed = mode !== this.mode;
     this.mode = mode;
+    if (changed) { this.wakeChat = false; this.wakePending = false; }
     // at launch she only starts listening if her ears are already in: a download is offered when you pick it
     const asked = this.configured;
     this.configured = true;
     if (!changed) return;
     if (mode === 'off') return this.hear.stop();
-    if (mode === 'wake' || mode === 'live' || mode === 'chat') return this.begin(asked);
+    if (mode === 'wake' || mode === 'live') return this.begin(asked);
   }
 
   async setPc(on) {
@@ -200,17 +211,35 @@ export class Listen {
   }
 
   async toggle() {
+    if (this.mode === 'wake') {
+      this.wakePending = false;
+      this.wakeChat = !this.wakeChat;
+      if (this.hear.on && this.wakeChat) { this.panel.setMic('listening'); return; }
+      if (this.hear.on) this.hear.stop();
+      return this.begin(true);
+    }
     if (this.hear.on) return this.hear.stop();
     // the mic button in her chat is a click, not a setting: it listens once no matter what "Listen" is set
     // to in her Settings (even "off") — it used to silently do nothing there, which looked like a broken mic
     await this.begin(true);
   }
 
+  cancelVoice() {
+    this.wakeChat = false;
+    this.wakePending = false;
+    this.dictationGeneration = (this.dictationGeneration || 0) + 1;
+    this.hear.stop(); // Discards buffered audio and invalidates pending transcription.
+    this.dictate(null);
+    if (this.mode === 'wake') this.begin(false);
+  }
+
   chatOpened() {
-    if (this.mode !== 'off' && !this.hear.on) this.begin(true);
+    // Opening a text chat never opens a microphone. Automatic capture is owned
+    // by configure(); the mic button and dictation are explicit user actions.
   }
 
   chatClosed() {
+    if (this.mode === 'wake' && (this.wakeChat || this.wakePending)) this.cancelVoice();
     if (this.dictating === 'chat') this.dictate(null);
     if (this.mode === 'off' && this.voiceMic && !this.speaking) {
       this.hear.stop();
@@ -308,20 +337,27 @@ export class Listen {
   async dictate(where) {
     const ru = this.brain.lang === 'ru';
     if (!where) {
-      if (!this.dictating) return false;
+      this.dictationGeneration = (this.dictationGeneration || 0) + 1;
+      if (!this.dictating) { this.host.dictateMf?.({ on: false }); return false; }
+      if (this.dictationStopping) return false;
+      this.dictationStopping = true;
       const was = this.dictating;
+      try { await this.hear.finish(); }
+      finally { this.dictationStopping = false; }
       this.dictating = null;
       this.panel.setDictate(false);
       this.host.dictating?.(false);
       if (was === 'mf') this.host.dictateMf?.({ on: false });
       // back as it was: her ears off unless a mode (or her open chat) keeps them on
-      if (!(this.mode === 'wake' || this.mode === 'live' || this.mode === 'chat')) this.hear.stop();
+      if (this.mode === 'wake' || this.mode === 'live') this.begin(false);
       if (was === 'pc') this.panel.say({ kind: 'info', face: 'calm', line: ru ? 'Диктовка выключена.' : 'Dictation off.', hold: 1800 });
       return false;
     }
     if (this.dictating && this.dictating !== where) await this.dictate(null);
     if (where === 'chat' && !this.chat.open) await this.chat.start();
+    const generation = this.dictationGeneration = (this.dictationGeneration || 0) + 1;
     if (!(await this.begin(true))) { if (where === 'mf') this.host.dictateMf?.({ on: false, error: this.hear.error || 'mic' }); return false; }
+    if (generation !== this.dictationGeneration) { if (!this.dictating) this.hear.stop(); return false; }
     this.dictating = where;
     this.panel.setDictate(where === 'chat');
     this.host.dictating?.(true);
@@ -364,6 +400,17 @@ export class Listen {
       if (NO.test(said)) return this.chat.answerAsk(false);
     }
     const rest = wakeRest(text);
+    if (this.mode === 'wake' && !this.wakeChat) {
+      if (rest === null && !this.wakePending) return;
+      if (rest === '') {
+        this.wakePending = true;
+        if (!this.chat.open) await this.chat.start({ quiet: true });
+        this.panel.setMic('listening');
+        return;
+      }
+      this.wakePending = false;
+      this.panel.setMic('wake');
+    }
     if (this.mode === 'live' || this.mode === 'chat') {
       // her own voice coming back through the microphone (speakers, no headset) is not you talking to her
       const said = (rest === null ? String(text) : rest).trim();

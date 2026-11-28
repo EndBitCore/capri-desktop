@@ -42,7 +42,7 @@ html[data-theme="capri"] .panel.is-chat:not(.is-guide) {
   --accent: var(--c-green);
   --frame: var(--c-pink);
   --echo: var(--c-violet);
-  width: clamp(320px, 24vw, 430px);
+  width: clamp(300px, 20vw, 360px);
 }
 
 html[data-theme="capri"] .panel::before,
@@ -296,6 +296,10 @@ html[data-theme="capri"] .panel .panel__chat .panel__send {
 html[data-theme="capri"] .panel .panel__chat .panel__send:hover:not(:disabled) {
   background: var(--c-pink-hot) !important;
   color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .panel.is-chat:not(.is-mini) .panel__chat .panel__action:not(.panel__send) {
+  padding: 0 !important;
 }
 
 html[data-theme="capri"] .panel .panel__input {

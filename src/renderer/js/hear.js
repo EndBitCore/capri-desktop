@@ -312,6 +312,15 @@ export class Hear {
     }
   }
 
+  async finish() {
+    if (!this.on) return;
+    if (this.proc) this.proc.onaudioprocess = null;
+    const chunks = this.chunks;
+    this.chunks = [];
+    if (chunks.length) this.transcribe(chunks);
+    try { await this.queue; } finally { this.stop(); }
+  }
+
   stop() {
     clearInterval(this.audioWatch); this.audioWatch = null;
     this.generation++;

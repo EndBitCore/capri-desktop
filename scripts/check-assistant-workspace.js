@@ -32,6 +32,7 @@ ipcMain.handle('mf:state', () => state);
 ipcMain.handle('mf:act', (_event, action, arg) => {
   if (action === 'set') {state.more[arg.key] = arg.value;if(arg.key==='micBoost')state.hearing.boost=arg.value;}
   if (action === 'toggle') state.capri[arg.key] = Boolean(arg.on);
+  if (action === 'toggleStow') state.capri.screenHidden = !state.capri.screenHidden;
   return { ok: true, state };
 });
 for (const [channel, value] of Object.entries({
@@ -113,7 +114,7 @@ app.whenReady().then(async()=>{
  assert(state.hearing.boost>100);const beforeHold=state.hearing.boost;const plus=await rect('input[data-key=micBoost] ~ .native-range-step');const ax=Math.round(plus.x+plus.width/2),ay=Math.round(plus.y+plus.height/2);win.webContents.sendInputEvent({type:'mouseDown',x:ax,y:ay,button:'left',clickCount:1});await wait(680);win.webContents.sendInputEvent({type:'mouseUp',x:ax,y:ay,button:'left',clickCount:1});await wait(100);assert(state.hearing.boost>=beforeHold+50);
  // Upper menu supports a held horizontal gesture as well as normal clicks.
  await js(`document.querySelector('main').scrollTop=0`);const contentBefore=await rect('.settings-content'),sectionTitle=await rect('.settings-content section:not([hidden]) h2');await drag(sectionTitle.x+80,sectionTitle.y+12,sectionTitle.x+80,sectionTitle.y-60);assert.deepEqual(await rect('.settings-content'),contentBefore);assert.equal(await js(`getSelection().toString()`),'');
- // Compact single-row topbar with Q/E concave tabs, no top divider, vertical linear gradient, and search modal.
+ // Compact single-row topbar with Q/E concave tabs, no top divider, vertical linear gradient, and no search modal.
  assert.equal(await js(`Boolean(document.querySelector('.bar-top #tabs'))`),true);
  assert.equal(await js(`getComputedStyle(document.querySelector('.bar-top')).borderBottomWidth`),'0px');
  const frameBg=await js(`getComputedStyle(document.querySelector('.frame')).backgroundImage`);
@@ -133,17 +134,9 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'settings');
  await click('#tabs .key.next');
  assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'timers');
- await click('#open-search');
- assert.equal(await js(`document.querySelector('#search-modal').hidden`),false);
- assert(await js(`document.querySelectorAll('#search-results button').length>0`));
- await js(`{const inp=document.querySelector('#top-search');inp.value='Микрофон';inp.dispatchEvent(new Event('input'))}`);await wait(80);
- assert(await js(`document.querySelector('#search-results').textContent.toLowerCase().includes('микрофон')`));
- await shot('search-modal');
- win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await wait(120);
- assert.equal(await js(`document.querySelector('#search-modal').hidden`),true);
- await click('#open-search');
- await js(`{const inp=document.querySelector('#top-search');inp.value='Температура';inp.dispatchEvent(new Event('input'))}`);await wait(80);
- await click('#search-results button');
+ assert.equal(await js(`document.querySelector('#open-search')`),null);
+ assert.equal(await js(`document.querySelector('#search-modal')`),null);
+ await go('settings');
  assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'settings');
  win.setSize(980,820);await wait(200);
  assert(await js(`document.documentElement.scrollWidth<=innerWidth`),'No overflow at 980x820');
@@ -158,8 +151,8 @@ app.whenReady().then(async()=>{
  assert.equal(footCheck.ver,'v0.9.33');
  assert.deepEqual(footCheck.ids,['foot-toggle-capri','foot-mute','foot-new-chat','quit']);
  assert(footCheck.heights.every(h=>h<=30&&Math.abs(h-footCheck.heights[0])<=1),'Footer buttons should share compact uniform height: '+JSON.stringify(footCheck.heights));
- await click('#foot-toggle-capri');assert.equal(state.capri.visible,false);assert.equal(await js(`document.getElementById('foot-toggle-lbl').textContent`),'Показать Капри');
- await click('#foot-toggle-capri');assert.equal(state.capri.visible,true);
+ await click('#foot-toggle-capri');assert.equal(state.capri.screenHidden,true);assert.equal(await js(`document.getElementById('foot-toggle-lbl').textContent`),'Показать Капри');
+ await click('#foot-toggle-capri');assert.equal(state.capri.screenHidden,false);assert.equal(await js(`document.getElementById('foot-toggle-lbl').textContent`),'Свернуть Капри');
  await click('#foot-mute');assert.equal(state.capri.muted,true);assert.equal(await js(`document.getElementById('foot-mute-lbl').textContent`),'Звук выкл');
  await click('#foot-mute');assert.equal(state.capri.muted,false);
  await click('#foot-new-chat');await wait(250);assert.equal(await js(`document.querySelector('.page:not([hidden])').dataset.page`),'chat');

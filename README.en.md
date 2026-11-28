@@ -233,8 +233,8 @@ Most bindings can be customized under **Settings -> Keys & Downloads**.
 
 ## Background and AI usage
 
-This repository started from [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop) and has been heavily reworked for daily use: a new custom Capri UI theme, Russian speech recognition switched to `GigaAM v3`, reworked compact chat and microphone behavior, automatic model unloading when hiding Capri, plus fixes across attachments, Explorer, and startup scripts.
+Early on, we looked at [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop) and borrowed part of the initial direction from it, but the project went through a full rebuild and heavy rework across the board long before this repository was published. Most of what you see here is the result of a lot of hands-on iteration rather than a light reskin.
 
-To be straightforward about AI involvement: the assistant itself runs on local or cloud language and speech models, and AI coding tools were used alongside manual edits and testing during refactoring, UI styling, and test updates.
+To be straightforward about AI: Capri herself runs on local or cloud language and speech models, and AI coding tools were used alongside manual work during development, refactoring, testing, and UI work.
 
 Licensed under `PolyForm-Noncommercial-1.0.0` (see [LICENSE](LICENSE)).

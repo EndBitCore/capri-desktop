@@ -2,8 +2,14 @@ node_modules/
 dist/
 out/
 *.log
+*.zip
 .DS_Store
 Thumbs.db
 
-# local debug captures
+# local debug captures & tool artifacts
 captures/
+.codex/
+NVIDIA Corporation/
+
+# bundled Filee binaries (kept locally, not committed to git)
+vendor/

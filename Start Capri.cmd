@@ -54,7 +54,7 @@ exit /b 0
 set "NEED=0"
 set "MISSING="
 if not exist "%EXE%" (set "NEED=1" & set "MISSING=!MISSING! electron")
-for %%d in (ffmpeg-static sherpa-onnx-node pdf-parse tar unbzip2-stream @fontsource\chakra-petch @fontsource\jetbrains-mono) do (
+for %%d in (ffmpeg-static sherpa-onnx-node jsqr pdf-parse tar unbzip2-stream @fontsource\chakra-petch @fontsource\jetbrains-mono) do (
   if not exist "%HERE%node_modules\%%d\package.json" (set "NEED=1" & set "MISSING=!MISSING! %%d")
 )
 exit /b 0
@@ -98,7 +98,7 @@ if not exist "%EXE%" if exist "%HERE%node_modules\electron\install.js" (
 exit /b 0
 
 :repair_deps
-for %%d in (electron ffmpeg-static sherpa-onnx-node pdf-parse tar unbzip2-stream @fontsource\chakra-petch @fontsource\jetbrains-mono) do (
+for %%d in (electron ffmpeg-static sherpa-onnx-node jsqr pdf-parse tar unbzip2-stream @fontsource\chakra-petch @fontsource\jetbrains-mono) do (
   if exist "%HERE%node_modules\%%d" if not exist "%HERE%node_modules\%%d\package.json" rmdir /s /q "%HERE%node_modules\%%d"
 )
 exit /b 0

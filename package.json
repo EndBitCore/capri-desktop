@@ -37,7 +37,8 @@
     "test:explorer:ui": "electron scripts/check-explorer.js",
     "test:files": "node --test tests/file-workspace.test.js tests/everything.test.js tests/fileindex.test.js",
     "test:files:ui": "electron scripts/check-file-workspace.js",
-    "test:settings": "node --test tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/response-modes.test.js tests/chat-quality.test.mjs tests/conversation.test.js tests/image-settings.test.mjs"
+    "test:settings": "node --test tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/response-modes.test.js tests/chat-quality.test.mjs tests/conversation.test.js tests/image-settings.test.mjs",
+    "test:voice": "node --test tests/voice-draft.test.mjs tests/wake-listening.test.mjs tests/attachment-context.test.mjs tests/startup-shortcuts.test.js"
   },
   "keywords": [
     "claude-code",
@@ -73,8 +74,7 @@
       "hooks/**",
       "scripts/**",
       "package.json",
-      "LICENSE",
-      "LOCAL_AGENT.md"
+      "LICENSE"
     ],
     "asarUnpack": [
       "hooks/**",

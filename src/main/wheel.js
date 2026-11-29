@@ -11,7 +11,7 @@ const filee = require('./filee-bridge');
 const crop = require('./crop');
 const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
-const SIZE = 440; // room for a readable 360 px dial, controls and lightning
+const SIZE = 400; // room for the dial, controls and lightning
 let win = null;
 let deps = null;
 let working = false;

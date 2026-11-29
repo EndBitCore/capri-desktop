@@ -565,13 +565,22 @@
   height: 34px !important;
 }
 
-.native-settings .gate-track > i {
-  left: 34px;
-  top: 17px;
+.native-settings .native-range-level {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.native-settings .native-range-level > i {
+  left: 0;
+  top: calc(50% - 2px);
   bottom: auto;
   height: 4px;
-  max-width: calc(100% - 130px);
-  z-index: 1;
+  max-width: 100%;
 }
 
 /* Reference-1 Unified Buttons */

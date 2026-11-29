@@ -319,25 +319,6 @@ function schedule() {
   }, rnd(5000, 12000));
 }
 
-export function capriStrike(hostEl = frameEl) {
-  if (!hostEl || calm()) return;
-  const fx = document.createElement('div');
-  fx.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:20;';
-  const slash = document.createElement('i');
-  slash.style.cssText = 'position:absolute;left:-10%;right:-10%;top:46%;height:3px;background:linear-gradient(90deg,transparent,#26FF7A,#F51657,transparent);box-shadow:0 0 18px #F51657;animation:capri-strike-slash 380ms cubic-bezier(.16,1,.3,1) forwards;';
-  fx.append(slash);
-  for (let i = 0; i < 6; i++) {
-    const sh = document.createElement('i');
-    const sx = ((i % 2 ? 1 : -1) * (18 + i * 9)) + 'px';
-    const sy = ((i % 3 - 1) * (14 + i * 6)) + 'px';
-    const sr = ((i - 2.5) * 28) + 'deg';
-    sh.style.cssText = `position:absolute;left:${38 + i * 4}%;top:${42 + (i % 3) * 6}%;width:8px;height:4px;background:${i % 2 ? '#26FF7A' : '#F51657'};--sx:${sx};--sy:${sy};--sr:${sr};animation:capri-shard-pop 420ms cubic-bezier(.16,1,.3,1) forwards;`;
-    fx.append(sh);
-  }
-  hostEl.append(fx);
-  setTimeout(() => fx.remove(), 460);
-}
-
 // The window opening: it snaps open from a line across its middle (in jerks, then smoothly), a scan runs down, the
 // rows rise in.
 let closeTimer = null;
@@ -355,7 +336,6 @@ export function boot(page,playSound=()=>sfx.open()) {
   playSound();
   if (calm()) return;
   if (isCapriTheme()) {
-    capriStrike(frameEl);
     setTimeout(() => rise(page, { step: 22 }), 80);
     return;
   }
@@ -475,6 +455,14 @@ function enhanceRange(input) {
   const value=document.createElement('output');value.className='native-range-value';value.setAttribute('aria-hidden','true');
   const step=direction=>{const button=document.createElement('button');button.type='button';button.className='native-range-step';button.textContent=direction<0?'◁':'▷';button.setAttribute('aria-label',(direction<0?'Уменьшить: ':'Увеличить: ')+label);button.onclick=event=>{event.preventDefault();if(input.disabled)return;direction<0?input.stepDown():input.stepUp();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};return button;};
   box.append(step(-1),input,value,step(1));
+  const level = box.parentElement.querySelector(':scope > #gate-level');
+  if (level) {
+    const overlay = document.createElement('div');
+    overlay.className = 'native-range-level';
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.append(level);
+    box.append(overlay);
+  }
   input.addEventListener('input',()=>fillRange(input));
 }
 // the bar of a range: filled up to its value
@@ -482,6 +470,7 @@ function fillRange(r) {
   const min = Number(r.min || 0), max = Number(r.max || 100);
   const box=r.closest('.native-range');if(box){const source=r.closest('.field, fieldset')?.querySelector('output:not(.native-range-value)');box.querySelector('output').textContent=source?.textContent||r.value;box.classList.toggle('is-disabled',r.disabled);box.querySelectorAll('button').forEach(b=>b.disabled=r.disabled);}
   r.style.setProperty('--fill', `${((Number(r.value) - min) / (max - min || 1)) * 100}%`);
+  if (box) box.style.setProperty('--fill', r.style.getPropertyValue('--fill'));
 }
 
 let picked = null; // a choice just clicked: it lights up when it comes back drawn anew

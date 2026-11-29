@@ -257,15 +257,3 @@ html[data-theme="capri"][data-motion="reduced"] *::after {
   from { opacity: 0.25; transform: translateX(12px); }
   to { opacity: 1; transform: none; }
 }
-
-@keyframes capri-strike-slash {
-  0% { opacity: 0; transform: translate(-18%, 0) skewX(-24deg) scaleX(0.35); }
-  28% { opacity: 1; transform: translate(0, 0) skewX(-24deg) scaleX(1.06); }
-  100% { opacity: 0; transform: translate(14%, 0) skewX(-24deg) scaleX(1.18); }
-}
-
-@keyframes capri-shard-pop {
-  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.7); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translate(var(--sx, 28px), var(--sy, -22px)) rotate(var(--sr, 45deg)) scale(0.2); }
-}

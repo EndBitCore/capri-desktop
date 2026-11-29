@@ -314,20 +314,32 @@ async function runAction(paths, id, { onProgress = () => {}, signal = null } = {
 // ---- the Ctrl + drag watch: a tiny PowerShell (C# inside) that tells when the left button is down and dragging
 // with Ctrl held ("drag x y", physical pixels), and when it's let go ("up x y"). It looks 25 times a second at rest,
 // 60 while the button is down; the CPU never notices.
-const WATCH = `if (-not ('CapriDrag' -as [type])) { Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices; using System.Threading;
+const WATCH = `if (-not ('CapriDrag' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;
 public static class CapriDrag {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out P p);
+  static bool IsFile(P p) {
+    try {
+      var item = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+      for (var e = item; e != null; e = TreeWalker.ControlViewWalker.GetParent(e)) {
+        var type = e.Current.ControlType;
+        if (type != ControlType.ListItem && type != ControlType.DataItem) continue;
+        if (String.IsNullOrWhiteSpace(e.Current.Name)) return false;
+        return Process.GetProcessById(e.Current.ProcessId).ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+      }
+    } catch { }
+    return false;
+  }
   public static void Run() {
-    bool down = false, armed = false, tabDown = false; int sx = 0, sy = 0;
+    bool down = false, armed = false, file = false, tabDown = false; int sx = 0, sy = 0;
     while (true) {
       bool lb = (GetAsyncKeyState(1) & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
       bool tab = (GetAsyncKeyState(0x09) & 0x8000) != 0, shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
       P p; GetCursorPos(out p);
-      if (lb && !down) { down = true; armed = false; sx = p.X; sy = p.Y; Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush(); }
-      else if (lb && down && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
+      if (lb && !down) { down = true; armed = false; file = IsFile(p); sx = p.X; sy = p.Y; Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush(); }
+      else if (lb && down && file && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
       else if (!lb && down) { down = false; if (armed) { Console.Out.WriteLine("up " + p.X + " " + p.Y); Console.Out.Flush(); } armed = false; }
       if (armed && tab && !tabDown) { Console.Out.WriteLine(shift ? "page 0 0" : "flip 0 0"); Console.Out.Flush(); }
       tabDown = tab;

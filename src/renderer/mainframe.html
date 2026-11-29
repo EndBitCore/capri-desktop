@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/theme-capri-mainframe.css">
   <link rel="stylesheet" href="styles/voice-input.css">
+  <link rel="stylesheet" href="styles/settings-search.css">
 </head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
@@ -39,6 +40,7 @@
       </div>
       <nav class="tabs" id="tabs" role="tablist" aria-label="Разделы"></nav>
       <div class="bar-tools">
+        <button type="button" id="open-search" class="quick-open" title="Поиск настроек (/)" aria-label="Поиск настроек" aria-haspopup="dialog" aria-controls="search-modal" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="search-group"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></g><path class="search-spark" d="M20 2v4M18 4h4"/></svg></button>
         <button type="button" id="browser-open" class="quick-open" title="Браузер" aria-label="Браузер"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
         <button type="button" id="file-search-open" class="quick-open" title="Проводник Capri" aria-label="Проводник Capri"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M5 3h10l5 5v13H5Z M15 3v6h5 M8 13h9 M8 17h7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
         <button type="button" class="x" id="x" aria-label="Close">✕</button>
@@ -459,6 +461,17 @@
         <div class="api-modal__actions"><button type="button" id="api-key-page" hidden>Где взять ключ</button><button type="button" id="api-key-connect" class="hot">Подключить</button></div>
         <p id="api-modal-status" role="status"></p>
         <div id="api-models-box" hidden><div class="api-modal__models-head"><b>Доступные модели</b><span id="api-model-count"></span></div><input id="api-model-search" type="search" placeholder="Поиск модели" autocomplete="off"><div id="api-model-list" class="api-modal__models"></div></div>
+      </div>
+    </div>
+    <div class="cp-search-modal" id="search-modal" role="dialog" aria-modal="true" aria-labelledby="search-modal-title" hidden>
+      <div class="cp-search-modal__scrim" id="search-modal-scrim"></div>
+      <div class="cp-search-modal__box">
+        <div class="cp-search-modal__head">
+          <span id="search-modal-title">Поиск настроек</span>
+          <button type="button" id="search-close" aria-label="Закрыть поиск">ESC</button>
+        </div>
+        <input id="top-search" type="search" autocomplete="off" spellcheck="false" aria-controls="search-results">
+        <div id="search-results" class="cp-search-modal__results"></div>
       </div>
     </div>
     <footer class="foot" aria-label="Быстрые действия">

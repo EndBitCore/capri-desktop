@@ -1,0 +1,23 @@
+/* The restored settings menu and the supplied magnifier animation. */
+.native-settings #search-modal { place-items: start end; padding: 84px 24px 16px; }
+.native-settings #search-modal .cp-search-modal__box { width: min(440px, 100%); max-height: calc(100vh - 120px); overflow-y: auto; }
+.native-settings #search-modal .cp-search-modal__scrim { background: transparent; backdrop-filter: none; }
+#open-search svg { overflow: visible; }
+#open-search .search-group { transform-origin: 11px 11px; }
+#open-search .search-spark { opacity: 0; stroke: #19fc75; }
+#open-search.play .search-group { animation: settings-search .7s cubic-bezier(.2,.7,.2,1); }
+#open-search.play .search-spark { animation: settings-search-spark .7s ease; }
+#open-search:active { transform: scale(.94); }
+@keyframes settings-search {
+  0%, 100% { transform: translate(0,0) scale(1); }
+  30% { transform: translate(-2px,-2px) scale(1.08); }
+  65% { transform: translate(2px,1px) scale(1.08); }
+}
+@keyframes settings-search-spark {
+  0%, 45%, 100% { opacity: 0; }
+  60%, 80% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #open-search.play .search-group, #open-search.play .search-spark { animation: none; }
+  #open-search { transition: none !important; }
+}

@@ -462,16 +462,20 @@ function formatCrownModelLabel(state) {
 }
 
 function renderBrain() {
-  $('h-brain').textContent = t.brain;
+  const capri = isCapriTheme();
+  const ru = s.lang === 'ru';
+  $('h-brain').textContent = capri ? (ru ? 'Мозг и модель' : 'Brain & model') : t.brain;
   const prov = s.providers.find((p) => p.id === s.provider);
   const cleanProv = (prov?.label || s.provider).replace(/\s*\(.*\)$/, '').replace(/^Capri\s+brain\s*[—–-]\s*/i, '').trim();
   const nowLabel = `${cleanProv || 'Capri'}${s.model && !cleanProv.toLowerCase().includes(s.model.toLowerCase()) ? ` · ${s.model}` : ''}`;
-  $('brain-now').textContent = nowLabel;
+  const capriLocalLabel = ru ? (s.model ? `Локально (${s.model})` : 'Локально') : (s.model ? `Local (${s.model})` : 'Local');
+  $('brain-now').textContent = capri && s.provider === 'capri' ? capriLocalLabel : nowLabel;
   if ($('crown-model-text')) {
     $('crown-model-text').textContent = formatCrownModelLabel(s);
     $('crown-model')?.setAttribute('title', nowLabel);
   }
-  $('brain-sub').textContent = s.brain ? t[s.brain] : ['capri', 'ollama', 'lmstudio', 'llamacpp'].includes(s.provider) ? t.on : t.cloud;
+  const baseSub = s.brain ? t[s.brain] : ['capri', 'ollama', 'lmstudio', 'llamacpp'].includes(s.provider) ? t.on : t.cloud;
+  $('brain-sub').textContent = capri && prov?.hasKey ? `${baseSub} · ${ru ? 'Ключ подключён' : 'Key connected'}` : baseSub;
   // the free, local tier lists every model on this PC, whoever runs it
   const mixed = LOCAL_PROVIDERS.has(s.provider) && (s.local || []).length > 0;
   if (mixed) {
@@ -565,8 +569,10 @@ function renderWatch() {
   $('h-watch').textContent = t.watch;
   $('h-watch2').textContent = t.watch;
   const see = () => field(t.seeLabel, choice([['off', t.seeOff], ['asked', t.seeAsked], ['always', t.seeAlways]], s.watch.see, set('seeScreen')));
-  if (document.documentElement.dataset.theme === 'capri') {
-    $('watch-quick').replaceChildren(see());
+  if (isCapriTheme()) {
+    const seeSel = choice([['off', t.seeOff], ['asked', t.seeAsked], ['always', t.seeAlways]], s.watch.see, set('seeScreen'));
+    seeSel.setAttribute('aria-label', t.seeLabel);
+    $('watch-quick').replaceChildren(seeSel);
     $('watch-quick').closest('section').hidden = false;
   } else {
     $('watch-quick').replaceChildren();
@@ -592,7 +598,9 @@ function renderWatch() {
     el('p', { className: 'hint note', textContent: ru
       ? 'Она сама поглядывает на экран и коротко реагирует на то, что там происходит: вслух (если включён голос) и в своём окошке. Смотрит только когда картинка изменилась и когда вы с ней не разговариваете. Каждый взгляд — картинка для её мозга: локальный мозг занимает видеокарту (в тяжёлой игре может просесть FPS), облачный с ключом платит за картинку. Нужен мозг с глазами (Gemma 4).'
       : 'She glances at the screen on her own and reacts in a sentence to what is happening: aloud (when her voice is on) and in her bubble. Only when the picture has changed and you are not talking with her. Each glance is a picture for her brain: a local brain uses the graphics card (a heavy game may lose some FPS), a cloud key pays per picture. Needs a brain with eyes (Gemma 4).' }));
-  $('watch-note').textContent = t.seeHint;
+  $('watch-note').textContent = isCapriTheme()
+    ? (ru ? 'Снимок экрана уходит только при обращении — без фоновой нагрузки.' : 'Screen capture is sent only when you ask — no background load.')
+    : t.seeHint;
   $('watch-note2').textContent = t.eyesHands;
 }
 
@@ -714,12 +722,24 @@ function renderVoice() {
   $('voice-note').textContent = (v.err ? `${note}\n${T.err(v.err)}` : note) + muteNote;
   if ($('h-voice-quick') && $('voice-quick')) {
     $('h-voice-quick').textContent = T.head;
-    $('voice-quick').replaceChildren(
-      switchLine(ru ? ['Озвучивать ответы', 'выбранным голосом'] : ['Speak answers', 'using the selected voice'], v.on, set('voiceOn')),
-      el('div', { className: 'row' },
-        el('button', { type: 'button', textContent: ru ? 'Настроить голос и слух →' : 'Voice & hearing settings →', onclick: () => { settingsCategory = 'voice'; setHorizontalSelection('capri', 'voice'); setPage('settings'); } }),
-      ),
-    );
+    if (isCapriTheme()) {
+      const sw = switchLine(ru ? ['Озвучивать ответы', ''] : ['Speak answers', ''], v.on, set('voiceOn'));
+      sw.classList.add('is-bare');
+      $('voice-quick').replaceChildren(
+        sw,
+        el('p', { className: 'hint', textContent: ru ? 'Озвучка вслух с учётом её текущего настроения и пресета.' : 'Spoken replies with her current mood and preset.' }),
+        el('div', { className: 'row capri-plate-foot' },
+          el('button', { type: 'button', textContent: ru ? 'Настроить голос и слух →' : 'Voice & hearing settings →', onclick: () => { settingsCategory = 'voice'; setHorizontalSelection('capri', 'voice'); setPage('settings'); } }),
+        ),
+      );
+    } else {
+      $('voice-quick').replaceChildren(
+        switchLine(ru ? ['Озвучивать ответы', 'выбранным голосом'] : ['Speak answers', 'using the selected voice'], v.on, set('voiceOn')),
+        el('div', { className: 'row' },
+          el('button', { type: 'button', textContent: ru ? 'Настроить голос и слух →' : 'Voice & hearing settings →', onclick: () => { settingsCategory = 'voice'; setHorizontalSelection('capri', 'voice'); setPage('settings'); } }),
+        ),
+      );
+    }
   }
 }
 
@@ -758,43 +778,66 @@ async function testVoice() {
 }
 
 function renderCapri() {
+  const ru = s.lang === 'ru';
   $('h-capri').textContent = t.capri;
   $('conversation-permissions').replaceChildren(
-    switchLine(s.lang === 'ru' ? ['Мат и крепкие выражения', 'Включает отдельный речевой режим: прямой стиль, живой мат по ситуации; выбранная личность сохраняется'] : ['Swearing and strong language', 'Enable a distinct blunt speaking style with natural profanity; keep the selected identity'], s.more.allowSwearing !== false, set('allowSwearing')),
-    switchLine(s.lang === 'ru' ? ['18+', 'Взрослые темы и нейтральное описание наготы и анатомии на изображениях; ограничения модели сохраняются'] : ['18+', 'Adult topics and factual descriptions of nudity and anatomy in images; model restrictions still apply'], s.more.adultMode, set('adultMode')),
+    switchLine(ru ? ['Мат и крепкие выражения', 'Включает отдельный речевой режим: прямой стиль, живой мат по ситуации; выбранная личность сохраняется'] : ['Swearing and strong language', 'Enable a distinct blunt speaking style with natural profanity; keep the selected identity'], s.more.allowSwearing !== false, set('allowSwearing')),
+    switchLine(ru ? ['18+', 'Взрослые темы и нейтральное описание наготы и анатомии на изображениях; ограничения модели сохраняются'] : ['18+', 'Adult topics and factual descriptions of nudity and anatomy in images; model restrictions still apply'], s.more.adultMode, set('adultMode')),
   );
   const permissions = $('conversation-permissions');
-  permissions.append(el('p', { className: 'hint protocol-note', textContent: s.lang === 'ru'
+  permissions.append(el('p', { className: 'hint protocol-note', textContent: ru
     ? 'Мат и 18+ независимы и применяются со следующего ответа, включая его проверку. 18+ разрешает взрослые темы, но не меняет модель и ограничения её провайдера. Прежние ответы остаются в истории: для чистой проверки начните новый диалог.'
     : 'Swearing and 18+ are independent and apply from the next reply, including review. 18+ enables adult topics; it does not change the model or provider restrictions. Start a new conversation to test without previous replies influencing it.' }));
   $('hide').textContent = s.capri.screenHidden ? t.show : t.hide;
   $('bring').textContent = t.bring;
   $('talk').textContent = t.talk;
+  if ($('h-hands-quick')) $('h-hands-quick').textContent = ru ? 'Руки на ПК' : 'PC hands';
+  if ($('hands-quick-note')) $('hands-quick-note').textContent = ru ? 'Управление приложениями, файлами, окнами и браузером.' : 'Control apps, files, windows, and browser.';
   if ($('home-hands-quick')) {
-    $('home-hands-quick').replaceChildren(
-      switchLine(t.pcControl, s.capri.pcControl, (on) => act('toggle', { key: 'pcControl', on })),
-    );
+    const handsSw = switchLine(t.pcControl, s.capri.pcControl, (on) => act('toggle', { key: 'pcControl', on }));
+    handsSw.classList.add('is-bare');
+    $('home-hands-quick').replaceChildren(handsSw);
+  }
+  if ($('home-dvd-label')) $('home-dvd-label').textContent = ru ? 'Режим DVD' : 'DVD mode';
+  if ($('home-uyu-label')) $('home-uyu-label').textContent = ru ? 'Режим ЪУЪ' : 'UYU mode';
+  if ($('home-open-keys')) $('home-open-keys').textContent = ru ? 'Клавиши →' : 'Hotkeys →';
+  if ($('home-dvd-switch')) {
+    const dvdSw = switchLine(['DVD', ''], Boolean(s.capri.miniDvd), () => act('miniDvd'));
+    dvdSw.classList.add('is-bare', 'is-compact');
+    $('home-dvd-switch').replaceChildren(dvdSw);
+  }
+  if ($('home-uyu-switch')) {
+    const uyuSw = switchLine(['ЪУЪ', ''], Boolean(s.capri.miniUyu), () => act('miniUyu'));
+    uyuSw.classList.add('is-bare', 'is-compact');
+    $('home-uyu-switch').replaceChildren(uyuSw);
   }
   renderHomeStage();
   for (const [id, key, label] of [['mini-dvd', 'miniDvd', 'DVD'], ['mini-uyu', 'miniUyu', 'ЪУЪ']]) {
     $(id).setAttribute('aria-pressed', String(Boolean(s.capri[key])));
     $(id).textContent = label + (s.capri[key] ? ' ✓' : '');
   }
-  $('capri-keys').textContent = s.lang === 'ru'
+  $('capri-keys').textContent = ru
     ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
     : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
 }
 
 function renderEars() {
   const h = s.hearing;
+  const ru = s.lang === 'ru';
   $('h-ears').textContent = t.ears;
   $('h-ears2').textContent = t.ears;
   $('h-earsmodel').textContent = t.earsModel;
-  $('listen').replaceChildren(...['off', 'chat', 'wake', 'live'].map((v) => radio({ on: h.listen === v, name: t.listen[v][0], note: t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
+  if ($('home-ears-badge')) $('home-ears-badge').textContent = h.using ? h.using.toUpperCase() : 'GIGAAM V3';
+  if (isCapriTheme()) {
+    const listenSel = choice(['off', 'chat', 'wake', 'live'].map((v) => [v, t.listen[v][0]]), h.listen || 'off', (value) => act('set', { key: 'listen', value }));
+    listenSel.setAttribute('aria-label', t.ears);
+    $('listen').replaceChildren(listenSel);
+  } else {
+    $('listen').replaceChildren(...['off', 'chat', 'wake', 'live'].map((v) => radio({ on: h.listen === v, name: t.listen[v][0], note: t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
+  }
   $('mic-test').textContent = t.test;
   const anyEars = Object.values(h.models).some(Boolean);
   $('ears-note').textContent = !anyEars ? t.noEars : h.using ? t.using(t.models[h.using][0]) : t.noEars;
-  const ru = s.lang === 'ru';
   if (isCapriTheme()) {
     $('ears-models').replaceChildren(fieldWithHint(
       t.models.gigaam3[0],
@@ -2548,6 +2591,7 @@ async function closeSettings() {if(settingsClosing)return;settingsClosing=true;c
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
   if ($('home-open-chat')) $('home-open-chat').onclick = () => setPage('chat');
+  if ($('home-open-keys')) $('home-open-keys').onclick = () => setPage('keys');
   if ($('home-quick-talk')) $('home-quick-talk').onclick = () => $('talk')?.click();
   if ($('home-quick-bring')) $('home-quick-bring').onclick = () => $('bring')?.click();
   if ($('home-quick-hide')) $('home-quick-hide').onclick = () => $('hide')?.click();

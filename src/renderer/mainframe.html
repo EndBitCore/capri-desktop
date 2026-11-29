@@ -70,38 +70,69 @@
           </div>
         </aside>
         <div class="capri-home-deck">
-        <section>
-          <h2 id="h-brain"></h2>
-          <p class="now" id="brain-now"></p>
-          <p class="sub" id="brain-sub"></p>
-          <div class="brain-connect"><button type="button" id="brain-local">Локальный</button><button type="button" id="key" aria-haspopup="dialog" aria-controls="api-key-modal">API-КЛЮЧИ</button><small id="key-status"></small></div>
+        <section class="capri-home-brain">
+          <div class="capri-home-brain__head">
+            <div class="capri-home-brain__info">
+              <h2 id="h-brain"></h2>
+              <p class="now" id="brain-now"></p>
+              <p class="sub" id="brain-sub"></p>
+            </div>
+            <div class="brain-connect"><button type="button" id="brain-local">Локальный</button><button type="button" id="key" aria-haspopup="dialog" aria-controls="api-key-modal">API-КЛЮЧИ</button><small id="key-status"></small></div>
+          </div>
           <div class="row" id="local-model-row"><select id="model"></select><button type="button" id="brain-folder" aria-label="Open model folder" title="Open model folder" data-icon="folder"></button><button type="button" id="refresh"></button></div>
           <p class="hint" id="brain-hint"></p>
           <p class="hint" id="brain-dl" hidden></p>
           <div class="row" id="prov-row" hidden><select id="provider" aria-label="Источник модели"></select></div>
         </section>
-        <section>
-          <h2 id="h-ears"></h2>
+        <section class="capri-home-plate capri-home-ears">
+          <div class="capri-home-plate__head">
+            <h2 id="h-ears"></h2>
+            <span class="capri-home-plate__badge capri-only" id="home-ears-badge">GIGAAM V3</span>
+          </div>
           <div class="radios" id="listen"></div>
           <div class="row"><select id="mic"></select><button type="button" id="mic-test"></button></div>
           <div class="meter" id="meter" hidden><i></i></div>
           <p class="hint" id="ears-note"></p>
         </section>
-        <section>
-          <h2 id="h-voice-quick"></h2>
+        <section class="capri-home-plate capri-home-voice">
+          <div class="capri-home-plate__head">
+            <h2 id="h-voice-quick"></h2>
+            <span class="capri-home-plate__badge capri-only">FISH AUDIO</span>
+          </div>
           <div id="voice-quick"></div>
         </section>
-        <section>
-          <h2 id="h-watch"></h2>
+        <section class="capri-home-plate capri-home-watch">
+          <div class="capri-home-plate__head">
+            <h2 id="h-watch"></h2>
+            <span class="capri-home-plate__badge capri-only">VISION</span>
+          </div>
           <div class="radios" id="watch-quick"></div>
           <p class="hint note" id="watch-note"></p>
         </section>
-        <section>
+        <section class="capri-home-plate capri-home-hands capri-only">
+          <div class="capri-home-plate__head">
+            <h2 id="h-hands-quick">Руки на ПК</h2>
+            <span class="capri-home-plate__badge">AGENT</span>
+          </div>
+          <div id="home-hands-quick"></div>
+          <p class="hint note" id="hands-quick-note"></p>
+        </section>
+        <section class="capri-home-strip capri-only">
+          <div class="capri-home-mini-toggle">
+            <span id="home-dvd-label">Режим DVD</span>
+            <div id="home-dvd-switch"></div>
+          </div>
+          <div class="capri-home-mini-toggle">
+            <span id="home-uyu-label">Режим ЪУЪ</span>
+            <div id="home-uyu-switch"></div>
+          </div>
+          <button type="button" class="is-pink" id="home-open-keys">Клавиши →</button>
+        </section>
+        <section class="capri-home-legacy">
           <h2 id="h-capri"></h2>
           <div class="row three"><button type="button" id="hide"></button><button type="button" id="bring"></button><button type="button" id="talk"></button></div>
           <p class="hint" id="capri-keys"></p>
           <div id="conversation-permissions"></div>
-          <div id="home-hands-quick"></div>
           <div class="row"><button type="button" id="mini-dvd" aria-pressed="false">DVD</button><button type="button" id="mini-uyu" aria-pressed="false">ЪУЪ</button></div>
         </section>
         </div>

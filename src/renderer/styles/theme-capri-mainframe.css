@@ -14,6 +14,9 @@
 }
 
 .capri-home-deck,
+.capri-home-brain__head,
+.capri-home-brain__info,
+.capri-home-plate__head,
 .timers-layout,
 .timer-actions-row,
 .mood-layout,
@@ -127,6 +130,7 @@ html[data-theme="capri"] #window-resize {
   font-size: 0 !important;
   z-index: 12;
   opacity: 0.9;
+  -webkit-app-region: no-drag;
 }
 
 /* Protruding Crimson Starry Crown + Topbar */
@@ -217,17 +221,21 @@ html[data-theme="capri"] .capri-crown__dot {
 
 /* Topbar Tabs + Keycaps + Tools */
 html[data-theme="capri"] body.native-settings .tabs {
-  flex: 1 1 auto !important;
+  flex: 0 1 auto !important;
   min-width: 0;
   max-width: none !important;
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-start !important;
-  margin: 0 !important;
-  padding: 28px 4px 10px 6px !important;
+  margin: 28px 0 0 0 !important;
+  padding: 0 4px 10px 6px !important;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-app-region: drag;
+}
+
+html[data-theme="capri"] body.native-settings .tabs button {
   -webkit-app-region: no-drag;
 }
 
@@ -339,9 +347,13 @@ html[data-theme="capri"] body.native-settings .bar-tools {
   display: flex !important;
   align-items: center;
   gap: 6px !important;
-  padding: 28px 0 10px 0 !important;
-  margin-left: auto;
+  padding: 0 0 10px 0 !important;
+  margin: 28px 0 0 auto !important;
   flex: none;
+  -webkit-app-region: drag;
+}
+
+html[data-theme="capri"] body.native-settings .bar-tools button {
   -webkit-app-region: no-drag;
 }
 
@@ -459,10 +471,10 @@ html[data-theme="capri"] body.native-settings .switch::after,
 html[data-theme="capri"] body.native-settings .radio::before,
 html[data-theme="capri"] body.native-settings .radio::after,
 html[data-theme="capri"] body.native-settings .tabs button.tab.on::after,
-html[data-theme="capri"] body.native-settings main section > h2::before,
-html[data-theme="capri"] body.native-settings main section > h2::after,
-html[data-theme="capri"] body.native-settings main section > h3::before,
-html[data-theme="capri"] body.native-settings main section > h3::after {
+html[data-theme="capri"] body.native-settings main section h2::before,
+html[data-theme="capri"] body.native-settings main section h2::after,
+html[data-theme="capri"] body.native-settings main section h3::before,
+html[data-theme="capri"] body.native-settings main section h3::after {
   display: none !important;
   content: none !important;
 }
@@ -668,12 +680,14 @@ html[data-theme="capri"] .capri-home-quick-row button:hover {
   color: var(--c-void) !important;
 }
 
-/* Right Home Deck: 1 Top Brain Tile + 2x2 Quick Plates */
+/* Right Home Deck: 1 Top Brain Tile + 2x2 Quick Plates + Bottom Mode Strip */
 html[data-theme="capri"] .capri-home-deck {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
-  align-content: start;
+  grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 0.9fr) auto;
+  gap: 10px;
+  min-height: min(588px, calc(100vh - 166px));
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -682,7 +696,7 @@ html[data-theme="capri"] .capri-home-deck > section {
   flex-direction: column;
   gap: 8px;
   margin: 0 !important;
-  padding: 13px 15px !important;
+  padding: 11px 15px !important;
   background: var(--c-slab) !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -695,72 +709,262 @@ html[data-theme="capri"] .capri-home-deck > section:hover {
   background: var(--c-slab-hi) !important;
 }
 
-html[data-theme="capri"] .capri-home-deck > section:first-child {
+html[data-theme="capri"] .capri-home-deck > section.capri-home-hands.capri-only {
+  display: flex;
+}
+
+html[data-theme="capri"] .capri-home-deck > section.capri-home-legacy {
+  display: none !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck h2 {
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck h2::before,
+html[data-theme="capri"] body.native-settings .capri-home-deck h2::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-theme="capri"] .capri-home-deck > section.capri-home-brain {
   grid-column: 1 / -1;
-  padding: 18px 22px !important;
+  gap: 7px;
+  padding: 12px 16px !important;
   background: var(--c-slab) !important;
   box-shadow: inset 6px 0 0 var(--c-pink) !important;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
 }
 
-html[data-theme="capri"] .capri-home-deck > section:first-child:hover {
+html[data-theme="capri"] .capri-home-deck > section.capri-home-brain:hover {
   background: var(--c-slab) !important;
 }
 
-html[data-theme="capri"] .capri-home-deck > section h2 {
-  border-left: 0 !important;
-  padding-left: 0 !important;
-  margin: 0 0 4px !important;
-  font-size: 18px !important;
-  letter-spacing: 0.04em !important;
-  color: var(--c-paper) !important;
+html[data-theme="capri"] .capri-home-brain__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  align-items: center;
 }
 
-html[data-theme="capri"] .capri-home-deck > section:first-child h2 {
+html[data-theme="capri"] .capri-home-brain__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .capri-home-brain h2 {
   font-family: var(--font-mono) !important;
-  font-size: 12px !important;
-  letter-spacing: 0.09em !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
   color: var(--c-pink-hot) !important;
 }
 
 html[data-theme="capri"] .capri-home-deck #brain-now {
   margin: 0 !important;
   font-family: var(--font-display) !important;
-  font-size: 26px !important;
+  font-size: clamp(18px, 2vw, 24px) !important;
   font-weight: 700 !important;
   line-height: 1.08;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--c-paper) !important;
 }
 
 html[data-theme="capri"] .capri-home-deck #brain-sub {
   margin: 0 !important;
-  font-size: 14px !important;
+  font-size: 13.5px !important;
   color: var(--c-paper-2) !important;
 }
 
 html[data-theme="capri"] .capri-home-deck .brain-connect {
-  margin: 6px 0 4px !important;
-  gap: 8px;
+  margin: 0 !important;
+  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
 }
 
-html[data-theme="capri"] .capri-home-deck .brain-connect #brain-local {
-  min-width: auto !important;
-  background: var(--c-green) !important;
-  color: var(--c-void) !important;
-}
-
-html[data-theme="capri"] #home-hands-quick {
-  display: block;
-  margin-top: 4px;
-}
-
-html[data-theme="capri"] .capri-home-deck #h-capri ~ .row.three {
+html[data-theme="capri"] .capri-home-deck .brain-connect #key-status {
   display: none !important;
 }
 
-html[data-theme="capri"] .capri-home-deck #mini-dvd,
-html[data-theme="capri"] .capri-home-deck #mini-uyu {
+html[data-theme="capri"] .capri-home-deck #local-model-row {
+  margin: 0 !important;
+  gap: 8px;
+  align-items: center;
+}
+
+html[data-theme="capri"] .capri-home-deck #local-model-row .cp-sel {
   flex: 1;
+  min-width: 0;
+}
+
+html[data-theme="capri"] .capri-home-deck #brain-hint,
+html[data-theme="capri"] .capri-home-deck #brain-dl {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.3;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .cp-sel,
+html[data-theme="capri"] body.native-settings .capri-home-deck .cp-sel select,
+html[data-theme="capri"] body.native-settings .capri-home-deck .cp-arr {
+  height: 34px !important;
+  min-height: 34px !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .brain-connect > button,
+html[data-theme="capri"] body.native-settings .capri-home-deck #local-model-row > button,
+html[data-theme="capri"] body.native-settings .capri-home-deck .capri-home-ears #mic-test {
+  min-height: 34px;
+  padding: 5px 14px;
+}
+
+html[data-theme="capri"] .capri-home-plate__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .capri-home-plate h2 {
+  font-family: var(--font-display) !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] .capri-home-plate__badge {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-pink-hot);
+  white-space: nowrap;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck #listen,
+html[data-theme="capri"] body.native-settings .capri-home-deck #watch-quick {
+  display: block !important;
+}
+
+html[data-theme="capri"] .capri-home-deck #listen .cp-sel,
+html[data-theme="capri"] .capri-home-deck #watch-quick .cp-sel {
+  width: 100%;
+}
+
+html[data-theme="capri"] .capri-home-ears .row {
+  margin: 0 !important;
+  gap: 8px;
+  align-items: center;
+}
+
+html[data-theme="capri"] .capri-home-ears .row .cp-sel {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-theme="capri"] .capri-home-ears #mic-test {
+  flex: none;
+  padding: 7px 14px;
+}
+
+html[data-theme="capri"] .capri-home-ears #meter {
+  height: 6px;
+  margin: 0;
+  background: var(--c-void);
+  border-radius: 0;
+}
+
+html[data-theme="capri"] .capri-home-ears #meter i {
+  background: var(--c-green);
+}
+
+html[data-theme="capri"] #voice-quick,
+html[data-theme="capri"] #home-hands-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+html[data-theme="capri"] #home-hands-quick {
+  flex: none;
+}
+
+html[data-theme="capri"] .capri-home-deck .capri-plate-foot {
+  margin: auto 0 0 !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .capri-plate-foot button {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 12.5px !important;
+}
+
+html[data-theme="capri"] .capri-home-plate .hint {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.32;
+  color: var(--c-paper-2) !important;
+}
+
+html[data-theme="capri"] .capri-home-deck > section.capri-home-strip {
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 15px !important;
+  background: var(--c-slab) !important;
+}
+
+html[data-theme="capri"] .capri-home-deck > section.capri-home-strip:hover {
+  background: var(--c-slab) !important;
+}
+
+html[data-theme="capri"] .capri-home-mini-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 114px);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-theme="capri"] .capri-home-mini-toggle > span {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--c-paper-2);
+  white-space: nowrap;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-strip button.is-pink {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+  min-height: 34px;
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-strip button.is-pink:hover:not(:disabled) {
+  background: var(--c-pink-hot) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] .capri-home-deck [aria-pressed="true"] {
@@ -932,6 +1136,51 @@ html[data-theme="capri"] body.native-settings .capri-home-deck .radio {
 
 html[data-theme="capri"] body.native-settings .capri-home-deck .radio small {
   display: none !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare {
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare > b,
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare > small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare .seg {
+  height: 34px !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare .seg i {
+  background: var(--c-ink) !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare input:not(:checked) ~ .seg i:first-child {
+  background: var(--c-pink-deep) !important;
+  color: var(--c-paper) !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare input:checked ~ .seg i:last-child {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare.is-compact .seg {
+  height: 34px !important;
+}
+
+html[data-theme="capri"] body.native-settings .capri-home-deck .switch.is-bare.is-compact .seg i {
+  font-size: 12.5px !important;
+  padding: 0 6px !important;
 }
 
 /* Exact Capri Slanted Toggle Switch: ВЫКЛ | ВКЛ (fixes top-left align leak from native-settings.css) */
@@ -2096,6 +2345,11 @@ html[data-theme="capri"] body.native-settings footer.foot {
   padding: 9px 28px 11px 36px !important;
   background: var(--c-void) !important;
   border-top: 0 !important;
+  -webkit-app-region: drag;
+}
+
+html[data-theme="capri"] body.native-settings footer.foot button {
+  -webkit-app-region: no-drag;
 }
 
 html[data-theme="capri"] body.native-settings footer.foot .ver {
@@ -2208,12 +2462,36 @@ html[data-theme="capri"] body.native-settings #api-modal-close {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 
-  html[data-theme="capri"] body.native-settings .capri-home-deck > section:first-child {
+  html[data-theme="capri"] .capri-home-stage {
+    position: relative;
+    height: auto;
+  }
+
+  html[data-theme="capri"] .capri-home-deck {
+    grid-template-rows: auto;
+    min-height: 0;
+  }
+
+  html[data-theme="capri"] body.native-settings .capri-home-deck > section.capri-home-brain,
+  html[data-theme="capri"] body.native-settings .capri-home-deck > section.capri-home-strip {
     grid-column: 1 !important;
   }
 }
 
 @media (max-width: 780px) {
+  html[data-theme="capri"] .capri-home-brain__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-theme="capri"] .capri-home-deck > section.capri-home-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  html[data-theme="capri"] #home-open-keys {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
   html[data-theme="capri"] body.native-settings main .field,
   html[data-theme="capri"] body.native-settings main .switch {
     grid-template-columns: minmax(0, 1fr) !important;

@@ -1,62 +1,66 @@
 <!doctype html>
-<html lang="ru" data-theme="capri">
+<html lang="ru" data-theme="capri" data-motion="auto">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'">
   <title>Capri · Чип данных</title>
+  <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/backpack-window.css">
 </head>
 <body>
-  <header class="chip-titlebar">
-    <strong>CAPRI <span>// ЧИП ДАННЫХ</span></strong>
-    <div class="chip-window-controls">
-      <button id="new-window" type="button" aria-label="Новое окно" title="Новое окно">↗</button>
-      <button id="minimize" type="button" aria-label="Свернуть" title="Свернуть">−</button>
-      <button id="maximize" type="button" aria-label="Развернуть или восстановить" title="Развернуть или восстановить">□</button>
-      <button id="close" type="button" aria-label="Закрыть" title="Закрыть">×</button>
+  <section class="bp-shell ct-shell" id="ct-shell" aria-label="Рюкзак Капри — Картриджи">
+    <svg class="bp-outline" viewBox="0 0 560 242" preserveAspectRatio="none" aria-hidden="true">
+      <path class="bp-outline__main" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+      <path class="bp-outline__jitter" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+    </svg>
+
+    <div class="bp-crown-tag">
+      <span>ЧИП ДАННЫХ</span>
+      <span class="bp-crown-tag__count" id="ct-count">0 ЧИП.</span>
     </div>
-  </header>
-  <main class="chip-body">
-    <div class="chip-tabbar">
-      <button id="tabs-prev" type="button" aria-label="Предыдущие вкладки" title="Предыдущие вкладки" hidden>‹</button>
-      <div id="tabs" role="tablist" aria-label="Вкладки хранилища"></div>
-      <button id="tabs-next" type="button" aria-label="Следующие вкладки" title="Следующие вкладки" hidden>›</button>
-      <button id="new-tab" type="button" aria-label="Создать вкладку" title="Создать вкладку">＋</button>
+
+    <div class="bp-body ct-body">
+      <header class="ct-head">
+        <div class="bp-stepper ct-folder-stepper" id="ct-folder-stepper" aria-label="Папки">
+          <button type="button" class="bp-stepper__arr" data-step="prev" aria-label="Предыдущая папка"></button>
+          <button type="button" class="bp-stepper__val" title="Нажми для списка папок · Колесо — переключение" aria-expanded="false"></button>
+          <button type="button" class="bp-stepper__arr" data-step="next" aria-label="Следующая папка"></button>
+          <div class="bp-stepper__pips" aria-hidden="true"></div>
+        </div>
+
+        <div class="ct-head__btns">
+          <button type="button" class="bp-icon-btn" id="ct-add-file" title="Добавить файл в папку (ПКМ — папку)" aria-label="Добавить файл"></button>
+          <button type="button" class="bp-icon-btn" id="ct-capture" title="Снять из буфера" aria-label="Снять из буфера"></button>
+          <button type="button" class="bp-icon-btn is-close" id="ct-close" title="Закрыть" aria-label="Закрыть"></button>
+        </div>
+      </header>
+
+      <div class="ct-controls">
+        <div class="bp-search-wrap ct-search-wrap">
+          <div class="bp-search-inner">
+            <span class="bp-search-icon" id="ct-search-icon"></span>
+            <input class="bp-search" id="ct-search" type="search" placeholder="Поиск..." aria-label="Поиск чипов">
+            <button type="button" class="bp-search-clear" id="ct-search-clear" hidden aria-label="Сбросить поиск">×</button>
+          </div>
+        </div>
+        <nav class="ct-types" id="ct-types" aria-label="Фильтр по типу"></nav>
+      </div>
+
+      <div class="ct-deck-wrap">
+        <button type="button" class="ct-deck-arrow" id="ct-scroll-left" title="Влево" aria-label="Влево"></button>
+        <div class="ct-deck" id="ct-deck" role="listbox" aria-label="Картриджи" tabindex="0"></div>
+        <button type="button" class="ct-deck-arrow" id="ct-scroll-right" title="Вправо" aria-label="Вправо"></button>
+        <div class="ct-reader" id="ct-reader" hidden aria-label="Просмотр картриджа"></div>
+      </div>
     </div>
-    <div class="chip-tools">
-      <label class="sr-only" for="search">Поиск в текущей вкладке</label>
-      <input id="search" type="search" placeholder="Поиск по названию или тегу" spellcheck="false">
-      <label class="sr-only" for="kind">Фильтр по типу</label>
-      <select id="kind">
-        <option value="all">Всё</option><option value="media">Медиа</option>
-        <option value="link">Ссылки</option><option value="file">Файлы</option>
-      </select>
-      <label class="sr-only" for="sort">Сортировка</label>
-      <select id="sort" aria-label="Сортировка">
-        <option value="recent">Сначала новые</option><option value="name">По имени</option>
-        <option value="kind">По типу</option><option value="bytes">По размеру</option>
-      </select>
-      <button id="add-files" type="button">＋ Файлы</button>
-    </div>
-    <section id="surface" class="chip-surface" aria-label="Содержимое вкладки">
-      <div id="files" class="chip-files" role="listbox" aria-label="Объекты" aria-multiselectable="true" tabindex="0"></div>
-      <div id="empty" class="chip-empty" hidden><strong>Вкладка пуста</strong><span>Перетащите сюда файлы или вставьте текст и ссылки.</span></div>
-      <div class="chip-drop-hint" aria-hidden="true">Отпустите, чтобы сохранить</div>
-    </section>
-  </main>
-  <footer class="chip-footer">
-    <span id="status" role="status" aria-live="polite"></span>
-    <span id="location" class="chip-location"></span>
-  </footer>
-  <div id="context" class="chip-context" role="menu" hidden></div>
-  <dialog id="name-dialog" class="chip-dialog">
-    <form method="dialog">
-      <label for="entry-name" id="name-title"></label>
-      <input id="entry-name" maxlength="120" spellcheck="false" required>
-      <div><button type="button" id="cancel-name">Отмена</button><button type="submit" class="chip-primary">Сохранить</button></div>
-    </form>
-  </dialog>
+
+    <aside class="ct-popover ct-folder-menu" id="ct-folder-menu" hidden aria-label="Папки"></aside>
+    <aside class="ct-popover ct-ctx-menu" id="ct-ctx-menu" hidden aria-label="Действия с чипом"></aside>
+
+    <button type="button" class="ct-resize-handle" id="ct-resize-handle" title="Потяните, чтобы изменить размер" aria-label="Изменить размер окна"></button>
+  </section>
+
   <script type="module" src="js/backpack-window.js"></script>
 </body>
 </html>

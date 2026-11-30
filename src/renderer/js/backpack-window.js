@@ -1,488 +1,723 @@
+import { icons, kindIcon, badgeText, formatBytes, formatDate, escapeHtml, showToast } from './backpack-ui.js';
+import { renderFolderMenu, renderContextMenu } from './backpack-popovers.js';
+import { createDeckScroller } from './backpack-scroll.js';
+
 const host = window.chip;
-const byId = id => document.getElementById(id);
-const tabs = byId('tabs');
-const files = byId('files');
-const surface = byId('surface');
-const search = byId('search');
-const sort = byId('sort');
-const kind = byId('kind');
-const status = byId('status');
-const context = byId('context');
-const dialog = byId('name-dialog');
-const nameInput = byId('entry-name');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
-const icons = new Map();
-const selection = new Set();
-let state = { items: [], tabs: [] };
-let visible = [];
-let currentTab;
-let anchor = -1;
-let activeRow = -1;
-let requestVersion = 0;
-let dragging = false;
-let statusTimer;
+const TYPES = [
+  { value: 'all', label: 'Всё' },
+  { value: 'media', label: 'Медиа' },
+  { value: 'text', label: 'Текст' },
+  { value: 'link', label: 'Ссылки' },
+  { value: 'file', label: 'Файлы' },
+];
 
-function node(tag, label, className) {
-  const element = document.createElement(tag);
-  if (label) element.textContent = label;
-  if (className) element.className = className;
-  return element;
+const shell = document.getElementById('ct-shell');
+const countEl = document.getElementById('ct-count');
+const folderStepperEl = document.getElementById('ct-folder-stepper');
+const folderPrevBtn = folderStepperEl.querySelector('[data-step="prev"]');
+const folderNextBtn = folderStepperEl.querySelector('[data-step="next"]');
+const folderValBtn = folderStepperEl.querySelector('.bp-stepper__val');
+const folderPipsEl = folderStepperEl.querySelector('.bp-stepper__pips');
+const addFileBtn = document.getElementById('ct-add-file');
+const captureBtn = document.getElementById('ct-capture');
+const closeBtn = document.getElementById('ct-close');
+const searchEl = document.getElementById('ct-search');
+const searchClearEl = document.getElementById('ct-search-clear');
+const typesEl = document.getElementById('ct-types');
+const deckEl = document.getElementById('ct-deck');
+const scrollLeftBtn = document.getElementById('ct-scroll-left');
+const scrollRightBtn = document.getElementById('ct-scroll-right');
+const readerEl = document.getElementById('ct-reader');
+const folderMenuEl = document.getElementById('ct-folder-menu');
+const ctxMenuEl = document.getElementById('ct-ctx-menu');
+const resizeHandleEl = document.getElementById('ct-resize-handle');
+
+const scroller = createDeckScroller({
+  deckWrapEl: deckEl.parentElement,
+  deckEl,
+  leftBtn: scrollLeftBtn,
+  rightBtn: scrollRightBtn,
+  isReaderOpen: () => readerOpen,
+});
+
+folderPrevBtn.innerHTML = icons.chevLeft();
+folderNextBtn.innerHTML = icons.chevRight();
+addFileBtn.innerHTML = icons.plus();
+captureBtn.innerHTML = icons.clipboard();
+closeBtn.innerHTML = icons.close();
+document.getElementById('ct-search-icon').innerHTML = icons.search();
+scrollLeftBtn.innerHTML = icons.chevLeft();
+scrollRightBtn.innerHTML = icons.chevRight();
+
+let state = { tabs: [], items: [] };
+let activeFolderId = null;
+let activeType = 'all';
+let selectedId = null;
+let readerOpen = false;
+let folderMenuOpen = false;
+let editingFolderId = null;
+let ctxState = null;
+let ctxFoldersOpen = false;
+let nativeDragging = false;
+let dragState = null;
+let suppressClickUntil = 0;
+let refreshVersion = 0;
+const previews = new Map();
+
+function folderIdOf(item) {
+  return item.tabId || state.tabs[0]?.id || null;
 }
 
-function button(label, run, className) {
-  const element = node('button', label, className);
-  element.type = 'button';
-  element.addEventListener('click', run);
-  return element;
+function matchesKind(item, kind) {
+  if (kind === 'all') return true;
+  if (kind === 'file') return item.kind === 'file' || Boolean(item.directory);
+  return item.kind === kind;
 }
 
-function showStatus(message, error = false) {
-  clearTimeout(statusTimer);
-  status.classList.toggle('is-error', error);
-  status.textContent = message;
-  if (!error) statusTimer = setTimeout(paintStatus, 2800);
+function folderItems(folderId = activeFolderId) {
+  return state.items.filter(item => folderIdOf(item) === folderId);
 }
 
-function paintStatus() {
-  status.classList.remove('is-error');
-  status.textContent = selection.size ? `Выбрано: ${selection.size} из ${visible.length}` : `Объектов: ${visible.length}`;
+function visibleItems() {
+  const query = searchEl.value.toLocaleLowerCase().trim();
+  const filtered = folderItems().filter(item => {
+    if (!matchesKind(item, activeType)) return false;
+    if (!query) return true;
+    return [item.name, item.text, ...(item.tags || [])].some(v => v?.toLocaleLowerCase().includes(query));
+  });
+  return filtered.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 }
 
-async function perform(run, message) {
+function closePopovers() {
+  folderMenuOpen = false;
+  editingFolderId = null;
+  ctxState = null;
+  ctxFoldersOpen = false;
+  folderMenuEl.hidden = true;
+  ctxMenuEl.hidden = true;
+  folderStepperEl.classList.remove('is-open');
+  folderValBtn.setAttribute('aria-expanded', 'false');
+}
+
+async function runAction(name, input, toastMsg) {
   try {
-    const result = await run();
-    if (result?.ok === false && !result.cancelled) throw new Error(result.error || 'Операция не выполнена.');
-    if (message && !result?.cancelled) showStatus(message);
-    return result;
+    const res = await host.action(name, input);
+    if (res?.ok === false) throw Error(res.error || 'Операция не выполнена.');
+    if (toastMsg) showToast(shell, toastMsg);
+    return res || { ok: true };
   } catch (error) {
-    showStatus(error.message || String(error), true);
+    showToast(shell, error.message || String(error), true);
     return null;
   }
 }
 
-function action(name, input, message) {
-  return perform(() => host.action(name, input), message);
-}
-
-function folder(item) {
-  return item.directory || item.kind === 'folder' || item.kind === 'directory';
-}
-
-function extension(item) {
-  return item.name.match(/\.([^./\\]{1,6})$/)?.[1]?.toUpperCase() || '';
-}
-
-function kindLabel(item) {
-  if (folder(item)) return 'Папка';
-  if (item.kind === 'link') return 'Ссылка';
-  if (extension(item) === 'LNK') return 'Ярлык';
-  return extension(item) || 'Файл';
-}
-
-function comparator(a, b) {
-  const byName = () => collator.compare(a.name, b.name);
-  return Number(folder(b)) - Number(folder(a)) ||
-    (sort.value === 'kind' ? collator.compare(kindLabel(a), kindLabel(b)) :
-      sort.value === 'bytes' ? (b.bytes || 0) - (a.bytes || 0) :
-      sort.value === 'recent' ? (b.created || 0) - (a.created || 0) : 0) || byName();
-}
-
-function paintSelection() {
-  for (const tile of files.children) tile.setAttribute('aria-selected', String(selection.has(tile.dataset.id)));
-  if (files.children[activeRow]) files.setAttribute('aria-activedescendant', files.children[activeRow].id);
-  else files.removeAttribute('aria-activedescendant');
-  paintStatus();
-}
-
-function choose(index, event = {}) {
-  if (!visible[index]) return;
-  const toggle = event.ctrlKey || event.metaKey;
-  if (event.shiftKey && anchor >= 0) {
-    if (!toggle) selection.clear();
-    for (let i = Math.min(anchor, index); i <= Math.max(anchor, index); ++i) selection.add(visible[i].id);
-  } else {
-    const alreadySelected = selection.has(visible[index].id);
-    if (!toggle) selection.clear();
-    if (toggle && alreadySelected) selection.delete(visible[index].id);
-    else selection.add(visible[index].id);
-    anchor = index;
+async function importInput(input, move = false) {
+  if (!input.files?.length && !input.text?.trim()) return;
+  try {
+    const res = await host.add({ ...input, tabId: activeFolderId, move });
+    if (!res?.ok) throw Error(res?.error || 'Не удалось добавить.');
+    if (res.items?.[0]?.id) selectedId = res.items[0].id;
+    await refresh();
+    showToast(shell, `+${res.items?.length || 1}`);
+  } catch (error) {
+    showToast(shell, error.message || String(error), true);
   }
-  activeRow = index;
-  paintSelection();
 }
 
-function iconFor(item, icon) {
-  if (folder(item) || item.kind === 'text' || item.kind === 'link') return;
-  if (!icons.has(item.id)) {
-    icons.set(item.id, (async () => {
-      if (item.kind === 'media' && host.preview) {
-        const preview = await host.preview(item.id).catch(() => null);
-        if (preview) return preview;
-      }
-      return (await host.action('icon', { id: item.id }))?.url;
-    })().catch(() => null));
+async function refresh(preferredTabId) {
+  const version = ++refreshVersion;
+  try {
+    const next = await host.state();
+    if (version !== refreshVersion || !next?.items) return;
+    state = next;
+    document.documentElement.dataset.motion = state.motion || 'auto';
+    const validTab = state.tabs.some(t => t.id === (preferredTabId || activeFolderId));
+    activeFolderId = (preferredTabId && state.tabs.some(t => t.id === preferredTabId) && preferredTabId)
+      || (validTab && activeFolderId)
+      || state.tabs[0]?.id || null;
+    const ids = new Set(state.items.map(item => item.id));
+    for (const id of previews.keys()) if (!ids.has(id)) previews.delete(id);
+    render();
+  } catch (error) {
+    showToast(shell, error.message || String(error), true);
   }
-  icons.get(item.id).then(url => {
-    if (!url || !icon.isConnected) return;
-    const img = node('img');
-    img.src = url;
-    img.alt = '';
-    img.draggable = false;
-    img.addEventListener('load', () => {
-      icon.replaceChildren(img);
-      icon.classList.add('has-image');
-    }, { once: true });
+}
+
+function getPreview(id) {
+  if (!previews.has(id)) {
+    previews.set(id, host.preview(id).catch(() => ''));
+  }
+  return previews.get(id);
+}
+
+function stepFolder(delta) {
+  if (!state.tabs.length) return;
+  const idx = Math.max(0, state.tabs.findIndex(f => f.id === activeFolderId));
+  selectFolder(state.tabs[(idx + delta + state.tabs.length) % state.tabs.length].id);
+}
+
+function selectFolder(id) {
+  activeFolderId = id;
+  readerOpen = false;
+  closePopovers();
+  folderValBtn.classList.remove('is-step');
+  void folderValBtn.offsetWidth;
+  folderValBtn.classList.add('is-step');
+  scroller.reset();
+  render();
+}
+
+async function takeItem(item) {
+  if (item.directory) {
+    await runAction('open', { id: item.id });
+    closePopovers();
+    return;
+  }
+  const res = await runAction('take', { id: item.id }, `В чат: ${item.name}`);
+  if (!res) return;
+  closePopovers();
+  readerOpen = false;
+  await refresh();
+}
+
+function renderFolderStepper() {
+  const current = state.tabs.find(f => f.id === activeFolderId) || state.tabs[0];
+  activeFolderId = current?.id || null;
+  folderValBtn.textContent = current ? current.name : 'Папка';
+  folderPipsEl.innerHTML = state.tabs
+    .map(f => `<i class="${f.id === activeFolderId ? 'is-on' : ''}"></i>`)
+    .join('');
+}
+
+function renderTypePills(itemsInFolder) {
+  const counts = { all: itemsInFolder.length, media: 0, text: 0, link: 0, file: 0 };
+  itemsInFolder.forEach(item => {
+    if (item.directory || item.kind === 'file') counts.file += 1;
+    else if (counts[item.kind] !== undefined) counts[item.kind] += 1;
+  });
+  typesEl.replaceChildren();
+  TYPES.forEach(t => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `ct-type-pill${activeType === t.value ? ' is-active' : ''}`;
+    btn.setAttribute('aria-pressed', String(activeType === t.value));
+    btn.innerHTML = `<span>${t.label}</span><span class="ct-type-pill__count">${counts[t.value]}</span>`;
+    btn.addEventListener('click', () => {
+      activeType = t.value;
+      readerOpen = false;
+      render();
+    });
+    typesEl.appendChild(btn);
   });
 }
 
-function renderFiles({ animate = false, previous } = {}) {
-  const query = search.value.trim().replace(/^#/, '').toLocaleLowerCase();
-  const focused = visible[activeRow]?.id;
-  const scroll = animate ? 0 : files.scrollTop;
-  visible = state.items.filter(item => (!item.tabId ? state.tabs[0]?.id === currentTab : item.tabId === currentTab)
-    && (kind.value === 'all' || (kind.value === 'file' ? item.kind === 'file' || folder(item) : item.kind === kind.value))
-    && (!query || [item.name, item.text, ...(item.tags || [])].some(value => value?.toLocaleLowerCase().includes(query))));
-  visible.sort(comparator);
-  const ids = new Set(visible.map(item => item.id));
-  for (const id of selection) if (!ids.has(id)) selection.delete(id);
-  activeRow = visible.findIndex(item => item.id === focused);
-  if (anchor >= visible.length) anchor = -1;
-  const fragment = document.createDocumentFragment();
-  for (const [index, item] of visible.entries()) {
-    const tile = node('div', null, 'chip-file');
-    tile.role = 'option';
-    tile.id = `chip-entry-${index}`;
-    tile.dataset.id = item.id;
-    tile.draggable = true;
-    tile.title = item.name;
-    const icon = node('span', folder(item) ? '' : item.kind === 'link' ? 'URL' : extension(item) || 'FILE', 'chip-icon');
-    icon.dataset.kind = folder(item) ? 'folder' : item.kind;
-    icon.setAttribute('aria-hidden', 'true');
-    tile.append(icon, node('strong', item.name, 'chip-name'), node('span', kindLabel(item), 'chip-file-meta'));
-    tile.addEventListener('click', event => { files.focus({ preventScroll: true }); choose(index, event); });
-    tile.addEventListener('dblclick', () => openItem(item));
-    tile.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      if (!selection.has(item.id)) choose(index);
-      showItemMenu(item, event.clientX, event.clientY);
-    });
-    tile.addEventListener('dragstart', event => beginDrag(event, index));
-    if (previous && !previous.has(item.id)) tile.classList.add('is-added');
-    fragment.append(tile);
-    iconFor(item, icon);
+function renderReader(item) {
+  if (!readerOpen || !item) {
+    readerEl.hidden = true;
+    readerEl.replaceChildren();
+    return;
   }
-  files.replaceChildren(fragment);
-  files.scrollTop = scroll;
-  files.classList.remove('is-switching');
-  if (animate) requestAnimationFrame(() => files.classList.add('is-switching'));
-  byId('empty').hidden = visible.length > 0;
-  byId('empty').querySelector('strong').textContent = query ? 'Ничего не найдено' : 'Вкладка пуста';
-  byId('empty').querySelector('span').hidden = Boolean(query);
-  paintSelection();
-}
-
-function paintTabArrows() {
-  const overflow = tabs.scrollWidth > tabs.clientWidth + 2;
-  byId('tabs-prev').hidden = !overflow;
-  byId('tabs-next').hidden = !overflow;
-  byId('tabs-prev').disabled = tabs.scrollLeft <= 1;
-  byId('tabs-next').disabled = tabs.scrollLeft >= tabs.scrollWidth - tabs.clientWidth - 1;
-}
-
-function renderTabs(reveal = false) {
-  const scroll = tabs.scrollLeft;
-  tabs.replaceChildren(...state.tabs.map(tab => {
-    const control = button(tab.name, () => activateTab(tab.id), 'chip-tab');
-    control.role = 'tab';
-    control.title = tab.name;
-    control.dataset.id = tab.id;
-    control.setAttribute('aria-selected', String(tab.id === currentTab));
-    control.addEventListener('contextmenu', event => {
-      event.preventDefault();
-      showMenu(event.clientX, event.clientY, [['Переименовать вкладку', () => renameTab(tab)]]);
-    });
-    bindDrop(control, () => tab.id);
-    return control;
-  }));
-  tabs.scrollLeft = scroll;
-  paintTabArrows();
-  if (reveal) tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-}
-
-function activateTab(id) {
-  if (id === currentTab) return;
-  currentTab = id;
-  selection.clear();
-  activeRow = anchor = -1;
-  renderTabs(true);
-  renderFiles({ animate: true });
-}
-
-async function refresh(preferredTab) {
-  const version = ++requestVersion;
-  const next = await perform(() => host.state());
-  if (!next?.items || version !== requestVersion) return;
-  const previous = state.tabs.length ? new Set(state.items.map(item => item.id)) : null;
-  const nextIds = new Set(next.items.map(item => item.id));
-  if (!reducedMotion.matches) {
-    const outgoing = Array.from(files.children).filter(tile => !nextIds.has(tile.dataset.id));
-    if (outgoing.length) {
-      await Promise.allSettled(outgoing.map(tile => tile.animate(
-        [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px) scale(.93)' }],
-        { duration: 130, easing: 'ease-in', fill: 'forwards' },
-      ).finished));
-      if (version !== requestVersion) return;
-    }
+  readerEl.hidden = false;
+  let bodyHtml = `<pre class="ct-reader__text">${escapeHtml(item.name)} (${item.directory ? 'Папка' : formatBytes(item.bytes)})</pre>`;
+  if (item.kind === 'text') {
+    bodyHtml = `<pre class="ct-reader__text">${escapeHtml(item.text)}</pre>`;
+  } else if (item.kind === 'link') {
+    bodyHtml = `<span class="ct-reader__url">${escapeHtml(item.text)}</span>`;
+  } else if (item.kind === 'media') {
+    bodyHtml = `<pre class="ct-reader__text">Загрузка…</pre>`;
   }
-  state = next;
-  const valid = state.tabs.some(tab => tab.id === currentTab);
-  const nextTab = (state.tabs.find(tab => tab.id === preferredTab) || (valid && state.tabs.find(tab => tab.id === currentTab)) || state.tabs[0])?.id;
-  const switched = nextTab !== currentTab;
-  if (switched) selection.clear();
-  currentTab = nextTab;
-  byId('location').textContent = state.root || '';
-  byId('location').title = state.root || '';
-  for (const id of icons.keys()) if (!nextIds.has(id)) icons.delete(id);
-  renderTabs(switched);
-  renderFiles({ animate: switched, previous });
+
+  readerEl.innerHTML = `
+    <div class="ct-reader__head">
+      <div class="ct-reader__meta">
+        <span class="bp-kind-badge">${escapeHtml(badgeText(item))}</span>
+        <strong>${escapeHtml(item.name)}</strong>
+        <span>${item.directory ? 'Папка' : formatBytes(item.bytes)} · ${formatDate(item.created)}</span>
+      </div>
+      <div class="ct-reader__acts">
+        ${item.directory ? '' : '<button type="button" class="bp-btn is-green" data-reader="take">В чат →</button>'}
+        <button type="button" class="bp-btn" data-reader="copy" title="Скопировать">${icons.copy()}</button>
+        <button type="button" class="bp-icon-btn is-close ct-reader__close" data-reader="close" title="Скрыть" aria-label="Скрыть">${icons.close()}</button>
+      </div>
+    </div>
+    <div class="ct-reader__scroll">${bodyHtml}</div>
+  `;
+
+  if (item.kind === 'media') {
+    const scrollBox = readerEl.querySelector('.ct-reader__scroll');
+    getPreview(item.id).then(url => {
+      if (!readerOpen || selectedId !== item.id || !scrollBox.isConnected) return;
+      if (url) scrollBox.innerHTML = `<img class="ct-reader__img" src="${escapeHtml(url)}" alt="${escapeHtml(item.name)}">`;
+      else scrollBox.innerHTML = `<pre class="ct-reader__text">${escapeHtml(item.name)} (${formatBytes(item.bytes)})</pre>`;
+    });
+  }
+
+  readerEl.querySelector('[data-reader="take"]')?.addEventListener('click', () => takeItem(item));
+  readerEl.querySelector('[data-reader="copy"]').addEventListener('click', () => runAction('copy', { id: item.id }, 'Скопировано'));
+  readerEl.querySelector('[data-reader="close"]').addEventListener('click', () => {
+    readerOpen = false;
+    render();
+  });
 }
 
-function openItem(item) {
-  // Links open in the browser. Windows shortcuts open through their shell association.
-  const open = folder(item) || item.kind === 'link' || ['LNK', 'URL'].includes(extension(item));
-  return action(open ? 'open' : 'reveal', { id: item.id });
+function drawFolderMenu() {
+  renderFolderMenu({
+    shell,
+    folderStepperEl,
+    folderMenuEl,
+    tabs: state.tabs,
+    items: state.items,
+    activeFolderId,
+    editingFolderId,
+    open: folderMenuOpen,
+    onSelectFolder: selectFolder,
+    onStartEdit: id => { editingFolderId = id; drawFolderMenu(); },
+    onCancelEdit: () => { editingFolderId = null; drawFolderMenu(); },
+    onRenameFolder: async (id, name) => {
+      const clean = name.trim();
+      if (!clean) return;
+      if (await runAction('renameTab', { id, name: clean })) {
+        editingFolderId = null;
+        await refresh();
+      }
+    },
+    onDeleteFolder: async (id, hadItems) => {
+      const res = await runAction('deleteTab', { id }, hadItems ? 'Папка удалена, чипы перенесены' : 'Папка удалена');
+      if (!res) return;
+      if (activeFolderId === id) activeFolderId = res.fallbackTabId;
+      await refresh(activeFolderId);
+    },
+    onCreateFolder: async name => {
+      const clean = name.trim();
+      if (!clean) return;
+      const res = await runAction('createTab', { name: clean });
+      if (!res?.tab) return;
+      closePopovers();
+      await refresh(res.tab.id);
+      showToast(shell, `Папка «${res.tab.name}»`);
+    },
+  });
 }
 
-function askName(label, initial = '', allowEmpty = false) {
-  byId('name-title').textContent = label;
-  nameInput.value = initial;
-  nameInput.required = !allowEmpty;
-  dialog.returnValue = '';
-  dialog.showModal();
-  nameInput.select();
-  return new Promise(resolve => dialog.addEventListener('close', () => {
-    resolve(dialog.returnValue === 'saved' ? nameInput.value.trim() : null);
-  }, { once: true }));
+function drawContextMenu() {
+  const item = ctxState ? state.items.find(entry => entry.id === ctxState.itemId) : null;
+  if (!item) ctxState = null;
+  renderContextMenu({
+    shell,
+    ctxMenuEl,
+    item,
+    tabs: state.tabs,
+    ctxState,
+    ctxFoldersOpen,
+    onToggleFolders: () => { ctxFoldersOpen = !ctxFoldersOpen; drawContextMenu(); },
+    onMoveToFolder: async (chipId, targetId, same) => {
+      if (same) { closePopovers(); return; }
+      const target = state.tabs.find(t => t.id === targetId);
+      if (await runAction('moveToTab', { id: chipId, tabId: targetId }, target ? `→ ${target.name}` : '')) {
+        closePopovers();
+        readerOpen = false;
+        await refresh();
+      }
+    },
+    onAction: async (name, targetItem) => {
+      if (name === 'take') await takeItem(targetItem);
+      else if (name === 'peek') {
+        selectedId = targetItem.id;
+        readerOpen = true;
+        closePopovers();
+        render();
+      } else if (name === 'copy') {
+        await runAction('copy', { id: targetItem.id }, 'Скопировано');
+        closePopovers();
+      } else if (name === 'open') {
+        await runAction('open', { id: targetItem.id });
+        closePopovers();
+      } else if (name === 'pin') {
+        await runAction('pin', { id: targetItem.id });
+        closePopovers();
+        await refresh();
+      } else if (name === 'del') {
+        await runAction('delete', { id: targetItem.id });
+        closePopovers();
+        await refresh();
+      }
+    },
+  });
 }
 
-async function createTab() {
-  const name = await askName('Название вкладки');
-  if (!name) return;
-  const result = await action('createTab', { name });
-  if (result) await refresh(result.tab?.id || result.id || result.tabId);
+function attachCardDrag(card, item) {
+  card.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    dragState = {
+      itemId: item.id,
+      card,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      copy: event.ctrlKey || event.metaKey,
+      active: false,
+    };
+  });
 }
 
-async function renameTab(tab) {
-  const name = await askName('Переименовать вкладку', tab.name);
-  if (name && name !== tab.name && await action('renameTab', { id: tab.id, name })) await refresh();
+function clearCardDragStyles() {
+  for (const el of deckEl.querySelectorAll('.ct-card')) {
+    el.classList.remove('is-dragging', 'is-drop-before');
+  }
 }
 
-async function renameItem(item) {
-  const name = await askName('Переименовать объект', item.name);
-  if (name && name !== item.name && await action('rename', { id: item.id, name })) {
-    icons.delete(item.id);
+document.addEventListener('pointermove', event => {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+  if (!dragState.active) {
+    if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) <= 6) return;
+    dragState.active = true;
+    suppressClickUntil = performance.now() + 300;
+    dragState.card.classList.add('is-dragging');
+    try { dragState.card.setPointerCapture(dragState.pointerId); } catch {}
+  }
+
+  const rect = shell.getBoundingClientRect();
+  const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+  if (outside && (event.buttons & 1) === 1) {
+    const { itemId, card, pointerId, copy } = dragState;
+    dragState = null;
+    clearCardDragStyles();
+    try { if (card.hasPointerCapture(pointerId)) card.releasePointerCapture(pointerId); } catch {}
+    nativeDragging = true;
+    card.classList.add('is-dragging');
+    host.drag({ ids: [itemId], copy: copy || event.ctrlKey || event.metaKey });
+    return;
+  }
+
+  for (const el of deckEl.querySelectorAll('.ct-card.is-drop-before')) el.classList.remove('is-drop-before');
+  const over = document.elementFromPoint(event.clientX, event.clientY)?.closest('.ct-card');
+  if (over && over.dataset.id !== dragState.itemId) over.classList.add('is-drop-before');
+});
+
+async function finishCardDrag(event) {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+  const current = dragState;
+  dragState = null;
+  if (!current.active) return;
+  try { if (current.card.hasPointerCapture(current.pointerId)) current.card.releasePointerCapture(current.pointerId); } catch {}
+  const over = event.type === 'pointerup'
+    ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.ct-card')
+    : null;
+  clearCardDragStyles();
+  if (over && over.dataset.id && over.dataset.id !== current.itemId) {
+    await runAction('move', { id: current.itemId, before: over.dataset.id });
     await refresh();
   }
 }
 
-async function editTags(item) {
-  const tags = await askName('Теги через запятую', (item.tags || []).join(', '), true);
-  if (tags !== null && await action('tags', { id: item.id, tags })) await refresh();
-}
+document.addEventListener('pointerup', finishCardDrag);
+document.addEventListener('pointercancel', finishCardDrag);
 
-function hideContext(restore = false) {
-  const wasOpen = !context.hidden;
-  context.hidden = true;
-  if (restore && wasOpen) files.focus({ preventScroll: true });
-}
+function render() {
+  renderFolderStepper();
+  const itemsInFolder = folderItems();
+  renderTypePills(itemsInFolder);
+  countEl.textContent = `${itemsInFolder.length} ЧИП.`;
 
-function showMenu(x, y, entries) {
-  context.replaceChildren(...entries.map(([label, run, className]) => {
-    const control = button(label, event => {
-      const copy = event.ctrlKey || event.metaKey;
-      hideContext();
-      run(copy);
-    }, className);
-    control.role = 'menuitem';
-    return control;
-  }));
-  context.hidden = false;
-  context.style.left = `${Math.max(6, Math.min(x, innerWidth - context.offsetWidth - 6))}px`;
-  context.style.top = `${Math.max(6, Math.min(y, innerHeight - context.offsetHeight - 6))}px`;
-  context.firstElementChild?.focus();
-}
-
-async function moveItems(items, tabId) {
-  for (const item of items) {
-    if (!await action('moveToTab', { id: item.id, tabId })) break;
+  const visible = visibleItems();
+  if (!visible.some(entry => entry.id === selectedId)) {
+    selectedId = visible[0]?.id || null;
+    readerOpen = false;
   }
-  await refresh();
-}
 
-async function sendToDesktop(items, copy) {
-  for (const item of items) {
-    const result = await action('desktop', { id: item.id, copy });
-    if (!result || result.cancelled) return;
+  const prevScroll = deckEl.scrollLeft;
+  deckEl.replaceChildren();
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ct-empty';
+    if (itemsInFolder.length && (activeType !== 'all' || searchEl.value.trim())) {
+      empty.innerHTML = '<span>Нет совпадений</span><button type="button" class="bp-btn">Показать всё</button>';
+      empty.querySelector('button').addEventListener('click', () => {
+        activeType = 'all';
+        searchEl.value = '';
+        searchClearEl.hidden = true;
+        render();
+      });
+    } else {
+      empty.textContent = 'Папка пуста — закинь файл';
+    }
+    deckEl.appendChild(empty);
+    scroller.reset();
+    renderReader(null);
+    if (folderMenuOpen) drawFolderMenu();
+    return;
   }
-  await refresh();
-  showStatus(copy ? 'Скопировано на рабочий стол' : 'На рабочем столе');
+
+  const fragment = document.createDocumentFragment();
+  visible.forEach(item => {
+    const card = document.createElement('article');
+    card.className = `ct-card${item.id === selectedId ? ' is-active' : ''}`;
+    card.dataset.id = item.id;
+    card.dataset.kind = item.kind;
+    card.setAttribute('role', 'option');
+    card.setAttribute('aria-selected', String(item.id === selectedId));
+
+    let bodyHtml = `<span class="ct-card__icon">${kindIcon(item)}</span>`;
+    if (item.kind === 'text' || item.kind === 'link') {
+      bodyHtml = `<p class="ct-card__snippet">${escapeHtml(item.text)}</p>`;
+    }
+
+    const label = item.kind === 'text' ? item.text.split(/\r?\n/)[0] || item.name : item.name;
+    card.innerHTML = `
+      <div class="ct-card__head">
+        <span class="bp-kind-badge">${escapeHtml(badgeText(item))}</span>
+        ${item.pinned ? `<span class="ct-card__pin" title="Закреплён">${icons.pin()}</span>` : ''}
+      </div>
+      <div class="ct-card__body">${bodyHtml}</div>
+      <div class="ct-card__name" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+    `;
+
+    if (item.kind === 'media') {
+      const bodyEl = card.querySelector('.ct-card__body');
+      getPreview(item.id).then(url => {
+        if (!url || !bodyEl.isConnected) return;
+        bodyEl.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(item.name)}">`;
+      });
+    }
+
+    card.addEventListener('click', () => {
+      if (performance.now() < suppressClickUntil) return;
+      selectedId = item.id;
+      render();
+      scroller.ensureCardVisible(deckEl.querySelector(`.ct-card[data-id="${CSS.escape(item.id)}"]`));
+    });
+    card.addEventListener('dblclick', () => {
+      selectedId = item.id;
+      readerOpen = true;
+      render();
+    });
+    card.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      selectedId = item.id;
+      closePopovers();
+      ctxState = { itemId: item.id, x: event.clientX, y: event.clientY };
+      render();
+      drawContextMenu();
+    });
+    attachCardDrag(card, item);
+    fragment.appendChild(card);
+  });
+  deckEl.appendChild(fragment);
+  scroller.restore(prevScroll);
+
+  const current = visible.find(entry => entry.id === selectedId) || visible[0];
+  renderReader(current);
+  if (folderMenuOpen) drawFolderMenu();
+  if (ctxState) drawContextMenu();
 }
 
-const chosen = () => visible.filter(item => selection.has(item.id));
-
-function copyItems(items) {
-  if (items.length) return action('copy', { id: items[0].id, ids: items.map(item => item.id) }, 'Скопировано');
-}
-
-async function trashItems(items) {
-  for (const entry of items) if (!await action('delete', { id: entry.id })) break;
-  await refresh();
-}
-
-function showItemMenu(item, x, y) {
-  const items = chosen();
-  const entries = [
-    ['Открыть', () => action('open', { id: item.id })],
-    ['Показать в Проводнике', () => action('reveal', { id: item.id })],
-    ['Копировать', () => copyItems(items)],
-    ['На рабочий стол', copy => sendToDesktop(items, copy)],
-  ];
-  if (!folder(item)) entries.push(['Передать в диалог Capri', () => action('take', { id: item.id })]);
-  if (items.length === 1) entries.push(['Переименовать', () => renameItem(item)], ['Теги…', () => editTags(item)]);
-  const targets = state.tabs.filter(tab => tab.id !== currentTab);
-  if (targets.length) entries.push(['Переместить во вкладку ›', () => showMenu(x, y, targets.map(tab => [tab.name, () => moveItems(items, tab.id)]))]);
-  entries.push(['В корзину', () => trashItems(items), 'chip-danger']);
-  showMenu(x, y, entries);
-}
-
-function beginDrag(event, index) {
-  if (!selection.has(visible[index].id)) choose(index);
-  const ids = chosen().map(item => item.id);
-  const copy = event.ctrlKey || event.metaKey;
-  for (const tile of files.children) tile.classList.toggle('is-dragging', selection.has(tile.dataset.id));
-  dragging = true;
+// ---------- Controls & Events ----------
+folderPrevBtn.addEventListener('click', () => stepFolder(-1));
+folderNextBtn.addEventListener('click', () => stepFolder(1));
+let folderWheelAt = 0;
+let folderWheelAcc = 0;
+folderStepperEl.addEventListener('wheel', event => {
   event.preventDefault();
-  try {
-    host.drag({ ids, copy });
-  } catch (error) {
-    clearDrag();
-    showStatus(error.message, true);
-  }
-  if (!host.onDragDone) setTimeout(clearDrag, 400);
-}
+  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (!delta) return;
+  const now = performance.now();
+  if (now - folderWheelAt < 140) return;
+  folderWheelAcc += delta;
+  if (Math.abs(folderWheelAcc) < 40) return;
+  stepFolder(folderWheelAcc > 0 ? 1 : -1);
+  folderWheelAcc = 0;
+  folderWheelAt = now;
+}, { passive: false });
+folderValBtn.addEventListener('click', event => {
+  event.stopPropagation();
+  const next = !folderMenuOpen;
+  closePopovers();
+  folderMenuOpen = next;
+  folderStepperEl.classList.toggle('is-open', next);
+  folderValBtn.setAttribute('aria-expanded', String(next));
+  drawFolderMenu();
+});
 
-function clearDrag() {
-  dragging = false;
-  for (const tile of files.children) tile.classList.remove('is-dragging');
-}
-
-function droppedInput(transfer) {
-  const paths = Array.from(transfer.files || [], file => host.pathForFile(file)).filter(Boolean);
-  return paths.length ? { files: paths } : { text: transfer.getData('text/plain') || transfer.getData('text/uri-list') };
-}
-
-async function importItems(input, tabId = currentTab, move = true) {
-  if (!input.files?.length && !input.text?.trim()) return;
-  const result = await perform(() => host.add({ ...input, tabId, move }));
-  if (!result || result.cancelled) return;
-  await refresh(tabId);
-  showStatus(move ? 'Помещено в рюкзак' : 'Скопировано в рюкзак');
-}
-
-function bindDrop(element, tabId) {
-  element.addEventListener('dragover', event => {
-    if (dragging || !currentTab || !Array.from(event.dataTransfer.types).some(type => ['Files', 'text/plain', 'text/uri-list'].includes(type))) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = event.ctrlKey || event.metaKey ? 'copy' : 'move';
-    element.classList.add('is-drop-target');
-  });
-  element.addEventListener('dragleave', event => {
-    if (!element.contains(event.relatedTarget)) element.classList.remove('is-drop-target');
-  });
-  element.addEventListener('drop', event => {
-    event.preventDefault();
-    element.classList.remove('is-drop-target');
-    if (dragging) return;
-    const move = !(event.ctrlKey || event.metaKey);
-    importItems(droppedInput(event.dataTransfer), tabId(), move);
-  });
-}
-
-bindDrop(surface, () => currentTab);
-search.addEventListener('input', () => renderFiles());
-sort.addEventListener('change', () => renderFiles());
-kind.addEventListener('change', () => renderFiles());
-document.addEventListener('paste', async event => {
-  if (event.target.closest('input, textarea, [contenteditable]') || !currentTab) return;
+addFileBtn.addEventListener('click', async () => {
+  const paths = await host.pickFiles();
+  if (paths?.length) await importInput({ files: paths }, false);
+});
+addFileBtn.addEventListener('contextmenu', async event => {
   event.preventDefault();
-  const input = droppedInput(event.clipboardData);
-  if (input.files?.length || input.text?.trim()) await importItems(input, currentTab, false);
-  else if (await action('paste', { tabId: currentTab }, 'Скопировано в рюкзак')) await refresh();
+  const paths = await host.pickFolder();
+  if (paths?.length) await importInput({ files: paths }, false);
+});
+captureBtn.addEventListener('click', async () => {
+  if (await runAction('capture', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh();
+});
+closeBtn.addEventListener('click', () => host.close());
+
+searchEl.addEventListener('input', () => {
+  searchClearEl.hidden = !searchEl.value;
+  render();
+});
+searchClearEl.addEventListener('click', () => {
+  searchEl.value = '';
+  searchClearEl.hidden = true;
+  render();
+  searchEl.focus();
+});
+
+typesEl.addEventListener('wheel', event => {
+  if (typesEl.scrollWidth <= typesEl.clientWidth) return;
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  event.preventDefault();
+  typesEl.scrollLeft += event.deltaY;
+}, { passive: false });
+
+// External drop zone
+const dropVeil = document.createElement('div');
+dropVeil.className = 'bp-dropveil';
+dropVeil.hidden = true;
+dropVeil.textContent = '+ Закинуть файл в чип';
+shell.appendChild(dropVeil);
+let dropDepth = 0;
+
+function hasDropPayload(dt) {
+  return Array.from(dt?.types || []).some(t => ['Files', 'text/plain', 'text/uri-list'].includes(t));
+}
+
+shell.addEventListener('dragenter', event => {
+  if (nativeDragging || !hasDropPayload(event.dataTransfer)) return;
+  event.preventDefault();
+  dropDepth += 1;
+  dropVeil.hidden = false;
+});
+shell.addEventListener('dragover', event => {
+  if (nativeDragging || !hasDropPayload(event.dataTransfer)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = event.ctrlKey || event.metaKey ? 'copy' : 'move';
+});
+shell.addEventListener('dragleave', () => {
+  dropDepth = Math.max(0, dropDepth - 1);
+  if (dropDepth === 0) dropVeil.hidden = true;
+});
+shell.addEventListener('drop', event => {
+  event.preventDefault();
+  dropDepth = 0;
+  dropVeil.hidden = true;
+  if (nativeDragging) return;
+  const files = Array.from(event.dataTransfer?.files || [], f => host.pathForFile(f)).filter(Boolean);
+  const text = event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list');
+  const move = !(event.ctrlKey || event.metaKey);
+  importInput(files.length ? { files } : { text }, move);
 });
 document.addEventListener('dragover', event => event.preventDefault());
 document.addEventListener('drop', event => event.preventDefault());
-if (host.onDragDone) host.onDragDone(clearDrag);
-else document.addEventListener('dragend', clearDrag);
-document.addEventListener('pointerdown', event => { if (!context.contains(event.target)) hideContext(); });
-window.addEventListener('blur', () => hideContext());
-window.addEventListener('resize', () => { hideContext(); paintTabArrows(); });
-files.addEventListener('click', event => {
-  if (event.target === files) { selection.clear(); anchor = activeRow = -1; paintSelection(); }
-});
-files.addEventListener('keydown', event => {
-  const item = visible[activeRow];
-  if (event.key === 'Enter' && item) openItem(item);
-  else if (event.key === 'F2' && selection.size === 1) renameItem(chosen()[0]);
-  else if (event.key === 'Delete' && selection.size) trashItems(chosen());
-  else if ((event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') && item) {
-    if (!selection.has(item.id)) choose(activeRow);
-    const bounds = files.children[activeRow].getBoundingClientRect();
-    showItemMenu(item, bounds.left + 5, bounds.bottom);
-  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
-    for (const entry of visible) selection.add(entry.id);
-    paintSelection();
-  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
-    copyItems(chosen());
-  } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-    const columns = getComputedStyle(files).gridTemplateColumns.split(' ').length;
-    const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 : Math.max(0, Math.min(visible.length - 1, activeRow < 0 ? 0 : activeRow + offset));
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey) { activeRow = next; paintSelection(); }
-    else choose(next, event);
-    files.children[next]?.scrollIntoView({ block: 'nearest' });
-  } else return;
+
+document.addEventListener('paste', async event => {
+  if (event.target.closest('input, textarea, [contenteditable]')) return;
   event.preventDefault();
+  const files = Array.from(event.clipboardData?.files || [], f => host.pathForFile(f)).filter(Boolean);
+  const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text/uri-list');
+  if (files.length || text?.trim()) await importInput(files.length ? { files } : { text }, false);
+  else if (await runAction('paste', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh();
 });
-context.addEventListener('keydown', event => {
-  if (event.key === 'Escape') { hideContext(true); return; }
-  if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-  event.preventDefault();
-  const controls = Array.from(context.children);
-  const step = event.key === 'ArrowDown' ? 1 : -1;
-  controls[(controls.indexOf(document.activeElement) + step + controls.length) % controls.length]?.focus();
+
+document.addEventListener('click', event => {
+  if (event.target.closest('.ct-popover, .ct-folder-stepper .bp-stepper__val')) return;
+  if (folderMenuOpen || ctxState) closePopovers();
 });
-tabs.addEventListener('scroll', paintTabArrows);
-byId('tabs-prev').addEventListener('click', () => tabs.scrollBy({ left: -tabs.clientWidth }));
-byId('tabs-next').addEventListener('click', () => tabs.scrollBy({ left: tabs.clientWidth }));
-byId('new-tab').addEventListener('click', createTab);
-byId('cancel-name').addEventListener('click', () => dialog.close());
-dialog.querySelector('form').addEventListener('submit', event => {
-  event.preventDefault();
-  if (!nameInput.required || nameInput.value.trim()) dialog.close('saved');
+
+document.addEventListener('keydown', async event => {
+  if (event.key === 'Escape') {
+    if (folderMenuOpen || ctxState) { closePopovers(); return; }
+    if (readerOpen) { readerOpen = false; render(); return; }
+  }
+  if (event.target.closest('input, textarea, button')) return;
+  const visible = visibleItems();
+  const idx = visible.findIndex(entry => entry.id === selectedId);
+  const current = idx >= 0 ? visible[idx] : null;
+  if (event.code === 'Space' && current) {
+    event.preventDefault();
+    readerOpen = !readerOpen;
+    render();
+  } else if (event.key === 'Enter' && current) {
+    event.preventDefault();
+    await takeItem(current);
+  } else if (event.key === 'Delete' && current) {
+    event.preventDefault();
+    if (await runAction('delete', { id: current.id })) await refresh();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && current) {
+    event.preventDefault();
+    await runAction('copy', { id: current.id }, 'Скопировано');
+  } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) && visible.length) {
+    const isGrid = getComputedStyle(deckEl).display === 'grid';
+    const step = { ArrowLeft: -(isGrid ? 2 : 1), ArrowRight: isGrid ? 2 : 1, ArrowUp: isGrid ? -1 : 0, ArrowDown: isGrid ? 1 : 0 }[event.key];
+    if (step === 0) return;
+    event.preventDefault();
+    const cur = idx < 0 ? 0 : idx;
+    const nextIdx = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 : Math.max(0, Math.min(visible.length - 1, cur + step));
+    selectedId = visible[nextIdx].id;
+    render();
+    scroller.ensureCardVisible(deckEl.querySelector(`.ct-card[data-id="${CSS.escape(selectedId)}"]`));
+  }
 });
-byId('add-files').addEventListener('click', event => {
-  const bounds = event.currentTarget.getBoundingClientRect();
-  const copyOnOpen = event.ctrlKey || event.metaKey;
-  const choosePaths = method => async copy => {
-    const paths = await perform(() => host[method]());
-    if (paths?.length) importItems({ files: paths }, currentTab, !(copy || copyOnOpen));
+
+// Window corner resize
+const MIN_WIN_W = 394;
+const MIN_WIN_H = 224;
+const MAX_WIN_W = 794;
+const MAX_WIN_H = 454;
+
+function clampWinSize(w, h) {
+  return {
+    width: Math.max(MIN_WIN_W, Math.min(MAX_WIN_W, Math.round(w))),
+    height: Math.max(MIN_WIN_H, Math.min(MAX_WIN_H, Math.round(h))),
   };
-  showMenu(bounds.left, bounds.bottom + 5, [['Добавить файлы…', choosePaths('pickFiles')], ['Добавить папку…', choosePaths('pickFolder')]]);
-});
-for (const [id, method] of [['new-window', 'newWindow'], ['minimize', 'minimize'], ['maximize', 'maximize'], ['close', 'close']]) {
-  byId(id).addEventListener('click', () => host[method]());
 }
+
+resizeHandleEl.addEventListener('pointerdown', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  closePopovers();
+  const startX = event.screenX;
+  const startY = event.screenY;
+  const startW = window.outerWidth;
+  const startH = window.outerHeight;
+  shell.classList.add('is-resizing');
+  resizeHandleEl.setPointerCapture(event.pointerId);
+
+  const onMove = moveEvt => {
+    const next = clampWinSize(startW + (moveEvt.screenX - startX), startH + (moveEvt.screenY - startY));
+    host.resize(next);
+  };
+  const onUp = () => {
+    shell.classList.remove('is-resizing');
+    resizeHandleEl.removeEventListener('pointermove', onMove);
+    resizeHandleEl.removeEventListener('pointerup', onUp);
+    resizeHandleEl.removeEventListener('pointercancel', onUp);
+  };
+  resizeHandleEl.addEventListener('pointermove', onMove);
+  resizeHandleEl.addEventListener('pointerup', onUp);
+  resizeHandleEl.addEventListener('pointercancel', onUp);
+});
+
+resizeHandleEl.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const step = event.shiftKey ? 40 : 12;
+  const dw = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+  const dh = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+  host.resize(clampWinSize(window.outerWidth + dw, window.outerHeight + dh));
+});
+
+window.addEventListener('resize', () => {
+  if (folderMenuOpen || ctxState) closePopovers();
+});
+
 host.onChanged(() => refresh());
-host.onError(message => showStatus(message, true));
+host.onError(message => showToast(shell, message, true));
+host.onDragDone(() => {
+  nativeDragging = false;
+  clearCardDragStyles();
+});
+
 refresh();

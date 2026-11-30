@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld('chip', {
   minimize: () => ipcRenderer.send('backpack:window', 'minimize'),
   maximize: () => ipcRenderer.send('backpack:window', 'maximize'),
   newWindow: () => ipcRenderer.send('backpack:window', 'new'),
+  resize: size => ipcRenderer.send('backpack:resize', size),
 });

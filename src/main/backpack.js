@@ -41,6 +41,14 @@ function startDragWorker() {
   child.stdin.on('error', stopped);
 }
 
+const WINDOW_PAD = 14;
+const DEFAULT_WIDTH = 560 + WINDOW_PAD;
+const DEFAULT_HEIGHT = 256 + WINDOW_PAD;
+const MIN_WIDTH = 380 + WINDOW_PAD;
+const MIN_HEIGHT = 210 + WINDOW_PAD;
+const MAX_WIDTH = 780 + WINDOW_PAD;
+const MAX_HEIGHT = 440 + WINDOW_PAD;
+
 function open({ newWindow = false } = {}) {
   const existing = [...windows].reverse().find(win => !win.isDestroyed());
   if (existing && !newWindow) {
@@ -51,21 +59,41 @@ function open({ newWindow = false } = {}) {
   }
   startDragWorker();
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const width = Math.min(720, area.width);
-  const height = Math.min(530, area.height);
+  const maxW = Math.min(MAX_WIDTH, area.width);
+  const maxH = Math.min(MAX_HEIGHT, area.height);
+  const minW = Math.min(MIN_WIDTH, maxW);
+  const minH = Math.min(MIN_HEIGHT, maxH);
+  const saved = config.load().backpackSize || {};
+  const width = Math.min(Math.max(minW, Number(saved.width) || DEFAULT_WIDTH), maxW);
+  const height = Math.min(Math.max(minH, Number(saved.height) || DEFAULT_HEIGHT), maxH);
   const offset = Math.min(windows.size, 5) * 22;
   const win = new BrowserWindow({
-    width, height, minWidth: Math.min(360, width), minHeight: Math.min(270, height),
+    width, height, minWidth: minW, minHeight: minH, maxWidth: maxW, maxHeight: maxH,
     x: area.x + Math.max(0, area.width - width - 32 - offset),
     y: area.y + Math.min(area.height - height, 48 + offset),
-    frame: false, show: false, backgroundColor: '#0d0a14',
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: true, maximizable: false, show: false,
     webPreferences: { preload: path.join(__dirname, '../backpack-preload.js'), contextIsolation: true, sandbox: true },
   });
+  win.setMenu(null);
   windows.add(win);
+  let resizeTimer = null;
+  win.on('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      try {
+        const [w, h] = win.getSize();
+        config.save({ backpackSize: { width: w, height: h } });
+      } catch {}
+    }, 250);
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.once('ready-to-show', () => win.show());
-  win.on('closed', () => windows.delete(win));
+  win.on('closed', () => {
+    clearTimeout(resizeTimer);
+    windows.delete(win);
+  });
   win.loadURL(windowURL).catch(error => {
     console.error('[capri] chip window:', error);
     if (!win.isDestroyed()) win.destroy();
@@ -147,7 +175,7 @@ function register({ react, chat } = {}) {
       return { ok: true, items };
     } catch (error) { changed(); return { ok: false, error: error.message }; }
   });
-  ipcMain.handle('backpack:state', event => { guard(event); return { ...store.load(), root: root() }; });
+  ipcMain.handle('backpack:state', event => { guard(event); return { ...store.load(), root: root(), motion: config.load().motion || 'auto' }; });
   ipcMain.handle('backpack:openWindow', event => { guard(event); open(); });
   ipcMain.handle('backpack:pickFiles', async (event, folders) => {
     guard(event);
@@ -155,12 +183,22 @@ function register({ react, chat } = {}) {
     const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties });
     return result.filePaths;
   });
+  ipcMain.on('backpack:resize', (event, size) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed() || !windows.has(win)) return;
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const maxW = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, area.x + area.width - bounds.x));
+    const maxH = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, area.y + area.height - bounds.y));
+    const width = Math.round(Math.max(MIN_WIDTH, Math.min(maxW, Number(size?.width) || bounds.width)));
+    const height = Math.round(Math.max(MIN_HEIGHT, Math.min(maxH, Number(size?.height) || bounds.height)));
+    win.setBounds({ x: bounds.x, y: bounds.y, width, height });
+  });
   ipcMain.on('backpack:window', (event, action) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!windows.has(win)) return;
     if (action === 'close') win.close();
     if (action === 'minimize') win.minimize();
-    if (action === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize();
     if (action === 'new') open({ newWindow: true });
   });
   ipcMain.handle('backpack:mediaPreview', async (event, id) => {
@@ -182,7 +220,9 @@ function register({ react, chat } = {}) {
       }
     }
     const image = nativeImage.createFromPath(source);
-    return image.isEmpty() ? '' : image.resize({ width: 160, quality: 'good' }).toDataURL();
+    if (image.isEmpty()) return '';
+    const { width } = image.getSize();
+    return (width > 320 ? image.resize({ width: 320, quality: 'good' }) : image).toDataURL();
   });
   ipcMain.handle('backpack:action', async (event, action, input) => {
     guard(event);
@@ -192,12 +232,14 @@ function register({ react, chat } = {}) {
       else if (action === 'watch') { store.setWatch(input); last = ''; changed(); }
       else if (action === 'createTab') { const tab = store.createTab(input?.name); changed(); return { ok: true, tab }; }
       else if (action === 'renameTab') { store.renameTab(input?.id, input?.name); changed(); }
+      else if (action === 'deleteTab') { const result = store.deleteTab(input?.id); changed(); return { ok: true, ...result }; }
       else {
         const item = store.load().items.find(item => item.id === input?.id);
         if (!item) throw Error('Чип не найден.');
         const file = store.file(item);
         if (action === 'delete') { await shell.trashItem(file); store.forget(item.id); changed(); }
         else if (action === 'rename') { store.rename(item.id, input.name); changed(); }
+        else if (action === 'pin') { const pinned = store.togglePin(item.id); changed(); return { ok: true, pinned }; }
         else if (action === 'moveToTab') { store.moveToTab(item.id, input.tabId); changed(); }
         else if (action === 'desktop') { store.exportTo(item.id, app.getPath('desktop'), { copy: input.copy === true }); changed(); if (!input.copy) sendReaction('take'); }
         else if (action === 'move') { store.move(item.id, input.before); changed(); }

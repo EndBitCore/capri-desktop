@@ -83,3 +83,28 @@ test('managed collections transfer folders and files, keep requested copies and 
   assert.equal(store.load().tabs[1].name, 'Работа');
   assert.equal(fs.readFileSync(store.file(store.load().items[0]), 'utf8'), original.text);
 });
+
+test('togglePin persists and deleteTab transfers items safely while guarding the last tab', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-tabs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'Capri-chip');
+  let store = createBackpackStore(() => dir);
+  const work = store.createTab('Работа');
+  const [chip] = store.add({ text: 'Закреплённая заметка', tabId: work.id });
+  assert.equal(store.togglePin(chip.id), true);
+
+  store = createBackpackStore(() => dir);
+  assert.equal(store.load().items.find(item => item.id === chip.id).pinned, true);
+  assert.equal(store.togglePin(chip.id), false);
+
+  const deleted = store.deleteTab(work.id);
+  assert.equal(deleted.movedCount, 1);
+  assert.equal(deleted.fallbackTabId, 'main');
+  assert.equal(store.load().tabs.length, 1);
+
+  const moved = store.load().items.find(item => item.id === chip.id);
+  assert.equal(moved.tabId, 'main');
+  assert.equal(fs.readFileSync(store.file(moved), 'utf8'), 'Закреплённая заметка');
+  assert.equal(fs.existsSync(path.join(dir, 'Работа')), false);
+  assert.throws(() => store.deleteTab('main'), /последнюю/);
+});

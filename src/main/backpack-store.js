@@ -308,6 +308,54 @@ function createBackpackStore(dir, legacyDir) {
     return entry;
   }
 
+  function togglePin(id) {
+    const state = load(), item = chip(state, id);
+    item.pinned = !item.pinned;
+    save(state);
+    return Boolean(item.pinned);
+  }
+
+  function deleteTab(id) {
+    const state = load();
+    if (state.tabs.length <= 1) throw Error('Нельзя удалить последнюю папку.');
+    const entry = tab(state, id);
+    const fallback = state.tabs.find(candidate => candidate.id !== entry.id);
+    const fallbackDir = path.join(dir(), component(fallback.folder));
+    fs.mkdirSync(fallbackDir, { recursive: true });
+    const transfers = [];
+    let movedCount = 0;
+    try {
+      for (const item of state.items) {
+        if (item.tabId !== entry.id) continue;
+        const source = file(item);
+        const prev = { tabId: item.tabId, folder: item.folder, name: item.name, asset: item.asset };
+        if (fs.existsSync(source)) {
+          const destination = available(fallbackDir, item.name, item.directory);
+          const change = transfer(source, destination);
+          transfers.push({ change, item, prev });
+          item.name = path.basename(destination);
+          item.asset = path.basename(destination);
+        } else {
+          transfers.push({ change: null, item, prev });
+        }
+        item.tabId = fallback.id;
+        item.folder = fallback.folder;
+        movedCount += 1;
+      }
+      state.tabs = state.tabs.filter(candidate => candidate.id !== entry.id);
+      save(state);
+    } catch (error) {
+      for (const { change, item, prev } of transfers.reverse()) {
+        Object.assign(item, prev);
+        try { change?.undo(); } catch { /* Leave files recoverable on disk. */ }
+      }
+      throw error;
+    }
+    transfers.forEach(({ change }) => change?.finish());
+    try { fs.rmdirSync(path.join(dir(), component(entry.folder))); } catch { /* Keep directory if non-empty. */ }
+    return { fallbackTabId: fallback.id, movedCount };
+  }
+
   function relocateChip(state, item, destination, fields) {
     const source = file(item);
     const change = transfer(source, destination);
@@ -348,7 +396,7 @@ function createBackpackStore(dir, legacyDir) {
     return destination;
   }
 
-  return { load, add, update, remove, forget, withdraw, move, file, createTab, renameTab, moveToTab, rename, exportTo, relocate, root: dir,
+  return { load, add, update, remove, forget, withdraw, move, file, createTab, renameTab, deleteTab, togglePin, moveToTab, rename, exportTo, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

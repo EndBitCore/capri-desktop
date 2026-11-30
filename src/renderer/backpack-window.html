@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru" data-theme="capri">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>Capri · Чип данных</title>
+  <link rel="stylesheet" href="styles/backpack-window.css">
+</head>
+<body>
+  <header class="chip-titlebar">
+    <strong>CAPRI <span>// ЧИП ДАННЫХ</span></strong>
+    <div class="chip-window-controls">
+      <button id="new-window" type="button" aria-label="Новое окно" title="Новое окно">↗</button>
+      <button id="minimize" type="button" aria-label="Свернуть" title="Свернуть">−</button>
+      <button id="maximize" type="button" aria-label="Развернуть или восстановить" title="Развернуть или восстановить">□</button>
+      <button id="close" type="button" aria-label="Закрыть" title="Закрыть">×</button>
+    </div>
+  </header>
+  <main class="chip-body">
+    <div class="chip-tabbar">
+      <button id="tabs-prev" type="button" aria-label="Предыдущие вкладки" title="Предыдущие вкладки" hidden>‹</button>
+      <div id="tabs" role="tablist" aria-label="Вкладки хранилища"></div>
+      <button id="tabs-next" type="button" aria-label="Следующие вкладки" title="Следующие вкладки" hidden>›</button>
+      <button id="new-tab" type="button" aria-label="Создать вкладку" title="Создать вкладку">＋</button>
+    </div>
+    <div class="chip-tools">
+      <label class="sr-only" for="search">Поиск в текущей вкладке</label>
+      <input id="search" type="search" placeholder="Поиск по названию или тегу" spellcheck="false">
+      <label class="sr-only" for="kind">Фильтр по типу</label>
+      <select id="kind">
+        <option value="all">Всё</option><option value="media">Медиа</option>
+        <option value="link">Ссылки</option><option value="file">Файлы</option>
+      </select>
+      <label class="sr-only" for="sort">Сортировка</label>
+      <select id="sort" aria-label="Сортировка">
+        <option value="recent">Сначала новые</option><option value="name">По имени</option>
+        <option value="kind">По типу</option><option value="bytes">По размеру</option>
+      </select>
+      <button id="add-files" type="button">＋ Файлы</button>
+    </div>
+    <section id="surface" class="chip-surface" aria-label="Содержимое вкладки">
+      <div id="files" class="chip-files" role="listbox" aria-label="Объекты" aria-multiselectable="true" tabindex="0"></div>
+      <div id="empty" class="chip-empty" hidden><strong>Вкладка пуста</strong><span>Перетащите сюда файлы или вставьте текст и ссылки.</span></div>
+      <div class="chip-drop-hint" aria-hidden="true">Отпустите, чтобы сохранить</div>
+    </section>
+  </main>
+  <footer class="chip-footer">
+    <span id="status" role="status" aria-live="polite"></span>
+    <span id="location" class="chip-location"></span>
+  </footer>
+  <div id="context" class="chip-context" role="menu" hidden></div>
+  <dialog id="name-dialog" class="chip-dialog">
+    <form method="dialog">
+      <label for="entry-name" id="name-title"></label>
+      <input id="entry-name" maxlength="120" spellcheck="false" required>
+      <div><button type="button" id="cancel-name">Отмена</button><button type="submit" class="chip-primary">Сохранить</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="js/backpack-window.js"></script>
+</body>
+</html>

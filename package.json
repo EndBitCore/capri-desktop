@@ -82,6 +82,7 @@
     "asarUnpack": [
       "hooks/**",
       "src/main/windows.ps1",
+      "src/main/backpack-drag.ps1",
       "src/main/ears-worker.js",
       "node_modules/sherpa-onnx-*/**",
       "node_modules/ffmpeg-static/**",

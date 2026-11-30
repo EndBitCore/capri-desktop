@@ -846,6 +846,20 @@ async function boot() {
   host.onCommand(async (cmd) => {
     const t = brain.t;
     switch (cmd.name) {
+      case 'chipChat': await panel.onBackpackTake?.(cmd.item); break;
+      case 'chipReaction': {
+        const put = cmd.kind === 'put';
+        const ru = brain.lang === 'ru';
+        const line = put ? (ru ? 'Спрятала в рюкзаке.' : 'Stashed it.') : (ru ? 'Эй, не забирай у меня всё!' : 'Hey, leave me something!');
+        if (!capri.hidden && !capri.stowed) {
+          const at = capri.head();
+          if (!reducedMotion.matches) fx.strike(at.x, at.y, { reach: 58, count: 2, life: 220, inward: put, width: .5 });
+          if (!panel.visible) panel.say({ kind: 'info', line, hold: 3000 });
+          voice.play('bolt', { soft: true });
+          vc.speaker.say(line, 'joy');
+        }
+        break;
+      }
       case 'agentTaskStarted': vc.stopTalking(); break;
       case 'lookFx': // she looks at your screen with your message (main.js, eyes): her eyes and the scanline on it
         if (!capri.hidden && !capri.stowed) look.effect();

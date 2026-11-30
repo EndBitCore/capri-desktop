@@ -46,3 +46,40 @@ test('chips survive restart, source deletion and index corruption; removal prese
   assert.throws(() => store.add({ files: [root] }), /архив/);
   assert.throws(() => store.add({ text: ' ' }), /Буфер пуст/);
 });
+
+test('managed collections transfer folders and files, keep requested copies and migrate the old inventory', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-collections-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const legacy = path.join(root, 'legacy');
+  const original = createBackpackStore(() => legacy).add({ text: 'Первая строка\nВторая' })[0];
+  // The old layout kept assets beside inventory.json and gave them opaque names.
+  const oldStore = createBackpackStore(() => legacy);
+  fs.renameSync(oldStore.file(original), path.join(legacy, 'old.txt'));
+  fs.writeFileSync(path.join(legacy, 'inventory.json'), JSON.stringify({ items: [{ ...original, folder: undefined, asset: 'old.txt' }] }));
+  let destination = path.join(root, 'Capri-chip');
+  const store = createBackpackStore(() => destination, () => legacy);
+  assert.equal(fs.readFileSync(store.file(store.load().items[0]), 'utf8'), original.text);
+  assert.equal(store.load().items[0].name, 'Первая строка.txt');
+
+  const folder = path.join(root, 'Папка');
+  const desktop = path.join(root, 'desktop');
+  fs.mkdirSync(folder); fs.mkdirSync(desktop);
+  fs.writeFileSync(path.join(folder, 'archive.zip'), 'archive');
+  const collection = store.createTab('Работа');
+  const [stored] = store.add({ files: [folder], tabId: collection.id, move: true });
+  assert.equal(stored.directory, true);
+  assert.equal(fs.existsSync(folder), false);
+  assert.equal(fs.readFileSync(path.join(store.file(stored), 'archive.zip'), 'utf8'), 'archive');
+  const copied = store.exportTo(stored.id, desktop, { copy: true });
+  assert.equal(store.load().items.some(item => item.id === stored.id), true);
+  const exported = store.exportTo(stored.id, desktop);
+  assert.equal(store.load().items.some(item => item.id === stored.id), false);
+  assert.equal(path.basename(exported.path), 'Папка (2)');
+  assert.equal(fs.readFileSync(path.join(exported.path, 'archive.zip'), 'utf8'), 'archive');
+  assert.equal(fs.existsSync(copied.path), true);
+
+  const nextRoot = store.relocate(path.join(root, 'other-disk', 'Capri-chip'));
+  destination = nextRoot;
+  assert.equal(store.load().tabs[1].name, 'Работа');
+  assert.equal(fs.readFileSync(store.file(store.load().items[0]), 'utf8'), original.text);
+});

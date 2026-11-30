@@ -1069,10 +1069,20 @@ function renderKeys() {
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
     field(ru ? 'Клавиша конвертера' : 'Converter drag key', choice(ru ? [['space', 'Пробел (без «+ копирование»)'], ['ctrl', 'Ctrl (копирование)']] : [['space', 'Space (no copy badge)'], ['ctrl', 'Ctrl (copy badge)']], m.convertKey || 'space', set('convertKey'))),
-    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+Shift+B', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
+    ...(m.backpackRoot ? [
+      fieldWithHint(ru ? 'Папка Чипа данных' : 'Data Chip folder', m.backpackRoot,
+        el('div', { className: 'row backpack-path-actions' },
+          el('button', { type: 'button', textContent: ru ? 'Открыть' : 'Open', onclick: () => act('backpackOpenFolder') }),
+          el('button', { type: 'button', textContent: ru ? 'Выбрать диск или папку…' : 'Choose drive or folder…', onclick: () => act('backpackPickFolder') }))),
+      ...(s.platform === 'win32' ? [switchLine(
+        [ru ? 'Чип данных по двойному щелчку' : 'Double-click to open Data Chip', ru ? 'На свободном месте рабочего стола' : 'On an empty area of the desktop'],
+        m.backpackDesktopDoubleClick !== false, set('backpackDesktopDoubleClick'),
+      )] : []),
+    ] : []),
     el('div', { className: 'row', textContent: ru ? 'БЫСТРЫЕ ДЕЙСТВИЯ — запрос, программа или сайт' : 'QUICK ACTIONS — prompt, app or website' }),
     ...(m.quickBinds || []).map((bind, slot) => {
       const row = el('div', { className: 'row quick-bind' });
@@ -2868,7 +2878,7 @@ function renderChangedPanels() {
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
     [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.convertWheel, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
-    [renderKeys, m.quickBinds, m.shortcuts, m.convertKey],
+    [renderKeys, m.quickBinds, m.shortcuts, m.convertKey, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort, m.personality],
     [renderReminders, s.reminders, m.speakReminders],
@@ -3408,7 +3418,7 @@ function wire() {
     if (item.kind === 'text' || item.kind === 'link') { $('c-input').value = [$('c-input').value, item.text].filter(Boolean).join(' '); $('c-input').focus(); }
     else addFiles(await mf.fileInfo([item.path]));
   } }, mf);
-  $('c-attach').onclick = (event) => { event.stopPropagation(); backpack.toggle(); };
+  $('c-attach').onclick = (event) => { event.stopPropagation(); mf.openBackpack ? mf.openBackpack() : backpack.toggle(); };
   $('c-web').onclick = async () => { const enabled = $('c-web').getAttribute('aria-pressed') !== 'true'; await act('set', { key: 'chatWeb', value: enabled }); $('c-web').setAttribute('aria-pressed', String(enabled)); };
   // Mainframe dictation uses a microphone button; recognized words enter the text field.
   const dictateButton = $('c-dictate');

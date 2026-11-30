@@ -113,7 +113,7 @@ export class Panel {
     attach.title = 'Чип данных';
     attach.setAttribute('aria-label', attach.title);
     this.backpack = createBackpackDrawer(this, window.host);
-    attach.onclick = () => this.backpack.toggle();
+    attach.onclick = () => window.host.openBackpack ? window.host.openBackpack() : this.backpack.toggle();
     this.chatForm.append(attach);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
@@ -158,15 +158,20 @@ export class Panel {
       const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
       if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
     });
-    // A file dropped on Capri belongs to the current question; it can be saved as a chip from its attachment.
-    document.addEventListener('dragover', (e) => e.preventDefault());
+    // Drop on Capri herself to store it. The dialogue remains a separate attachment target.
+    document.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = e.ctrlKey ? 'copy' : 'move';
+    });
     document.addEventListener('drop', async (e) => {
       e.preventDefault();
       const files = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
       const text = e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('text/uri-list');
       try {
-        if (files.length) await this.onFiles?.(await window.host.filesInfo(files));
-        else if (text?.trim()) await this.onBackpackTake?.({ kind: 'text', text });
+        if (files.length || text?.trim()) {
+          const result = await window.host.backpackAdd({ files, text, move: !e.ctrlKey });
+          if (!result.ok) throw Error(result.error);
+        }
       } catch (error) { this.say({ kind: 'info', line: error.message, hold: 5000 }); }
     });
     this.chatForm.addEventListener('submit', (e) => {

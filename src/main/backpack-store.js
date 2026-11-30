@@ -3,98 +3,267 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 
-function createBackpackStore(dir) {
+const mainTab = { id: 'main', name: 'Основное', folder: 'Основное' };
+const media = /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg|ico|tiff?|mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i;
+const reserved = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+const invalidName = /[<>:"/\\|?*\p{Cc}]/u;
+
+function component(name) {
+  if (typeof name !== 'string' || !name || name === '.' || name === '..' || invalidName.test(name) || /[ .]$/.test(name) || reserved.test(name)) {
+    throw Error('Некорректный чип или имя файла.');
+  }
+  return name;
+}
+
+function sameTree(parent, candidate) {
+  const delta = path.relative(parent, candidate);
+  return delta === '' || (delta !== '..' && !delta.startsWith('..' + path.sep) && !path.isAbsolute(delta));
+}
+
+function available(directory, name, isDirectory = false) {
+  component(name);
+  const extension = isDirectory ? '' : path.extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  let destination = path.join(directory, name);
+  for (let i = 2; fs.existsSync(destination); i++) destination = path.join(directory, `${stem.slice(0, 230)} (${i})${extension}`);
+  return destination;
+}
+
+function copy(source, destination) {
+  fs.cpSync(source, destination, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks: true, preserveTimestamps: true });
+}
+
+function cleanup(file) {
+  try { fs.rmSync(file, { recursive: true, force: true }); } catch { /* Leave the copy available if it is in use. */ }
+}
+
+// Keep the previous path recoverable until the inventory has been saved.
+function transfer(source, destination) {
+  try {
+    fs.renameSync(source, destination);
+    return { undo: () => fs.renameSync(destination, source), finish() {} };
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+  }
+  const staging = path.join(path.dirname(source), `.capri-transfer-${randomUUID()}`);
+  try {
+    copy(source, destination);
+    fs.renameSync(source, staging);
+  } catch (error) {
+    cleanup(destination);
+    throw error;
+  }
+  return {
+    undo() { fs.renameSync(staging, source); cleanup(destination); },
+    finish() { cleanup(staging); },
+  };
+}
+
+function createBackpackStore(dir, legacyDir) {
   const index = () => path.join(dir(), 'inventory.json');
-  function load() {
-    const file = index();
-    for (const candidate of [file, `${file}.bak`]) {
-      if (!fs.existsSync(candidate)) continue;
+  let migratedRoot;
+  function readIndex(root) {
+    const inventory = path.join(root, 'inventory.json');
+    let found = false;
+    for (const candidate of [inventory, `${inventory}.bak`]) {
       try {
         const state = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-        if (!Array.isArray(state.items)) throw Error('Invalid inventory');
-        return state;
-      } catch { /* Try the last committed copy. */ }
+        if (Array.isArray(state.items)) return state;
+        found = true;
+      } catch (error) {
+        if (error.code !== 'ENOENT') found = true;
+      }
     }
-    if (fs.existsSync(file) || fs.existsSync(`${file}.bak`)) throw Error('Не удалось прочитать рюкзак. Файлы сохранены на диске.');
-    return { items: [], watch: true };
+    if (found) throw Error('Не удалось прочитать рюкзак. Файлы сохранены на диске.');
+    return null;
   }
+
   function save(state) {
     fs.mkdirSync(dir(), { recursive: true });
     const file = index(), temp = `${file}.tmp`;
     const fd = fs.openSync(temp, 'w');
     try { fs.writeFileSync(fd, JSON.stringify(state, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    // Back up only a valid index, including after recovering from a torn write.
     try { const old = JSON.parse(fs.readFileSync(file, 'utf8')); if (Array.isArray(old.items)) fs.copyFileSync(file, `${file}.bak`); } catch {}
     fs.renameSync(temp, file);
     return state;
   }
-  function file(item) {
-    if (!item || path.basename(item.asset) !== item.asset) throw Error('Некорректный чип.');
-    return path.join(dir(), item.asset);
-  }
-  function add({ text, files, png } = {}) {
-    const state = load(), added = [];
-    const put = (content, name, kind, source = '') => {
-      const hash = createHash('sha256').update(content).digest('hex');
-      const existing = state.items.find(item => item.hash === hash && item.name === name);
-      if (existing) { added.push(existing); return; }
-      const id = randomUUID(), asset = id + path.extname(name);
-      fs.mkdirSync(dir(), { recursive: true });
-      fs.writeFileSync(path.join(dir(), asset), content);
-      const item = { id, asset, name, kind, text: kind === 'text' || kind === 'link' ? String(text) : '', source, hash, tags: [], created: Date.now(), bytes: content.length };
-      state.items.unshift(item); added.push(item);
+
+  function load() {
+    const root = dir();
+    let state = readIndex(root);
+    if (!state && legacyDir && migratedRoot !== root) {
+      const old = legacyDir();
+      const legacy = old && path.resolve(old) !== path.resolve(root) && readIndex(old);
+      if (legacy) {
+        const target = path.join(root, mainTab.folder);
+        fs.mkdirSync(target, { recursive: true });
+        const created = [];
+        try {
+          const items = legacy.items.flatMap(item => {
+            const source = path.join(old, component(item.asset));
+            if (!fs.existsSync(source)) return [];
+            const destination = available(target, item.name);
+            created.push(destination);
+            copy(source, destination);
+            return [{ ...item, asset: path.basename(destination), tabId: mainTab.id, folder: mainTab.folder }];
+          });
+          state = save({ ...legacy, items, tabs: [{ ...mainTab }] });
+        } catch (error) { created.forEach(cleanup); throw error; }
+      }
+      migratedRoot = root;
+    }
+    return {
+      watch: true,
+      ...state,
+      tabs: state?.tabs || [{ ...mainTab }],
+      items: (state?.items || []).map(item => ({ tabId: mainTab.id, ...item })),
     };
-    if (Array.isArray(files) && files.length) {
-      if (files.length > 100) throw Error('За раз можно записать до 100 файлов.');
-      // Validate the batch before copying; originals are never moved or removed.
-      const checked = files.map(value => {
-        if (typeof value !== 'string' || !path.isAbsolute(value)) throw Error('Нужен полный путь к файлу.');
-        const stat = fs.statSync(value);
-        if (!stat.isFile()) throw Error('Папку сначала упакуйте в архив.');
-        if (stat.size > 100 * 1024 * 1024) throw Error('Размер одного чипа — до 100 МБ.');
-        return value;
-      });
-      for (const source of checked) put(fs.readFileSync(source), path.basename(source), /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg|ico|tiff?|mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i.test(source) ? 'media' : 'file', source);
-    } else if (png?.length) {
-      if (png.length > 100 * 1024 * 1024) throw Error('Картинка слишком большая.');
-      put(png, 'Буфер.png', 'media');
-    } else if (typeof text === 'string' && text.trim()) {
-      if (Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('Текст чипа — до 2 МБ.');
-      put(Buffer.from(text), /^https?:\/\/\S+$/i.test(text.trim()) ? 'Ссылка.txt' : 'Запись.txt', /^https?:\/\/\S+$/i.test(text.trim()) ? 'link' : 'text');
-    } else throw Error('Буфер пуст: скопируйте текст, картинку или файл.');
-    save(state);
+  }
+
+  function file(item) {
+    if (!item) throw Error('Некорректный чип.');
+    const folder = item.folder ? component(item.folder) : '';
+    return path.join(dir(), folder, component(item.asset));
+  }
+
+  function tab(state, id = mainTab.id) {
+    const entry = state.tabs.find(entry => entry.id === id);
+    if (!entry) throw Error('Вкладка не найдена.');
+    return entry;
+  }
+
+  function chip(state, id) {
+    const item = state.items.find(entry => entry.id === id);
+    if (!item) throw Error('Чип не найден.');
+    return item;
+  }
+
+  function add({ text, files, png, tabId, move = false } = {}) {
+    const state = load();
+    const group = tab(state, tabId);
+    const directory = path.join(dir(), component(group.folder));
+    const added = [];
+    const changes = [];
+    const record = (name, destination, kind, extra) => {
+      const item = { id: randomUUID(), name, asset: path.basename(destination), kind, tabId: group.id, folder: group.folder,
+        text: '', tags: [], created: Date.now(), ...extra };
+      state.items.unshift(item);
+      added.push(item);
+    };
+    fs.mkdirSync(directory, { recursive: true });
+    try {
+      if (Array.isArray(files) && files.length) {
+        if (files.length > 100) throw Error('За раз можно записать до 100 файлов.');
+        const root = fs.realpathSync(dir());
+        const sources = [...new Set(files.map(value => {
+          if (typeof value !== 'string' || !path.isAbsolute(value)) throw Error('Нужен полный путь к файлу.');
+          return path.resolve(value);
+        }))].map(source => {
+          const stat = fs.lstatSync(source);
+          const physical = fs.realpathSync(source);
+          if (sameTree(physical, root)) throw Error('Нельзя положить в чип папку, содержащую его хранилище, даже если добавить её как архив.');
+          if (move && (sameTree(root, physical) || sameTree(dir(), source))) {
+            throw Error('Этот файл уже находится в хранилище. Используйте перенос между вкладками.');
+          }
+          if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink()) throw Error('Этот тип файла не поддерживается.');
+          return { source, stat };
+        });
+        for (const { source, stat } of sources) {
+          if (sources.some(entry => entry.source !== source && entry.stat.isDirectory() && sameTree(entry.source, source))) continue;
+          const name = path.basename(source);
+          const destination = available(directory, name, stat.isDirectory());
+          if (move) changes.push(transfer(source, destination));
+          else {
+            changes.push({ undo: () => cleanup(destination), finish() {} });
+            copy(source, destination);
+          }
+          record(path.basename(destination), destination, !stat.isDirectory() && media.test(name) ? 'media' : 'file', {
+            directory: stat.isDirectory(), source, bytes: stat.isDirectory() ? 0 : stat.size,
+          });
+        }
+      } else {
+        let content, name, kind;
+        if (png?.length) {
+          if (png.length > 100 * 1024 * 1024) throw Error('Картинка слишком большая.');
+          content = png; name = 'Буфер.png'; kind = 'media';
+        } else if (typeof text === 'string' && text.trim()) {
+          if (Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('Текст чипа — до 2 МБ.');
+          content = Buffer.from(text);
+          kind = /^https?:\/\/\S+$/i.test(text.trim()) ? 'link' : 'text';
+          const title = text.trim().split(/\r?\n/, 1)[0].slice(0, 64).replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/[ .]+$/u, '');
+          name = `${title && !reserved.test(title) ? title : 'Запись'}.txt`;
+        } else throw Error('Буфер пуст: скопируйте текст, картинку или файл.');
+        const hash = createHash('sha256').update(content).digest('hex');
+        const existing = state.items.find(item => item.tabId === group.id && item.hash === hash && item.kind === kind && fs.existsSync(file(item)));
+        if (existing) return [existing];
+        const destination = available(directory, name);
+        fs.writeFileSync(destination, content, { flag: 'wx' });
+        changes.push({ undo: () => cleanup(destination), finish() {} });
+        record(path.basename(destination), destination, kind, { hash, bytes: content.length, text: kind === 'media' ? '' : text });
+      }
+      save(state);
+    } catch (error) {
+      for (const change of changes.reverse()) {
+        try { change.undo(); } catch { /* The contents are still available at their destination. */ }
+      }
+      throw error;
+    }
+    changes.forEach(change => change.finish());
     return added;
   }
+
   function update(id, tags) {
-    const state = load(), item = state.items.find(item => item.id === id);
-    if (!item) throw Error('Чип не найден.');
+    const state = load(), item = chip(state, id);
     item.tags = String(tags || '').split(/[,#]/).map(tag => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 20);
     save(state);
   }
+
+  function detach(state, item) {
+    state.items = state.items.filter(entry => entry.id !== item.id);
+    save(state);
+    // Keep recovery consistent when the original file is removed after this operation.
+    try { fs.copyFileSync(index(), `${index()}.bak`); } catch {}
+  }
+
   function remove(id) {
     const state = load(), item = state.items.find(item => item.id === id);
     if (!item) return;
-    state.items = state.items.filter(item => item.id !== id);
-    save(state);
-    // The previous index must not resurrect a deleted chip after recovery.
-    fs.copyFileSync(index(), `${index()}.bak`);
-    fs.rmSync(file(item), { force: true });
-    fs.rmSync(`${file(item)}.thumb.jpg`, { force: true });
+    const source = file(item);
+    detach(state, item);
+    cleanup(source);
   }
-  function withdraw(id) {
-    const state = load(), item = state.items.find(entry => entry.id === id);
-    if (!item) throw Error('Чип не найден.');
-    const released = path.join(dir(), 'released', item.id);
-    fs.mkdirSync(released, { recursive: true });
-    const destination = path.join(released, item.name);
-    fs.copyFileSync(file(item), destination);
-    state.items = state.items.filter(entry => entry.id !== id);
-    save(state);
-    fs.copyFileSync(index(), `${index()}.bak`);
-    fs.rmSync(file(item), { force: true });
-    fs.rmSync(`${file(item)}.thumb.jpg`, { force: true });
+
+  function forget(id) {
+    const state = load();
+    const item = state.items.find(entry => entry.id === id);
+    if (!item) return;
+    detach(state, item);
+  }
+
+  function exportTo(id, destDirectory, { copy: retain = false } = {}) {
+    const state = load(), item = chip(state, id), source = file(item);
+    const directory = fs.realpathSync(destDirectory);
+    if (sameTree(fs.realpathSync(dir()), directory) && !sameTree(path.join(fs.realpathSync(dir()), 'released'), directory)) {
+      throw Error('Для переноса внутри хранилища выберите вкладку.');
+    }
+    const destination = available(directory, item.name, item.directory);
+    if (retain) {
+      try { copy(source, destination); } catch (error) { cleanup(destination); throw error; }
+    } else {
+      const change = transfer(source, destination);
+      try { detach(state, item); } catch (error) { change.undo(); throw error; }
+      change.finish();
+    }
     return { ...item, path: destination };
   }
+
+  function withdraw(id) {
+    const item = chip(load(), id);
+    const released = path.join(dir(), 'released', component(item.id));
+    fs.mkdirSync(released, { recursive: true });
+    return exportTo(id, released);
+  }
+
   function move(id, before) {
     const state = load();
     const from = state.items.findIndex(item => item.id === id);
@@ -104,6 +273,83 @@ function createBackpackStore(dir) {
     state.items.splice(state.items.findIndex(item => item.id === before), 0, item);
     save(state);
   }
-  return { load, add, update, remove, withdraw, move, file, setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
+
+  function tabName(name) {
+    const label = component(String(name || '').trim().slice(0, 64));
+    if (/^(released|inventory\.json(?:\.(?:tmp|bak))?)$/i.test(label)) throw Error('Это имя зарезервировано.');
+    return label;
+  }
+
+  function createTab(name) {
+    const state = load();
+    const label = tabName(name);
+    fs.mkdirSync(dir(), { recursive: true });
+    for (const entry of state.tabs) fs.mkdirSync(path.join(dir(), component(entry.folder)), { recursive: true });
+    const destination = available(dir(), label, true);
+    const entry = { id: randomUUID(), name: label, folder: path.basename(destination) };
+    fs.mkdirSync(destination);
+    state.tabs.push(entry);
+    try { save(state); } catch (error) { cleanup(destination); throw error; }
+    return entry;
+  }
+
+  function renameTab(id, name) {
+    const state = load(), entry = tab(state, id);
+    const label = tabName(name);
+    if (label === entry.name) return entry;
+    const source = path.join(dir(), component(entry.folder));
+    const destination = available(dir(), label, true);
+    if (fs.existsSync(source)) fs.renameSync(source, destination);
+    else fs.mkdirSync(destination, { recursive: true });
+    for (const item of state.items) if (item.folder && item.tabId === id) item.folder = path.basename(destination);
+    entry.name = label;
+    entry.folder = path.basename(destination);
+    try { save(state); } catch (error) { fs.renameSync(destination, source); throw error; }
+    return entry;
+  }
+
+  function relocateChip(state, item, destination, fields) {
+    const source = file(item);
+    const change = transfer(source, destination);
+    Object.assign(item, fields, { name: path.basename(destination), asset: path.basename(destination) });
+    try { save(state); } catch (error) { change.undo(); throw error; }
+    change.finish();
+    return item;
+  }
+
+  function moveToTab(id, tabId) {
+    const state = load(), item = chip(state, id), group = tab(state, tabId);
+    if (item.tabId === group.id) return item;
+    const folder = path.join(dir(), component(group.folder));
+    fs.mkdirSync(folder, { recursive: true });
+    return relocateChip(state, item, available(folder, item.name, item.directory), { folder: group.folder, tabId: group.id });
+  }
+
+  function rename(id, name) {
+    const state = load(), item = chip(state, id);
+    const label = component(String(name || '').trim());
+    if (label === item.name) return item;
+    return relocateChip(state, item, available(path.dirname(file(item)), label, item.directory));
+  }
+
+  function relocate(destinationRoot) {
+    const source = path.resolve(dir()), destination = path.resolve(destinationRoot);
+    if (path.relative(source, destination) === '') return destination;
+    if (sameTree(source, destination) || sameTree(destination, source)) throw Error('Выберите отдельную папку для хранилища.');
+    if (fs.existsSync(destination) && fs.readdirSync(destination).length) throw Error('В выбранном хранилище уже есть файлы.');
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    const staging = path.join(path.dirname(destination), `.capri-storage-${randomUUID()}`);
+    try {
+      if (fs.existsSync(source)) copy(source, staging);
+      else fs.mkdirSync(staging);
+      if (fs.existsSync(destination)) fs.rmdirSync(destination);
+      fs.renameSync(staging, destination);
+    } catch (error) { cleanup(staging); throw error; }
+    return destination;
+  }
+
+  return { load, add, update, remove, forget, withdraw, move, file, createTab, renameTab, moveToTab, rename, exportTo, relocate, root: dir,
+    setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
+
 module.exports = { createBackpackStore };

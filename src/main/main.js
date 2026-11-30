@@ -751,6 +751,7 @@ function mainframeState() {
     more: {
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, convertWheel: cfg.convertWheel !== false, convertKey: cfg.convertKey === 'ctrl' ? 'ctrl' : 'space', shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
+      backpackRoot: require('./backpack').root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact !== false, browserMiniPlayer:cfg.browserMiniPlayer!==false, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
       assistant: cfg.claude ? activeAssistant().id : '', replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'neutral', personality: cfg.personality || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
@@ -1002,6 +1003,8 @@ async function mainframeAct(name, arg) {
     case 'bring':
       mainframe.hide();
       return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('teleport')) : sendCommand('teleport');
+    case 'backpackPickFolder': return require('./backpack-controls').chooseRoot(require('./backpack'));
+    case 'backpackOpenFolder': return require('./backpack-controls').openRoot(require('./backpack'));
     case 'chat':
       mainframe.hide();
       return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('chat')) : sendCommand('chat');
@@ -1057,6 +1060,13 @@ async function mainframeAct(name, arg) {
     case 'shortcut': {
       const { action, key } = arg || {};
       if (!SHORTCUTS[action] || !validBindKey(key)) throw new Error('invalid shortcut');
+      if (action === 'backpack') {
+        const parts = key.split('+');
+        const modifierCount = parts.length - 1;
+        if (parts.includes('Super') || modifierCount < 2 || parts.slice(0, -1).sort().join('+') === 'Control+Shift' && parts.at(-1) === 'Escape') {
+          throw new Error('Для рюкзака выберите сочетание с двумя модификаторами без клавиши Windows и системных комбинаций.');
+        }
+      }
       const cfg = config.load();
       const before = shortcutKey(cfg, action);
       if (key === before) return null;
@@ -1161,6 +1171,7 @@ const SHORTCUTS = {
   edit: ['Control+Alt+E', 'Control+Alt+R'],
   mute: ['Control+M'],
   newChat: ['Control+N'],
+  backpack: ['Control+Alt+Shift+B'],
 };
 const validBindKey = (key) => {
   const parts = String(key || '').split('+');
@@ -1172,6 +1183,7 @@ const validBindKey = (key) => {
 };
 const shortcutKey = (cfg, action) => validBindKey(cfg.shortcuts?.[action]) ? cfg.shortcuts[action] : SHORTCUTS[action][0];
 function shortcutAction(action) {
+  if (action === 'backpack') return require('./backpack').toggle();
   if (action === 'mute') return updateConfig({ muted: !config.load().muted });
   if (action === 'newChat') {
     if (chats.size) return;
@@ -3769,7 +3781,10 @@ function main() {
     });
     session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => (permission === 'media' ? ownPage(origin) || ownPage(`${origin}/`) : true));
     registerIpc();
-    require('./backpack').register();
+    require('./backpack').register({
+      react: kind => sendCommand('chipReaction', { kind }),
+      chat: item => sendCommand('chipChat', { item }),
+    });
     createOverlay();
     stayOnTop();
     createTray();
@@ -3806,7 +3821,11 @@ function main() {
       const point = screen.screenToDipPoint(pt);
       const bounds = overlay.getBounds();
       sendCommand('cursorClick', { x: point.x - bounds.x, y: point.y - bounds.y });
-    }, onDrag: (pt, key) => { if (key === (config.load().convertKey === 'ctrl' ? 'ctrl' : 'space')) wheel.open(pt); }, onUp: () => wheel.up(), onFlip: () => wheel.flip(), onPage: () => wheel.nextPage() });
+    }, onDesktopDoubleClick: () => {
+      if (config.load().backpackDesktopDoubleClick !== false) require('./backpack').open();
+    }, onDrag: (pt, key) => {
+      if (!require('./backpack').ownsDrag() && key === (config.load().convertKey === 'ctrl' ? 'ctrl' : 'space')) wheel.open(pt);
+    }, onUp: () => wheel.up(), onFlip: () => wheel.flip(), onPage: () => wheel.nextPage() });
     // The first time she runs with this fix: whatever a short-lived earlier version of this build put in a `models`
 // folder next to her (a problem on its own when that folder was the Desktop) is copied into %LOCALAPPDATA%\Capri,
 // her real spot, same as her native sibling (nothing already there is downloaded again).

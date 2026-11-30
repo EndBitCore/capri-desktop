@@ -13,7 +13,7 @@ function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [
         brainDevice: ['auto', 'gpu', 'hybrid', 'cpu'], brainSpeed: ['fast', 'saver'], // (v83) speed
         micGate: 'pct', bargeIn: ['off', 'clear', 'any'],
         micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
-        answerCheck: 'bool', talkCheck: 'bool', voiceSmooth: 'bool', convertWheel: 'bool', convertKey: ['space', 'ctrl'], winErrors: 'bool', // (v82) answers in pieces, the second check, Windows' errors
+        answerCheck: 'bool', talkCheck: 'bool', voiceSmooth: 'bool', convertWheel: 'bool', convertKey: ['space', 'ctrl'], winErrors: 'bool', backpackDesktopDoubleClick: 'bool',
         commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
         listen: ['off', 'chat', 'wake', 'live'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', micId: 'id',
         voiceOn: 'bool', voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',

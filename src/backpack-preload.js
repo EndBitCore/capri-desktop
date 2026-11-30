@@ -1,0 +1,20 @@
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('chip', {
+  state: () => ipcRenderer.invoke('backpack:state'),
+  action: (name, input) => ipcRenderer.invoke('backpack:action', name, input),
+  add: input => ipcRenderer.invoke('backpack:add', input),
+  drag: input => ipcRenderer.send('backpack:drag', input),
+  pickFiles: () => ipcRenderer.invoke('backpack:pickFiles'),
+  pickFolder: () => ipcRenderer.invoke('backpack:pickFiles', true),
+  preview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  pathForFile: file => webUtils.getPathForFile(file),
+  onChanged: callback => ipcRenderer.on('backpack:changed', () => callback()),
+  onError: callback => ipcRenderer.on('backpack:error', (_event, error) => callback(error)),
+  onDragDone: callback => ipcRenderer.on('backpack:dragDone', (_event, effect) => callback(effect)),
+  close: () => ipcRenderer.send('backpack:window', 'close'),
+  minimize: () => ipcRenderer.send('backpack:window', 'minimize'),
+  maximize: () => ipcRenderer.send('backpack:window', 'maximize'),
+  newWindow: () => ipcRenderer.send('backpack:window', 'new'),
+});

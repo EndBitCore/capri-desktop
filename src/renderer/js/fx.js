@@ -803,6 +803,9 @@ export class FxLayer {
 
   drawLedgeRest(it, now) {
     if (it.visible && !it.visible()) return;
+    // Impact silhouettes are single-cel flashes. If a transition promise stalls, age them out
+    // on the render clock so the white cut-out cannot remain over the desktop.
+    if (it.flash && it.flashUntil && now >= it.flashUntil) it.flash = 0;
     const glitchReady = it.glitchImg?.complete && it.glitchImg.naturalWidth > 0;
     const layout = it.layout || LEDGE_REST;
     const { frame, glitch } = ledgeFrame(now, it.entered, it.still, glitchReady, layout);
@@ -2571,6 +2574,7 @@ export class FxLayer {
       }
       case 'lying': {
         if (it.visible && !it.visible()) break; // she's put away, or down to her mask
+        if (it.flash && it.flashUntil && now >= it.flashUntil) it.flash = 0;
         const im = it.imgs[it.face]?.complete && it.imgs[it.face].naturalWidth ? it.imgs[it.face] : it.imgs[0];
         if (!im?.complete || !im.naturalWidth) break;
         const dpr = window.devicePixelRatio || 1;

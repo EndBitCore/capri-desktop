@@ -1010,9 +1010,12 @@ export class Capri {
     fig.shake = 5;
     await sleep(ON_ONES);
     fig.flash = 1;
+    fig.flashUntil = performance.now() + ON_ONES;
     await sleep(ON_ONES);
     fig.flash = 2;
+    fig.flashUntil = performance.now() + ON_ONES;
     await sleep(ON_ONES);
+    fig.flash = 0;
   }
 
   // Up from resting: the same hard bolt, back up to where she sits, and she's there on the strike.
@@ -1036,6 +1039,7 @@ export class Capri {
         this.voice.play('teleport-out');
         await sleep(ON_ONES * 2);
         fig.flash = 1;
+        fig.flashUntil = performance.now() + ON_ONES;
         await sleep(ON_ONES);
       }
     } else await this.restFlash(fig);

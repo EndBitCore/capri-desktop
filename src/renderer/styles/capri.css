@@ -1147,6 +1147,7 @@ html .panel.is-chat.is-mini .panel__face { display: none !important; } /* (v59) 
 html .panel.is-chat.is-mini .panel__meta,
 html .panel.is-chat.is-mini .panel__note,
 html .panel.is-chat.is-mini .panel__history,
+html .panel.is-chat.is-mini .panel__quote,
 html .panel.is-chat.is-mini .panel__thinking-text,
 html .panel.is-chat.is-mini .panel__search,
 html .panel.is-chat.is-mini .panel__found { display: none !important; }

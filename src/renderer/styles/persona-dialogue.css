@@ -270,9 +270,17 @@ html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .voice-input__cance
 html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .panel__action svg {
   width: 16px !important; height: 16px !important;
 }
+html[data-theme='capri'] .panel.is-chat.is-mini[data-speaker-side='left'] .panel__plate {
+  padding-left: 72px !important; padding-right: 28px !important;
+}
 @container (max-width: 290px) {
-  html[data-theme='capri'] .panel.is-chat.is-mini .panel__plate { padding-left: 26px !important; padding-right: 58px !important; }
-  html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat { gap: 2px !important; }
+  html[data-theme='capri'] .panel.is-chat.is-mini .panel__plate { padding-left: 28px !important; padding-right: 58px !important; }
+  html[data-theme='capri'] .panel.is-chat.is-mini[data-speaker-side='left'] .panel__plate { padding-left: 58px !important; padding-right: 28px !important; }
+  html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+  }
+  html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .panel__action { width: 100% !important; }
 }
 @container (max-width: 330px) {
   html[data-theme='capri'] .panel .panel__chat { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px !important; }
@@ -299,7 +307,10 @@ html[data-theme='capri'] .panel__body { max-height: max(100px, calc(100vh - 150p
 html[data-theme='capri'] .panel :is(.panel__body, .panel__line, .panel__history, .panel__thinking-text, .panel__sources-list, .panel__attachments, .panel__found-list) { scrollbar-width: none !important; }
 html[data-theme='capri'] .panel :is(.panel__body, .panel__line, .panel__history, .panel__thinking-text, .panel__sources-list, .panel__attachments, .panel__found-list)::-webkit-scrollbar { display: none !important; }
 html[data-theme='capri'] .panel__meta:has(.panel__tag:empty) { margin-bottom: 0 !important; }
-html[data-theme='capri'] .panel .panel__line { min-height: 0 !important; font-size: 15px !important; font-weight: 600 !important; line-height: 1.45 !important; }
+html[data-theme='capri'] .panel .panel__line {
+  min-height: 0 !important; font-size: 15px !important; font-weight: 600 !important; line-height: 1.45 !important;
+  font-family: var(--font-ui) !important; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
 html[data-theme='capri'] .panel .panel__who { color: #000 !important; }
 html[data-theme='capri'] .panel .voice-input__wave i { background: var(--c-pink); }
 html[data-theme='capri'] .panel .voice-input .voice-input__cancel { background: var(--c-pink) !important; color: #fff !important; }

@@ -37,7 +37,10 @@ export class Guide {
     return new Promise((resolve) => {
       this.waiting = { token, resolve };
       // something more important on screen (a permission prompt, Claude's answer): no guide now
-      if (!this.panel.say({ kind, face, line, quote, badge, actions, guide: true, hold: null, token })) this.answer(null);
+      if (!this.panel.say({
+        kind, face, line, quote, badge, actions, guide: true, hold: null, token,
+        onAction: (id) => this.answer(id),
+      })) this.answer(null);
     });
   }
 

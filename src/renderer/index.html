@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="styles/theme-capri-overlays.css">
   <link rel="stylesheet" href="styles/voice-input.css">
   <link rel="stylesheet" href="styles/persona-dialogue.css">
+  <link rel="stylesheet" href="styles/backpack-drawer.css">
 </head>
 <body>
   <div id="capri" class="capri">
@@ -65,6 +66,11 @@
             <button class="panel__action is-primary panel__send" type="submit"></button>
             <button class="panel__action panel__close" type="button" hidden>✕</button>
           </form>
+          <section class="backpack-drawer" hidden aria-label="Чип данных Капри">
+            <header class="backpack-drawer__top"><b>ЧИП ДАННЫХ</b><output class="backpack-drawer__count"></output><nav class="backpack-drawer__tabs" aria-label="Фильтр"><button type="button" data-filter="all" aria-pressed="true">Всё</button><button type="button" data-filter="media">Медиа</button><button type="button" data-filter="link">Ссылки</button><button type="button" data-filter="file">Файлы</button></nav><span class="backpack-drawer__brand" aria-hidden="true">Capri</span><button class="backpack-drawer__close" type="button" aria-label="Закрыть чип данных">✕</button></header>
+            <input class="backpack-drawer__search" type="search" placeholder="Поиск или #тег" aria-label="Поиск чипов">
+            <p class="backpack-drawer__status" role="status" aria-live="polite"></p><div class="backpack-drawer__viewport"><div class="backpack-drawer__items"></div><div class="backpack-drawer__rail" aria-hidden="true"><span></span></div></div>
+          </section>
           <p class="panel__note" hidden></p>
         </div>
       </div>

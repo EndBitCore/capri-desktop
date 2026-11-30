@@ -3769,6 +3769,7 @@ function main() {
     });
     session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => (permission === 'media' ? ownPage(origin) || ownPage(`${origin}/`) : true));
     registerIpc();
+    require('./backpack').register();
     createOverlay();
     stayOnTop();
     createTray();

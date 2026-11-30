@@ -6,6 +6,7 @@ import { interactionMenu } from './interaction.js';
 import { fileGlyph } from './file-icons.js';
 import { taskProgress } from './task-progress.mjs';
 import { createVoiceInput } from './voice-input.mjs';
+import { createBackpackDrawer } from './backpack-drawer.js';
 
 const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
@@ -109,8 +110,10 @@ export class Panel {
     attach.type = 'button';
     attach.className = 'panel__action panel__attach';
     attach.append(icon('plus'));
-    attach.title = 'Прикрепить файлы';
-    attach.onclick = async () => this.onFiles?.(await window.host.pickFiles());
+    attach.title = 'Чип данных';
+    attach.setAttribute('aria-label', attach.title);
+    this.backpack = createBackpackDrawer(this, window.host);
+    attach.onclick = () => this.backpack.toggle();
     this.chatForm.append(attach);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
@@ -155,12 +158,16 @@ export class Panel {
       const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
       if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
     });
-    // dropped on her (not on her window): the same; and never a page opening the file instead of her
+    // A file dropped on Capri belongs to the current question; it can be saved as a chip from its attachment.
     document.addEventListener('dragover', (e) => e.preventDefault());
     document.addEventListener('drop', async (e) => {
       e.preventDefault();
-      const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
-      if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
+      const files = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
+      const text = e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('text/uri-list');
+      try {
+        if (files.length) await this.onFiles?.(await window.host.filesInfo(files));
+        else if (text?.trim()) await this.onBackpackTake?.({ kind: 'text', text });
+      } catch (error) { this.say({ kind: 'info', line: error.message, hold: 5000 }); }
     });
     this.chatForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -722,7 +729,23 @@ export class Panel {
       const name = Object.assign(document.createElement('span'), {textContent:file.name});
       const remove = Object.assign(document.createElement('button'), {type:'button',textContent:'×',title:'Убрать вложение'});
       remove.onclick = event => {event.stopPropagation();this.attachments=this.attachments.filter(f=>f.path!==file.path);this.renderAttachments();};
-      chip.append(glyph,name,remove);
+      const save = Object.assign(document.createElement('button'), {type:'button',textContent:'◈',title:'Сохранить на чип данных'});
+      save.onclick = async event => {
+        event.stopPropagation();
+        save.disabled = true;
+        try {
+          const result = await window.host.backpackAdd({ files: [file.path] });
+          if (!result.ok) throw Error(result.error);
+          chip.classList.add('is-storing');
+          setTimeout(() => {
+            this.attachments = this.attachments.filter(entry => entry !== file);
+            this.renderAttachments();
+          }, 350);
+        } catch (error) {
+          save.textContent = '!'; save.title = error.message; save.disabled = false;
+        }
+      };
+      chip.append(glyph,name,save,remove);
       if (file.kind === 'image') window.host.fileThumbnail(file.path).then(src => {
         if (src) glyph.replaceWith(Object.assign(document.createElement('img'), {src,alt:file.name}));
       }).catch(()=>{});
@@ -981,6 +1004,7 @@ export class Panel {
   }
 
   hide() {
+    this.backpack?.close();
     clearTimeout(this.hideTimer);
     clearInterval(this.decodeTimer);
     this.stopStream();
@@ -1019,12 +1043,14 @@ export class Panel {
 
   suspend() {
     this.suspended = true;
+    this.backpack?.suspend();
     this.el.style.visibility = 'hidden';
     this.tickerEl.style.visibility = 'hidden';
   }
 
   resume() {
     this.suspended = false;
+    this.backpack?.resume();
     this.el.style.visibility = '';
     this.tickerEl.style.visibility = '';
     this.place();

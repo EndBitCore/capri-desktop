@@ -7,6 +7,9 @@
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
+    "test:backpack": "node --test tests/backpack.test.js",
+    "test:backpack:drawer": "electron scripts/check-backpack-drawer.js",
+    "test:backpack:media": "electron scripts/check-backpack-media.js",
     "start": "electron .",
     "dev": "electron . --dev",
     "hooks:install": "node scripts/install-hooks.js",

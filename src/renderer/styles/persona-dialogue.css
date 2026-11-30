@@ -320,6 +320,22 @@ html[data-theme='capri'] .panel[data-kind] .panel__frame { filter: none !importa
 html[data-theme='capri'] .panel .panel__task-track { background: var(--c-slab); border-color: var(--c-violet); }
 html[data-theme='capri'] .panel .panel__task-fill { background: var(--c-green); }
 html[data-theme='capri'] .panel .panel__attachment { border-color: var(--c-pink-deep); }
+html[data-theme='capri'] .panel .panel__attachment.is-storing {
+  position: relative;
+  pointer-events: none;
+  animation: chip-store-pop 350ms cubic-bezier(.2,.8,.4,1) forwards;
+}
+html[data-theme='capri'] .panel .panel__attachment.is-storing::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  background: conic-gradient(from 15deg, var(--c-pink) 0 12deg, transparent 12deg 52deg, var(--c-violet) 52deg 64deg, transparent 64deg 112deg, var(--c-green) 112deg 120deg, transparent 120deg 171deg, var(--c-pink) 171deg 183deg, transparent 183deg 240deg, var(--c-violet) 240deg 254deg, transparent 254deg);
+  clip-path: polygon(48% 0, 59% 32%, 100% 11%, 72% 50%, 100% 89%, 59% 69%, 48% 100%, 39% 69%, 0 89%, 28% 50%, 0 11%, 39% 32%);
+  animation: chip-store-sparks 350ms ease-out forwards;
+}
+@keyframes chip-store-pop { 0% { opacity: 1; transform: scale(1); } 45% { opacity: 1; transform: scale(1.12) rotate(-3deg); } 100% { opacity: 0; transform: scale(.18) rotate(12deg); } }
+@keyframes chip-store-sparks { from { opacity: 0; transform: scale(.4); } 40% { opacity: .9; } to { opacity: 0; transform: scale(1.7) rotate(18deg); } }
+@media (prefers-reduced-motion: reduce) { html[data-theme='capri'] .panel .panel__attachment.is-storing, html[data-theme='capri'] .panel .panel__attachment.is-storing::after { animation: none; opacity: 0; } }
 html[data-theme='capri'] .panel .panel__thinking { border-radius: 0; background: var(--c-slab); }
 html[data-theme='capri'] .panel .panel__web[aria-pressed='true'] { color: var(--c-void) !important; border-color: var(--c-green) !important; background: var(--c-green) !important; box-shadow: 0 0 10px var(--c-green-wash) !important; }
 /* Recording takes the input row in the grid instead of covering it with an absolute layer. */

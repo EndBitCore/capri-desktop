@@ -204,7 +204,7 @@ async function boot() {
     const r = panel.rect();
     const onPanel = r && mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
     document.body.style.cursor = onChip() ? 'pointer' : '';
-    return setInteractive(Boolean(onPanel || capri.hit(mouse.x, mouse.y) || onChip()));
+    return setInteractive(Boolean(onPanel || panel.backpack?.contains(mouse.x, mouse.y) || capri.hit(mouse.x, mouse.y) || onChip()));
   };
   // Her biochip: her eyes on it follow the pointer over it, and she comes out when you click it
   // (only then, so the pointer passing through that corner doesn't call her back).
@@ -365,6 +365,14 @@ async function boot() {
   const guide = new Guide({ capri, panel, voice, host, brain });
   // Talking to her (chat.js): "Talk to her" in her menu, or the button when you click her idle.
   const chat = new Chat({ capri, panel, voice, host, brain });
+  panel.onBackpackTake = async item => {
+    if (item.kind === 'text' || item.kind === 'link') {
+      if (!chat.open) await chat.start();
+      if (!chat.open) return;
+      panel.chatInput.value = [panel.chatInput.value, item.text].filter(Boolean).join(' ');
+      panel.chatInput.focus();
+    } else await panel.onFiles?.(await host.filesInfo([item.path]));
+  };
   // (v57) her visor in the corner talks while she says something (her panel's line coming in, her voice), and frowns
   // while she's cross with you
   chip.talking = () => performance.now() - (panel.lastTalk || 0) < 260 || Boolean(chat.vc?.speaking);
@@ -906,7 +914,7 @@ async function boot() {
         if (!chat.open || !panel.visible) break;
         const r = panel.rect();
         const onPanel = r && cmd.x >= r.left && cmd.x <= r.right && cmd.y >= r.top && cmd.y <= r.bottom;
-        if (!onPanel && !capri.hit(cmd.x, cmd.y)) panel.hide();
+        if (!onPanel && !panel.backpack?.contains(cmd.x, cmd.y) && !capri.hit(cmd.x, cmd.y)) panel.hide();
         break;
       }
       case 'rearmed': // a new mouse hook (main.js): click-through until the pointer comes over her again

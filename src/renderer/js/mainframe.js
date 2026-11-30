@@ -15,6 +15,7 @@ import { sharpExit,configureWindowEffects,windowArrival } from './window-effects
 import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
+import { createBackpackDrawer } from './backpack-drawer.js';
 
 const mf = window.mf;
 const $ = (id) => document.getElementById(id);
@@ -3398,19 +3399,16 @@ function wire() {
   $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
 
   for (const id of ['role', 'character']) $(id).oninput = () => { $(id).dataset.dirty = '1'; };
-  // files: the plus, or dropped anywhere on the Chat page
-  $('c-attach').title = t.attach;
-  const addMenu = $('c-add-menu');
-  const closeAddMenu = () => { addMenu.hidden = true; $('c-attach').setAttribute('aria-expanded', 'false'); };
-  const openAddMenu = async () => {
-    addMenu.hidden = false;
-    $('c-attach').setAttribute('aria-expanded', 'true');
-    $('c-add-media').focus();
-  };
-  $('c-attach').onclick = (event) => { event.stopPropagation(); if (addMenu.hidden) openAddMenu(); else closeAddMenu(); };
-  $('c-add-menu').addEventListener('click', (event) => event.stopPropagation());
-  document.addEventListener('click', () => { if (!addMenu.hidden) closeAddMenu(); });
-  $('c-add-media').onclick = async () => { closeAddMenu(); addFiles(await mf.pickFiles()); };
+  // The plus opens persistent chips; files may still be dropped into the chat.
+  $('c-attach').title = 'Чип данных';
+  $('c-attach').setAttribute('aria-label', 'Чип данных');
+  $('c-attach').removeAttribute('aria-haspopup');
+  $('c-attach').removeAttribute('aria-expanded');
+  const backpack = createBackpackDrawer({ el: document.querySelector('.chatpage'), place() {}, async onBackpackTake(item) {
+    if (item.kind === 'text' || item.kind === 'link') { $('c-input').value = [$('c-input').value, item.text].filter(Boolean).join(' '); $('c-input').focus(); }
+    else addFiles(await mf.fileInfo([item.path]));
+  } }, mf);
+  $('c-attach').onclick = (event) => { event.stopPropagation(); backpack.toggle(); };
   $('c-web').onclick = async () => { const enabled = $('c-web').getAttribute('aria-pressed') !== 'true'; await act('set', { key: 'chatWeb', value: enabled }); $('c-web').setAttribute('aria-pressed', String(enabled)); };
   // Mainframe dictation uses a microphone button; recognized words enter the text field.
   const dictateButton = $('c-dictate');

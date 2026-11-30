@@ -9,6 +9,13 @@ const on = (channel) => (fn) => {
 };
 
 contextBridge.exposeInMainWorld('host', {
+  backpackAdd: input => ipcRenderer.invoke('backpack:add', input),
+  backpackState: () => ipcRenderer.invoke('backpack:state'),
+  backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
+  backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  onBackpackChanged: on('backpack:changed'),
+  onBackpackError: on('backpack:error'),
   onEnergyPosition: on('capri:energy-position-request'),
   energyPosition: value => ipcRenderer.send('capri:energy-position', value),
   farewellDone: () => ipcRenderer.send('capri:farewell-done'), // she's flown off: Capri can close (main.js quitting)

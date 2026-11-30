@@ -3,6 +3,12 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mf', {
+  backpackState: () => ipcRenderer.invoke('backpack:state'),
+  backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
+  backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  onBackpackChanged: fn => ipcRenderer.on('backpack:changed', () => fn()),
+  onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
   explorerOpen: () => ipcRenderer.invoke('explorer:open'),
   browserOpen: () => ipcRenderer.invoke('browser:open'),
   state: () => ipcRenderer.invoke('mf:state'),

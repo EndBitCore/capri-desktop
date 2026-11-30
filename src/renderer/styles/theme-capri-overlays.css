@@ -275,7 +275,6 @@ html[data-theme="capri"] .panel__action.is-primary,
 html[data-theme="capri"] .panel .panel__mic[data-state="listening"],
 html[data-theme="capri"] .panel .panel__mic[data-state="hearing"],
 html[data-theme="capri"] .panel .panel__mic[data-state="thinking"],
-html[data-theme="capri"] .panel .panel__dictate[data-on="1"],
 html[data-theme="capri"] .panel .panel__search[data-on="1"],
 html[data-theme="capri"] .panel .panel__web[aria-pressed="true"] {
   background: var(--c-green) !important;

@@ -3199,19 +3199,18 @@ function wire() {
   document.addEventListener('click', () => { if (!addMenu.hidden) closeAddMenu(); });
   $('c-add-media').onclick = async () => { closeAddMenu(); addFiles(await mf.pickFiles()); };
   $('c-web').onclick = async () => { const enabled = $('c-web').getAttribute('aria-pressed') !== 'true'; await act('set', { key: 'chatWeb', value: enabled }); $('c-web').setAttribute('aria-pressed', String(enabled)); };
-  // the microphone stays the last button on the right: it opens her voice chat; the pen writes what you say into the line
-  // (v96) dictation: what you say is written into the line (not sent); the pen again (or Enter) and it's off
-  const pen = $('c-dictate');
+  // Mainframe dictation uses a microphone button; recognized words enter the text field.
+  const dictateButton = $('c-dictate');
   const ruD = () => s?.lang === 'ru';
-  const penTitle = () => { pen.title = ruD() ? 'Диктовка: говорите — я пишу в строку' : 'Dictation: talk and I write it in the line'; pen.setAttribute('aria-label', pen.title); };
-  penTitle();
+  const dictateTitle = () => { dictateButton.title = ruD() ? 'Диктовка: говорите — я пишу в строку' : 'Dictation: talk and I write it in the line'; dictateButton.setAttribute('aria-label', dictateButton.title); };
+  dictateTitle();
   let dictOn = false;
   const voiceInput = createVoiceInput($('c-form').querySelector('.composer'), () => mf.dictate(false));
-  const setPen = (on) => { dictOn = on; voiceInput.setActive(on); pen.classList.toggle('on', on); pen.setAttribute('aria-pressed', on ? 'true' : 'false'); $('c-input').placeholder = on ? (ruD() ? 'Диктуйте — я пишу…' : 'Dictate, I’m writing…') : t.chatPlaceholder; };
-  pen.onclick = () => { penTitle(); setPen(!dictOn); mf.dictate(dictOn); $('c-input').focus(); };
+  const setDictation = (on) => { dictOn = on; voiceInput.setActive(on); dictateButton.classList.toggle('on', on); dictateButton.setAttribute('aria-pressed', on ? 'true' : 'false'); $('c-input').placeholder = on ? (ruD() ? 'Диктуйте — я пишу…' : 'Dictate, I’m writing…') : t.chatPlaceholder; };
+  dictateButton.onclick = () => { dictateTitle(); setDictation(!dictOn); mf.dictate(dictOn); $('c-input').focus(); };
   mf.onDictated?.(({ on, text, error, level } = {}) => {
     if (Number.isFinite(level)) voiceInput.level(level);
-    if (typeof on === 'boolean') setPen(on);
+    if (typeof on === 'boolean') setDictation(on);
     if (error) status(ruD() ? `Микрофон не открылся: ${error}` : `The mic didn't open: ${error}`, 'err');
     if (text && dictOn) {
       const box = $('c-input');
@@ -3223,11 +3222,11 @@ function wire() {
     }
   });
   // sent, or the window closed: dictation ends
-  const stopPen = () => { if (dictOn) { setPen(false); mf.dictate(false); } };
-  $('c-form').addEventListener('submit', stopPen);
-  $('c-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) stopPen(); });
+  const stopDictation = () => { if (dictOn) { setDictation(false); mf.dictate(false); } };
+  $('c-form').addEventListener('submit', stopDictation);
+  $('c-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) stopDictation(); });
   window.addEventListener('beforeunload', () => { if (dictOn) mf.dictate(false); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && dictOn) { setPen(false); mf.dictate(false); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && dictOn) { setDictation(false); mf.dictate(false); } });
   // (v82) named chatPage: as `page` it hid the name of the tab that's open from everything below it in here, so
   // "is the Chat tab open?" was never true and her steps and thinking didn't show up live
   const chatPage = document.querySelector('.chatpage');

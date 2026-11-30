@@ -1,6 +1,9 @@
 // Original angular HUD glyphs. UI symbols use one monochrome vector language
 // instead of platform-dependent colour emoji.
 export const GLYPHS = {
+  send: 'M3 3L22 12L3 21L7 12Z M7 12H22',
+  sendUp: 'M12 21V3 M4 11L12 3L20 11',
+  stop: 'M4 4H20V20H4Z',
   settings: 'M9 3H15L16 6L19 7L22 6L24 11L21 13V16L22 19L18 22L15 20H11L8 22L4 19L5 16V12L2 10L4 5L7 6Z M16 12A4 4 0 1 0 8 12A4 4 0 1 0 16 12',
   play: 'M7 3L21 12L7 21Z',
   pause: 'M7 4V20 M17 4V20',

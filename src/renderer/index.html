@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/theme-capri-overlays.css">
   <link rel="stylesheet" href="styles/voice-input.css">
+  <link rel="stylesheet" href="styles/persona-dialogue.css">
 </head>
 <body>
   <div id="capri" class="capri">
@@ -26,6 +27,7 @@
 
   <aside id="panel" class="panel" data-kind="info" hidden aria-live="polite">
     <div class="panel__frame">
+      <svg class="panel__outline" viewBox="0 80 1090 260" preserveAspectRatio="none" aria-hidden="true"><path d="M154 135 L1048 88 L1084 331 L202 256 L175 274 L110 220 L86 240 L28 187 L73 204 L88 159 L140 197 Z"/><path class="panel__outline-jitter" d="M154 135 L1048 88 L1084 331 L202 256 L175 274 L110 220 L86 240 L28 187 L73 204 L88 159 L140 197 Z"/></svg>
       <div class="panel__plate">
         <figure class="panel__face" aria-hidden="true">
           <canvas class="panel__live" width="192" height="192"></canvas>
@@ -57,14 +59,11 @@
           <form class="panel__chat" hidden autocomplete="off">
             <input class="panel__input" type="text" maxlength="4000" spellcheck="true">
             <button class="panel__action panel__mic" type="button" data-state="off" hidden>
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            </button>
-            <button class="panel__action panel__dictate" type="button" data-on="0" hidden>
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M13 20h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="panel__mic-slash" d="M3 3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
             <button class="panel__action panel__web" type="button" aria-pressed="false" title="Поиск в сети" aria-label="Поиск в сети"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
             <button class="panel__action is-primary panel__send" type="submit"></button>
-            <button class="panel__action panel__close" type="button">✕</button>
+            <button class="panel__action panel__close" type="button" hidden>✕</button>
           </form>
           <p class="panel__note" hidden></p>
         </div>

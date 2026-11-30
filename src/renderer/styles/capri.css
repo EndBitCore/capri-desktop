@@ -783,7 +783,6 @@ html[data-motion='reduced'] .panel__bar {
 .panel.is-chat .panel__input { flex: 1 1 calc(100% - 56px); order: 0; }
 .panel.is-chat .panel__send { order: 1; }
 .panel.is-chat .panel__mic,
-.panel.is-chat .panel__dictate,
 .panel.is-chat .panel__web,
 .panel.is-chat .panel__search,
 .panel.is-chat .panel__effort { order: 2; }
@@ -1166,11 +1165,6 @@ html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps
 .panel__line, .panel__quote, .panel__reply, .panel__history, .panel__summary, .panel__log { user-select: text; cursor: text; }
 .panel__line::selection, .panel__quote::selection, .panel__reply ::selection, .panel__reply::selection, .panel__history ::selection { background: #ff2a6d; color: #0a0a0f; }
 .panel__state.is-copied { color: var(--accent, #00ff9c); }
-/* (v95) dictation: the pen beside the mic, lit while what you say is written into the line */
-.panel__chat .panel__dictate[data-on='1'] { background: var(--accent, #00ff9c); color: #06120c; box-shadow: 0 0 10px var(--accent, #00ff9c); }
-.panel__dictate[hidden] { display: none; }
-.panel__chat .panel__dictate { display: inline-flex; align-items: center; padding-inline: 10px; }
-.panel__chat .panel__dictate[hidden] { display: none; }
 .panel__convo { display: flex; flex-direction: column; min-width: 0; }
 
 

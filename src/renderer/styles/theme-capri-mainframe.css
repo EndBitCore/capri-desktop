@@ -1789,6 +1789,8 @@ html[data-theme="capri"] body.native-settings .composer-chip {
   color: var(--c-paper) !important;
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
 }
+html[data-theme="capri"] body.native-settings .composer__group--left { gap: 5px; }
+html[data-theme="capri"] body.native-settings .composer-btn:not(#c-web) { width: 42px; }
 
 html[data-theme="capri"] body.native-settings #c-web[aria-pressed="true"] {
   background: var(--c-green-tint) !important;

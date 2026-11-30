@@ -8,7 +8,9 @@
   transform: translateY(5px); transition: opacity 180ms ease, transform 180ms ease, visibility 180ms;
 }
 .voice-mode > .voice-input { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
-.voice-mode > :not(.voice-input) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+.voice-mode:not(.panel__chat) > :not(.voice-input),
+.panel__chat.voice-mode > .panel__input,
+.panel__chat.voice-mode > .panel__send { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 .panel__chat > :not(.voice-input), .composer > :not(.voice-input) { transition: opacity 180ms ease, visibility 180ms; }
 .voice-input__wave { min-width: 0; height: 46px; display: flex; gap: 3px; align-items: center; overflow: hidden; }
 .voice-input__wave i { display: block; flex: 1; height: 100%; min-width: 1px; background: #ff2942; transform: scaleY(var(--voice-scale,.06)); transition: transform 90ms linear; }
@@ -17,10 +19,10 @@ html[data-theme] .voice-input .voice-input__cancel {
   padding: 0 !important; border: 0 !important; background: #ff2942 !important; color: #fff !important;
   clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px) !important;
 }
-.voice-input__cancel span { width: 12px; height: 12px; background: currentColor; }
-.panel__chat .voice-input { inset: 0 0 auto; height: 36px; grid-template-columns: minmax(0,1fr) 36px; gap: 6px; padding: 0; }
-.panel__chat .voice-input__wave { height: 32px; }
-html[data-theme] .panel__chat .voice-input .voice-input__cancel { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+.panel__stop-square { display: block; flex: none; width: 12px; height: 12px; background: currentColor; }
+.panel__chat .voice-input { inset: 0 0 auto; height: 34px; grid-template-columns: minmax(0,1fr) 40px; gap: 6px; padding: 0; }
+.panel__chat .voice-input__wave { height: 32px; padding-inline: 5px; box-shadow: inset 2px 0 var(--accent, #00ff9c), inset -2px 0 var(--accent, #00ff9c); }
+html[data-theme] .panel__chat .voice-input .voice-input__cancel { width: 40px; height: 32px; min-width: 40px; min-height: 32px; }
 .voice-input__cancel:focus-visible { outline: 2px solid #fff !important; outline-offset: -5px; }
 html[data-motion='reduced'] .voice-input, html[data-motion='reduced'] .voice-input__wave i { transition: none; }
 @media(prefers-reduced-motion:reduce) { html:not([data-motion='full']) .voice-input, html:not([data-motion='full']) .voice-input__wave i { transition: none; } }

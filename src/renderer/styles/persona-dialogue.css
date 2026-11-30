@@ -1,0 +1,363 @@
+/* Capri dialogue: reuse the app's neon pink, violet and green palette. */
+html[data-theme='capri'] .panel {
+  --c-void: #07050b; --c-ink: #0e0916; --c-slab: #171024; --c-slab-hi: #221836;
+  --c-paper: #f8eef3; --c-paper-2: #d4c2ce; --c-muted: #a48fa2;
+  --c-green: #26ff7a; --c-green-hot: #66ff9f; --c-pink: #f51657; --c-pink-hot: #ff3b74;
+  --c-violet: #6e2bff; --c-danger: #ff2942;
+  max-width: min(calc(100vw - 28px), var(--persona-available-width, 440px));
+  filter: none;
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+  font-synthesis: none;
+  container-type: inline-size;
+}
+
+html[data-theme='capri'] .panel.is-chat:not(.is-mini) { width: min(440px, calc(100vw - 28px)) !important; }
+html[data-theme='capri'] .panel:not(.is-chat):not(.is-mini) { width: min(340px, calc(100vw - 28px)) !important; }
+html[data-theme='capri'] .panel.is-chat.is-mini { width: 300px !important; max-width: min(calc(100vw - 20px), var(--persona-available-width, 300px)); }
+html[data-theme='capri'] .panel__frame {
+  position: relative; isolation: isolate;
+  filter: none !important;
+  transform-origin: var(--persona-origin-x, 0px) var(--persona-tip-y, 70%);
+  --dialogue-direction: 1;
+}
+html[data-theme='capri'] .panel__frame::before,
+html[data-theme='capri'] .panel__frame::after {
+  content: ''; position: absolute; pointer-events: none;
+  transform-origin: center;
+  transform: scaleX(var(--dialogue-direction));
+}
+html[data-theme='capri'] .panel__frame::before {
+  inset: 32px 0 0; z-index: -2;
+  background: url('./persona-frame.svg') center / 100% 100% no-repeat;
+  clip-path: none;
+
+}
+html[data-theme='capri'] .panel__frame::after {
+  display: none;
+
+}
+html[data-theme='capri'] .panel .panel__plate {
+  padding: 64px 28px 54px 76px !important;
+  grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important;
+  background: transparent !important; clip-path: none !important; box-shadow: none !important;
+}
+html[data-theme='capri'] .panel .panel__face { display: none !important; }
+html[data-theme='capri'] .panel .panel__body { grid-column: 1 / -1; }
+/* Prepared lines share the same plate as chat; the older kind layout had a portrait column. */
+html[data-theme='capri'] .panel:not(.is-mini):not(.is-chat) .panel__plate {
+  grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important;
+}
+html[data-theme='capri'] .panel:not(.is-mini):not(.is-chat) .panel__face { display: none !important; }
+html[data-theme='capri'] .panel.is-chat .panel__plate { padding-bottom: 44px !important; }
+html[data-theme='capri'] .panel:not(.is-mini)[data-speaker-side='left'] .panel__plate { padding-left: 88px !important; }
+html[data-theme='capri'] .panel:not(.is-mini)[data-speaker-side='right'] .panel__plate { padding-right: 88px !important; }
+html[data-theme='capri'] .panel__body {
+  min-width: 0; transform: none;
+  font-synthesis: none; -webkit-font-smoothing: auto; text-rendering: auto;
+}
+html[data-theme='capri'] .panel__meta {
+  position: static; flex-wrap: wrap; gap: 6px !important; margin-bottom: 6px !important;
+}
+html[data-theme='capri'] .panel .panel__meta { height: 0; min-height: 0; margin: 0 !important; }
+html[data-theme='capri'] .panel .panel__tag,
+html[data-theme='capri'] .panel .panel__state { display: none !important; }
+html[data-theme='capri'] .panel__who {
+  position: absolute; top: clamp(16px, calc(var(--persona-tip-y, 114px) - 98px), 36px); left: 24px; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  width: 128px; height: 36px; padding: 0 8px;
+  rotate: -12deg; transform-origin: 12% 90%;
+  animation: persona-name 1550ms steps(1,end) infinite;
+  background: transparent; color: var(--c-void) !important;
+  font-size: 24px !important; font-weight: 900 !important;
+  letter-spacing: .02em !important; text-transform: none;
+
+}
+html[data-theme='capri'] .panel__tag {
+  flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 10px !important;
+}
+html[data-theme='capri'] .panel__state { font-size: 10px !important; }
+html[data-theme='capri'] .panel__convo { padding: 0; min-width: 0; }
+html[data-theme='capri'] .panel__line { font-family: var(--font-ui) !important; line-height: 1.5 !important; }
+html[data-theme='capri'] .panel .panel__chat {
+  position: relative; padding: 0; margin-top: 8px;
+  background: transparent; border: 0; box-shadow: none;
+}
+html[data-theme='capri'] .panel .panel__input {
+  box-shadow: inset 0 0 0 1px var(--c-green) !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+  transition: background-color 140ms ease, box-shadow 140ms ease !important;
+}
+html[data-theme='capri'] .panel .panel__input:focus {
+  box-shadow: inset 0 0 0 1px var(--c-green) !important;
+}
+html[data-theme='capri'] .panel .panel__input:focus-visible { outline: none !important; }
+html[data-theme='capri'] .panel button {
+  transform: none;
+  transform-origin: center;
+  transition: transform 190ms cubic-bezier(.2,.8,.2,1), background-color 190ms ease, color 190ms ease, box-shadow 190ms ease, border-color 190ms ease, filter 190ms ease !important;
+}
+html[data-theme='capri'] .panel button:hover:not(:disabled),
+html[data-theme='capri'] .panel button:focus-visible:not(:disabled) {
+  background: var(--c-green) !important; color: var(--c-void) !important;
+  box-shadow: 0 0 12px var(--c-green-wash), inset 0 0 0 1px var(--c-green) !important;
+  transform: translateY(-2px) scale(1.04) !important;
+  filter: none !important;
+}
+html[data-theme='capri'] .panel .panel__send:hover:not(:disabled) {
+  background: var(--c-pink-hot) !important; color: var(--c-void) !important;
+  box-shadow: 0 0 14px var(--c-pink-wash), inset 0 0 0 1px var(--c-pink-hot) !important;
+}
+html[data-theme='capri'] .panel .panel__close:hover:not(:disabled) {
+  background: var(--c-pink) !important; color: var(--c-paper) !important;
+  box-shadow: 0 0 14px var(--c-pink-wash) !important;
+}
+html[data-theme='capri'] .panel button:active:not(:disabled) {
+  transform: translateY(1px) scale(.97) !important;
+  filter: none !important;
+}
+/* The source frame already contains the speaker notch: no second floating tail. */
+html[data-theme='capri'] .panel .panel__tail { display: none !important; }
+html[data-theme='capri'] .panel[data-speaker-side='right'] .panel__frame { --dialogue-direction: -1; }
+html[data-theme='capri'] .panel[data-speaker-side='right'] .panel__plate {
+  padding-left: 28px !important; padding-right: 76px !important;
+}
+html[data-theme='capri'] .panel__who::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: var(--c-pink);
+  clip-path: polygon(0 0,92% 0,100% 100%,12% 100%);
+}
+html[data-theme='capri'] .panel__who::before {
+  content: none !important; display: none !important;
+}
+html[data-theme='capri'] .panel[data-speaker-side='right'] .panel__who { left: auto; right: 24px; top: -3px; rotate: 12deg; }
+html[data-theme='capri'] .panel[data-speaker-side='right'] .panel__who::after { scale: -1 1; }
+@keyframes persona-name {
+  0%,12%,18%,74%,80%,100% { transform: none; }
+  13%,15%,76% { transform: translate3d(2px,-1px,0) rotate(1deg); }
+  16%,77% { transform: translate3d(-1px,1px,0) rotate(-1deg); }
+}
+html[data-theme='capri'] .panel button:focus-visible { outline: 2px solid var(--c-green); outline-offset: -3px; }
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__plate { padding: 44px 72px 32px 28px !important; }
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__meta,
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__who { display: none !important; }
+html[data-theme='capri'] .panel.is-entering .panel__frame { animation: capri-dialogue-in 300ms steps(1,end) both !important; }
+html[data-theme='capri'] .panel.is-entering .panel__who { animation: persona-name-in 300ms steps(1,end) both; }
+@keyframes persona-name-in { 0%,35% { opacity: 0; transform: translate3d(22px,-12px,0) scale(.3); } 70% { opacity: 1; transform: scale(1.2); } 100% { transform: none; } }
+html[data-theme='capri'] .panel.is-leaving .panel__frame { animation: capri-dialogue-out 140ms ease-in both !important; }
+@keyframes capri-dialogue-in {
+  from { opacity: 0; transform: translate3d(0,5px,0) scale(.22,.65) rotate(-2deg); }
+  30% { opacity: 1; transform: translate3d(-2px,0,0) scale(.58,.88) rotate(1deg); }
+  60% { transform: translate3d(2px,-1px,0) scale(1.025,1.02) rotate(-.5deg); }
+  78% { transform: translate3d(-1px,1px,0) scale(.995,.99); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes capri-dialogue-out { to { opacity: 0; transform: translate3d(5px,4px,0) scale(.97,.94); } }
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__tail { animation: none !important; }
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__frame,
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__frame::before,
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__frame::after { animation: none !important; }
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__tail { animation: none !important; }
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__frame,
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__frame::before,
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__frame::after { animation: none !important; }
+}
+
+/* Render vector controls at their actual size; never skew or scale the glyphs. */
+html[data-theme='capri'] .panel .panel__chat .panel__action {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; min-width: 38px !important; height: 32px !important;
+  padding: 0 !important; flex: none;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__send,
+html[data-theme='capri'] .panel .panel__chat .panel__close {
+  width: 40px !important; min-width: 40px !important; height: 32px !important;
+  box-sizing: border-box; padding: 0 !important; grid-column: -2 / -1; justify-self: end;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__close {
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%) !important;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__send,
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel {
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%) !important;
+  background: var(--c-pink) !important; color: #fff !important;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__send:is(:hover,:focus-visible),
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel:is(:hover,:focus-visible) {
+  background: var(--c-pink-hot) !important; color: #fff !important;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__send .cp-icon {
+  stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__stop-square { background: #fff !important; }
+html[data-theme='capri'] .panel .panel__chat .panel__send .cp-icon,
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel span {
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1), opacity 160ms ease;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__send.is-stop,
+html[data-theme='capri'] .panel .panel__chat .panel__send.is-stop .panel__stop-square,
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel,
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel span { animation: none !important; }
+html[data-theme='capri'] .panel .panel__chat .panel__send:not(.is-stop) .cp-icon { animation: capri-send-in 220ms cubic-bezier(.2,.8,.2,1) both; }
+html[data-theme='capri'] .panel .panel__chat .panel__stop-square { width: 14px; height: 14px; }
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel:hover span { transform: none; }
+@keyframes capri-send-in { from { opacity: 0; transform: scale(.65) translateX(-3px); } to { opacity: 1; transform: scale(1) translateX(0); } }
+html[data-theme='capri'] .panel .panel__chat .panel__action[hidden] { display: none; }
+html[data-theme='capri'] .panel .panel__chat .panel__action svg {
+  display: block; width: 20px !important; height: 20px !important; flex: none;
+  transform: none; filter: none;
+  transition: transform 190ms cubic-bezier(.2,.8,.2,1), opacity 160ms ease;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__action:hover svg { transform: translateY(-1px) scale(1.08); }
+html[data-theme='capri'] .panel .panel__chat .panel__close:hover svg,
+html[data-theme='capri'] .panel .panel__chat .panel__attach:hover svg { transform: rotate(90deg) scale(1.08); }
+html[data-theme='capri'] .panel .panel__chat .panel__mic { order: 2; }
+html[data-theme='capri'] .panel .panel__chat .panel__mic .panel__mic-slash {
+  stroke-dasharray: 26; stroke-dashoffset: 26;
+}
+html[data-theme='capri'] .panel .panel__chat .panel__mic[data-state='off'] .panel__mic-slash,
+html[data-theme='capri'] .panel .panel__chat .panel__mic[data-state='wake'] .panel__mic-slash {
+  animation: capri-mic-off 850ms ease-out both;
+}
+html[data-theme='capri'] .panel .panel__chat.voice-mode .panel__mic .panel__mic-slash {
+  animation: none !important; stroke-dashoffset: 26 !important;
+}
+@keyframes capri-mic-off { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+html[data-theme='capri'] .panel .panel__chat .panel__web { order: 4; }
+html[data-theme='capri'] .panel .panel__chat .panel__attach { order: 5; }
+html[data-theme='capri'] .panel .panel__chat .panel__close { order: 6; margin: 0; justify-self: end; }
+html[data-theme='capri'] .panel .panel__chat .panel__send { width: 40px; grid-column: -2 / -1; grid-row: 1; justify-self: end; }
+html[data-theme='capri'] .panel .panel__input { height: 34px; }
+/* The composer has one input row and one toolbar row; extra controls wrap inside the plate. */
+html[data-theme='capri'] .panel .panel__chat {
+  display: grid !important; grid-template-columns: repeat(4, 38px) minmax(0, 1fr) 40px;
+  gap: 4px !important; width: 100%; min-width: 0; box-sizing: border-box;
+}
+html[data-theme='capri'] .panel .panel__chat[hidden] { display: none !important; }
+html[data-theme='capri'] .panel .panel__chat::before {
+  content: ''; grid-column: 1 / -2; grid-row: 1; height: 34px;
+  background: var(--c-green);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+html[data-theme='capri'] .panel.is-chat .panel__input {
+  grid-column: 1 / -2; grid-row: 1; width: calc(100% - 2px) !important;
+  height: 32px !important; margin: 1px; min-width: 0; box-sizing: border-box;
+  box-shadow: none !important;
+}
+html[data-theme='capri'] .panel .panel__chat.voice-mode::before { display: none; }
+html[data-theme='capri'] .panel .panel__chat .panel__action { max-width: 100%; }
+html[data-theme='capri'] .panel .panel__chat .panel__close { grid-column: -2 / -1; grid-row: 2; justify-self: end; margin-right: 0 !important; }
+html[data-theme='capri'] .panel .panel__chat .panel__close[hidden] { display: none !important; }
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat {
+  grid-template-columns: repeat(4, 34px) minmax(0, 1fr) 40px !important;
+  gap: 3px !important;
+}
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .panel__action {
+  width: 34px !important; min-width: 0 !important; height: 26px !important;
+}
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .panel__send,
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .voice-input__cancel {
+  width: 40px !important; min-width: 40px !important; height: 32px !important;
+}
+html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat .panel__action svg {
+  width: 16px !important; height: 16px !important;
+}
+@container (max-width: 290px) {
+  html[data-theme='capri'] .panel.is-chat.is-mini .panel__plate { padding-left: 26px !important; padding-right: 58px !important; }
+  html[data-theme='capri'] .panel.is-chat.is-mini .panel__chat { gap: 2px !important; }
+}
+@container (max-width: 330px) {
+  html[data-theme='capri'] .panel .panel__chat { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px !important; }
+  html[data-theme='capri'] .panel .panel__chat .panel__action { width: 100% !important; min-width: 0 !important; }
+  html[data-theme='capri'] .panel .panel__chat .panel__action svg { width: 18px !important; height: 18px !important; }
+}
+html[data-theme='capri'] .panel.is-chat .panel__state { display: none; }
+html[data-theme='capri'][data-motion='reduced'] .panel__who,
+html[data-theme='capri'][data-motion='reduced'] .panel__who::after { animation: none !important; }
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme='capri']:not([data-motion='full']) .panel__who,
+  html[data-theme='capri']:not([data-motion='full']) .panel__who::after { animation: none !important; }
+  html[data-theme='capri']:not([data-motion='full']) .panel button,
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__chat .voice-input__cancel span { transition: none !important; }
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__chat .panel__send .cp-icon,
+  html[data-theme='capri']:not([data-motion='full']) .panel .panel__chat .panel__stop-square { animation: none !important; }
+}
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__chat .panel__send .cp-icon,
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__chat .panel__stop-square { animation: none !important; }
+html[data-theme='capri'][data-motion='reduced'] .panel .panel__chat .voice-input__cancel span { transition: none !important; }
+
+/* Fit the conversation, not decorative empty space. Long content scrolls inside the frame. */
+html[data-theme='capri'] .panel__body { max-height: max(100px, calc(100vh - 150px)); overflow-y: auto; }
+html[data-theme='capri'] .panel :is(.panel__body, .panel__line, .panel__history, .panel__thinking-text, .panel__sources-list, .panel__attachments, .panel__found-list) { scrollbar-width: none !important; }
+html[data-theme='capri'] .panel :is(.panel__body, .panel__line, .panel__history, .panel__thinking-text, .panel__sources-list, .panel__attachments, .panel__found-list)::-webkit-scrollbar { display: none !important; }
+html[data-theme='capri'] .panel__meta:has(.panel__tag:empty) { margin-bottom: 0 !important; }
+html[data-theme='capri'] .panel .panel__line { min-height: 0 !important; font-size: 15px !important; font-weight: 600 !important; line-height: 1.45 !important; }
+html[data-theme='capri'] .panel .panel__who { color: #000 !important; }
+html[data-theme='capri'] .panel .voice-input__wave i { background: var(--c-pink); }
+html[data-theme='capri'] .panel .voice-input .voice-input__cancel { background: var(--c-pink) !important; color: #fff !important; }
+html[data-theme='capri'] .panel ::selection { background: var(--c-pink); color: var(--c-paper); }
+html[data-theme='capri'] .panel[data-kind] .panel__frame { filter: none !important; }
+
+html[data-theme='capri'] .panel .panel__task-track { background: var(--c-slab); border-color: var(--c-violet); }
+html[data-theme='capri'] .panel .panel__task-fill { background: var(--c-green); }
+html[data-theme='capri'] .panel .panel__attachment { border-color: var(--c-pink-deep); }
+html[data-theme='capri'] .panel .panel__thinking { border-radius: 0; background: var(--c-slab); }
+html[data-theme='capri'] .panel .panel__web[aria-pressed='true'] { color: var(--c-void) !important; border-color: var(--c-green) !important; background: var(--c-green) !important; box-shadow: 0 0 10px var(--c-green-wash) !important; }
+/* Recording takes the input row in the grid instead of covering it with an absolute layer. */
+html[data-theme='capri'] .panel .panel__chat .voice-input {
+  display: none; position: static; inset: auto; z-index: auto; grid-column: 1 / -1; grid-row: 1;
+  height: 34px; padding: 0; transform: none; min-width: 0;
+}
+html[data-theme='capri'] .panel .panel__chat.voice-mode .voice-input { display: grid; }
+html[data-theme='capri'] .panel .panel__chat.voice-mode > :is(.panel__input, .panel__send) { display: none !important; }
+html[data-theme='capri'] .panel .panel__chat .voice-input__wave {
+  height: 34px; max-width: 100%; min-width: 0; padding: 4px 7px;
+  box-sizing: border-box; overflow: hidden; contain: paint;
+  gap: 3px; background: var(--c-slab); box-shadow: inset 0 0 0 1px var(--c-green);
+}
+html[data-theme='capri'] .panel .panel__chat .voice-input__wave i { flex: 1 1 0; min-width: 0; max-height: 100%; }
+@container (max-width: 330px) {
+  html[data-theme='capri'] .panel .panel__chat .voice-input__wave { gap: 1px; }
+}
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel:focus-visible { outline-color: var(--c-green) !important; }
+html[data-theme='capri'] .panel .panel__chat .voice-input__cancel:is(:focus,:focus-visible) { background: var(--c-pink-hot) !important; color: #fff !important; }
+
+/* The traced source contour flexes only when the screen edge constrains its speaker tip. */
+.panel__outline { display: none; }
+html[data-theme='capri'] .panel__outline {
+  display: block; position: absolute; inset: 32px 0 0;
+  width: 100%; height: calc(100% - 32px); overflow: visible;
+  pointer-events: none; z-index: -2; transform: scaleX(var(--dialogue-direction));
+}
+html[data-theme='capri'] .panel__outline path { fill: var(--c-void); stroke: var(--c-pink); stroke-width: 4px; stroke-linejoin: miter; vector-effect: non-scaling-stroke; }
+html[data-theme='capri'] .panel__outline .panel__outline-jitter {
+  fill: none; stroke: var(--c-pink); stroke-width: 2px;
+  animation: capri-edge-jitter 760ms steps(1,end) infinite;
+}
+html[data-theme='capri'] .panel__frame:has(.panel__outline)::before { display: none; }
+
+html[data-theme='capri'] .panel.is-chat.is-mini { animation: none !important; }
+
+html[data-theme='capri'] .panel__outline {
+  filter: drop-shadow(-3px 0 var(--c-pink)) drop-shadow(3px 3px var(--c-violet));
+}
+@keyframes capri-edge-jitter {
+  0%,12%,46%,71%,100% { transform: translate(0,0); opacity: .55; }
+  13%,18%,72%,78% { transform: translate(2px,-1px); opacity: .9; }
+  19%,23%,79%,84% { transform: translate(-2px,1px); opacity: .45; }
+  24%,45%,85%,92% { transform: translate(1px,1px); opacity: .7; }
+}
+html[data-theme='capri'] .panel:has(.panel__chat.voice-mode) .panel__outline-jitter { animation: none !important; }
+html[data-theme='capri'][data-motion='reduced'] .panel__mic-slash { animation: none !important; stroke-dashoffset: 0 !important; }
+html[data-theme='capri'][data-motion='reduced'] .panel__outline-jitter { animation: none !important; }
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme='capri']:not([data-motion='full']) .panel__outline-jitter { animation: none !important; }
+}

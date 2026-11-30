@@ -108,7 +108,6 @@ export class Listen {
     panel.onMic = () => this.dictate(this.dictating === 'chat' ? null : 'chat');
     panel.onVoiceStop = () => this.dictating ? this.dictate(null) : this.hear.stop();
     panel.onVoiceCancel = () => this.cancelVoice();
-    panel.onDictate = () => this.dictate(this.dictating === 'chat' ? null : 'chat');
     this.dictating = null; // (v95) 'chat': what you say goes into her chat's line; 'pc': typed into the window in front
     host.onEarsProgress((p) => this.progress(p));
   }

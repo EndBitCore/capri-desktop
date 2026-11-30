@@ -12,7 +12,7 @@ export function createVoiceInput(host, cancel) {
   const stop = document.createElement('button');
   stop.className = 'voice-input__cancel'; stop.type = 'button';
   stop.title = stop.ariaLabel = 'Завершить запись';
-  const square = document.createElement('span'); square.setAttribute('aria-hidden', 'true');
+  const square = document.createElement('span'); square.className = 'panel__stop-square'; square.setAttribute('aria-hidden', 'true');
   stop.append(square); surface.append(wave, stop); host.append(surface);
   let active = false, previousFocus = null, last = -Infinity;
   const samples = Array(48).fill(0), inertBefore = new Map();
@@ -29,7 +29,8 @@ export function createVoiceInput(host, cancel) {
       if (next) previousFocus = document.activeElement;
       host.classList.toggle('voice-mode', next);
       surface.inert = !next; surface.setAttribute('aria-hidden', String(!next));
-      for (const child of host.children) if (child !== surface) {
+      // The desktop recorder replaces only the text field; its toolbar stays usable.
+      for (const child of host.children) if (child !== surface && (!host.classList.contains('panel__chat') || child.matches('.panel__input, .panel__send'))) {
         if (next) { inertBefore.set(child, child.inert); child.inert = true; }
         else { child.inert = inertBefore.get(child) || false; }
       }

@@ -56,7 +56,7 @@ export class Panel {
     this.liveProbe = document.createElement('canvas');
     this.liveFace = null;
     // (v59) by her visor in a corner: its size changing (her answer coming in) moves it, so it never covers her
-    try { new ResizeObserver(() => { if (this.anchor?.box) this.place(); }).observe(panel); } catch { /* old engine */ }  // (v54) where her face is inside her sprite's canvas, eased so the icon doesn't jitter
+    try { new ResizeObserver(() => { if (this.anchor && this.view) this.place(); }).observe(panel); } catch { /* old engine */ }  // (v54) where her face is inside her sprite's canvas, eased so the icon doesn't jitter
     // (v54) before her first drawing: her face cut out of her picture, on a see-through background (never the old
     // square portrait with its coloured background)
     if (this.liveCtx) {
@@ -114,13 +114,11 @@ export class Panel {
     this.chatForm.append(attach);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
+    this.chatClose.replaceChildren(icon('close'));
     this.chatMic = panel.querySelector('.panel__mic');
     this.onMic = null;     // () => void: the microphone button of her chat (voicechat.js)
     this.chatMic.addEventListener('click', () => this.onMic?.());
-    // (v95) dictation: what you say is written into the line (not sent) — Enter sends it
-    this.chatDictate = panel.querySelector('.panel__dictate');
-    this.onDictate = null;
-    this.chatDictate?.addEventListener('click', () => this.onDictate?.());
+    this.dictationActive = false;
     this.voiceInput = createVoiceInput(this.chatForm, () => {
       if (this.onVoiceStop) this.onVoiceStop();
       else this.onVoiceCancel?.();
@@ -646,7 +644,9 @@ export class Panel {
     this.line.classList.remove('is-streaming');
     this.chatForm.hidden = !chat;
     if (!chat) this.setTaskProgress(null);
-    this.note.hidden = !chat?.note;
+    this.note.hidden = true;
+    this.note.replaceChildren();
+    if (chat) this.state.textContent = '';
     this.turns = []; // only her last line here: the whole conversation is in the Mainframe's Chat tab
     this.renderHistory();
     if (!chat) return;
@@ -656,35 +656,28 @@ export class Panel {
     this.chatInput.disabled = false;
     this.chatSend.disabled = false;
     // an arrow (the word as its label): room for what you type, next to the mic and the magnifier
-    this.chatSend.textContent = '➤';
+    this.chatSend.replaceChildren(icon('sendUp'));
     this.chatSend.title = chat.send;
     this.chatSend.setAttribute('aria-label', chat.send);
     this.chatSend.dataset.stop = '0';
     this.chatSend.classList.remove('is-stop');
     this.chatMic.hidden = !chat.mic;
-    if (this.chatDictate) {
-      this.chatDictate.hidden = !chat.mic;
-      const ru = (document.documentElement.lang || 'ru').startsWith('ru');
-      this.chatDictate.title = ru ? 'Диктовка: говори — я пишу в строку (Ctrl+Alt+D — в любое окно)' : 'Dictation: talk and I type it in the line (Ctrl+Alt+D: into any window)';
-      this.chatDictate.setAttribute('aria-label', this.chatDictate.title);
-    }
     if (chat.mic) {
       this.chatMic.setAttribute('aria-label', chat.mic);
       this.chatMic.title = chat.mic;
     }
     this.chatClose.setAttribute('aria-label', chat.close);
-    if (chat.note) {
-      const tag = document.createElement('b');
-      tag.textContent = chat.noteTag || '';
-      this.note.replaceChildren(...(chat.noteTag ? [tag, ' '] : []), chat.note);
-    }
     requestAnimationFrame(() => this.chatInput.focus());
   }
 
   // Her thinking right now (thoughts.js through main), or null when she's done: shown under her line.
   setThinking(now) {
     clearInterval(this.thinkingClock);
-    if(!now&&this.current?.chat&&!this.thinkingEl.hidden){this.thinkingEl.children[0].textContent='Раздумья и действия · завершено';return;}
+    if (!now && this.current?.chat && !this.thinkingEl.hidden) {
+      this.thinkingEl.hidden = true;
+      this.place();
+      return;
+    }
     if (!now || !this.current?.chat) {
       if (!this.thinkingEl.hidden) { this.thinkingEl.hidden = true; this.place(); }
       return;
@@ -844,7 +837,7 @@ export class Panel {
   // The microphone button of her chat: off, listening, hearing you, or working out what you said.
   setMic(state) {
     this.chatMic.dataset.state = state;
-    this.setVoiceInputActive(state === 'listening' || state === 'hearing' || this.chatDictate?.dataset.on === '1');
+    this.setVoiceInputActive(state === 'listening' || state === 'hearing' || this.dictationActive);
     this.el.dataset.mic = state; // (v98) the bars at the bottom of her panel show your voice while she listens
     if (!this.meter) {
       this.meter = document.createElement('span');
@@ -864,12 +857,10 @@ export class Panel {
     if (this.meter) this.meter.style.width = `${Math.round(28 + Math.min(1, level * 1.6) * 170)}px`;
   }
 
-  // (v95) dictation on or off: the pen lit
+  // Dictation can also start from a shortcut; the recorder shares the microphone row.
   setDictate(on) {
-    if (!this.chatDictate) return;
-    this.chatDictate.dataset.on = on ? '1' : '0';
+    this.dictationActive = Boolean(on);
     this.setVoiceInputActive(on || ['listening','hearing'].includes(this.chatMic.dataset.state));
-    this.chatDictate.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
   setVoiceInputActive(active) {
@@ -926,7 +917,9 @@ export class Panel {
     this.chatSend.dataset.stop = stop ? '1' : '0';
     this.chatSend.classList.toggle('is-stop', stop);
     const label = stop ? (this.current?.chat?.stop || 'Остановить') : (this.current?.chat?.send || '');
-    this.chatSend.textContent = stop ? '■' : '➤';
+    const glyph = stop ? document.createElement('span') : icon('sendUp');
+    if (stop) glyph.className = 'panel__stop-square';
+    this.chatSend.replaceChildren(glyph);
     this.chatSend.title = label;
     this.chatSend.setAttribute('aria-label', label);
     if (!busy && this.current?.chat) this.chatInput.focus();
@@ -1118,8 +1111,64 @@ export class Panel {
 
   // Sit on the tips of her mane, leaning toward the middle of the screen; tail points at her.
   place() {
+    // In Persona the notch is part of the left rim, at (28, 187) in the
+    // source asset (viewBox 0 80 1090 260). Anchor that notch, rather than a second tail.
+    if (document.documentElement.dataset.theme === 'capri' && !this.el.hidden) {
+      const { w, h = innerHeight } = this.view;
+      const b = this.anchor.box;
+      const miniBox = b && this.el.classList.contains('is-mini');
+      const x = b ? b.x + b.w / 2 : this.anchor.x;
+      // The speech tip belongs by Capri's face, not above the tips of her mane.
+      const y = b ? b.y + b.h / 2 : (this.anchor.y ?? this.anchor.top);
+      const margin = 14;
+      const clearance = b ? 0 : 36;
+      const leftRoom = b ? b.x - margin + 8 : 0;
+      const rightRoom = b ? w - b.x - b.w - margin + 8 : 0;
+      const miniLeft = miniBox && leftRoom >= rightRoom;
+      const miniSideFits = miniBox && Math.max(leftRoom, rightRoom) >= 270;
+      const available = miniSideFits ? Math.max(leftRoom, rightRoom)
+        : Math.max(230, (Math.max(x - margin, w - x - margin) - clearance) / (1 - 28 / 1090));
+      this.el.style.setProperty('--persona-available-width', `${available}px`);
+      const pw = this.el.offsetWidth, ph = this.el.offsetHeight;
+      const preferLeft = this.anchor.lean ? this.anchor.lean < 0 : x > w / 2;
+      const fitsLeft = x - pw * (1 - 28 / 1090) >= margin;
+      const fitsRight = x + pw * (1 - 28 / 1090) <= w - margin;
+      const onLeft = miniSideFits ? miniLeft : preferLeft ? fitsLeft || !fitsRight : !fitsRight && fitsLeft;
+      const tipX = pw * (onLeft ? 1 - 28 / 1090 : 28 / 1090);
+      const tipY = 32 + (ph - 32) * (107 / 260);
+      // Keep the dialogue on the outer side of her face on either half of the screen.
+      const left = miniSideFits
+        ? clamp(onLeft ? b.x - tipX : b.x + b.w - tipX, margin, Math.max(margin, w - pw - margin))
+        : clamp(x - tipX + (onLeft ? -clearance : clearance), margin, Math.max(margin, w - pw - margin));
+      const top = miniBox && !miniSideFits
+        ? clamp(b.y < h / 2 ? b.y + b.h + 8 : b.y - ph - 8, margin, Math.max(margin, h - ph - margin))
+        : clamp(y - tipY, margin, Math.max(margin, h - ph - margin));
+      this.el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+      this.el.style.setProperty('--persona-origin-x', `${tipX}px`);
+      const actualTipY = clamp(y - top, 44, ph - 12);
+      this.el.style.setProperty('--persona-tip-y', `${actualTipY}px`);
+      // Keep the reference's outline, but let its left notch follow her when
+      // the viewport clamps the panel. The right corners remain stationary.
+      const outline = this.el.querySelector('.panel__outline');
+      if (outline) {
+        const frameHeight = ph - 32, tip = actualTipY - 32;
+        const scale = pw / 1090;
+        const notchScale = Math.max(0, Math.min(1, (tip - 4) / (28 * scale), (frameHeight - tip - 4) / (87 * scale)));
+        const points = [[154,55*scale],[1048,8*scale],[1084,frameHeight-9*scale],[202,frameHeight-84*scale],
+          ...[[175,274],[110,220],[86,240],[28,187],[73,204],[88,159],[140,197]]
+            .map(([px,py]) => [px,tip+(py-187)*scale*notchScale])];
+        const d = points.map(([px,py],i) => `${i ? 'L' : 'M'}${(px*scale).toFixed(2)} ${py.toFixed(2)}`).join(' ') + ' Z';
+        if (outline.firstElementChild.getAttribute('d') !== d) {
+          outline.setAttribute('viewBox', `0 0 ${pw} ${frameHeight}`);
+          for (const path of outline.children) path.setAttribute('d', d);
+        }
+      }
+      this.el.dataset.speakerSide = onLeft ? 'right' : 'left';
+      this.el.dataset.below = top > y ? 'true' : 'false';
+    }
     // (v59) by a box (her visor in a corner, put away): beside it, never over it, on the side away from its corner
     if (this.anchor.box && !this.el.hidden) {
+      if (document.documentElement.dataset.theme === 'capri') return;
       const b = this.anchor.box;
       const { w: vw, h: vh = innerHeight } = this.view;
       const m = 12, pw = this.el.offsetWidth, ph = this.el.offsetHeight;
@@ -1128,7 +1177,11 @@ export class Panel {
       const top = clamp(below ? b.y + b.h + 14 : b.y - ph - 14, m, Math.max(m, vh - ph - m));
       this.el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
       this.el.style.setProperty('--tail-x', `${clamp(b.x + b.w / 2 - left, 24, pw - 24)}px`);
+      this.el.dataset.speakerSide = b.x + b.w / 2 - left > pw / 2 ? 'right' : 'left';
       this.el.dataset.below = below ? 'true' : 'false';
+      const tipX = parseFloat(this.el.style.getPropertyValue('--tail-x')) / pw;
+      const distance = this.el.dataset.speakerSide === 'right' ? 1 - tipX : tipX;
+      this.el.style.setProperty('--pointer-edge', below ? .12 * (1 - distance) : .86 + .14 * distance);
       return;
     }
     const { x, y, top: crown = y - 80, lean = 0 } = this.anchor;
@@ -1137,7 +1190,7 @@ export class Panel {
     // lean: the side she wants it on (away from what she's pointing at), else toward the middle
     const towardLeft = lean ? lean < 0 : x > w / 2;
 
-    if (!this.el.hidden) {
+    if (!this.el.hidden && document.documentElement.dataset.theme !== 'capri') {
       const pw = this.el.offsetWidth;
       const ph = this.el.offsetHeight;
       let left = towardLeft ? x - pw + 46 : x - 46;
@@ -1151,7 +1204,11 @@ export class Panel {
       if (this.view.h) top = clamp(top, margin, this.view.h - ph - margin); // a tall one (an answer) stays on screen
       this.el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
       this.el.style.setProperty('--tail-x', `${clamp(x - left, 24, pw - 24)}px`);
+      this.el.dataset.speakerSide = x - left > pw / 2 ? 'right' : 'left';
       this.el.dataset.below = below ? 'true' : 'false';
+      const tipX = parseFloat(this.el.style.getPropertyValue('--tail-x')) / pw;
+      const distance = this.el.dataset.speakerSide === 'right' ? 1 - tipX : tipX;
+      this.el.style.setProperty('--pointer-edge', below ? .12 * (1 - distance) : .86 + .14 * distance);
     }
 
     if (!this.tickerEl.hidden) {

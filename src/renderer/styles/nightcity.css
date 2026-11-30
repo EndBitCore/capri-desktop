@@ -283,7 +283,6 @@ html .panel.is-chat .panel__chat { flex-wrap: wrap; align-items: center; row-gap
 html .panel.is-chat .panel__chat .panel__input { order: 0; flex: 1 1 calc(100% - 64px); min-width: 0; padding-top: 8px; padding-bottom: 7px; }
 html .panel.is-chat .panel__chat .panel__send { order: 1; flex: none; align-self: stretch; }
 html .panel.is-chat .panel__chat .panel__mic,
-html .panel.is-chat .panel__chat .panel__dictate,
 html .panel.is-chat .panel__chat .panel__web,
 html .panel.is-chat .panel__chat .panel__search,
 html .panel.is-chat .panel__chat .panel__close { order: 2; flex: none; padding: 3px 9px 2px; font-size: 11px; line-height: 1; min-height: 22px; }
@@ -351,7 +350,6 @@ html .panel.is-chat:not(.is-mini) .panel__plate { padding-top: 14px; padding-bot
 html .panel.is-chat:not(.is-mini) .panel__chat { row-gap: 8px; margin-top: 12px; }
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__input { padding-top: 10px; padding-bottom: 9px; }
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__mic,
-html .panel.is-chat:not(.is-mini) .panel__chat .panel__dictate,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__web,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__search,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__close { min-height: 30px; min-width: 40px; padding: 6px 12px 5px; justify-content: center; }
@@ -364,7 +362,6 @@ html .panel.is-chat:not(.is-mini) .panel__chat { column-gap: 5px; row-gap: 6px; 
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__input { height: 32px; padding-top: 0; padding-bottom: 0; }
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__send { height: 32px; min-width: 40px; padding: 0 10px 0 12px; align-self: center; display: inline-flex; align-items: center; justify-content: center; }
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__mic,
-html .panel.is-chat:not(.is-mini) .panel__chat .panel__dictate,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__web,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__search,
 html .panel.is-chat:not(.is-mini) .panel__chat .panel__close {

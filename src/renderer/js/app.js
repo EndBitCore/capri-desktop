@@ -461,6 +461,13 @@ async function boot() {
       bond.add('click', 1);
     }
   };
+  // The dialogue can overlap Capri when the screen edge clamps it. A click on
+  // her visible silhouette must still toggle the chat, even when the panel is
+  // the DOM element that receives the pointer event.
+  panel.el.addEventListener('click', (event) => {
+    if (chat.open && !event.target.closest('button, input, textarea, select, a, [contenteditable="true"]')
+        && capri.hit(event.clientX, event.clientY)) panel.hide();
+  }, true);
 
   // Thrown around (capri.js throwHer): she says how it was. The first time she's shaken (or she
   // loves it, once she's attached to you); twice in a row she's dizzy and fed up; three times in
@@ -895,6 +902,13 @@ async function boot() {
       case 'bond': // --dev: sync points from a source (as if earned)
         bond.add(cmd.source || 'chat', cmd.n || 1);
         break;
+      case 'cursorClick': { // the desktop click passes through the transparent overlay
+        if (!chat.open || !panel.visible) break;
+        const r = panel.rect();
+        const onPanel = r && cmd.x >= r.left && cmd.x <= r.right && cmd.y >= r.top && cmd.y <= r.bottom;
+        if (!onPanel && !capri.hit(cmd.x, cmd.y)) panel.hide();
+        break;
+      }
       case 'rearmed': // a new mouse hook (main.js): click-through until the pointer comes over her again
         mouse = null;
         refreshHit();

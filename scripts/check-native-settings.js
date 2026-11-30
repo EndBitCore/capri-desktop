@@ -42,12 +42,63 @@ for (const [channel, value] of Object.entries({
 ipcMain.handle('code:generate', (_event, request) => ({code:'console.log("hello");',model:request.model}));
 ipcMain.on('mf:ready', event => event.sender.send('mf:visible'));
 
+async function checkCapriControls(win, js, wait) {
+ const selector = '[data-page="settings"] button[data-group="look"]';
+ await js(`document.querySelector('#home-open-keys').click()`);
+ assert.equal(await js(`document.querySelector('[data-page="settings"]').hidden`), false);
+ assert.equal(await js(`document.querySelector('#settings-sections .on').dataset.group`), 'sys');
+ win.webContents.send('mf:goto', 'downloads');
+ await wait(50);
+ await js(`document.querySelector('#settings-layout-toggle').click()`);
+ assert.equal(await js(`document.querySelector('#settings-h-secondary .on').dataset.sub`), 'dl');
+ await js(`document.querySelector('#settings-layout-toggle').click(); document.querySelector(${JSON.stringify(selector)}).click()`);
+ const bounds = win.getBounds();
+ const shape = () => js(`getComputedStyle(document.querySelector('.frame')).clipPath`);
+ const nightCity = await shape();
+ const theme = `document.querySelector('#m-look .capri-select-trigger')`;
+ await js(`${theme}.focus(); ${theme}.click()`);
+ assert.equal(await js(`document.querySelector('[role=listbox]:popover-open').children.length`), 2);
+ await js(`${theme}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+ assert.equal(await js(`document.activeElement === ${theme} && !document.querySelector(':popover-open')`), true);
+ for (const id of ['capri', 'nightcity']) {
+  await js(`${theme}.click(); document.querySelector('[role=listbox]:popover-open').children[${id === 'capri' ? 0 : 1}].click()`);
+  await wait(450);
+  assert.equal(await js(`document.documentElement.dataset.theme`), id);
+  assert.equal(await shape(), nightCity);
+  assert.deepEqual(win.getBounds(), bounds);
+ }
+ win.setSize(680, 540);
+ await wait(100);
+ assert.equal(await js(`document.documentElement.scrollWidth <= innerWidth`), true);
+ await js(`for (const tab of ['timers', 'main', 'timers']) document.querySelector('#tabs button[data-page="' + tab + '"]').click()`);
+ assert.equal(await js(`document.querySelector('[data-page="timers"]').hidden`), false);
+ assert.equal(await js(`(() => {
+   const dial = document.querySelector('.timer-dial'); dial.focus();
+   const value = dial.querySelector('.timer-dial-value');
+   const [previous, next] = dial.querySelectorAll('.timer-dial-step');
+   const initial = value.textContent;
+   const expected = next.textContent;
+   dial.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+   const advanced = value.textContent === expected && previous.textContent === initial;
+   previous.click();
+   return advanced && document.activeElement === dial && dial.querySelector('.timer-dial-value') === value && value.textContent === initial;
+ })()`), true);
+}
+
 
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  const win=new BrowserWindow({width:1120,height:880,show:true,webPreferences:{offscreen:true,preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true}});
  win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));const js=code=>win.webContents.executeJavaScript(code),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await wait(850);
+ if (process.argv.includes('--capri-controls')) {
+  await checkCapriControls(win, js, wait);
+  assert.deepEqual(errors, []);
+  win.destroy();
+  console.log('Capri controls passed.');
+  app.quit();
+  return;
+ }
  for(let i=0;i<5;i++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="chat"]'))`)){await js(`document.querySelector('#tabs button[data-page="chat"]').click()`);break;}await js(`document.querySelector('#tabs .next').click()`);await wait(120);}await wait(300);
  assert.equal(await js(`Boolean(document.querySelector('.chat-thoughts'))`),true);
  await js(`document.querySelector('.chat-thoughts summary').click()`);await wait(250);assert.equal(await js(`document.querySelector('.chat-thoughts').open`),true);assert(await js(`document.querySelector('.chat-thoughts pre').getBoundingClientRect().height>0`));

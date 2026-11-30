@@ -6,11 +6,13 @@ const host=window.desktopBrowser,$=id=>document.getElementById(id),frame=documen
 let closing=false,cancelEffect=null,layoutQueued=false,muted=false,surfaceReady=false;
 let bookmarks=[];try{bookmarks=JSON.parse(localStorage.getItem('capri-browser-bookmarks')||'[]');}catch{}
 async function configure(){const settings=await host.settings();applyTheme(settings.theme);cp.setMotion(settings.motion);cp.setFps(settings.fps);configureWindowEffects(settings);$('browser-mini-player').checked=settings.browserMiniPlayer!==false;$('browser-web-always').checked=settings.webAlways===true;$('browser-only-search').checked=settings.browserOnlySearch===true;}
-function settingsMenu(open){$('browser-settings-menu').hidden=!open;$('browser-settings-toggle').setAttribute('aria-expanded',String(open));layout();}
-$('browser-open-player').onclick=()=>action('player');
+function settingsMenu(open,restoreFocus=false){const menu=$('browser-settings-menu'),toggle=$('browser-settings-toggle');if(menu.hidden===!open)return;menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));layout();if(!open&&restoreFocus)toggle.focus();}
+$('browser-open-player').onclick=()=>{settingsMenu(false);action('player');};
 $('browser-settings-toggle').onclick=()=>settingsMenu($('browser-settings-menu').hidden);
 for(const [id,key] of [['browser-web-always','webAlways'],['browser-only-search','browserOnlySearch'],['browser-mini-player','browserMiniPlayer']])$(id).onchange=async()=>{const input=$(id),value=input.checked;input.disabled=true;try{await host.preference(key,value);$('browser-preference-status').textContent='';}catch(error){input.checked=!value;$('browser-preference-status').textContent=error.message;}finally{input.disabled=false;}};
-document.addEventListener('keydown',event=>{if(event.key==='Escape'){settingsMenu(false);$('browser-settings-toggle').focus();}});
+document.addEventListener('pointerdown',event=>{if(!$('browser-settings-menu').hidden&&!event.target.closest?.('#browser-settings-menu,#browser-settings-toggle'))settingsMenu(false);},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('browser-settings-menu').hidden){event.preventDefault();event.stopPropagation();settingsMenu(false,true);}});
+window.addEventListener('blur',()=>{if(!$('browser-settings-menu').hidden)settingsMenu(false);});
 function layout(){if(layoutQueued)return;layoutQueued=true;requestAnimationFrame(()=>{layoutQueued=false;const area=$('browser-area');const rect={x:area.offsetLeft+frame.clientLeft+area.clientLeft,y:area.offsetTop+frame.clientTop+area.clientTop,width:area.clientWidth,height:area.clientHeight};host.action('layout',{visible:!closing&&surfaceReady,rect,viewport:{x:8,y:8,width:frame.clientWidth-7,height:frame.clientHeight-7}}).catch(error=>$('browser-status').textContent=error.message);});}
 // Keep hover panels open while their controls have keyboard focus.
 function setupPanel(name){

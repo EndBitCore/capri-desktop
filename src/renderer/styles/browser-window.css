@@ -64,7 +64,7 @@ footer span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}footer sma
 .browser-settings-toggle{width:32px;height:30px;display:grid;place-items:center;padding:5px}
 .browser-settings-toggle .cp-icon{width:18px;height:18px}
 .browser-settings[hidden]{display:none}
-.browser-settings{margin:0 10px 8px auto;padding:16px;width:min(430px,calc(100% - 20px));border:1px solid #723147;background:#17121e;color:#e0c6d4;font:14px 'Segoe UI',sans-serif;letter-spacing:normal;text-transform:none}
+.browser-settings{margin:0 10px 8px auto;padding:16px;width:min(430px,calc(100% - 20px));letter-spacing:normal;text-transform:none}
 .browser-settings h2{font:600 16px 'Segoe UI',sans-serif;margin:0 0 14px;color:#87dce8;letter-spacing:normal}
 .zoom-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid #532535}
 .zoom-setting>span{white-space:nowrap}.zoom-setting>div{display:flex;gap:6px}.zoom-setting button{min-width:32px;padding:5px 8px;font:13px 'Segoe UI',sans-serif}

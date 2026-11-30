@@ -4,7 +4,6 @@
    ========================================================================== */
 
 /* Hide Capri-only DOM nodes when Night City or another theme is active */
-.capri-window-offset,
 .capri-home-stage,
 .capri-settings-hint,
 .capri-crown__logo,
@@ -42,12 +41,12 @@ html[data-theme="capri"] .seg-pills.capri-only {
 /* --------------------------------------------------------------------------
    1. Clipped Window Shell, Hard Violet Cel-Offset, Starry Crimson Crown
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] {
+html[data-theme="capri"],
+html[data-theme="nightcity"] {
   background: transparent !important;
 }
 
 html[data-theme="capri"] body.native-settings {
-  box-sizing: border-box;
   --ns-red: var(--c-pink);
   --ns-red-soft: var(--c-muted);
   --ns-dim: var(--c-pink-deep);
@@ -60,6 +59,12 @@ html[data-theme="capri"] body.native-settings {
   --ns-surface: var(--c-slab);
   --ns-surface-elevated: var(--c-void);
 
+  color: var(--c-paper);
+  font-family: var(--font-ui);
+}
+
+html[data-theme] body.native-settings {
+  box-sizing: border-box;
   position: relative;
   display: block !important;
   width: 100vw;
@@ -68,24 +73,19 @@ html[data-theme="capri"] body.native-settings {
   padding: 0 0 6px 5px !important;
   overflow: hidden !important;
   background: transparent !important;
-  color: var(--c-paper);
-  font-family: var(--font-ui);
 }
 
-html[data-theme="capri"] .capri-window-offset {
+html[data-theme] body.native-settings .capri-window-offset {
   display: block;
   position: fixed;
-  top: 6px;
-  right: 5px;
-  bottom: 0;
-  left: 0;
-  background: var(--c-violet);
+  inset: 6px 5px 0 0;
+  background: var(--c-violet, var(--cp-red));
   clip-path: var(--win-poly);
   pointer-events: none;
   z-index: 0;
 }
 
-html[data-theme="capri"] body.native-settings .frame {
+html[data-theme] body.native-settings .frame {
   box-sizing: border-box;
   position: relative !important;
   inset: auto !important;
@@ -96,13 +96,16 @@ html[data-theme="capri"] body.native-settings .frame {
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
-  background: var(--c-ink) !important;
   border: 0 !important;
   border-radius: 0 !important;
   clip-path: var(--win-poly) !important;
+}
+
+html[data-theme="capri"] body.native-settings .frame {
+  background: var(--c-ink) !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
-  animation: capri-boot 0.34s both;
+  animation: capri-boot .34s both;
 }
 
 html[data-theme="capri"] body.native-settings .frame::before,
@@ -1920,7 +1923,7 @@ html[data-theme="capri"] body.native-settings .timer-card .timer-text-field > in
 
 html[data-theme="capri"] body.native-settings .timer-card .timer-dials {
   display: grid !important;
-  grid-template-columns: repeat(3, 1fr) !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 12px !important;
   max-width: none !important;
   width: 100%;
@@ -1933,12 +1936,16 @@ html[data-theme="capri"] body.native-settings .timer-card .timer-dials {
 }
 
 html[data-theme="capri"] body.native-settings .timer-dial {
-  display: grid !important;
-  gap: 4px !important;
-  padding: 12px 8px !important;
-  background: var(--c-ink) !important;
-  text-align: center !important;
-  clip-path: var(--cut-corner) !important;
+  padding: 11px 8px 8px;
+  background: var(--c-ink);
+  clip-path: var(--cut-corner);
+  --dial-number-font: var(--font-mono);
+  --dial-center: var(--c-void);
+  --dial-active: var(--c-green);
+  --dial-neighbor: var(--c-muted);
+  --dial-hover: var(--c-slab-hi);
+  --dial-cut: var(--cut-slant);
+  --dial-size: clamp(28px, 4vw, 40px);
 }
 
 html[data-theme="capri"] body.native-settings .timer-dial small {
@@ -1949,38 +1956,6 @@ html[data-theme="capri"] body.native-settings .timer-dial small {
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
   color: var(--c-pink-hot) !important;
-}
-
-html[data-theme="capri"] body.native-settings .timer-dial button {
-  min-height: 0 !important;
-  padding: 4px 0 !important;
-  border: 0 !important;
-  clip-path: none !important;
-  background: transparent !important;
-  color: var(--c-muted) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 18px !important;
-  font-weight: 600 !important;
-  font-variant-numeric: tabular-nums;
-  box-shadow: none !important;
-  text-shadow: none !important;
-  text-transform: none !important;
-}
-
-html[data-theme="capri"] body.native-settings .timer-dial button:hover:not(:disabled) {
-  background: transparent !important;
-  color: var(--c-paper) !important;
-  border-color: transparent !important;
-}
-
-html[data-theme="capri"] body.native-settings .timer-dial button.selected {
-  padding: 8px 0 !important;
-  background: var(--c-void) !important;
-  color: var(--c-green) !important;
-  font-size: 40px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  box-shadow: none !important;
 }
 
 html[data-theme="capri"] body.native-settings .timer-actions-row {

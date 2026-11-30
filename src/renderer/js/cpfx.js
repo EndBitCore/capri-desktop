@@ -3,6 +3,7 @@
 // rising in one after another, the ◄ value ► selectors with their pips, the bars filling, and the open/close.
 
 import { FxLayer } from './fx.js';
+import { enhanceDropdown, refreshOpenDropdown } from './dropdown.mjs';
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } },
@@ -390,60 +391,6 @@ export function shut(done,playSound=()=>sfx.close()) {
 
 // ---------------- controls ----------------
 
-// Every <select>, as the game's ◄ value ► with pips under it (when it has few choices): the arrows step through
-// its choices, the value slides in from that side.
-function enhanceSelect(sel) {
-  let box = sel.parentElement;
-  if (!box.classList.contains('cp-sel')) {
-    box = document.createElement('div');
-    box.className = 'cp-sel';
-    sel.replaceWith(box);
-    const arrow = (dir) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `cp-arr ${dir < 0 ? 'l' : 'r'}`;
-      b.tabIndex = -1;
-      b.setAttribute('aria-hidden', 'true');
-      b.onclick = (e) => {
-        e.stopPropagation();
-        const n = sel.options.length;
-        if (sel.disabled || n < 2) { sfx.deny(); return; }
-        sel.selectedIndex = (sel.selectedIndex + dir + n) % n;
-        slide(box, dir);
-        sfx.step(dir);
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        pips(box, sel);
-      };
-      return b;
-    };
-    const p = document.createElement('div');
-    p.className = 'cp-pips';
-    p.setAttribute('aria-hidden', 'true');
-    box.append(arrow(-1), sel, arrow(1), p);
-    sel.addEventListener('change', () => pips(box, sel));
-    sel.addEventListener('mousedown', () => sfx.click());
-  }
-  // its hidden/disabled state follows the select's
-  box.classList.toggle('is-off', sel.disabled);
-  box.style.display = sel.hidden ? 'none' : '';
-  pips(box, sel);
-}
-function pips(box, sel) {
-  const p = box.querySelector('.cp-pips');
-  const n = sel.options.length;
-  if (n < 2 || n > 8) { p.replaceChildren(); box.classList.remove('has-pips'); return; }
-  box.classList.add('has-pips');
-  if (p.children.length !== n) p.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')));
-  [...p.children].forEach((i, k) => i.classList.toggle('on', k === sel.selectedIndex));
-}
-function slide(box, dir) {
-  if (calm()) return;
-  box.style.setProperty('--sdir', String(dir));
-  box.classList.remove('cp-slide');
-  void box.offsetWidth;
-  box.classList.add('cp-slide');quantize();
-}
-
 // Shared native-settings range. Keep the original input and its save handler intact.
 function enhanceRange(input) {
   if(input.closest('.native-range'))return;
@@ -477,8 +424,9 @@ let picked = null; // a choice just clicked: it lights up when it comes back dra
 
 // After each drawing of the page: the selectors, the bars, the choice just picked.
 export function enhance(root = document) {
-  root.querySelectorAll('select').forEach(enhanceSelect);
+  root.querySelectorAll('select').forEach(select => enhanceDropdown(select, sfx));
   root.querySelectorAll('input[type=range]:not([data-native-skip])').forEach(input=>{if(document.body.classList.contains('native-settings'))enhanceRange(input);fillRange(input);});
+  refreshOpenDropdown();
   if (picked) {
     const list = picked.list.id ? document.getElementById(picked.list.id) : null;
     const row = list?.querySelectorAll('.radio')[picked.i];
@@ -500,7 +448,22 @@ const HOVERABLE = '.field, .switch, .radio, button, .tabs button, .cp-sel, .file
 // Sounds and small flickers for the whole window, by delegation (its rows are drawn anew all the time).
 export function install(frame) {
   frameEl = frame;
-  if(document.body.classList.contains('native-settings')){let queued=false;new MutationObserver(records=>{if(queued||!records.some(record=>[...record.addedNodes].some(node=>node.nodeType===1&&(node.matches('input[type=range],select')||node.querySelector?.('input[type=range],select')))))return;queued=true;requestAnimationFrame(()=>{queued=false;enhance(frame);});}).observe(frame,{childList:true,subtree:true});}
+  if (document.body.classList.contains('native-settings')) {
+    const selector = 'select:not(.capri-select-source), input[type=range]:not([data-native-skip],.native-range input)';
+    new MutationObserver(records => {
+      const added = new Set();
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches(selector)) added.add(node);
+        node.querySelectorAll(selector).forEach(control => added.add(control));
+      }
+      for (const control of added) {
+        if (!frame.contains(control)) continue;
+        if (control.matches('select')) enhanceDropdown(control, sfx);
+        else { enhanceRange(control); fillRange(control); }
+      }
+    }).observe(frame, { childList: true, subtree: true });
+  }
   if (!frame.querySelector('.cp-noise')) {
     const noise = document.createElement('div');
     noise.className = 'cp-noise';

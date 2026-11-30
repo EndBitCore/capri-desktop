@@ -307,7 +307,7 @@ async function run() {
   const timerLayoutCheck = await mfWin.webContents.executeJavaScript(`(() => ({
     cols: getComputedStyle(document.querySelector('.timers-layout')).gridTemplateColumns.split(' ').length,
     startText: document.getElementById('reminder-start').textContent,
-    dialSize: getComputedStyle(document.querySelector('.timer-dial button.selected')).fontSize,
+    dialSize: getComputedStyle(document.querySelector('.timer-dial-value')).fontSize,
   }))()`);
   assert.equal(timerLayoutCheck.cols, 2, 'Timers must be 2 columns in Capri');
   assert.equal(timerLayoutCheck.startText, 'Запустить →');
@@ -367,7 +367,7 @@ async function run() {
   assert.equal(nightInfo.theme, 'nightcity', `switchDebug=${JSON.stringify(switchDebug)} errors=${JSON.stringify(pageErrors)}`);
   assert.equal(nightInfo.stageDisplay, 'none');
   assert.equal(nightInfo.crownDisplay, 'none');
-  assert.equal(nightInfo.offsetDisplay, 'none');
+  assert.equal(nightInfo.offsetDisplay, 'block');
 
   // Switch back to Capri and test 720px narrow width
   await mfWin.webContents.executeJavaScript(`(() => {

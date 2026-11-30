@@ -12,6 +12,20 @@
   unicode-range: U+0020-007F;
 }
 
+:root {
+  --win-poly: polygon(
+    0 0,
+    266px 0,
+    292px 22px,
+    calc(100% - 34px) 22px,
+    100% 56px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    34px 100%,
+    0 calc(100% - 34px)
+  );
+}
+
 @font-face {
   font-family: 'Chakra Petch';
   src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2') format('woff2');
@@ -129,17 +143,6 @@ html[data-theme="capri"] {
   --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
 
   /* Косые клинья и силуэт кастомного окна */
-  --win-poly: polygon(
-    0 0,
-    266px 0,
-    292px 22px,
-    calc(100% - 34px) 22px,
-    100% 56px,
-    100% calc(100% - 14px),
-    calc(100% - 14px) 100%,
-    34px 100%,
-    0 calc(100% - 34px)
-  );
   --cut-wedge: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
   --cut-slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   --cut-corner: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);

@@ -11,7 +11,8 @@ import { fileGlyph } from './file-icons.js';
 import { MoodView, MOODS } from './mood-view.js';
 import { Speaker } from './tts.js';
 import { installWorkspaceGestures } from './workspace-controls.js';
-import { sharpExit,configureWindowEffects,windowArrival,transitionBetween } from './window-effects.mjs';
+import { sharpExit,configureWindowEffects,windowArrival } from './window-effects.mjs';
+import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 
@@ -420,20 +421,15 @@ function renderDownloads() {
   renderDlLive();
 }
 
-// opened for her downloads (her menu, the footer button, her ears' button): Settings, scrolled to them
 function goTo(where) {
-  if (where !== 'downloads') return;
-  settingsCategory = 'sys';
-  setHorizontalSelection('data', 'dl');
-  renderSettingsSections();
-  const go = () => {
-    const sec = $('sec-dl');
-    sec.scrollIntoView({ block: 'start', behavior: cp.calm() ? 'auto' : 'smooth' });
-    sec.classList.remove('flash-sec');
-    void sec.offsetWidth;
-    sec.classList.add('flash-sec');
-  };
-  if (page !== 'settings') { setPage('settings'); setTimeout(go, 220); } else go();
+  const downloads = where === 'downloads';
+  if (!downloads && where !== 'keys') return;
+  settingsCategoryTouched = true;
+  setHorizontalSelection(downloads ? 'data' : 'system', downloads ? 'dl' : 'keys');
+  if (page === 'settings') renderSettingsSections();
+  else setPage('settings');
+  if (settingsLayout === 'vertical') scrollToSettingsSection();
+  else document.querySelector('main').scrollTop = 0;
 }
 
 
@@ -1081,14 +1077,17 @@ function renderKeys() {
       const row = el('div', { className: 'row quick-bind' });
       const key = bindRecorder(bind.key, (pressed) => save(pressed), ru, true);
       const type = choice(ru ? [['prompt', 'Запрос Капри'], ['app', 'Программа'], ['site', 'Сайт'], ['action', 'Действие']] : [['prompt', 'Ask Capri'], ['app', 'App'], ['site', 'Website'], ['action', 'Action']], bind.type, () => save());
+      type.setAttribute('aria-label', ru ? 'Тип быстрого действия' : 'Quick action type');
       const value = el('input', { type: 'text', value: bind.value, placeholder: ru ? 'Текст запроса, название программы или https://сайт' : 'Prompt, app name or https://website' });
       const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Файлы':'Files'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Свернуть / развернуть в биочип':'Fold / unfold into biochip'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
+      actionValue.setAttribute('aria-label', ru ? 'Быстрое действие' : 'Quick action');
       const showValue=()=>{actionValue.hidden=type.value!=='action';value.hidden=type.value==='action';};showValue();type.addEventListener('change',showValue);
       value.maxLength = 300;
       let inputTimer;
-      value.oninput = () => { clearTimeout(inputTimer); inputTimer = setTimeout(() => save(), 350); };
-      value.onchange = () => save();
+      value.oninput = () => { clearTimeout(inputTimer); inputTimer = setTimeout(() => { if (value.isConnected) save(); }, 350); };
+      value.onchange = () => { if (value.isConnected) save(); };
       function save(pressed = key.dataset.key || '') {
+        clearTimeout(inputTimer);
         const looksLikeSite = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/:?#].*)?$/i.test(value.value.trim());
         if (type.value === 'prompt' && looksLikeSite) type.value = 'site';
         return act('quickBind', { slot, key: pressed, type: type.value, value: type.value==='action'?actionValue.value:value.value });
@@ -1160,50 +1159,43 @@ try {
   const savedPersona = localStorage.getItem('mf-persona-tab');
   if (['mood', 'memory', 'role'].includes(savedPersona)) personaTab = savedPersona;
 } catch { /* no storage */ }
-// Switching tabs, as a glitchy screen does it: the old page tears out in a few jerky frames (slices, a red/cyan
-// split), the new one stutters in and then settles smoothly; the cyan mark under the tabs slides over.
 const calm = () => cp.calm(); // her menu's "Animations", for this window too
-let switching = null;
+let tabAnimation;
+
+function animateTab(panel, shift = 4) {
+  tabAnimation?.cancel();
+  tabAnimation = panel && !calm() ? panel.animate([
+    { opacity: .85, transform: `translateY(${shift}px)` },
+    { opacity: 1, transform: 'translateY(0)' },
+  ], { duration: 130, easing: 'ease-out' }) : undefined;
+}
+
 function setPage(next) {
   if(next==='browser'){mf.browserOpen();return;}
-  if (next === 'keys') { settingsCategory = 'sys'; settingsCategoryTouched = true; setHorizontalSelection('system', 'keys'); next = 'settings'; if (page === next) { renderSettingsSections(); return; } }
+  if (next === 'keys') { goTo('keys'); return; }
   if (isCapriTheme() && next === 'role') {
     personaTab = 'role';
     try { localStorage.setItem('mf-persona-tab', personaTab); } catch { /* no storage */ }
     next = 'notes';
-    if (page === 'notes') { render(); return; }
+    if (page === 'notes') { renderPageVisibility(); return; }
   }
   const pages = activePages();
   if (!pages.includes(next) || next === page) return;
+  closeDropdown();
   cp.sfx.tab();
-  const from = page;
-  transitionBetween(document.querySelector('.frame'),document.querySelector('#tabs .tab.on'),document.querySelector(`#tabs .tab[data-page="${next}"]`));
-  const dir = pages.indexOf(next) > pages.indexOf(from) ? 1 : -1;
-  const show = () => {
-    page = next;
-    try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
-    document.querySelector('main').scrollTop = 0;
-    onChatPage();
-    render();
-    liveMeter();
-    const el2 = document.querySelector(`.page[data-page="${page}"]`);
-    if (el2 && !calm()) {
-      el2.style.setProperty('--dir', String(dir));
-      el2.classList.remove('cp-in');
-      void el2.offsetWidth;
-      el2.classList.add('cp-in');
-      el2.onanimationend = (e) => { if (e.target === el2 && e.animationName === 'page-in-smooth') el2.classList.remove('cp-in'); };
-      cp.rise(el2);
-    }
-    glitchTab();
-  };
-  clearTimeout(switching);
-  const old = document.querySelector(`.page[data-page="${from}"]`);
-  if (!old || calm()) { show(); return; }
-  old.style.setProperty('--dir', String(dir));
-  old.classList.add('cp-out');
-  moveMainTabPill(next);
-  switching = setTimeout(() => { old.classList.remove('cp-out'); show(); }, 130);
+  page = next;
+  try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
+  renderTabs();
+  renderPageVisibility();
+  document.querySelector('main').scrollTop = 0;
+  if (page === 'settings') {
+    renderSettingsSections();
+    if (isExtensionsSettingsVisible()) renderExtensions();
+  }
+  if (page === 'main') renderHomeStage();
+  onChatPage();
+  liveMeter();
+  animateTab(document.querySelector(`.page[data-page="${page}"]:not([hidden])`));
 }
 
 // Shared gentle concave parabola across Q, tabs, E, pill glow, and bottom curve line
@@ -1311,17 +1303,8 @@ function moveMainTabPill(targetPage = page, metrics = null) {
   pill.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${deg.toFixed(2)}deg)`;
 }
 
-// the tab you picked flickers on: its letters split red/cyan for a few frames
-function glitchTab() {
-  if (calm() || document.documentElement.dataset.theme === 'capri') return;
-  const b = $('tabs').querySelector('button.tab.on');
-  if (!b) return;
-  b.classList.remove('cp-flick');
-  void b.offsetWidth;
-  b.classList.add('cp-flick');
-}
-
 let tabArcObserver = null;
+let tabArcQueued = 0;
 function renderTabs() {
   const ru = s.lang === 'ru';
   const capri = isCapriTheme();
@@ -1393,7 +1376,7 @@ function renderTabs() {
     b.title = label;
     b.tabIndex = on ? 0 : -1;
   }
-  requestAnimationFrame(() => layoutTabArc());
+  if (!tabArcQueued) tabArcQueued = requestAnimationFrame(() => { tabArcQueued = 0; layoutTabArc(); });
 }
 function stepPage(step) {
   const pages = activePages();
@@ -1650,7 +1633,7 @@ function splitFiles(content) {
 async function loadChat() {
   chat.log = await mf.chatHistory().catch(() => chat.log);
   await Promise.all([loadThreads(),loadLog()]);
-  renderChat(true);
+  if (page === 'chat') renderChat(true);
 }
 
 const conversations = { active: '', threads: [] };
@@ -1739,7 +1722,7 @@ function onChatPage() {
   document.querySelector('.frame').classList.toggle('chatting', on);
   if (on) {
     loadChat();
-    setTimeout(() => $('c-input').focus(), 50);
+    requestAnimationFrame(() => { if (page === 'chat' && !$('code-editor').matches(':focus')) $('c-input').focus(); });
   }
 }
 
@@ -2138,6 +2121,50 @@ function renderRole() {
 
 
 const timerParts = { hours: 0, minutes: 5, seconds: 0 };
+const timerDialOptions = [
+  ['hours', 'Часы', 'Hours', 10000],
+  ['minutes', 'Минуты', 'Minutes', 60],
+  ['seconds', 'Секунды', 'Seconds', 60],
+];
+
+function timerFeedback(text = '', kind = '') {
+  let feedback = $('timer-feedback');
+  if (!feedback) {
+    feedback = el('p', { id: 'timer-feedback', className: 'timer-feedback' });
+    feedback.setAttribute('role', 'alert');
+    feedback.setAttribute('aria-live', 'assertive');
+    $('reminder-start').closest('.row').after(feedback);
+  }
+  feedback.textContent = text;
+  feedback.dataset.kind = kind;
+  feedback.hidden = !text;
+}
+
+function clearTimerValidation() {
+  timerFeedback();
+  for (const id of ['timer-dials', 'reminder-at', 'reminder-text']) {
+    $(id).removeAttribute('aria-invalid');
+    $(id).removeAttribute('aria-describedby');
+  }
+}
+
+function rejectTimerInput(id, message) {
+  const field = $(id);
+  timerFeedback(message, 'bad');
+  field.setAttribute('aria-invalid', 'true');
+  field.setAttribute('aria-describedby', 'timer-feedback');
+  (id === 'timer-dials' ? field.firstElementChild : field)?.focus();
+}
+
+function updateTimerPresetStates() {
+  const selectedDuration = timerParts.hours * 60 + timerParts.minutes + timerParts.seconds / 60;
+  $('timer-presets').querySelectorAll('button[data-minutes]').forEach((button) => {
+    const active = Number(button.dataset.minutes) === selectedDuration;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function formatReminderCountdown(r, ru) {
   if (r.timer) {
     const sec = Math.max(0, Math.ceil((r.at - Date.now()) / 1000));
@@ -2153,18 +2180,82 @@ function formatReminderCountdown(r, ru) {
 
 function renderDials(ru) {
   const root = $('timer-dials');
-  root.replaceChildren(...[['hours', ru ? 'Часы' : 'Hours', 10000], ['minutes', ru ? 'Минуты' : 'Minutes', 60], ['seconds', ru ? 'Секунды' : 'Seconds', 60]].map(([key, title, total], index) => {
-    const col = el('div', { className: 'timer-dial', tabIndex: 0 });
-    const fmt = (delta) => String((timerParts[key] + delta + total) % total).padStart(2, '0');
-    const change = (delta) => { timerParts[key] = (timerParts[key] + delta + total) % total; renderDials(ru); root.children[index]?.focus(); };
-    col.append(el('small', { textContent: title }),
-      el('button', { type: 'button', textContent: fmt(-1), onclick: () => change(-1) }),
-      el('button', { type: 'button', className: 'selected', textContent: fmt(0), title: ru ? 'Нажмите или прокрутите' : 'Click or scroll', onclick: () => change(1) }),
-      el('button', { type: 'button', textContent: fmt(1), onclick: () => change(1) }));
-    col.onwheel = (e) => { e.preventDefault(); change(e.deltaY > 0 ? 1 : -1); };
-    col.onkeydown = (e) => { if (['ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); change(e.key === 'ArrowUp' ? -1 : 1); } };
-    return col;
-  }));
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', ru ? 'Длительность таймера' : 'Timer duration');
+  if (root.children.length !== timerDialOptions.length || !root.firstElementChild?.dataset.timerDial) {
+    root.replaceChildren(...timerDialOptions.map(([key, , , total], index) => {
+      const label = el('small', { id: `timer-dial-label-${index}` });
+      const digits = el('span');
+      const value = el('output', { id: `timer-dial-value-${index}`, className: 'timer-dial-value' }, digits);
+      value.setAttribute('aria-live', 'off');
+      const decrease = el('button', { type: 'button', className: 'timer-dial-step' });
+      const increase = el('button', { type: 'button', className: 'timer-dial-step' });
+      const dial = el('div', { className: 'timer-dial', tabIndex: 0 }, label, decrease, value, increase);
+      dial.dataset.timerDial = key;
+      dial.setAttribute('role', 'group');
+      dial.setAttribute('aria-labelledby', `${label.id} ${value.id}`);
+      let roll;
+      const change = (delta) => {
+        timerParts[key] = (timerParts[key] + delta + total) % total;
+        clearTimerValidation();
+        renderDials(s.lang === 'ru');
+        roll?.cancel();
+        if (!calm()) roll = digits.animate([
+          { transform: `translateY(${Math.sign(delta) * 15}px)`, opacity: .5 },
+          { transform: 'translateY(0)', opacity: 1 },
+        ], { duration: 135, easing: 'ease-out' });
+      };
+      decrease.onclick = () => change(-1);
+      increase.onclick = () => change(1);
+      let wheelOffset = 0;
+      let lastWheel = 0;
+      dial.onwheel = (event) => {
+        if (event.deltaY === 0) return;
+        event.preventDefault();
+        const now = performance.now();
+        const direction = Math.sign(event.deltaY);
+        if (now - lastWheel > 160 || Math.sign(wheelOffset) !== direction) wheelOffset = 0;
+        lastWheel = now;
+        wheelOffset += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : 32 * direction;
+        if (Math.abs(wheelOffset) < 32) return;
+        wheelOffset %= 32;
+        change(direction);
+      };
+      dial.onkeydown = (event) => {
+        const delta = ['ArrowDown', 'ArrowRight', '+'].includes(event.key) ? 1
+          : ['ArrowUp', 'ArrowLeft', '-'].includes(event.key) ? -1
+            : event.key === 'PageUp' ? 10
+              : event.key === 'PageDown' ? -10
+                : 0;
+        if (delta) {
+          event.preventDefault();
+          change(delta);
+          return;
+        }
+        if (event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          const target = event.key === 'Home' ? 0 : total - 1;
+          if (target !== timerParts[key]) change(target - timerParts[key]);
+        }
+      };
+      return dial;
+    }));
+  }
+  timerDialOptions.forEach(([key, ruTitle, enTitle, total], index) => {
+    const dial = root.children[index];
+    const title = ru ? ruTitle : enTitle;
+    dial.querySelector('small').textContent = title;
+    const numberAt = offset => String((timerParts[key] + offset + total) % total).padStart(2, '0');
+    dial.querySelector('.timer-dial-value > span').textContent = numberAt(0);
+    const buttons = dial.querySelectorAll('.timer-dial-step');
+    const previous = numberAt(-1);
+    const next = numberAt(1);
+    buttons[0].textContent = previous;
+    buttons[0].setAttribute('aria-label', ru ? `${title}: предыдущее значение ${previous}` : `${title}: previous value ${previous}`);
+    buttons[1].textContent = next;
+    buttons[1].setAttribute('aria-label', ru ? `${title}: следующее значение ${next}` : `${title}: next value ${next}`);
+  });
+  updateTimerPresetStates();
 }
 
 function renderReminders() {
@@ -2174,15 +2265,37 @@ function renderReminders() {
   $('reminders-hint').textContent = ru ? 'Капри покажет напоминание и предложит отложить его. Настройки сохраняются после перезапуска.' : 'Capri shows each reminder and lets you snooze it. Timers survive a restart.';
   $('reminder-voice').replaceChildren(switchLine(ru ? [capri ? 'Произносить напоминания вслух' : 'Произносить напоминания', capri ? '' : 'если включена озвучка'] : ['Speak reminders aloud', capri ? '' : 'when voice replies are on'], s.more.speakReminders, set('speakReminders')));
   $('l-reminder-type').textContent = ru ? (capri ? 'Тип события' : 'Тип') : (capri ? 'Event type' : 'Type');
+  $('reminder-type').setAttribute('aria-labelledby', 'l-reminder-type');
   $('reminder-type').options[0].textContent = ru ? 'Таймер' : 'Timer';
   $('reminder-type').options[1].textContent = ru ? 'Напоминание' : 'Reminder';
   renderDials(ru);
+  const timer = $('reminder-type').value === 'timer';
+  $('timer-dials').hidden = !timer;
+  $('timer-presets').hidden = !timer;
+  $('reminder-at-field').hidden = timer;
   $('l-reminder-at').textContent = ru ? 'Когда' : 'When';
+  $('reminder-at').setAttribute('aria-labelledby', 'l-reminder-at');
   $('l-reminder-text').textContent = ru ? 'Что напомнить' : 'Reminder text';
+  $('reminder-text').setAttribute('aria-labelledby', 'l-reminder-text');
   $('reminder-text').placeholder = ru ? 'Что напомнить? Например: проверить сборку…' : 'What to remind? E.g. check the build…';
   $('reminder-start').textContent = ru ? (capri ? 'Запустить →' : 'Запустить') : (capri ? 'Start →' : 'Start');
   $('h-active-reminders').textContent = ru ? (capri ? 'В очереди' : 'Активные') : (capri ? 'Queued' : 'Active');
-  $('timer-presets').replaceChildren(...[[1, '1:00'], [5, '5:00'], [10, '10:00'], [15, '15:00']].map(([minutes, label]) => el('button', { type: 'button', textContent: label, onclick: () => { timerParts.hours = 0; timerParts.minutes = minutes; timerParts.seconds = 0; renderDials(ru); } })));
+  const presets = $('timer-presets');
+  if (!presets.children.length) presets.replaceChildren(...[1, 5, 10, 15].map((minutes) => {
+    const button = el('button', {
+      type: 'button', textContent: `${minutes}:00`,
+      onclick: () => {
+        timerParts.hours = 0;
+        timerParts.minutes = minutes;
+        timerParts.seconds = 0;
+        clearTimerValidation();
+        renderDials(s.lang === 'ru');
+      },
+    });
+    button.dataset.minutes = String(minutes);
+    return button;
+  }));
+  updateTimerPresetStates();
   $('reminder-list').replaceChildren(...(s.reminders || []).map((r) => {
     const li = el('li', { className: 'reminder-item' },
       el('time', { textContent: formatReminderCountdown(r, ru) }),
@@ -2200,11 +2313,27 @@ async function startReminder() {
   const timer = $('reminder-type').value === 'timer';
   const duration = (timerParts.hours * 3600 + timerParts.minutes * 60 + timerParts.seconds) * 1000;
   const at = timer ? Date.now() + duration : new Date($('reminder-at').value).getTime();
-  if (!Number.isFinite(at) || at <= Date.now() || (timer && duration <= 0)) return status(s.lang === 'ru' ? 'Укажите время в будущем.' : 'Choose a future time.', 'bad');
+  if (timer && duration <= 0) {
+    rejectTimerInput('timer-dials', s.lang === 'ru' ? 'Задайте длительность больше нуля.' : 'Set a duration greater than zero.');
+    return;
+  }
+  if (!Number.isFinite(at) || at <= Date.now()) {
+    rejectTimerInput('reminder-at', s.lang === 'ru' ? 'Выберите дату и время в будущем.' : 'Choose a future date and time.');
+    return;
+  }
   const text = $('reminder-text').value.trim() || (timer ? (s.lang === 'ru' ? 'Таймер завершён' : 'Timer finished') : '');
-  if (!text) return status(s.lang === 'ru' ? 'Напишите, о чём напомнить.' : 'Enter reminder text.', 'bad');
+  if (!text) {
+    rejectTimerInput('reminder-text', s.lang === 'ru' ? 'Напишите, о чём напомнить.' : 'Enter reminder text.');
+    return;
+  }
+  clearTimerValidation();
   const result = await act('reminderAdd', { at, text, timer });
-  if (result?.ok) { $('reminder-text').value = ''; status(s.lang === 'ru' ? 'Напоминание создано.' : 'Reminder created.', 'good'); }
+  if (result?.ok) {
+    $('reminder-text').value = '';
+    timerFeedback(s.lang === 'ru' ? 'Напоминание создано.' : 'Reminder created.', 'good');
+  } else {
+    timerFeedback(result?.error || (s.lang === 'ru' ? 'Не удалось создать напоминание.' : 'Could not create the reminder.'), 'bad');
+  }
 }
 
 
@@ -2232,6 +2361,7 @@ function renderMood() {
   if (moodView) { moodView.motion = moodMotion && s.more.motion !== 'reduced'; moodView.update(state); moodView.setActive(moodVisible); }
 }
 function renderNotes() {
+  refreshDropdown($('note-subject'));
   const subj = $('note-subject')?.value || 'user';
   document.querySelectorAll('#note-subj-pills button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.notesubj === subj));
   $('notes-list').replaceChildren(...(s.notes || []).map(note => el('article', { className: 'memory-note' },
@@ -2377,15 +2507,28 @@ function isHearingSettingsVisible() {
 }
 function toggleSettingsLayout() {
   if (settingsLayout === 'vertical') {
-    syncHorizontalFromVertical(settingsCategory);
+    if (verticalGroupForHSub(settingsHSub) !== settingsCategory) syncHorizontalFromVertical(settingsCategory);
     settingsLayout = 'horizontal';
   } else {
     settingsCategory = verticalGroupForHSub(settingsHSub);
     settingsLayout = 'vertical';
   }
   try { localStorage.setItem('mf-settings-layout', settingsLayout); } catch { /* no storage */ }
+  showSettingsSelection();
+  if (settingsLayout === 'vertical') scrollToSettingsSection();
+}
+
+function scrollToSettingsSection() {
+  const heading = settingsHSub === 'keys' ? $('h-keys') : settingsHSub === 'dl' ? $('h-dl') : null;
+  heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
+function showSettingsSelection() {
+  closeDropdown();
   renderSettingsSections();
   if (isExtensionsSettingsVisible()) renderExtensions();
+  document.querySelector('main').scrollTop = 0;
+  animateTab(document.querySelector('.settings-content'));
 }
 function wireVerticalSettingsKeyboard() {
   const nav = $('settings-sections');
@@ -2423,8 +2566,7 @@ function wireHorizontalSettingsKeyboard() {
       const idx = SETTINGS_H_CATALOG.findIndex((g) => g.id === settingsHPrimary);
       const next = SETTINGS_H_CATALOG[(idx + SETTINGS_H_CATALOG.length + offset) % SETTINGS_H_CATALOG.length];
       setHorizontalSelection(next.id, undefined);
-      renderSettingsSections();
-      if (isExtensionsSettingsVisible()) renderExtensions();
+      showSettingsSelection();
       primaryEl.querySelector('.settings-h-tab.on')?.focus();
     } else {
       secondaryEl.querySelector('.settings-h-sub.on')?.focus();
@@ -2440,8 +2582,7 @@ function wireHorizontalSettingsKeyboard() {
       const idx = group.sections.findIndex((sec) => sec.id === settingsHSub);
       const next = group.sections[(idx + group.sections.length + offset) % group.sections.length];
       setHorizontalSelection(group.id, next.id);
-      renderSettingsSections();
-      if (isExtensionsSettingsVisible()) renderExtensions();
+      showSettingsSelection();
       secondaryEl.querySelector('.settings-h-sub.on')?.focus();
     } else {
       primaryEl.querySelector('.settings-h-tab.on')?.focus();
@@ -2485,7 +2626,6 @@ function renderLlmSettings() {
   }
 }
 function renderSettingsSections() {
-  renderLlmSettings();
   const ru = s.lang === 'ru';
   if (settingsCategory !== 'all' && !SETTINGS_GROUP_CATS[settingsCategory]) {
     settingsCategory = groupForCat(settingsCategory);
@@ -2505,7 +2645,10 @@ function renderSettingsSections() {
     toggleBtn.setAttribute('aria-pressed', String(isHoriz));
     toggleBtn.title = title;
     toggleBtn.setAttribute('aria-label', title);
-    toggleBtn.innerHTML = `<span class="settings-layout-toggle__ico" aria-hidden="true">${isHoriz ? SETTINGS_LAYOUT_ICONS.toVertical : SETTINGS_LAYOUT_ICONS.toHorizontal}</span><span class="settings-layout-toggle__text">${shortLabel}</span>`;
+    if (toggleBtn.dataset.label !== shortLabel) {
+      toggleBtn.dataset.label = shortLabel;
+      toggleBtn.innerHTML = `<span class="settings-layout-toggle__ico" aria-hidden="true">${isHoriz ? SETTINGS_LAYOUT_ICONS.toVertical : SETTINGS_LAYOUT_ICONS.toHorizontal}</span><span class="settings-layout-toggle__text">${shortLabel}</span>`;
+    }
     toggleBtn.onclick = () => toggleSettingsLayout();
   }
   const groups = ru
@@ -2528,27 +2671,22 @@ function renderSettingsSections() {
         ['sys', 'Keys & Downloads'],
       ];
   const nav = $('settings-sections');
-  const previousScroll = nav.scrollTop;
-  nav.replaceChildren(...groups.map(([key, label]) => {
+  renderSettingsNav(nav, s.lang, groups, settingsCategory, ([key, label]) => {
     const ico = el('span', { className: 'settings-nav-ico', 'aria-hidden': 'true' });
     ico.innerHTML = SETTINGS_ICONS[key] || SETTINGS_ICONS.all;
     const button = el('button', {
       type: 'button',
-      className: `settings-nav-btn${settingsCategory === key ? ' on' : ''}`,
+      className: 'settings-nav-btn',
       onclick: () => {
-        settingsCategory = key;
+        if (settingsCategory === key) return;
         settingsCategoryTouched = true;
         syncHorizontalFromVertical(key);
-        renderSettingsSections();
-        if (isExtensionsSettingsVisible()) renderExtensions();
-        document.querySelector('main').scrollTop = 0;
+        showSettingsSelection();
       },
     }, ico, el('b', { textContent: label }));
     button.dataset.group = key;
-    button.setAttribute('aria-current', settingsCategory === key ? 'page' : 'false');
     return button;
-  }));
-  nav.scrollTop = previousScroll;
+  });
   const hNav = $('settings-h-nav');
   const isHoriz = settingsLayout === 'horizontal';
   nav.hidden = isHoriz;
@@ -2561,44 +2699,34 @@ function renderSettingsSections() {
   if (isHoriz && hNav) {
     const primaryEl = $('settings-h-primary');
     const secondaryEl = $('settings-h-secondary');
-    primaryEl.replaceChildren(...SETTINGS_H_CATALOG.map((group) => {
-      const on = group.id === activeGroup.id;
+    renderSettingsNav(primaryEl, s.lang, SETTINGS_H_CATALOG, activeGroup.id, group => {
       const ico = el('span', { className: 'settings-h-tab__ico', 'aria-hidden': 'true' });
       ico.innerHTML = SETTINGS_H_ICONS[group.id] || '';
       const button = el('button', {
         type: 'button',
-        className: `settings-h-tab${on ? ' on' : ''}`,
-        tabIndex: on ? 0 : -1,
+        className: 'settings-h-tab',
         onclick: () => {
+          if (settingsHPrimary === group.id) return;
           setHorizontalSelection(group.id, undefined);
-          renderSettingsSections();
-          if (isExtensionsSettingsVisible()) renderExtensions();
-          document.querySelector('main').scrollTop = 0;
+          showSettingsSelection();
         },
       }, ico, el('span', { textContent: ru ? group.ru : group.en }));
       button.dataset.primary = group.id;
-      button.setAttribute('aria-current', on ? 'page' : 'false');
       return button;
-    }));
-    const prevSecScroll = secondaryEl.scrollLeft;
-    secondaryEl.replaceChildren(...activeGroup.sections.map((sub) => {
-      const on = sub.id === activeSub.id;
+    }, true);
+    renderSettingsNav(secondaryEl, `${s.lang}:${activeGroup.id}`, activeGroup.sections, activeSub.id, sub => {
       const button = el('button', {
         type: 'button',
-        className: `settings-h-sub${on ? ' on' : ''}`,
-        tabIndex: on ? 0 : -1,
+        className: 'settings-h-sub',
         onclick: () => {
+          if (settingsHSub === sub.id) return;
           setHorizontalSelection(activeGroup.id, sub.id);
-          renderSettingsSections();
-          if (isExtensionsSettingsVisible()) renderExtensions();
-          document.querySelector('main').scrollTop = 0;
+          showSettingsSelection();
         },
       }, sub.id === 'all' ? el('span', { textContent: ru ? sub.ru : sub.en }) : (ru ? sub.ru : sub.en));
       button.dataset.sub = sub.id;
-      button.setAttribute('aria-current', on ? 'page' : 'false');
       return button;
-    }));
-    secondaryEl.scrollLeft = prevSecScroll;
+    }, true);
   }
   const allowedCats = settingsCategory === 'all' ? null : new Set(SETTINGS_GROUP_CATS[settingsCategory] || []);
   for (const section of document.querySelectorAll('[data-page="settings"] .settings-content > section')) {
@@ -2612,6 +2740,19 @@ function renderSettingsSections() {
   }
   $('extension-create-shell').hidden = !isExtensionsSettingsVisible() || ($('extension-create-form').hidden && !$('extension-status').textContent);
   liveMeter();
+}
+
+function renderSettingsNav(root, contentKey, items, selection, build, roving = false) {
+  if (root.dataset.contentKey !== contentKey) {
+    root.dataset.contentKey = contentKey;
+    root.replaceChildren(...items.map(build));
+  }
+  for (const button of root.children) {
+    const active = (button.dataset.group || button.dataset.primary || button.dataset.sub) === selection;
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+    if (roving) button.tabIndex = active ? 0 : -1;
+  }
 }
 
 async function renderExtensions() {
@@ -2661,7 +2802,7 @@ async function saveRole(reset = false) {
   for (const id of ['role', 'character']) {
     delete $(id).dataset.dirty;
   }
-  render();
+  renderRole();
   status(t.roleSaved, 'good');
 }
 
@@ -2689,6 +2830,82 @@ function renderFooter() {
   $('foot-quit-lbl').textContent = ru ? 'Выйти' : 'Quit';
 }
 
+function preserveControlFocus() {
+  const control = document.activeElement;
+  if (!control?.matches('button,input,textarea,[tabindex]')) return () => {};
+  const anchor = control.closest('[id]');
+  if (!anchor) return () => {};
+  const path = [];
+  for (let node = control; node !== anchor; node = node.parentElement) path.unshift([...node.parentElement.children].indexOf(node));
+  const name = node => node?.getAttribute('aria-label') || node?.getAttribute('title') || '';
+  const start = control.selectionStart, end = control.selectionEnd;
+  return () => {
+    if (control.isConnected || document.activeElement !== document.body) return;
+    const next = path.reduce((node, index) => node?.children[index], $(anchor.id));
+    if (next?.tagName !== control.tagName || name(next) !== name(control) || next.closest('[hidden]')) return;
+    next.focus({ preventScroll: true });
+    if (start != null && end != null) next.setSelectionRange(start, end);
+  };
+}
+
+const panelState = new Map();
+
+function renderChangedPanels() {
+  const m = s.more;
+  const { capri, hearing, voice, watch, dl, provider, providers } = s;
+  const common = [s.lang, m.theme];
+  const panels = [
+    [renderBrain, provider, providers, s.platform, s.local, s.models, s.model, s.modelsError, s.brain, s.missing, s.downloading, dl?.live, dl?.pull],
+    [renderEars, hearing],
+    [renderVoice, voice, capri.muted],
+    [renderWatch, watch],
+    [renderCapri, capri, m.adultMode, m.allowSwearing, s.mood?.dominant, m.shortcuts?.visible, s.keys?.hotkey],
+    [renderDevice, s.platform, s.device, provider, providers, m.chatEffort],
+    [renderDownloads, dl, s.missing],
+    [renderYou, m.userName, m.lang, m.langs],
+    [renderReply, m.answerCheck, m.talkCheck, m.chatMemory, m.memorySteps, m.replyLen],
+    [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
+    [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.convertWheel, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
+    [renderKeys, m.quickBinds, m.shortcuts, m.convertKey],
+    [renderExtras],
+    [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort, m.personality],
+    [renderReminders, s.reminders, m.speakReminders],
+    [renderNotes, s.notes],
+    [renderMood, s.mood, m.motion],
+    [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty],
+    [renderFooter, m.shortcuts?.visible, capri.muted, capri.screenHidden],
+  ];
+  const restore = preserveControlFocus();
+  let changed = false;
+  for (const [draw, ...values] of panels) {
+    const signature = JSON.stringify([...common, ...values]);
+    if (signature === panelState.get(draw)) continue;
+    draw();
+    panelState.set(draw, signature);
+    changed = true;
+  }
+  if (changed) cp.enhance();
+  restore();
+}
+
+function renderPageVisibility() {
+  const capriRoleOpen = isCapriTheme() && page === 'notes' && personaTab === 'role';
+  for (const panel of document.querySelectorAll('.page')) {
+    panel.hidden = panel.dataset.page !== page && !(capriRoleOpen && panel.dataset.page === 'role');
+  }
+  document.querySelectorAll('#persona-subnav button[data-personatab]').forEach((btn) => {
+    const active = btn.dataset.personatab === personaTab;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if ($('mood-card')) $('mood-card').hidden = isCapriTheme() && personaTab !== 'mood';
+  if ($('memory-card')) $('memory-card').hidden = isCapriTheme() && personaTab !== 'memory';
+  const moodVisible = page === 'notes' && (!isCapriTheme() || personaTab === 'mood') && !document.hidden;
+  if (moodVisible && !moodView) renderMood();
+  else moodView?.setActive(moodVisible);
+}
+
 function render() {
   t = { ...T.en, ...(T[s.lang] || {}) };
   if (chatReadSpeaker?.playing && s.capri.muted) chatReadSpeaker.stop();
@@ -2704,6 +2921,7 @@ function render() {
   }
   configureWindowEffects({muted:s.capri.muted,volume:(s.voice?.sfx??70)/100,fps:s.more?.fps});
   cp.setMotion(s.more?.motion);
+  if (calm()) tabAnimation?.cancel();
   cp.setFps(s.more?.fps || '60');
   $('ver').textContent = `v${s.version}`;
   $('top-search').placeholder = t.searchPlaceholder;
@@ -2723,31 +2941,16 @@ function render() {
     $('c-web').setAttribute('aria-label', $('c-web').title);
   }
   renderTabs();
-  const capriRoleOpen = isCapriTheme() && page === 'notes' && personaTab === 'role';
-  for (const p of document.querySelectorAll('.page')) {
-    if (capriRoleOpen && p.dataset.page === 'role') p.hidden = false;
-    else p.hidden = p.dataset.page !== page;
-  }
-  document.querySelectorAll('#persona-subnav button[data-personatab]').forEach((btn) => {
-    const active = btn.dataset.personatab === personaTab;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
-  if ($('mood-card')) $('mood-card').hidden = isCapriTheme() && personaTab !== 'mood';
-  if ($('memory-card')) $('memory-card').hidden = isCapriTheme() && personaTab !== 'memory';
-  renderBrain(); renderEars(); renderVoice(); renderWatch(); renderCapri();
-  renderDevice(); renderDownloads();
-  renderYou(); renderReply(); renderHands(); renderLook(); renderHabits(); renderKeys(); renderExtras(); renderRole(); renderHear(); renderReminders(); renderNotes(); renderMood();
+  renderPageVisibility();
+  renderChangedPanels();
   renderSettingsSections();
-  if (isExtensionsSettingsVisible()) renderExtensions();
-  if (page === 'chat') renderChat();
-  renderFooter();
-  cp.enhance();
+  if (page === 'settings' && isExtensionsSettingsVisible()) renderExtensions();
+  if (page === 'chat') renderChatSoon();
 }
 
 
 let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
-async function closeSettings() {if(settingsClosing)return;settingsClosing=true;const version=++settingsClosingVersion;clearTimeout(switching);let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
+async function closeSettings() {if(settingsClosing)return;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
   if ($('home-open-chat')) $('home-open-chat').onclick = () => setPage('chat');
@@ -2910,7 +3113,8 @@ function wire() {
     btn.onclick = () => {
       personaTab = btn.dataset.personatab;
       try { localStorage.setItem('mf-persona-tab', personaTab); } catch { /* no storage */ }
-      render();
+      closeDropdown();
+      renderPageVisibility();
     };
   });
   document.querySelectorAll('#note-subj-pills button[data-notesubj]').forEach((btn) => {
@@ -3038,7 +3242,15 @@ function wire() {
   };
   $('c-new').onclick = startNewChat;
   $('c-topic-search').oninput = renderTopics;
-  $('reminder-type').onchange = () => { const timer = $('reminder-type').value === 'timer'; $('timer-dials').hidden = !timer; $('timer-presets').hidden = !timer; $('reminder-at-field').hidden = timer; };
+  $('reminder-type').onchange = () => {
+    const timer = $('reminder-type').value === 'timer';
+    $('timer-dials').hidden = !timer;
+    $('timer-presets').hidden = !timer;
+    $('reminder-at-field').hidden = timer;
+    clearTimerValidation();
+  };
+  $('reminder-at').oninput = clearTimerValidation;
+  $('reminder-text').oninput = clearTimerValidation;
   $('reminder-start').onclick = startReminder;
   wireSearch();
   $('x').onclick = closeSettings;
@@ -3061,7 +3273,7 @@ function wire() {
   $('key').onclick = openApiModal;
   $('settings-api-open').onclick = openApiModal;
   $('brain-local').onclick = () => act('provider', 'capri');
-  $('api-key-input').oninput = () => { apiVerified = false; const key = $('api-key-input').value.trim(); const detected = keyProvider(key); $('api-provider-row').hidden = !key || Boolean(detected); $('api-provider').value = detected || ''; renderApiModels(); $('api-modal-status').textContent = ''; };
+  $('api-key-input').oninput = () => { apiVerified = false; const key = $('api-key-input').value.trim(); const detected = keyProvider(key); $('api-provider-row').hidden = !key || Boolean(detected); $('api-provider').value = detected || ''; refreshDropdown($('api-provider')); renderApiModels(); $('api-modal-status').textContent = ''; };
   $('api-modal-close').onclick = closeApiModal;
   $('api-key-modal').querySelector('.api-modal__scrim').onclick = closeApiModal;
   $('api-provider').onchange = () => { apiVerified = false; $('api-url-row').hidden = $('api-provider').value !== 'custom'; $('api-key-page').hidden = true; $('api-modal-status').textContent = ''; renderApiModels(); };
@@ -3157,6 +3369,7 @@ function wire() {
   window.addEventListener('resize', () => layoutTabArc());
   document.fonts?.ready?.then(() => layoutTabArc());
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
       if (!$('search-modal').hidden) { e.preventDefault(); closeSearchModal(); return; }
       return closeSettings();
@@ -3264,7 +3477,7 @@ function wire() {
 }
 
 async function boot() {
-  if (page === 'keys') { page = 'settings'; settingsCategory = 'sys'; setHorizontalSelection('system', 'keys'); }
+  if (page === 'keys') { page = 'settings'; settingsCategoryTouched = true; setHorizontalSelection('system', 'keys'); }
   s = await mf.state();
   t = { ...T.en, ...(T[s.lang] || {}) };
   cp.install(document.querySelector('.frame'));

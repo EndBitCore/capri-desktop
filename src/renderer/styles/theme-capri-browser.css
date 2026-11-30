@@ -151,19 +151,10 @@ html[data-theme="capri"] .browser-settings-bar {
   background: var(--c-slab) !important;
 }
 
-html[data-theme="capri"] .browser-settings {
-  background: var(--c-void) !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  clip-path: var(--cut-asym) !important;
-  box-shadow: 4px 4px 0 var(--c-pink), 0 18px 36px rgba(0, 0, 0, 0.85) !important;
-  color: var(--c-paper) !important;
-}
-
-html[data-theme="capri"] .browser-settings h2 {
-  font-family: var(--font-display);
-  color: var(--c-pink-hot) !important;
-  font-size: 14px;
+.browser-settings h2 {
+  margin: 0 0 14px;
+  color: var(--popup-accent);
+  font: 700 14px/1.2 var(--font-display, var(--cp-font));
   text-transform: uppercase;
 }
 

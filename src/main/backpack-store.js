@@ -60,7 +60,7 @@ function transfer(source, destination) {
   };
 }
 
-function createBackpackStore(dir, legacyDir) {
+function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
   const index = () => path.join(dir(), 'inventory.json');
   let migratedRoot;
   function readIndex(root) {
@@ -126,6 +126,7 @@ function createBackpackStore(dir, legacyDir) {
       const known = new Set(present.filter(item => item.tabId === group.id).map(item => item.asset.toLowerCase()));
       for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
         if (ignoredEntry.test(entry.name)) continue;
+        if (isIgnoredPath && isIgnoredPath(path.join(folder, entry.name))) continue;
         if (known.has(entry.name.toLowerCase()) || !entry.isFile() && !entry.isDirectory() && !entry.isSymbolicLink()) continue;
         const source = path.join(folder, entry.name);
         const stat = fs.lstatSync(source);
@@ -264,6 +265,17 @@ function createBackpackStore(dir, legacyDir) {
     const item = state.items.find(entry => entry.id === id);
     if (!item) return;
     detach(state, item);
+  }
+
+  function restore(item) {
+    if (!item || !fs.existsSync(file(item))) return false;
+    const state = load();
+    if (state.items.some(entry => entry.id === item.id)) return true;
+    const { _prevIndex, ...clean } = item;
+    const pos = Number.isInteger(_prevIndex) ? Math.max(0, Math.min(state.items.length, _prevIndex)) : 0;
+    state.items.splice(pos, 0, clean);
+    save(state);
+    return true;
   }
 
   function exportTo(id, destDirectory, { copy: retain = false } = {}) {
@@ -422,7 +434,7 @@ function createBackpackStore(dir, legacyDir) {
     return destination;
   }
 
-  return { load, add, update, remove, forget, withdraw, move, file, createTab, renameTab, deleteTab, togglePin, moveToTab, rename, exportTo, relocate, root: dir,
+  return { load, add, update, remove, forget, restore, withdraw, move, file, createTab, renameTab, deleteTab, togglePin, moveToTab, rename, exportTo, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

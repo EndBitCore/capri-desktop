@@ -165,4 +165,18 @@ test('reconciliation ignores staging/system files and rename persists on disk', 
 
   store = createBackpackStore(() => dir);
   assert.equal(store.load().items[0].name, 'final.txt');
+
+  // Test restore() and isIgnoredPath
+  const ignored = new Set();
+  const guardedStore = createBackpackStore(() => dir, undefined, {
+    isIgnoredPath: filePath => ignored.has(path.resolve(filePath).toLowerCase()),
+  });
+  const savedItem = guardedStore.load().items[0];
+  const savedPath = path.resolve(guardedStore.file(savedItem)).toLowerCase();
+  ignored.add(savedPath);
+  guardedStore.forget(savedItem.id);
+  assert.equal(guardedStore.load().items.length, 0);
+  ignored.delete(savedPath);
+  assert.equal(guardedStore.restore(savedItem), true);
+  assert.equal(guardedStore.load().items[0].id, savedItem.id);
 });

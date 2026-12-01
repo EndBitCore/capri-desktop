@@ -1,19 +1,28 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, nativeImage, shell, dialog, screen } = require('electron');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const config = require('./config');
+let keyState = require('./win-key-state');
+const RELEASE_GRACE_MS = 5000;
+let releaseGraceMs = RELEASE_GRACE_MS;
+const pendingReleases = new Map();
+const releasingPaths = new Set();
+let dragTestHooks = {};
 const root = () => config.load().backpackRoot || path.join(require('./sibling').root(), 'Capri-chip');
 const legacyRoot = () => path.join(require('./sibling').root(), 'memory', 'backpack');
-const store = require('./backpack-store').createBackpackStore(root, legacyRoot);
+const store = require('./backpack-store').createBackpackStore(root, legacyRoot, {
+  isIgnoredPath: filePath => releasingPaths.has(path.resolve(filePath).toLowerCase()),
+});
 const windowURL = 'capri://app/src/renderer/backpack-window.html';
 const ownURL = /^capri:\/\/app\/src\/renderer\/(?:index|mainframe|backpack-window)\.html(?:[?#]|$)/;
 const windows = new Set();
 let nativeDragActive = false;
 let pendingDrag = null;
 let dragTimeout = null;
+let dragPollTimer = null;
 let sendReaction = () => {};
 let sendToChat = () => {};
 
@@ -226,6 +235,7 @@ async function setRoot(destination) {
   if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
   if (path.resolve(root()).toLowerCase() === path.resolve(destination).toLowerCase()) return root();
   closeWatchers();
+  flushPendingReleases();
   try {
     store.relocate(destination);
     config.save({ backpackRoot: destination });
@@ -235,6 +245,82 @@ async function setRoot(destination) {
     syncWatchers();
   }
   return root();
+}
+
+function finalizeRelease(undoId, attempt = 0) {
+  const release = pendingReleases.get(undoId);
+  if (!release) return;
+  const remaining = [];
+  for (const entry of release.entries) {
+    if (!fs.existsSync(entry.file)) {
+      releasingPaths.delete(entry.key);
+      continue;
+    }
+    try {
+      fs.rmSync(entry.file, { recursive: true, force: true });
+      releasingPaths.delete(entry.key);
+    } catch (error) {
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code) && attempt < 30) {
+        remaining.push(entry);
+      } else {
+        releasingPaths.delete(entry.key);
+      }
+    }
+  }
+  if (remaining.length) {
+    release.entries = remaining;
+    release.timer = setTimeout(() => finalizeRelease(undoId, attempt + 1), 2000);
+    if (typeof release.timer.unref === 'function') release.timer.unref();
+    return;
+  }
+  pendingReleases.delete(undoId);
+}
+
+function scheduleRelease(items, files) {
+  const stateItems = getCachedState().items;
+  const undoId = randomUUID();
+  const entries = [];
+  for (const [index, item] of items.entries()) {
+    const file = files[index];
+    const key = path.resolve(file).toLowerCase();
+    const prevIndex = stateItems.findIndex(entry => entry.id === item.id);
+    releasingPaths.add(key);
+    entries.push({ item: { ...item, _prevIndex: prevIndex >= 0 ? prevIndex : 0 }, file, key });
+    store.forget(item.id);
+  }
+  const timer = setTimeout(() => finalizeRelease(undoId, 0), releaseGraceMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  pendingReleases.set(undoId, { entries, timer });
+  return undoId;
+}
+
+function undoRelease(undoId) {
+  const targetId = undoId || [...pendingReleases.keys()].pop();
+  const release = targetId ? pendingReleases.get(targetId) : null;
+  if (!release) return { ok: false, error: 'Нечего отменять.' };
+  clearTimeout(release.timer);
+  pendingReleases.delete(targetId);
+  for (const entry of release.entries) releasingPaths.delete(entry.key);
+  let restored = 0;
+  const sorted = [...release.entries].sort((a, b) => (a.item._prevIndex || 0) - (b.item._prevIndex || 0));
+  for (const entry of sorted) {
+    if (store.restore(entry.item)) restored += 1;
+  }
+  invalidateCache();
+  changed();
+  if (!restored) return { ok: false, error: 'Файл уже перемещён с диска.' };
+  return { ok: true, count: restored };
+}
+
+function flushPendingReleases() {
+  for (const [undoId, release] of [...pendingReleases.entries()]) {
+    clearTimeout(release.timer);
+    for (const entry of release.entries) {
+      try { fs.rmSync(entry.file, { recursive: true, force: true }); } catch {}
+      releasingPaths.delete(entry.key);
+    }
+    pendingReleases.delete(undoId);
+  }
 }
 
 let busy = false, last = '';
@@ -413,6 +499,9 @@ function register({ react, chat } = {}) {
         changed();
         return { ok: true, alwaysOnTop: next };
       }
+      else if (action === 'undoDrag') {
+        return undoRelease(input?.undoId);
+      }
       else if (action === 'folder') {
         const tabs = getCachedState().tabs;
         const group = tabs.find(tab => tab.id === input?.tabId) || tabs[0];
@@ -562,12 +651,80 @@ function register({ react, chat } = {}) {
       pendingDrag = { sender: event.sender, items, files, onDestroyed: () => finishDrag() };
       nativeDragActive = true;
       event.sender.once('destroyed', pendingDrag.onDestroyed);
+
+      let win = null;
+      try { win = BrowserWindow.fromWebContents(event.sender); } catch {}
+      const winBounds = dragTestHooks.winBounds !== undefined
+        ? dragTestHooks.winBounds
+        : (win && !win.isDestroyed() ? win.getBounds() : null);
+      const getCursor = dragTestHooks.getCursorScreenPoint || (() => screen.getCursorScreenPoint());
+      const now = dragTestHooks.now || Date.now;
+      const startCursor = getCursor();
+      const startedAt = now();
+      keyState.clearLatch();
+
       event.sender.startDrag({ file: files[0], files, icon });
 
       if (pendingDrag?.sender === event.sender) {
         if (process.platform === 'win32') {
-          const anyMoved = files.some(file => !fs.existsSync(file));
-          finishDrag({ effect: anyMoved ? 'move' : 'copy', copy: !anyMoved });
+          let leftWindow = false;
+          let sawEscape = false;
+          let sawRmb = false;
+          let lastCtrl = request?.copy === true;
+          const isInsideWin = pt => Boolean(winBounds
+            && pt.x >= winBounds.x - 4
+            && pt.x <= winBounds.x + winBounds.width + 4
+            && pt.y >= winBounds.y - 4
+            && pt.y <= winBounds.y + winBounds.height + 4);
+
+          const evaluateAndFinish = () => {
+            if (pendingDrag?.sender !== event.sender) return;
+            const mods = keyState.readDragModifiers();
+            const endCursor = getCursor();
+            sawEscape ||= mods.escPressed;
+            sawRmb ||= mods.rmbPressed;
+            const anyGone = files.some(file => !fs.existsSync(file));
+            const insideSelf = isInsideWin(endCursor);
+            const tooShort = !leftWindow
+              && (now() - startedAt < 60)
+              && Math.hypot(endCursor.x - startCursor.x, endCursor.y - startCursor.y) < 12;
+            const wasCopy = request?.copy === true || lastCtrl || mods.ctrlHeld;
+
+            if (anyGone) finishDrag({ effect: 'move', copy: false });
+            else if (sawEscape || sawRmb || insideSelf || tooShort) finishDrag({ effect: 'none', copy: true });
+            else if (wasCopy) finishDrag({ effect: 'copy', copy: true });
+            else finishDrag({ effect: 'move', copy: false });
+          };
+
+          const initialMods = keyState.readDragModifiers();
+          sawEscape ||= initialMods.escPressed;
+          sawRmb ||= initialMods.rmbPressed;
+          if (initialMods.lmbDown) lastCtrl = request?.copy === true || initialMods.ctrlHeld;
+
+          if (initialMods.lmbDown) {
+            dragPollTimer = setInterval(() => {
+              if (pendingDrag?.sender !== event.sender) {
+                clearInterval(dragPollTimer);
+                dragPollTimer = null;
+                return;
+              }
+              const cur = getCursor();
+              if (!isInsideWin(cur)) leftWindow = true;
+              const mods = keyState.readDragModifiers();
+              sawEscape ||= mods.escPressed;
+              sawRmb ||= mods.rmbPressed;
+              if (mods.lmbDown) lastCtrl = request?.copy === true || mods.ctrlHeld;
+              if (!mods.lmbDown || sawEscape || sawRmb || (now() - startedAt > 60000)) {
+                clearInterval(dragPollTimer);
+                dragPollTimer = null;
+                dragTimeout = setTimeout(evaluateAndFinish, dragTestHooks.settleMs ?? 50);
+                if (typeof dragTimeout.unref === 'function') dragTimeout.unref();
+              }
+            }, 25);
+            if (typeof dragPollTimer.unref === 'function') dragPollTimer.unref();
+          } else {
+            evaluateAndFinish();
+          }
         } else {
           dragTimeout = setTimeout(() => finishDrag(files.every(file => !fs.existsSync(file)) ? { effect: 'move' } : {}), 200);
         }
@@ -586,7 +743,10 @@ function register({ react, chat } = {}) {
     if (process.platform !== 'win32' && pendingDrag?.sender === event.sender) finishDrag(result);
   });
 
-  app.on('before-quit', () => closeWatchers());
+  app.on('before-quit', () => {
+    closeWatchers();
+    flushPendingReleases();
+  });
 }
 
 function finishDrag(result = {}) {
@@ -595,30 +755,76 @@ function finishDrag(result = {}) {
   pending.sender.removeListener('destroyed', pending.onDestroyed);
   clearTimeout(dragTimeout);
   dragTimeout = null;
+  clearInterval(dragPollTimer);
+  dragPollTimer = null;
   pendingDrag = null;
   nativeDragActive = false;
   const effect = result?.effect === 'move' || result?.effect === 'copy' ? result.effect : 'none';
   let removed = false;
+  let undoPayload = null;
   try {
-    for (const [index, item] of pending.items.entries()) {
-      const target = pending.files[index];
-      if (!fs.existsSync(target)) {
-        store.forget(item.id);
-        removed = true;
-      } else if (process.platform !== 'win32' && effect !== 'none' && result?.copy !== true) {
-        store.remove(item.id);
-        removed = true;
+    if (effect === 'move' && result?.copy !== true) {
+      if (process.platform === 'win32') {
+        const remainingItems = [];
+        const remainingFiles = [];
+        for (const [index, item] of pending.items.entries()) {
+          const target = pending.files[index];
+          if (!fs.existsSync(target)) {
+            store.forget(item.id);
+            removed = true;
+          } else {
+            remainingItems.push(item);
+            remainingFiles.push(target);
+          }
+        }
+        if (remainingItems.length) {
+          const undoId = scheduleRelease(remainingItems, remainingFiles);
+          removed = true;
+          undoPayload = {
+            undoId,
+            count: remainingItems.length,
+            name: remainingItems[0]?.name || '',
+            ttl: releaseGraceMs,
+          };
+        }
+      } else {
+        for (const [index, item] of pending.items.entries()) {
+          const target = pending.files[index];
+          if (!fs.existsSync(target)) store.forget(item.id);
+          else store.remove(item.id);
+          removed = true;
+        }
       }
-    }
-    if (removed) {
-      invalidateCache();
-      changed();
-      sendReaction('take');
+      if (removed) {
+        invalidateCache();
+        changed();
+        sendReaction('take');
+      }
+    } else {
+      for (const [index, item] of pending.items.entries()) {
+        if (!fs.existsSync(pending.files[index])) {
+          store.forget(item.id);
+          removed = true;
+        }
+      }
+      if (removed) {
+        invalidateCache();
+        changed();
+      }
     }
   } catch (error) {
     if (!pending.sender.isDestroyed()) pending.sender.send('backpack:error', error.message);
   }
-  if (!pending.sender.isDestroyed()) pending.sender.send('backpack:dragDone', effect);
+  if (!pending.sender.isDestroyed()) {
+    if (undoPayload) pending.sender.send('backpack:undoReady', undoPayload);
+    pending.sender.send('backpack:dragDone', effect);
+  }
 }
 
-module.exports = { register, open, toggle, root, setRoot, ownsDrag, finishDrag };
+function setDragTestHooks(hooks = {}) {
+  keyState = hooks.keyState || require('./win-key-state');
+  releaseGraceMs = Number.isFinite(hooks.graceMs) ? hooks.graceMs : RELEASE_GRACE_MS;
+  dragTestHooks = hooks || {};
+}
+
+module.exports = { register, open, toggle, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };

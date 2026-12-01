@@ -62,6 +62,8 @@ let activeFolderId = new URLSearchParams(location.search).get('tab');
 let activeType = 'all';
 let selectedId = null;
 let lastAnchorId = null;
+let lastUndoId = null;
+let lastUndoExpires = 0;
 let readerOpen = false;
 let folderMenuOpen = false;
 let editingFolderId = null;
@@ -917,6 +919,9 @@ document.addEventListener('keydown', async event => {
   } else if ((event.ctrlKey || event.metaKey) && event.code === 'KeyC' && (selectedIds.size || current)) {
     event.preventDefault();
     await performCopy(activeSelectionIds(current?.id));
+  } else if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ' && lastUndoId && Date.now() < lastUndoExpires) {
+    event.preventDefault();
+    await triggerUndo(lastUndoId);
   } else if (event.key === 'F2' && current) {
     event.preventDefault();
     openRename(current);
@@ -1000,16 +1005,46 @@ window.addEventListener('resize', () => {
   if (folderMenuOpen || ctxState || renamingItemId) closePopovers();
 });
 
+async function triggerUndo(undoId) {
+  lastUndoId = null;
+  lastUndoExpires = 0;
+  const res = await runAction('undoDrag', { undoId });
+  if (!res) return;
+  await refresh(undefined, { force: true });
+  showToast(shell, res.count > 1 ? `Возвращено: ${res.count}` : 'Возвращено в рюкзак');
+}
+
 host.onChanged(() => refresh());
 window.addEventListener('focus', () => refresh());
+window.addEventListener('blur', () => { if (!nativeDragging) pointerDownOnCard = false; });
 host.onError(message => showToast(shell, message, true));
-host.onDragDone(() => {
+host.onUndoReady?.(info => {
+  if (!info?.undoId) return;
+  lastUndoId = info.undoId;
+  lastUndoExpires = Date.now() + (info.ttl || 5000);
+  const label = info.count > 1 ? `Вынесено: ${info.count}` : `Вынесено: ${info.name}`;
+  showToast(shell, label, {
+    duration: info.ttl || 5000,
+    actionLabel: 'Отменить',
+    onAction: () => triggerUndo(info.undoId),
+  });
+});
+host.onDragDone(effect => {
   nativeDragging = false;
   pointerDownOnCard = false;
   pendingRefresh = false;
   clearCardDragStyles();
   lastDraggedCard?.classList.remove('is-grabbed');
   lastDraggedCard = null;
+  if (effect === 'move') {
+    for (const id of draggedIds) {
+      selectedIds.delete(id);
+      cutIds.delete(id);
+    }
+    draggedIds.clear();
+    refresh(undefined, { force: true });
+    return;
+  }
   draggedIds.clear();
   refresh();
 });

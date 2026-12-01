@@ -58,16 +58,38 @@ export function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
-export function showToast(shellEl, message, isError = false) {
+export function showToast(shellEl, message, isErrorOrOpts = false) {
+  const opts = typeof isErrorOrOpts === 'object' && isErrorOrOpts !== null
+    ? isErrorOrOpts
+    : { isError: Boolean(isErrorOrOpts) };
+  const isError = Boolean(opts.isError);
+  const duration = Number(opts.duration) || (isError ? 2600 : 1700);
   let toast = shellEl.querySelector('.bp-toast');
   if (!toast) {
     toast = document.createElement('div');
     toast.className = 'bp-toast';
     shellEl.appendChild(toast);
   }
-  toast.textContent = message;
+  toast.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'bp-toast__text';
+  label.textContent = message;
+  toast.appendChild(label);
+  if (opts.actionLabel && typeof opts.onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bp-toast__action';
+    btn.textContent = opts.actionLabel;
+    btn.addEventListener('click', event => {
+      event.stopPropagation();
+      toast.classList.remove('is-visible');
+      clearTimeout(toast._timer);
+      opts.onAction();
+    });
+    toast.appendChild(btn);
+  }
   toast.classList.toggle('is-error', isError);
   toast.classList.add('is-visible');
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => toast.classList.remove('is-visible'), isError ? 2600 : 1700);
+  toast._timer = setTimeout(() => toast.classList.remove('is-visible'), duration);
 }

@@ -18,6 +18,11 @@ export const icons = {
   folderMove: () => '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M3 5h6.5l2 2.5H21v11H3z"/><path d="M10 13h6M13.5 10.5 16 13l-2.5 2.5"/></svg>',
   edit: () => '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" aria-hidden="true"><path d="M15 4l5 5L8 21H3v-5z"/></svg>',
   check: () => '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6"/></svg>',
+  folderOpen: () => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M3 6h6l2 2h10v3H8l-5 8V6Z"/><path d="M3 19l4-8h14l-3 8H3Z"/></svg>',
+  history: () => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.4 5.7"/><path d="M4 5v6h6"/><path d="M12 8v4l2.5 2"/></svg>',
+  pinTop: () => '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 3v8"/><path d="M8 5h8v4l2 3H6l2-3V5Z"/><path d="M12 12v9"/></svg>',
+  scissors: () => '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="6.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="16.5" r="2.5"/><path d="M8.8 9.2 19 18M8.8 14.8 19 6"/></svg>',
+  desktop: () => '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/></svg>',
 };
 
 export function kindIcon(item) {

@@ -377,6 +377,17 @@ button {
   color: var(--c-void);
 }
 
+.bp-icon-btn.is-pinned {
+  background: var(--c-green-tint);
+  color: var(--c-green);
+  box-shadow: inset 0 -2px 0 var(--c-green);
+}
+
+.bp-icon-btn.is-pinned:hover {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
 /* ---------- Kind Badges ---------- */
 .bp-kind-badge {
   display: inline-flex;
@@ -436,9 +447,12 @@ button {
   padding: 12px;
   text-align: center;
   z-index: 20;
-  display: grid;
-  place-items: center;
-  background: rgba(12, 36, 24, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(12, 36, 24, 0.92);
   border: 2px dashed var(--c-green);
   color: var(--c-green);
   font-family: var(--font-display);
@@ -447,6 +461,15 @@ button {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   pointer-events: none;
+}
+
+.bp-dropveil small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: var(--c-paper-2);
 }
 
 .bp-dropveil[hidden] {
@@ -741,6 +764,7 @@ input,
 }
 .ct-card__body img.ct-card__file-icon { width: 40px; height: 40px; }
 .ct-card.is-grabbed { opacity: .42; animation: none; }
+.ct-card.is-cut { opacity: 0.58; outline: 1px dashed var(--c-pink-hot); outline-offset: -2px; }
 .ct-card.is-multi-selected { outline: 2px solid var(--c-green); outline-offset: -2px; }
 .ct-marquee { position: absolute; z-index: 20; pointer-events: none; border: 1px solid var(--c-green); background: rgba(26, 239, 118, .18); }
 .ct-marquee[hidden] { display: none; }
@@ -1190,6 +1214,74 @@ input,
   line-height: 1;
 }
 
+.ct-rename-popover {
+  z-index: 34;
+  gap: 6px;
+  padding: 8px;
+}
+
+.ct-rename-title {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-pink-hot);
+}
+
+.ct-rename-form {
+  padding: 0;
+}
+
+.ct-sel-bar {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 4px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 10px;
+  background: rgba(14, 9, 22, 0.95);
+  border: 1px solid rgba(26, 239, 118, 0.45);
+  box-shadow: inset 3px 0 0 var(--c-green);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  animation: ct-pop 120ms var(--ease-snap) both;
+}
+
+.ct-sel-bar__count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--c-green);
+  white-space: nowrap;
+}
+
+.ct-sel-bar__acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ct-sel-bar__acts .bp-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.ct-sel-bar__acts .bp-btn.is-danger:hover:not(:disabled) {
+  background: var(--c-danger);
+  color: var(--c-void);
+}
+
+.ct-sel-bar__clear {
+  width: 22px;
+  height: 22px;
+}
+
 /* ---------- Resize Handle ---------- */
 .ct-resize-handle {
   position: absolute;
@@ -1229,19 +1321,23 @@ input,
   }
 
   .ct-head {
-    padding-left: 150px;
+    padding-left: 148px;
     gap: 4px;
   }
 
   .ct-folder-stepper {
-    min-width: 82px;
+    min-width: 76px;
     flex: 1 1 0;
     height: 26px;
-    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    grid-template-columns: 18px minmax(0, 1fr) 18px;
+  }
+
+  .ct-head__btns {
+    gap: 3px;
   }
 
   .ct-head__btns .bp-icon-btn {
-    width: 26px;
+    width: 24px;
     height: 24px;
   }
 
@@ -1277,7 +1373,12 @@ input,
 
 @container (max-width: 425px) {
   .ct-head {
-    padding-left: 144px;
+    padding-left: 136px;
+  }
+
+  .ct-head__btns .bp-icon-btn {
+    width: 22px;
+    height: 23px;
   }
 
   .ct-shell .bp-crown-tag {

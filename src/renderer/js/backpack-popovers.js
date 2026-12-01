@@ -108,7 +108,7 @@ function positionContextMenu(shell, ctxMenuEl, ctxState) {
 }
 
 export function renderContextMenu({
-  shell, ctxMenuEl, item, tabs, ctxState, ctxFoldersOpen,
+  shell, ctxMenuEl, item, tabs, ctxState, ctxFoldersOpen, selectedCount = 1,
   onToggleFolders, onMoveToFolder, onAction,
 }) {
   if (!ctxState || !item) {
@@ -118,36 +118,40 @@ export function renderContextMenu({
   }
 
   const itemTabId = item.tabId || tabs[0]?.id;
+  const multi = selectedCount > 1;
+  const suffix = multi ? ` (${selectedCount})` : '';
   ctxMenuEl.hidden = false;
   ctxMenuEl.innerHTML = `
-    ${item.directory ? '' : `<button type="button" class="ct-ctx-item is-primary" data-ctx="take">${icons.send()} В чат</button>`}
-    <button type="button" class="ct-ctx-item" data-ctx="peek">${icons.eye()} Просмотр</button>
-    <button type="button" class="ct-ctx-item" data-ctx="copy">${icons.copy()} Копировать</button>
-    <button type="button" class="ct-ctx-item" data-ctx="open">${icons.link()} Открыть</button>
-    <button type="button" class="ct-ctx-item" data-ctx="reveal">${icons.folder()} Показать в Проводнике</button>
-    <button type="button" class="ct-ctx-item" data-ctx="desktop">${icons.send()} На рабочий стол</button>
-    <button type="button" class="ct-ctx-item" data-ctx="moveToDirectory">${icons.folderMove()} Переместить в папку…</button>
-    <button type="button" class="ct-ctx-item" data-ctx="pin">${icons.pin()} ${item.pinned ? 'Открепить' : 'Закрепить'}</button>
+    ${!multi && !item.directory ? `<button type="button" class="ct-ctx-item is-primary" data-ctx="take">${icons.send()} В чат</button>` : ''}
+    ${multi ? '' : `<button type="button" class="ct-ctx-item" data-ctx="peek">${icons.eye()} Просмотр</button>`}
+    <button type="button" class="ct-ctx-item" data-ctx="cut">${icons.scissors()} Вырезать${suffix}</button>
+    <button type="button" class="ct-ctx-item" data-ctx="copy">${icons.copy()} Копировать${suffix}</button>
+    ${multi ? '' : `<button type="button" class="ct-ctx-item" data-ctx="open">${icons.link()} Открыть</button>`}
+    ${multi ? '' : `<button type="button" class="ct-ctx-item" data-ctx="reveal">${icons.folder()} Показать в Проводнике</button>`}
+    ${multi ? '' : `<button type="button" class="ct-ctx-item" data-ctx="rename">${icons.edit()} Переименовать</button>`}
+    <button type="button" class="ct-ctx-item" data-ctx="desktop">${icons.desktop()} На рабочий стол${suffix}</button>
+    <button type="button" class="ct-ctx-item" data-ctx="moveToDirectory">${icons.folderMove()} Переместить в папку…${suffix}</button>
+    ${multi ? '' : `<button type="button" class="ct-ctx-item" data-ctx="pin">${icons.pin()} ${item.pinned ? 'Открепить' : 'Закрепить'}</button>`}
     <div class="ct-ctx-sep" role="separator"></div>
     <button type="button" class="ct-ctx-item has-sub" data-ctx="toggle-folders" aria-expanded="${ctxFoldersOpen}">
       ${icons.folderMove()}
-      <span>В папку</span>
+      <span>В папку${suffix}</span>
       <span class="ct-ctx-chev">${ctxFoldersOpen ? '▾' : '▸'}</span>
     </button>
     <div class="ct-ctx-sublist" data-ctx="folders" ${ctxFoldersOpen ? '' : 'hidden'}></div>
     <div class="ct-ctx-sep" role="separator"></div>
-    <button type="button" class="ct-ctx-item is-danger" data-ctx="del">${icons.trash()} Удалить</button>
+    <button type="button" class="ct-ctx-item is-danger" data-ctx="del">${icons.trash()} Удалить${suffix}</button>
   `;
 
   const folderBar = ctxMenuEl.querySelector('[data-ctx="folders"]');
   tabs.forEach(f => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `ct-ctx-folder-btn${f.id === itemTabId ? ' is-current' : ''}`;
+    btn.className = `ct-ctx-folder-btn${!multi && f.id === itemTabId ? ' is-current' : ''}`;
     btn.textContent = f.name;
     btn.addEventListener('click', e => {
       e.stopPropagation();
-      onMoveToFolder(item.id, f.id, f.id === itemTabId);
+      onMoveToFolder(item.id, f.id, !multi && f.id === itemTabId);
     });
     folderBar.appendChild(btn);
   });
@@ -157,10 +161,53 @@ export function renderContextMenu({
     onToggleFolders();
   });
 
-  for (const name of ['take', 'peek', 'copy', 'open', 'reveal', 'desktop', 'moveToDirectory', 'pin', 'del']) {
+  for (const name of ['take', 'peek', 'cut', 'copy', 'open', 'reveal', 'rename', 'desktop', 'moveToDirectory', 'pin', 'del']) {
     const btn = ctxMenuEl.querySelector(`[data-ctx="${name}"]`);
     if (btn) btn.addEventListener('click', () => onAction(name, item));
   }
 
   positionContextMenu(shell, ctxMenuEl, ctxState);
+}
+
+export function renderRenamePopover({ shell, renameEl, item, onSave, onCancel }) {
+  if (!item) {
+    renameEl.hidden = true;
+    renameEl.replaceChildren();
+    return;
+  }
+  renameEl.hidden = false;
+  renameEl.innerHTML = `
+    <div class="ct-rename-title">Переименовать</div>
+    <form class="ct-folder-edit ct-rename-form">
+      <input class="ct-inline-input" type="text" maxlength="200" value="${escapeHtml(item.name)}" aria-label="Новое имя">
+      <button type="submit" class="ct-folder-row__act" data-rn="save" title="Сохранить">${icons.check()}</button>
+      <button type="button" class="ct-folder-row__act is-del" data-rn="cancel" title="Отмена">${icons.close()}</button>
+    </form>
+  `;
+  const shellRect = shell.getBoundingClientRect();
+  const width = Math.min(280, Math.max(200, Math.round(shellRect.width - PAD_X * 2)));
+  renameEl.style.width = `${width}px`;
+  renameEl.style.left = `${Math.round((shellRect.width - width) / 2)}px`;
+  renameEl.style.top = `${Math.round(Math.max(PAD_TOP + 6, (shellRect.height - 64) / 2))}px`;
+
+  const form = renameEl.querySelector('form');
+  const inp = renameEl.querySelector('input');
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    onSave(item.id, inp.value);
+  });
+  renameEl.querySelector('[data-rn="cancel"]').addEventListener('click', onCancel);
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  });
+  setTimeout(() => {
+    inp.focus();
+    const dot = !item.directory ? item.name.lastIndexOf('.') : -1;
+    if (dot > 0) inp.setSelectionRange(0, dot);
+    else inp.select();
+  }, 0);
 }

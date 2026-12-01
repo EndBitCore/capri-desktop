@@ -141,3 +141,28 @@ test('Explorer changes in chip folders appear in inventory', t => {
   assert.equal(store.load().items.length, 0);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'moved in');
 });
+
+test('reconciliation ignores staging/system files and rename persists on disk', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-ignore-rename-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'Capri-chip');
+  let store = createBackpackStore(() => dir);
+  const source = path.join(root, 'draft.txt');
+  fs.writeFileSync(source, 'hello rename');
+  const [chip] = store.add({ files: [source] });
+  const tabFolder = path.join(dir, 'Основное');
+  fs.writeFileSync(path.join(tabFolder, 'desktop.ini'), '[ViewState]');
+  fs.writeFileSync(path.join(tabFolder, 'Thumbs.db'), 'thumb');
+  fs.writeFileSync(path.join(tabFolder, '.capri-transfer-temp'), 'staging');
+
+  const loaded = store.load();
+  assert.equal(loaded.items.length, 1);
+
+  const renamed = store.rename(chip.id, 'final.txt');
+  assert.equal(renamed.name, 'final.txt');
+  assert.equal(fs.existsSync(path.join(tabFolder, 'draft.txt')), false);
+  assert.equal(fs.readFileSync(path.join(tabFolder, 'final.txt'), 'utf8'), 'hello rename');
+
+  store = createBackpackStore(() => dir);
+  assert.equal(store.load().items[0].name, 'final.txt');
+});

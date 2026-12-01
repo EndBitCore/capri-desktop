@@ -27,6 +27,7 @@ const DEFAULTS = {
   shortcuts: {},      // custom global shortcuts, by action
   backpackRoot: null,
   backpackDesktopDoubleClick: true,
+  backpackAlwaysOnTop: true,
   apiKeys: {},       // { openai: 'sk-...' }, else the provider's env variable
   customUrl: '',     // the 'custom' provider: any OpenAI-compatible base URL (http://host:port/v1)
   claudeCwd: null,   // the folder Claude Code works in (null: your home folder)

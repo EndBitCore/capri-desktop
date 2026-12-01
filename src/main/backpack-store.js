@@ -7,6 +7,7 @@ const mainTab = { id: 'main', name: 'Основное', folder: 'Основно�
 const media = /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg|ico|tiff?|mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i;
 const reserved = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const invalidName = /[<>:"/\\|?*\p{Cc}]/u;
+const ignoredEntry = /^(?:\.capri-transfer-|desktop\.ini$|thumbs\.db$)/i;
 
 function component(name) {
   if (typeof name !== 'string' || !name || name === '.' || name === '..' || invalidName.test(name) || /[ .]$/.test(name) || reserved.test(name)) {
@@ -124,6 +125,7 @@ function createBackpackStore(dir, legacyDir) {
       if (!fs.existsSync(folder)) continue;
       const known = new Set(present.filter(item => item.tabId === group.id).map(item => item.asset.toLowerCase()));
       for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (ignoredEntry.test(entry.name)) continue;
         if (known.has(entry.name.toLowerCase()) || !entry.isFile() && !entry.isDirectory() && !entry.isSymbolicLink()) continue;
         const source = path.join(folder, entry.name);
         const stat = fs.lstatSync(source);

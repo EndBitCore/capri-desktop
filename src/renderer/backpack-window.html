@@ -30,8 +30,9 @@
         </div>
 
         <div class="ct-head__btns">
-          <button type="button" class="bp-icon-btn" id="ct-open-folder" title="Открыть папку чипа в Проводнике" aria-label="Открыть папку чипа в Проводнике">📂</button>
-          <button type="button" class="bp-icon-btn" id="ct-released" title="Ранее извлечённые файлы" aria-label="Ранее извлечённые файлы">↶</button>
+          <button type="button" class="bp-icon-btn" id="ct-open-folder" title="Открыть папку чипа в Проводнике" aria-label="Открыть папку чипа в Проводнике"></button>
+          <button type="button" class="bp-icon-btn" id="ct-released" title="Ранее извлечённые файлы" aria-label="Ранее извлечённые файлы"></button>
+          <button type="button" class="bp-icon-btn is-pinned" id="ct-pin-top" title="Поверх всех окон" aria-label="Поверх всех окон" aria-pressed="true"></button>
           <button type="button" class="bp-icon-btn" id="ct-add-file" title="Добавить файл в папку (ПКМ — папку)" aria-label="Добавить файл"></button>
           <button type="button" class="bp-icon-btn" id="ct-capture" title="Снять из буфера" aria-label="Снять из буфера"></button>
           <button type="button" class="bp-icon-btn is-close" id="ct-close" title="Закрыть" aria-label="Закрыть"></button>
@@ -54,11 +55,13 @@
         <div class="ct-deck" id="ct-deck" role="listbox" aria-label="Картриджи" tabindex="0"></div>
         <button type="button" class="ct-deck-arrow" id="ct-scroll-right" title="Вправо" aria-label="Вправо"></button>
         <div class="ct-reader" id="ct-reader" hidden aria-label="Просмотр картриджа"></div>
+        <div class="ct-sel-bar" id="ct-sel-bar" hidden aria-label="Действия с выбранными"></div>
       </div>
     </div>
 
     <aside class="ct-popover ct-folder-menu" id="ct-folder-menu" hidden aria-label="Папки"></aside>
     <aside class="ct-popover ct-ctx-menu" id="ct-ctx-menu" hidden aria-label="Действия с чипом"></aside>
+    <aside class="ct-popover ct-rename-popover" id="ct-rename-popover" hidden aria-label="Переименовать"></aside>
 
     <button type="button" class="ct-resize-handle" id="ct-resize-handle" title="Потяните, чтобы изменить размер" aria-label="Изменить размер окна"></button>
   </section>

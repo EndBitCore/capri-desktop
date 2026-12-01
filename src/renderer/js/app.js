@@ -302,7 +302,7 @@ async function boot() {
     if (chipDragged) { chipDragged = false; return; }
     if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
     if (e.ctrlKey) {
-      if (chat.open && chat.mini) panel.hide();
+      if (chat.open && chat.mini) { if (!keepChatOpen()) panel.hide(); }
       else chat.start({ mini: true });
       return;
     }
@@ -354,7 +354,7 @@ async function boot() {
   // the red light has gone up (never during, nothing should cover that)
   capri.onGaze = (when) => {
     const lines = when === 'end' ? brain.t.uplink : brain.t.gaze;
-    if (!panel.visible && Math.random() < (when === 'end' ? 0.6 : 0.4)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
+    if (!panel.visible && Math.random() < (when === 'end' ? 0.15 : 0.1)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
   };
   panel.onChar = (kind) => voice.play('blip', { mood: kind });
   panel.onTalk = (talking) => { if (talking) capri.perform('talk'); capri.restTalking?.(Boolean(talking), 0); };
@@ -408,6 +408,7 @@ async function boot() {
   // her hearing (listen.js): the microphone in her chat, "Hey Capri", and the PC's own sound
   const vc = new Listen({ host, panel, guide, chat, brain });
   chat.vc = vc;
+  const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
   // (v62) every line of hers shown in her panel outside the chat (written beforehand: greetings, reactions, reminders,
   // what she says about your PC…) goes into her chat and is said aloud
   const sayShown = panel.say.bind(panel);
@@ -463,7 +464,7 @@ async function boot() {
   // About to close one of your other AIs' pages, she leaves it.
   capri.onClick = () => {
     if (jealousy.spare()) return;
-    if (panel.visible) panel.hide();
+    if (panel.visible) { if (!keepChatOpen()) panel.hide(); }
     else if (!jealousy.onClick()) {
       brain.status();
       bond.add('click', 1);
@@ -474,7 +475,7 @@ async function boot() {
   // the DOM element that receives the pointer event.
   panel.el.addEventListener('click', (event) => {
     if (chat.open && !event.target.closest('button, input, textarea, select, a, [contenteditable="true"]')
-        && capri.hit(event.clientX, event.clientY)) panel.hide();
+        && capri.hit(event.clientX, event.clientY) && !keepChatOpen()) panel.hide();
   }, true);
 
   // Thrown around (capri.js throwHer): she says how it was. The first time she's shaken (or she
@@ -843,20 +844,21 @@ async function boot() {
     }
   });
 
+  let lastChipReactionAt = -Infinity;
   host.onCommand(async (cmd) => {
     const t = brain.t;
     switch (cmd.name) {
       case 'chipChat': await panel.onBackpackTake?.(cmd.item); break;
       case 'chipReaction': {
+        if (performance.now() - lastChipReactionAt < 12000) break;
+        lastChipReactionAt = performance.now();
         const put = cmd.kind === 'put';
         const ru = brain.lang === 'ru';
-        const line = put ? (ru ? 'Спрятала в рюкзаке.' : 'Stashed it.') : (ru ? 'Эй, не забирай у меня всё!' : 'Hey, leave me something!');
+        const line = put ? (ru ? 'Записала на носитель.' : 'Saved it.') : cmd.kind === 'attach' ? (ru ? 'Добавила в чат.' : 'Added to chat.') : (ru ? 'Перенесла.' : 'Transferred.');
         if (!capri.hidden && !capri.stowed) {
           const at = capri.head();
           if (!reducedMotion.matches) fx.strike(at.x, at.y, { reach: 58, count: 2, life: 220, inward: put, width: .5 });
           if (!panel.visible) panel.say({ kind: 'info', line, hold: 3000 });
-          voice.play('bolt', { soft: true });
-          vc.speaker.say(line, 'joy');
         }
         break;
       }
@@ -877,7 +879,7 @@ async function boot() {
       case 'stop': chat.stop(); vc.dictate(null); break;
       case 'actionBolt':
         if(liveCfg.motion==='reduced' || (liveCfg.motion!=='full' && matchMedia('(prefers-reduced-motion: reduce)').matches))break;
-      case 'convertBolt': { // (v108) a converted file came out there: her lightning strikes the spot
+      case 'quickLaunchBolt': { // quick launch feedback at the pointer
         const at = { x: Number(cmd.x) || 0, y: Number(cmd.y) || 0 };
         if (!capri.hidden && !capri.stowed) { const h = capri.head(); fx.travel({ x: h.x, y: h.top + 20 }, at, { life: 160, reach: 70, sharp: true }); }
         setTimeout(() => {
@@ -925,7 +927,7 @@ async function boot() {
         bond.add(cmd.source || 'chat', cmd.n || 1);
         break;
       case 'cursorClick': { // the desktop click passes through the transparent overlay
-        if (!chat.open || !panel.visible) break;
+        if (!chat.open || !panel.visible || keepChatOpen()) break;
         const r = panel.rect();
         const onPanel = r && cmd.x >= r.left && cmd.x <= r.right && cmd.y >= r.top && cmd.y <= r.bottom;
         if (!onPanel && !panel.backpack?.contains(cmd.x, cmd.y) && !capri.hit(cmd.x, cmd.y)) panel.hide();

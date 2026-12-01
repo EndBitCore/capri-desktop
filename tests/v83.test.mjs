@@ -323,24 +323,3 @@ test('v107: a quick check of plain replies (sense, invented touches, chatbot phr
   assert.match(main, /async function ocrHint\(img\)/);
   assert.match(main, /const invites = /);
 });
-
-test('v108: the converter — what files can become, names that never overwrite, ffmpeg args, the drag watch', () => {
-  const c = require('../src/main/convert.js');
-  assert.deepEqual(c.targetsFor({ mimes: ['image/png'] }).targets.includes('png'), false);
-  assert.equal(c.targetsFor({ mimes: ['image/png'] }).kind, 'image');
-  assert.equal(c.targetsFor({ paths: ['a.mp4', 'b.mkv'] }).kind, 'video');
-  assert.equal(c.targetsFor({ mimes: ['image/png', 'video/mp4'] }).kind, null); // mixed: no wheel of choices
-  assert.equal(c.actionsFor({ mimes: ['image/png'] }).some(a => a.id === 'image-half'), true);
-  assert.equal(c.actionsFor({ mimes: ['audio/wav'] }).some(a => a.id === 'audio-normal'), true);
-  assert.deepEqual(c.actionsFor({ mimes: ['image/png', 'video/mp4'] }).map(a => a.id), ['zip']);
-  assert.equal(c.kindOf('Отчёт.DOCX'), 'doc');
-  assert.ok(c.targetsFor({ paths: ['x.pptx'] }).targets.includes('pdf'));
-  assert.ok(c.ffArgs('video', 'mp3').includes('-vn'));
-  assert.equal(c.ffArgs('image', 'zzz'), null);
-  assert.equal(typeof c.watchDrags, 'function');
-  const fs = require('node:fs');
-  const main = fs.readFileSync(new URL('../src/main/main.js', import.meta.url), 'utf8');
-  assert.match(main, /dragWatch = convert\.watchDrags\(\{ onDrag: \(pt, key\)/);
-  assert.match(main, /config\.load\(\)\.convertKey/);
-  assert.match(fs.readFileSync(new URL('../src/renderer/js/app.js', import.meta.url), 'utf8'), /case 'convertBolt':/);
-});

@@ -497,7 +497,7 @@ html[data-theme="capri"] .radio-frame footer#status {
 }
 
 /* --------------------------------------------------------------------------
-   3. Converter Wheel — Sharp Polygonal Shards (wheel.html)
+   3. Quick Radial Menu — Sharp Polygonal Shards (wheel.html)
    -------------------------------------------------------------------------- */
 html[data-theme="capri"] .stage {
   background: transparent !important;
@@ -827,52 +827,4 @@ html[data-theme="capri"] .dlframe button.primary {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
   font-weight: 700 !important;
-}
-
-/* --------------------------------------------------------------------------
-   7. Image Crop Tool (crop.html)
-   -------------------------------------------------------------------------- */
-html[data-theme="capri"] body:has(#selection) {
-  background: var(--c-void) !important;
-  color: var(--c-paper) !important;
-  font-family: var(--font-ui) !important;
-}
-
-html[data-theme="capri"] body:has(#selection) header {
-  background: var(--c-pink) !important;
-  border-bottom: 0 !important;
-  color: var(--c-void) !important;
-  font-family: var(--font-display) !important;
-}
-
-html[data-theme="capri"] body:has(#selection) #selection {
-  border: 3px solid var(--c-green) !important;
-  box-shadow: 0 0 0 9999px rgba(7, 5, 11, 0.68) !important;
-}
-
-html[data-theme="capri"] body:has(#selection) footer {
-  background: var(--c-ink) !important;
-  border-top: 0 !important;
-}
-
-html[data-theme="capri"] body:has(#selection) button {
-  border: 0 !important;
-  border-radius: 0 !important;
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
-  background: var(--c-slab-hi) !important;
-  color: var(--c-paper) !important;
-  font-family: var(--font-display) !important;
-  font-weight: 700 !important;
-  text-transform: uppercase;
-}
-
-html[data-theme="capri"] body:has(#selection) button:hover,
-html[data-theme="capri"] body:has(#selection) button.active {
-  background: var(--c-green) !important;
-  color: var(--c-void) !important;
-}
-
-html[data-theme="capri"] body:has(#selection) #save {
-  background: var(--c-pink) !important;
-  color: var(--c-void) !important;
 }

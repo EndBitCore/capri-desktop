@@ -355,6 +355,7 @@ export function textFixAsked(text) {
   // without "выделенный" it has to be a short command about a text ("исправь ошибки", "сделай текст короче")
   if (!SELECTED.test(t) && (t.length > 50 || !ABOUT_TEXT.test(t))) return null;
   const hit = FIX_MODES.find(([, re]) => re.test(t));
+  if (hit?.[0] === 'translate' && !/\b(?:paste|replace)\b|встав|замени/iu.test(t)) return null;
   return hit ? { mode: hit[0] } : null;
 }
 // "найди в интернете …", "поищи в браузере …", "загугли …", "найди … в гугле": the search opened in your browser, for real
@@ -959,7 +960,7 @@ export class Chat {
     // (v82) what came in live isn't always what she ends on (a tool round, a retry): what she already said aloud
     // isn't said twice, and she carries on from where the final answer picks it up
     if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
-    this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel }); // the rest of it, said (Claude Code's comes in one piece)
+    this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel, language: res.translationLang }); // the rest of it, said (Claude Code's comes in one piece)
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
     if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);

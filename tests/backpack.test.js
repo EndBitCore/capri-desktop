@@ -47,6 +47,20 @@ test('chips survive restart, source deletion and index corruption; removal prese
   assert.throws(() => store.add({ text: ' ' }), /Буфер пуст/);
 });
 
+test('missing files disappear from inventory and stay gone after restart', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-backpack-missing-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'Capri-chip');
+  const store = createBackpackStore(() => dir);
+  const source = path.join(root, 'picture.jpg');
+  fs.writeFileSync(source, 'picture');
+  const [item] = store.add({ files: [source] });
+  fs.unlinkSync(store.file(item));
+  assert.equal(store.load().items.some(entry => entry.id === item.id), false);
+  assert.equal(createBackpackStore(() => dir).load().items.some(entry => entry.id === item.id), false);
+  assert.equal(fs.readFileSync(source, 'utf8'), 'picture');
+});
+
 test('managed collections transfer folders and files, keep requested copies and migrate the old inventory', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-collections-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -107,4 +121,23 @@ test('togglePin persists and deleteTab transfers items safely while guarding the
   assert.equal(fs.readFileSync(store.file(moved), 'utf8'), 'Закреплённая заметка');
   assert.equal(fs.existsSync(path.join(dir, 'Работа')), false);
   assert.throws(() => store.deleteTab('main'), /последнюю/);
+});
+
+test('Explorer changes in chip folders appear in inventory', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-explorer-sync-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = createBackpackStore(() => path.join(root, 'Capri-chip'));
+  const work = store.createTab('Работа');
+  const folder = path.join(root, 'Capri-chip', work.folder);
+  const outside = path.join(root, 'outside.txt');
+  fs.writeFileSync(outside, 'moved in');
+  fs.renameSync(outside, path.join(folder, 'outside.txt'));
+  const [item] = store.load().items;
+  assert.equal(item.name, 'outside.txt');
+  assert.equal(item.tabId, work.id);
+  assert.equal(fs.existsSync(outside), false);
+  assert.equal(store.load().items.length, 1);
+  fs.renameSync(store.file(item), outside);
+  assert.equal(store.load().items.length, 0);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'moved in');
 });

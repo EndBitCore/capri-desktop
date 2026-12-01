@@ -38,7 +38,7 @@ export function createBackpackDrawer(panel, host) {
   }
   root.addEventListener('pointerdown', event => event.stopPropagation());
   root.addEventListener('click', event => event.stopPropagation());
-  let items = [], filter = 'all', reorderedChip = null;
+  let items = [], filter = 'all', reorderedChip = null, lastDraggedCard = null;
   const say = message => { status.textContent = message; };
   const button = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => Promise.resolve().then(fn).catch(error => say(error.message)); return b; };
   function updateScrollRail() {
@@ -88,7 +88,7 @@ export function createBackpackDrawer(panel, host) {
       head.append(grip, more, del); card.append(head);
       const meta = document.createElement('small'); meta.textContent = `${{ text: 'ТЕКСТ / КОД', link: 'ССЫЛКА', media: 'МЕДИА', file: 'ФАЙЛ' }[item.kind]} · ${new Date(item.created).toLocaleDateString('ru')}`; card.append(meta);
       if (item.text) { const preview = document.createElement('p'); preview.textContent = item.text; card.append(preview); }
-      else if (item.kind === 'media') host.backpackMediaPreview(item.id).then(url => { if (!url || !card.isConnected) return; const image = document.createElement('img'); image.className = 'backpack-shard__portrait'; image.src = url; image.alt = item.name; head.after(image); }).catch(() => {});
+      else if (item.kind === 'media' || item.kind === 'file') host.backpackMediaPreview(item.id).then(url => { if (!url || !card.isConnected) return; const image = document.createElement('img'); image.className = `backpack-shard__portrait${item.kind === 'file' ? ' is-file-icon' : ''}`; image.src = url; image.alt = item.name; head.after(image); }).catch(() => {});
       const tag = document.createElement('input'); tag.className = 'backpack-shard__tag'; tag.value = item.tags.join(', '); tag.placeholder = '#теги'; tag.setAttribute('aria-label', `Теги ${title.textContent}`);
       tag.onchange = () => act('tags', { id: item.id, tags: tag.value }).then(refresh).catch(error => say(error.message)); card.append(tag);
       const actions = document.createElement('div'); actions.className = 'backpack-shard__actions';
@@ -99,7 +99,7 @@ export function createBackpackDrawer(panel, host) {
         if (event.target.closest('button,input')) return event.preventDefault();
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 1200);
-        card.classList.add('dragging');
+        lastDraggedCard = card;
         event.dataTransfer.effectAllowed = 'copyMove';
         event.dataTransfer.setData('application/x-capri-chip', item.id);
         if (item.kind === 'text' || item.kind === 'link') {
@@ -107,10 +107,15 @@ export function createBackpackDrawer(panel, host) {
           if (item.kind === 'link') event.dataTransfer.setData('text/uri-list', item.text.trim());
           // Render a charged copy under the pointer while the original tears free.
           event.dataTransfer.setDragImage(card, 22, 18);
-        } else { event.preventDefault(); host.backpackDrag(item.id); setTimeout(() => card.classList.remove('dragging'), 350); }
+        } else { event.preventDefault(); host.backpackDrag({ ids: [item.id], icon: card.querySelector('img')?.src, copy: event.ctrlKey }); }
+        requestAnimationFrame(() => { if (lastDraggedCard === card) card.classList.add('dragging'); });
       };
       card.ondragend = event => {
         card.classList.remove('dragging');
+        if (item.kind !== 'text' && item.kind !== 'link') {
+          host.backpackFinishDrag?.({ effect: event.dataTransfer?.dropEffect || 'none', copy: event.ctrlKey });
+          return;
+        }
         if (reorderedChip === item.id) { reorderedChip = null; return; }
         if (event.dataTransfer?.dropEffect && event.dataTransfer.dropEffect !== 'none') {
           act('take', { id: item.id }).then(refresh).catch(error => say(error.message));
@@ -143,7 +148,12 @@ export function createBackpackDrawer(panel, host) {
   search.oninput = render;
   root.querySelectorAll('[data-filter]').forEach(tab => tab.onclick = () => { filter = tab.dataset.filter; root.querySelectorAll('[data-filter]').forEach(t => t.setAttribute('aria-pressed', String(t === tab))); render(); });
   host.onBackpackChanged?.(() => { if (!root.hidden) refresh().catch(error => say(error.message)); });
+  window.addEventListener('focus', () => { if (!root.hidden) refresh().catch(error => say(error.message)); });
   host.onBackpackError?.(say);
+  host.onBackpackDragDone?.(effect => {
+    lastDraggedCard?.classList.remove('dragging');
+    lastDraggedCard = null;
+  });
   async function take(item) {
     const result = await act('take', { id: item.id });
     close();

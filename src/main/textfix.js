@@ -89,7 +89,8 @@ async function transform(mode, text, onDelta = () => {}, signal = null) {
   const provider = cfg.provider;
   const model = deps.pickModel(cfg);
   if (provider === 'claude' || !model) throw Object.assign(new Error('nobrain'), { code: 'nobrain' });
-  const to = cyrillic(text) ? 'English' : 'Russian';
+  const target = cfg.translateTo && cfg.translateTo !== 'auto' ? cfg.translateTo : deps.lang();
+  const to = { ru: 'Russian', en: 'English', fr: 'French', de: 'German', es: 'Spanish', ja: 'Japanese', zh: 'Chinese' }[target] || 'Russian';
   const system = `You are a precise text editor. ${MODES[mode].replace('{to}', to)}\n${OUT}`;
   const user = `Text:\n<<<\n${text}\n>>>`;
   let got = '';

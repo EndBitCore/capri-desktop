@@ -21,3 +21,9 @@ test('only an explicit action request enables PC tools', () => {
   assert.equal(attachmentContext('опиши фото'+suffix).analysisOnly,true);
   assert.equal(attachmentContext('привет').analysisOnly,false);
 });
+test('a later selected-text command is not treated as a request about an old attachment', () => {
+  const history = [{ role: 'user', content: 'Посмотри файл' + suffix }];
+  assert.deepEqual(attachmentContext('Исправь ошибки.', history).files, []);
+  assert.equal(attachmentContext('Исправь ошибки.', history).analysisOnly, false);
+  assert.deepEqual(attachmentContext('сделай краткий пересказ', history).files, ['C:\\notes.txt']);
+});

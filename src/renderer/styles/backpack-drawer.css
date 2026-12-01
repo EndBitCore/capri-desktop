@@ -1,5 +1,5 @@
 /* Floating sibling: it never participates in the dialogue's layout. */
-.backpack-drawer.backpack-floating { position: fixed; z-index: 10000; width: min(560px, calc(100vw - 140px)); max-width: calc(100vw - 140px); height: min(310px, 43vh); box-sizing: border-box; margin: 0; pointer-events: auto; font-family: 'Segoe UI', sans-serif; left: auto !important; right: 70px; top: auto !important; bottom: 18px; }
+.backpack-drawer.backpack-floating { position: fixed; z-index: 10000; width: min(560px, calc(100vw - 140px)); max-width: calc(100vw - 140px); height: min(310px, 43vh); box-sizing: border-box; margin: 0; pointer-events: auto; font-family: 'Segoe UI', sans-serif; }
 .backpack-drawer[hidden] { display: none !important; }
 .backpack-drawer { 
   --stash-pink: #ff1970;
@@ -100,9 +100,7 @@ html[data-theme='capri'] .panel .backpack-drawer button { min-width: 0 !importan
 .backpack-shard:hover, .backpack-shard:focus-within { background: #25132b; border-color: var(--stash-pink); box-shadow: -3px 3px 0 var(--stash-purple), inset 0 0 20px #ff197019; }
 .backpack-shard.selected { grid-column: span 2; z-index: 1; border-color: var(--stash-pink); box-shadow: -3px 3px 0 var(--stash-purple); }
 .backpack-shard.dragging { opacity: .68; transform: skewX(-7deg) translateY(-4px); border-color: var(--stash-pink); }
-.backpack-shard.dragging::after { content: ''; position: absolute; top: -8px; right: -5px; width: 19px; height: 43px; background: linear-gradient(155deg, var(--stash-pink) 0 58%, var(--stash-purple) 58%); clip-path: polygon(60% 0, 16% 48%, 47% 48%, 6% 100%, 91% 39%, 60% 39%, 100% 0); pointer-events: none; opacity: .8; animation: shard-lightning 180ms steps(2,end) infinite; }
 @keyframes shard-in { from { opacity: 0; translate: -8px 3px; } to { opacity: 1; translate: 0; } }
-@keyframes shard-lightning { 50% { transform: translate(4px,-4px) scale(.75); opacity: .35; } }
 .backpack-shard__head { display: flex; align-items: center; justify-content: space-between; gap: 3px; min-width: 0; margin-bottom: 4px; }
 .backpack-shard__badge { display: inline-block; max-width: 50px; overflow: hidden; padding: 1px 4px; color: #061014; background: #22d3ee; font: 800 9px/1.2 var(--font-mono, monospace); }
 .backpack-shard[data-kind='link'] .backpack-shard__badge { background: var(--stash-green); }
@@ -111,7 +109,8 @@ html[data-theme='capri'] .panel .backpack-drawer button { min-width: 0 !importan
 .backpack-shard > b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 11px/1.4 var(--font-mono, monospace); }
 .backpack-shard p { min-height: 36px; max-height: 36px; overflow: hidden; margin: 2px 0 3px; color: #d4c3d9; font: 11px/1.3 var(--font-mono, monospace); overflow-wrap: anywhere; }
 .backpack-shard small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a594b0; font: 10px/1.3 var(--font-mono, monospace); }
-.backpack-shard__portrait { display: block; width: 54px; height: 80px; max-width: 100%; margin: 3px auto; object-fit: cover; object-position: center; border: 1px solid #564164; }
+.backpack-shard__portrait { display: block; width: calc(100% - 8px); height: 80px; max-width: 100%; margin: 3px auto; object-fit: contain; object-position: center; border: 1px solid #564164; border-radius: 0; }
+.backpack-shard__portrait.is-file-icon { width: 48px; height: 48px; object-fit: contain; border-radius: 0; }
 .backpack-shard__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .backpack-shard__actions button { padding: 3px 5px; font-size: 9px; }
 .backpack-shard__tag { margin-top: 5px; }
@@ -119,4 +118,6 @@ html[data-theme='capri'] .panel .backpack-drawer button { min-width: 0 !importan
 .backpack-drawer .backpack-drawer__add { min-height: 96px; color: var(--stash-green); background: #0d1c17; border: 1px dashed #196b47; }
 .backpack-drawer .backpack-drawer__add:hover { background: #133b27; border-color: var(--stash-green); box-shadow: 0 0 15px #15ef7630; }
 @media (max-width: 480px) { .backpack-drawer__items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { .backpack-drawer, .backpack-shard, .backpack-shard.dragging::after { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .backpack-drawer, .backpack-shard { animation: none; transition: none; } }
+
+.backpack-shard.dragging { opacity: .42; transform: none; animation: none; }

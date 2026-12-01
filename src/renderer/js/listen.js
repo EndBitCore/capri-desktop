@@ -487,7 +487,7 @@ export class Listen {
     const piece = forVoice(all.slice(at, end)).text;
     this.spokenAt = done ? 0 : end;
     if (done) { this.lastFeel = ''; setTimeout(() => this.readAhead(), 300); } // (v91) the next turn's prompt, read ahead
-    if (piece) this.speaker.say(piece, feel);
+    if (piece) this.speaker.say(piece, feel, { language: meta?.language });
   }
 
   // (v82) a line of hers that isn't an answer in her chat (her comment on your screen, a reaction): said aloud too

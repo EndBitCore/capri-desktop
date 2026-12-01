@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('host', {
   backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
   backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
   backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  backpackFinishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
+  onBackpackDragDone: on('backpack:dragDone'),
   onBackpackChanged: on('backpack:changed'),
   onBackpackError: on('backpack:error'),
   onEnergyPosition: on('capri:energy-position-request'),

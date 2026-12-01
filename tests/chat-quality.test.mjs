@@ -2,7 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
 globalThis.window = globalThis;
-const { Chat, clean, inputLayout, inferredReplyFeeling } = await import('../src/renderer/js/chat.js');
+const { Chat, clean, inputLayout, inferredReplyFeeling, textFixAsked } = await import('../src/renderer/js/chat.js');
+
+test('translation without paste reaches selected-text or screen translation', () => {
+  assert.equal(textFixAsked('переведи текст'), null);
+  assert.equal(textFixAsked('переведи текст на экране'), null);
+  assert.deepEqual(textFixAsked('переведи выделенное и вставь'), { mode: 'translate' });
+});
+
+test('Mainframe text fix follows the selection even after an earlier file attachment', async () => {
+  const chat = Object.create(Chat.prototype);
+  let routed;
+  Object.assign(chat, {
+    open: true, turn: 0, history: [{ role: 'user', content: 'Посмотри файл\n\n(Files: C:\\notes.txt (text))' }],
+    brain: { lang: 'ru', custom: {} }, hands: false,
+    host: { chatRemember() {}, emotionalState: async () => null },
+    panel: { setChatBusy() {}, setSources() {}, setActions() {}, chatTurn() {} },
+    capri: { pulse() {} },
+    sendTextFix: async (fix) => { routed = fix; },
+  });
+  await chat.sendFromOutside('Исправь ошибки.');
+  assert.deepEqual(routed, { mode: 'fix' });
+});
 
 test('a model that omits its feeling tag can change mood without guessing from neutral text', () => {
   assert.equal(inferredReplyFeeling('Ха-ха, это неожиданно.'), 'laugh');

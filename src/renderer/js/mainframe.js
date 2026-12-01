@@ -76,7 +76,7 @@ const T = {
     pause: 'Sentence ends after', pauseList: [[0.5, '0.5 s of quiet (quickest)'], [0.6, '0.6 s'], [0.7, '0.7 s'], [0.9, '0.9 s'], [1.3, '1.3 s (slow speech)']],
     gate: ['Mic threshold', 'sounds under the line are not heard: 0 = she learns the room herself'], gateAuto: 'auto', gateHint: 'Speak at your normal voice: your voice should go well over the line, the room’s noise (a fan, the keyboard, a game) stay under it. The bar is live while this section is open.',
     barge: 'Your voice cuts her off', bargeList: [['clear', 'A clear phrase (not noise or her echo)'], ['any', 'Any sound of speech'], ['off', 'Never: she finishes talking']],
-    speed: 'Response speed and workload', speeds: { fast: ['Low', 'Fast, concise replies'], basic: ['Medium', 'Balanced for most conversations'], heavy: ['High', 'Careful answers to complex questions'], extra: ['Extra', 'Expanded context and answer budget'], max: ['Max', 'Largest context and answer budget'] },
+    speed: 'Response effort', speeds: { fast: ['Low', 'Less reasoning where the model supports it; full context'], basic: ['Medium', 'Balanced for most conversations'], heavy: ['High', 'Careful answers to complex questions'], extra: ['Extra', 'Expanded context and answer budget'], max: ['Max', 'Largest context and answer budget'] },
     clean: ['Clean up the mic', 'Windows’ echo cancelling and noise suppression'], pc: ['Hear my PC', 'videos and calls: she remembers what was said'],
     pcLast: (t) => `Last heard from the PC: “${t}”`,
   },
@@ -135,7 +135,7 @@ const T = {
     pause: 'Конец фразы после', pauseList: [[0.5, '0,5 с тишины (быстрее всего)'], [0.6, '0,6 с'], [0.7, '0,7 с'], [0.9, '0,9 с'], [1.3, '1,3 с (медленная речь)']],
     gate: ['Порог микрофона', 'что тише черты — не слышит; 0 = сама подстраивается под комнату'], gateAuto: 'авто', gateHint: 'Скажите что-нибудь обычным голосом: голос должен уходить заметно выше черты, а шум комнаты (вентилятор, клавиатура, игра) оставаться под ней. Полоска живая, пока открыт этот раздел.',
     barge: 'Ваш голос её перебивает', bargeList: [['clear', 'Чёткая фраза (не шум и не её эхо)'], ['any', 'Любой звук речи'], ['off', 'Никогда: договаривает до конца']],
-    speed: 'Скорость ответа и нагрузка', speeds: { fast: ['Low', 'Быстрые и короткие ответы'], basic: ['Medium', 'Баланс для большинства чатов'], heavy: ['High', 'Внимательно разберёт сложное'], extra: ['Extra', 'Больше контекста и подробностей'], max: ['Max', 'Максимальный бюджет для сложных задач'] },
+    speed: 'Уровень раздумья', speeds: { fast: ['Low', 'Меньше рассуждений, если модель это умеет; контекст сохранён'], basic: ['Medium', 'Баланс для большинства чатов'], heavy: ['High', 'Внимательно разберёт сложное'], extra: ['Extra', 'Больше контекста и подробностей'], max: ['Max', 'Максимальный бюджет для сложных задач'] },
     clean: ['Чистить микрофон', 'подавление эха и шума Windows'], pc: ['Слышать звук ПК', 'видео и звонки: запоминает, что сказали'],
     pcLast: (t) => `Последнее со звука ПК: «${t}»`,
   },
@@ -291,8 +291,8 @@ function renderDevice() {
     $('speed').hidden = false;
     $('speed').replaceChildren(
       fieldWithHint(
-        ru ? 'Скорость и глубина ответа' : 'Response speed & depth',
-        ru ? 'Low — быстрые ответы; High/Max — больше контекста и рассуждений.' : 'Low for fast replies; High/Max for more context and reasoning.',
+        ru ? 'Уровень раздумья' : 'Response effort',
+        ru ? 'Low снижает раздумья только у моделей с поддержкой этой настройки. Контекст не урезается.' : 'Low reduces reasoning only on models that support it. Context stays intact.',
         choice(effortModes.map((v) => [v, t.speeds[v][0]]), s.more.chatEffort || 'basic', (v) => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v })),
       ),
     );
@@ -331,7 +331,7 @@ function showChatEffort(value) {
   $('c-effort-note').textContent = t.speeds[mode][1];
   const profile = s.more.responseProfiles?.[mode];
   const ru = s.lang === 'ru';
-  const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Контекст и лимит ответа' : 'Context and answer budget');
+  const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Без управления раздумьем · контекст и ответ' : 'No reasoning control · context and answer');
   $('c-effort-model').textContent = `${s.model || (ru ? 'Модель не выбрана' : 'No model selected')} · ${effect}`;
   $('c-effort-model').title = profile ? `${ru ? 'Контекст' : 'Context'}: ${profile.context}; ${ru ? 'лимит генерации' : 'generation limit'}: ${profile.maxTokens}` : '';
   for (const [i, segment] of [...document.querySelectorAll('.effort-segments i')].entries()) { segment.style.setProperty('--segment-fill', `${Math.max(0, Math.min(1, Number(value) + 1 - i)) * 100}%`); segment.classList.toggle('current', i === index); }
@@ -586,6 +586,9 @@ function renderWatch() {
   $('watch').replaceChildren(see(), el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.lookNow, onclick: () => act('look') })),
     field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
+    field(ru ? 'Переводить на' : 'Translate to', choice(ru
+      ? [['auto', 'Автоматически (язык Capri)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
+      : [['auto', 'Automatically (Capri language)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
     field(ru ? 'Комментирует экран' : 'Comments on the screen', choice(ru
       ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
       : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
@@ -1054,7 +1057,6 @@ function renderHabits() {
     switchLine(t.toggles.closePages, m.closePages, set('closePages')),
     ...(m.screens > 1 ? [switchLine(t.toggles.follow, m.follow, set('follow'))] : []),
     switchLine(t.toggles.muted, c.muted, (on) => act('toggle', { key: 'muted', on })),
-    switchLine(ru() ? ['Конвертер файлов', 'клавиша для перетаскивания — на вкладке «Клавиши»'] : ['File converter', 'drag key is on the Keys tab'], m.convertWheel !== false, set('convertWheel')),
     field(ru() ? 'Свёрнута в биочип' : 'Folded away', choice(ru() ? [['talk', 'Разговаривает как обычно'], ['quiet', 'Молчит: без голоса и замечаний']] : [['talk', 'Talks as usual'], ['quiet', 'Keeps quiet: no voice, no remarks']], m.stowedTalk || 'talk', set('stowedTalk'))),
     switchLine(t.toggles.startup, m.startup, (on) => act('startup', on)),
     field(t.watches, choice([['', t.watchNone], ...m.assistants.map((a) => [a.id, a.name])], m.assistant, (v) => act('assistant', v))),
@@ -1068,9 +1070,8 @@ function renderKeys() {
   $('h-keys').textContent = t.tabKeys;
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
-    field(ru ? 'Клавиша конвертера' : 'Converter drag key', choice(ru ? [['space', 'Пробел (без «+ копирование»)'], ['ctrl', 'Ctrl (копирование)']] : [['space', 'Space (no copy badge)'], ['ctrl', 'Ctrl (copy badge)']], m.convertKey || 'space', set('convertKey'))),
-    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+Shift+B', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+Shift+B', wheel: 'Control+Shift+Q', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
     ...(m.backpackRoot ? [
@@ -2877,8 +2878,8 @@ function renderChangedPanels() {
     [renderReply, m.answerCheck, m.talkCheck, m.chatMemory, m.memorySteps, m.replyLen],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
     [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
-    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.convertWheel, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
-    [renderKeys, m.quickBinds, m.shortcuts, m.convertKey, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
+    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
+    [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort, m.personality],
     [renderReminders, s.reminders, m.speakReminders],

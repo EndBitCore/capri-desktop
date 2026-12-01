@@ -223,12 +223,15 @@ export class Speaker {
   }
 
   /** Say `text` (feeling `feel`). force: even with her voice turned off (the Mainframe's test button). */
-  say(text, feel = '', { force = false } = {}) {
+  say(text, feel = '', { force = false, language } = {}) {
     clearTimeout(this.fadeTimer);
     this.fadeTimer = null;
     if (!this.on && !force) return;
+    const now = Date.now();
+    if (!force && this.lastSpeech?.text === text && now - this.lastSpeech.at < 5000) return;
+    this.lastSpeech = { text, at: now };
     this.duck(false);
-    for (const piece of pieces(text)) this.queue.push({ text: piece, feel, lang: langOf(piece, this.lang), gen: this.gen });
+    for (const piece of pieces(text)) this.queue.push({ text: piece, feel, lang: langOf(piece, language || this.lang), gen: this.gen });
     this.graph();
     this.tune();
     clearTimeout(this.idleTimer);

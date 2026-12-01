@@ -157,6 +157,13 @@ export class Panel {
       this.el.classList.remove('is-dropping');
       const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
       if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
+      else {
+        const text = e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain');
+        if (text?.trim()) {
+          const result = await window.host.backpackAdd({ text });
+          if (!result.ok) this.say({ kind: 'info', line: result.error, hold: 5000 });
+        }
+      }
     });
     // Drop on Capri herself to store it. The dialogue remains a separate attachment target.
     document.addEventListener('dragover', (e) => {
@@ -734,7 +741,9 @@ export class Panel {
       const name = Object.assign(document.createElement('span'), {textContent:file.name});
       const remove = Object.assign(document.createElement('button'), {type:'button',textContent:'×',title:'Убрать вложение'});
       remove.onclick = event => {event.stopPropagation();this.attachments=this.attachments.filter(f=>f.path!==file.path);this.renderAttachments();};
-      const save = Object.assign(document.createElement('button'), {type:'button',textContent:'◈',title:'Сохранить на чип данных'});
+      const save = Object.assign(document.createElement('button'), {type:'button',className:'panel__attachment-save',title:'В рюкзак'});
+      save.setAttribute('aria-label', `Сохранить ${file.name} в рюкзак`);
+      save.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 20h16"/></svg>';
       save.onclick = async event => {
         event.stopPropagation();
         save.disabled = true;

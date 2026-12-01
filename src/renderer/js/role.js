@@ -60,7 +60,7 @@ export function deliveryRules(custom = {}) {
 
 export function effortRules(mode = 'basic') {
   return ({
-    fast: 'Response mode: fast. Answer directly with the essential details. Avoid unnecessary preambles and extra processing. Still complete the requested work and preserve exact quotations and code.',
+    fast: 'Response mode: fast. Answer directly without unnecessary preambles. Keep the context and detail needed for a correct, complete answer; preserve exact quotations and code.',
     basic: 'Response mode: basic. Balance response time and useful detail. Explain the answer clearly and complete the requested work.',
     heavy: 'Response mode: heavy. Take care with difficult questions, check assumptions, calculations and contradictions before answering. Give enough detail to fully solve the request; simple greetings still need only a short reply. Do not expose private internal reasoning.',
     extra: 'Response mode: extra. Use the expanded context and answer budget for complex tasks. Check edge cases, dependencies and evidence, and provide a complete solution with useful validation. Keep simple answers brief. Do not expose private internal reasoning.',

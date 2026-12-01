@@ -124,6 +124,9 @@ export function renderContextMenu({
     <button type="button" class="ct-ctx-item" data-ctx="peek">${icons.eye()} Просмотр</button>
     <button type="button" class="ct-ctx-item" data-ctx="copy">${icons.copy()} Копировать</button>
     <button type="button" class="ct-ctx-item" data-ctx="open">${icons.link()} Открыть</button>
+    <button type="button" class="ct-ctx-item" data-ctx="reveal">${icons.folder()} Показать в Проводнике</button>
+    <button type="button" class="ct-ctx-item" data-ctx="desktop">${icons.send()} На рабочий стол</button>
+    <button type="button" class="ct-ctx-item" data-ctx="moveToDirectory">${icons.folderMove()} Переместить в папку…</button>
     <button type="button" class="ct-ctx-item" data-ctx="pin">${icons.pin()} ${item.pinned ? 'Открепить' : 'Закрепить'}</button>
     <div class="ct-ctx-sep" role="separator"></div>
     <button type="button" class="ct-ctx-item has-sub" data-ctx="toggle-folders" aria-expanded="${ctxFoldersOpen}">
@@ -154,7 +157,7 @@ export function renderContextMenu({
     onToggleFolders();
   });
 
-  for (const name of ['take', 'peek', 'copy', 'open', 'pin', 'del']) {
+  for (const name of ['take', 'peek', 'copy', 'open', 'reveal', 'desktop', 'moveToDirectory', 'pin', 'del']) {
     const btn = ctxMenuEl.querySelector(`[data-ctx="${name}"]`);
     if (btn) btn.addEventListener('click', () => onAction(name, item));
   }

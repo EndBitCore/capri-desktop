@@ -149,7 +149,7 @@ const quiet = (ms = 10000) => { quietUntil = Math.max(quietUntil, Date.now() + m
 /** In English, for her brain to react to in her own words. */
 function describe(ev) {
   const place = ev.where === 'downloads' ? 'the Downloads folder' : 'the Desktop';
-  const list = ev.files.slice(0, 3).map((f) => `"${f.name}"${f.size ? ` (${f.kind}, ${f.size})` : ` (${f.kind})`}`).join(', ');
+  const list = ev.files.slice(0, 3).map((f) => `"${f.name.length > 28 ? `${f.name.slice(0, 25)}…` : f.name}"${f.size ? ` (${f.kind}, ${f.size})` : ` (${f.kind})`}`).join(', ');
   const more = ev.count > 3 ? ` and ${ev.count - 3} more` : '';
   if (ev.type === 'new') {
     return ev.where === 'downloads'

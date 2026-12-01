@@ -739,6 +739,12 @@ input,
   object-fit: contain;
   pointer-events: none;
 }
+.ct-card__body img.ct-card__file-icon { width: 40px; height: 40px; }
+.ct-card.is-grabbed { opacity: .42; animation: none; }
+.ct-card.is-multi-selected { outline: 2px solid var(--c-green); outline-offset: -2px; }
+.ct-marquee { position: absolute; z-index: 20; pointer-events: none; border: 1px solid var(--c-green); background: rgba(26, 239, 118, .18); }
+.ct-marquee[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .ct-card.is-grabbed { animation: none; } }
 
 .ct-card__snippet {
   margin: 0;

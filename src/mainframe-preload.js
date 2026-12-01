@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('mf', {
   backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
   backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
   backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  backpackFinishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
+  onBackpackDragDone: fn => ipcRenderer.on('backpack:dragDone', (_event, effect) => fn(effect)),
   onBackpackChanged: fn => ipcRenderer.on('backpack:changed', () => fn()),
   onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
   explorerOpen: () => ipcRenderer.invoke('explorer:open'),

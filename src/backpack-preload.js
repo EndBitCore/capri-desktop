@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('chip', {
   action: (name, input) => ipcRenderer.invoke('backpack:action', name, input),
   add: input => ipcRenderer.invoke('backpack:add', input),
   drag: input => ipcRenderer.send('backpack:drag', input),
+  finishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
   pickFiles: () => ipcRenderer.invoke('backpack:pickFiles'),
   pickFolder: () => ipcRenderer.invoke('backpack:pickFiles', true),
   preview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
@@ -16,6 +17,5 @@ contextBridge.exposeInMainWorld('chip', {
   close: () => ipcRenderer.send('backpack:window', 'close'),
   minimize: () => ipcRenderer.send('backpack:window', 'minimize'),
   maximize: () => ipcRenderer.send('backpack:window', 'maximize'),
-  newWindow: () => ipcRenderer.send('backpack:window', 'new'),
   resize: size => ipcRenderer.send('backpack:resize', size),
 });

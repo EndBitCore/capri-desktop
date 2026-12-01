@@ -5,7 +5,6 @@
 
 /* Hide Capri-only DOM nodes when Night City or another theme is active */
 .capri-home-stage,
-.capri-settings-hint,
 .capri-crown__logo,
 .capri-only,
 #home-hands-quick {
@@ -1627,25 +1626,6 @@ html[data-theme="capri"] body.native-settings #settings-h-secondary button.setti
   background: var(--c-green) !important;
   color: var(--c-void) !important;
   border-color: transparent !important;
-}
-
-html[data-theme="capri"] .capri-settings-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 16px;
-  background: var(--c-ink);
-  font-size: 14px;
-  color: var(--c-paper-2);
-}
-
-html[data-theme="capri"] .capri-settings-hint kbd {
-  padding: 2px 6px;
-  background: var(--c-slab);
-  color: var(--c-green);
-  font-family: var(--font-mono);
-  font-weight: 700;
 }
 
 html[data-theme="capri"] body.native-settings .extension-item,

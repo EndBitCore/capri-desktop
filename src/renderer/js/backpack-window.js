@@ -50,7 +50,7 @@ scrollLeftBtn.innerHTML = icons.chevLeft();
 scrollRightBtn.innerHTML = icons.chevRight();
 
 let state = { tabs: [], items: [] };
-let activeFolderId = null;
+let activeFolderId = new URLSearchParams(location.search).get('tab');
 let activeType = 'all';
 let selectedId = null;
 let readerOpen = false;
@@ -59,7 +59,9 @@ let editingFolderId = null;
 let ctxState = null;
 let ctxFoldersOpen = false;
 let nativeDragging = false;
-let dragState = null;
+let lastDraggedCard = null;
+let draggedIds = new Set();
+const selectedIds = new Set();
 let suppressClickUntil = 0;
 let refreshVersion = 0;
 const previews = new Map();
@@ -137,6 +139,7 @@ async function refresh(preferredTabId) {
       || state.tabs[0]?.id || null;
     const ids = new Set(state.items.map(item => item.id));
     for (const id of previews.keys()) if (!ids.has(id)) previews.delete(id);
+    for (const id of selectedIds) if (!ids.has(id)) selectedIds.delete(id);
     render();
   } catch (error) {
     showToast(shell, error.message || String(error), true);
@@ -327,11 +330,15 @@ function drawContextMenu() {
         closePopovers();
         render();
       } else if (name === 'copy') {
-        await runAction('copy', { id: targetItem.id }, 'Скопировано');
+        await runAction('copy', { id: targetItem.id, ids: selectedIds.has(targetItem.id) ? [...selectedIds] : [targetItem.id] }, 'Скопировано');
         closePopovers();
       } else if (name === 'open') {
         await runAction('open', { id: targetItem.id });
         closePopovers();
+      } else if (name === 'reveal' || name === 'desktop' || name === 'moveToDirectory') {
+        await runAction(name, { id: targetItem.id, ids: selectedIds.has(targetItem.id) ? [...selectedIds] : [targetItem.id] });
+        closePopovers();
+        await refresh();
       } else if (name === 'pin') {
         await runAction('pin', { id: targetItem.id });
         closePopovers();
@@ -346,72 +353,62 @@ function drawContextMenu() {
 }
 
 function attachCardDrag(card, item) {
-  card.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
-    dragState = {
-      itemId: item.id,
-      card,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      copy: event.ctrlKey || event.metaKey,
-      active: false,
-    };
+  card.addEventListener('dragstart', event => {
+    if (event.target.closest('button,input')) { event.preventDefault(); return; }
+    suppressClickUntil = performance.now() + 300;
+    lastDraggedCard = card;
+    draggedIds = new Set(selectedIds.has(item.id) ? selectedIds : [item.id]);
+    nativeDragging = true;
+    event.preventDefault();
+    host.drag({ ids: [...draggedIds], icon: card.querySelector('img')?.src, copy: event.ctrlKey });
+    requestAnimationFrame(() => {
+      if (nativeDragging) for (const el of deckEl.querySelectorAll('.ct-card'))
+        if (draggedIds.has(el.dataset.id)) el.classList.add('is-grabbed');
+    });
   });
 }
+document.addEventListener('dragend', event => {
+  if (!nativeDragging) return;
+  host.finishDrag({ effect: event.dataTransfer?.dropEffect || 'none', copy: event.ctrlKey });
+});
+document.addEventListener('keydown', event => {
+  if (nativeDragging && event.key === 'Escape') host.finishDrag({ effect: 'none' });
+});
 
 function clearCardDragStyles() {
   for (const el of deckEl.querySelectorAll('.ct-card')) {
-    el.classList.remove('is-dragging', 'is-drop-before');
+    el.classList.remove('is-dragging', 'is-drop-before', 'is-grabbed');
   }
 }
 
-document.addEventListener('pointermove', event => {
-  if (!dragState || event.pointerId !== dragState.pointerId) return;
-  if (!dragState.active) {
-    if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) <= 6) return;
-    dragState.active = true;
-    suppressClickUntil = performance.now() + 300;
-    dragState.card.classList.add('is-dragging');
-    try { dragState.card.setPointerCapture(dragState.pointerId); } catch {}
-  }
-
-  const rect = shell.getBoundingClientRect();
-  const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
-  if (outside && (event.buttons & 1) === 1) {
-    const { itemId, card, pointerId, copy } = dragState;
-    dragState = null;
-    clearCardDragStyles();
-    try { if (card.hasPointerCapture(pointerId)) card.releasePointerCapture(pointerId); } catch {}
-    nativeDragging = true;
-    card.classList.add('is-dragging');
-    host.drag({ ids: [itemId], copy: copy || event.ctrlKey || event.metaKey });
-    return;
-  }
-
-  for (const el of deckEl.querySelectorAll('.ct-card.is-drop-before')) el.classList.remove('is-drop-before');
-  const over = document.elementFromPoint(event.clientX, event.clientY)?.closest('.ct-card');
-  if (over && over.dataset.id !== dragState.itemId) over.classList.add('is-drop-before');
+const marquee = document.createElement('div');
+marquee.className = 'ct-marquee';
+marquee.hidden = true;
+deckEl.parentElement.append(marquee);
+deckEl.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || event.target.closest('.ct-card')) return;
+  const start = { x: event.clientX, y: event.clientY };
+  const prior = event.ctrlKey || event.metaKey ? new Set(selectedIds) : new Set();
+  deckEl.setPointerCapture(event.pointerId);
+  marquee.hidden = false;
+  const move = current => {
+    const box = deckEl.parentElement.getBoundingClientRect();
+    const left = Math.min(start.x, current.clientX), top = Math.min(start.y, current.clientY);
+    const right = Math.max(start.x, current.clientX), bottom = Math.max(start.y, current.clientY);
+    Object.assign(marquee.style, { left: `${left - box.left}px`, top: `${top - box.top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+    selectedIds.clear();
+    for (const id of prior) selectedIds.add(id);
+    for (const card of deckEl.querySelectorAll('.ct-card')) {
+      const r = card.getBoundingClientRect();
+      if (r.left < right && r.right > left && r.top < bottom && r.bottom > top) selectedIds.add(card.dataset.id);
+      card.classList.toggle('is-multi-selected', selectedIds.has(card.dataset.id));
+    }
+  };
+  const done = () => { marquee.hidden = true; deckEl.removeEventListener('pointermove', move); deckEl.removeEventListener('pointerup', done); deckEl.removeEventListener('pointercancel', done); };
+  deckEl.addEventListener('pointermove', move);
+  deckEl.addEventListener('pointerup', done);
+  deckEl.addEventListener('pointercancel', done);
 });
-
-async function finishCardDrag(event) {
-  if (!dragState || event.pointerId !== dragState.pointerId) return;
-  const current = dragState;
-  dragState = null;
-  if (!current.active) return;
-  try { if (current.card.hasPointerCapture(current.pointerId)) current.card.releasePointerCapture(current.pointerId); } catch {}
-  const over = event.type === 'pointerup'
-    ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.ct-card')
-    : null;
-  clearCardDragStyles();
-  if (over && over.dataset.id && over.dataset.id !== current.itemId) {
-    await runAction('move', { id: current.itemId, before: over.dataset.id });
-    await refresh();
-  }
-}
-
-document.addEventListener('pointerup', finishCardDrag);
-document.addEventListener('pointercancel', finishCardDrag);
 
 function render() {
   renderFolderStepper();
@@ -451,7 +448,8 @@ function render() {
   const fragment = document.createDocumentFragment();
   visible.forEach(item => {
     const card = document.createElement('article');
-    card.className = `ct-card${item.id === selectedId ? ' is-active' : ''}`;
+    card.className = `ct-card${item.id === selectedId ? ' is-active' : ''}${selectedIds.has(item.id) ? ' is-multi-selected' : ''}`;
+    card.draggable = true;
     card.dataset.id = item.id;
     card.dataset.kind = item.kind;
     card.setAttribute('role', 'option');
@@ -472,25 +470,33 @@ function render() {
       <div class="ct-card__name" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
     `;
 
-    if (item.kind === 'media') {
+    if (item.kind === 'media' || item.kind === 'file') {
       const bodyEl = card.querySelector('.ct-card__body');
       getPreview(item.id).then(url => {
         if (!url || !bodyEl.isConnected) return;
-        bodyEl.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(item.name)}">`;
+        bodyEl.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(item.name)}"${item.kind === 'file' ? ' class="ct-card__file-icon"' : ''}>`;
       });
     }
 
-    card.addEventListener('click', () => {
+    card.addEventListener('click', event => {
       if (performance.now() < suppressClickUntil) return;
+      if (event.detail > 1) return;
+      if (event.ctrlKey || event.metaKey) {
+        if (selectedIds.has(item.id)) selectedIds.delete(item.id); else selectedIds.add(item.id);
+        card.classList.toggle('is-multi-selected', selectedIds.has(item.id));
+        return;
+      }
+      selectedIds.clear();
+      for (const sibling of deckEl.querySelectorAll('.ct-card.is-multi-selected')) sibling.classList.remove('is-multi-selected');
       selectedId = item.id;
-      render();
-      scroller.ensureCardVisible(deckEl.querySelector(`.ct-card[data-id="${CSS.escape(item.id)}"]`));
+      for (const sibling of deckEl.querySelectorAll('.ct-card.is-active')) {
+        sibling.classList.remove('is-active'); sibling.setAttribute('aria-selected', 'false');
+      }
+      card.classList.add('is-active'); card.setAttribute('aria-selected', 'true');
+      renderReader(item);
+      scroller.ensureCardVisible(card);
     });
-    card.addEventListener('dblclick', () => {
-      selectedId = item.id;
-      readerOpen = true;
-      render();
-    });
+    card.addEventListener('dblclick', () => runAction('open', { id: item.id }));
     card.addEventListener('contextmenu', event => {
       event.preventDefault();
       event.stopPropagation();
@@ -551,7 +557,12 @@ addFileBtn.addEventListener('contextmenu', async event => {
 captureBtn.addEventListener('click', async () => {
   if (await runAction('capture', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh();
 });
-closeBtn.addEventListener('click', () => host.close());
+closeBtn.addEventListener('click', () => {
+  const animation = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
+  animation.finished.finally(() => host.close());
+});
+document.getElementById('ct-open-folder').addEventListener('click', () => runAction('folder', { tabId: activeFolderId }));
+document.getElementById('ct-released').addEventListener('click', () => runAction('released'));
 
 searchEl.addEventListener('input', () => {
   searchClearEl.hidden = !searchEl.value;
@@ -714,10 +725,15 @@ window.addEventListener('resize', () => {
 });
 
 host.onChanged(() => refresh());
+window.addEventListener('focus', () => refresh());
 host.onError(message => showToast(shell, message, true));
-host.onDragDone(() => {
+host.onDragDone(effect => {
   nativeDragging = false;
   clearCardDragStyles();
+  lastDraggedCard?.classList.remove('is-grabbed');
+  lastDraggedCard = null;
+  draggedIds.clear();
+  refresh();
 });
 
 refresh();

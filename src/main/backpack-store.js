@@ -112,8 +112,32 @@ function createBackpackStore(dir, legacyDir) {
       }
       migratedRoot = root;
     }
+    // The folders are the storage. Reconcile Explorer changes with the UI index.
+    const tabs = state?.tabs || [{ ...mainTab }];
+    const items = state?.items || [];
+    const present = items.filter(item => {
+      try { return fs.existsSync(file(item)); } catch { return false; }
+    });
+    let changed = present.length !== items.length;
+    for (const group of tabs) {
+      const folder = path.join(root, component(group.folder));
+      if (!fs.existsSync(folder)) continue;
+      const known = new Set(present.filter(item => item.tabId === group.id).map(item => item.asset.toLowerCase()));
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (known.has(entry.name.toLowerCase()) || !entry.isFile() && !entry.isDirectory() && !entry.isSymbolicLink()) continue;
+        const source = path.join(folder, entry.name);
+        const stat = fs.lstatSync(source);
+        present.push({ id: randomUUID(), name: entry.name, asset: entry.name,
+          kind: entry.isFile() && media.test(entry.name) ? 'media' : 'file',
+          tabId: group.id, folder: group.folder, directory: entry.isDirectory(),
+          source, bytes: entry.isDirectory() ? 0 : stat.size,
+          text: '', tags: [], created: stat.birthtimeMs || Date.now() });
+        changed = true;
+      }
+    }
+    if (changed) state = save({ ...state, tabs, items: present });
     return {
-      watch: true,
+      watch: false,
       ...state,
       tabs: state?.tabs || [{ ...mainTab }],
       items: (state?.items || []).map(item => ({ tabId: mainTab.id, ...item })),

@@ -14,11 +14,11 @@ try {
             $paths = New-Object Collections.Specialized.StringCollection
             $paths.AddRange([string[]] $request.paths)
             $data.SetFileDropList($paths)
-            $preferred = if ($request.copy) { 1 } else { 2 }
-            $data.SetData('Preferred DropEffect', [IO.MemoryStream]::new([BitConverter]::GetBytes([int]$preferred)))
+            $data.SetData('Preferred DropEffect', [IO.MemoryStream]::new([BitConverter]::GetBytes([int]2)))
             $effects = [Windows.Forms.DragDropEffects]::Copy -bor [Windows.Forms.DragDropEffects]::Move
             $result = $form.DoDragDrop($data, $effects)
-            [Console]::WriteLine([string] $result)
+            $copy = [bool]([Windows.Forms.Control]::ModifierKeys -band [Windows.Forms.Keys]::Control)
+            [Console]::WriteLine("$result|$copy")
         } catch { [Console]::WriteLine('Error') }
     }
 } finally {

@@ -164,7 +164,9 @@ export class Speaker {
     if (cfg.voiceSmooth !== false) { this.fx.glitch = 0; this.fx.layer = 0; }
     this.tune();
     this.on = Boolean(cfg.voiceOn) && cfg.muted !== true;
-    const nextLang = ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.lang) ? cfg.lang : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto';
+    const nextLang = cfg.voiceLang === 'auto' ? 'auto'
+      : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.voiceLang) ? cfg.voiceLang
+        : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.lang) ? cfg.lang : 'auto';
     const languageChanged = this.lang !== nextLang;
     this.lang = nextLang;
     if (!this.on || languageChanged) this.stop();

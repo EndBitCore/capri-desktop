@@ -11,6 +11,7 @@ const on = (channel) => (fn) => {
 contextBridge.exposeInMainWorld('host', {
   backpackAdd: input => ipcRenderer.invoke('backpack:add', input),
   openBackpack: () => ipcRenderer.invoke('backpack:openWindow'),
+  toggleBackpack: () => ipcRenderer.invoke('backpack:toggle'),
   backpackState: () => ipcRenderer.invoke('backpack:state'),
   backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
   backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),

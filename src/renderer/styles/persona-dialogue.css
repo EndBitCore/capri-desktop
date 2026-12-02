@@ -148,18 +148,17 @@ html[data-theme='capri'] .panel button:focus-visible { outline: 2px solid var(--
 html[data-theme='capri'] .panel.is-chat.is-mini .panel__plate { padding: 44px 72px 32px 28px !important; }
 html[data-theme='capri'] .panel.is-chat.is-mini .panel__meta,
 html[data-theme='capri'] .panel.is-chat.is-mini .panel__who { display: none !important; }
-html[data-theme='capri'] .panel.is-entering .panel__frame { animation: capri-dialogue-in 300ms steps(1,end) both !important; }
+html[data-theme='capri'] .panel.is-entering .panel__frame { animation: capri-dialogue-in 220ms ease-out both !important; }
 html[data-theme='capri'] .panel.is-entering .panel__who { animation: persona-name-in 300ms steps(1,end) both; }
 @keyframes persona-name-in { 0%,35% { opacity: 0; transform: translate3d(22px,-12px,0) scale(.3); } 70% { opacity: 1; transform: scale(1.2); } 100% { transform: none; } }
 html[data-theme='capri'] .panel.is-leaving .panel__frame { animation: capri-dialogue-out 140ms ease-in both !important; }
 @keyframes capri-dialogue-in {
-  from { opacity: 0; transform: translate3d(0,5px,0) scale(.22,.65) rotate(-2deg); }
-  30% { opacity: 1; transform: translate3d(-2px,0,0) scale(.58,.88) rotate(1deg); }
-  60% { transform: translate3d(2px,-1px,0) scale(1.025,1.02) rotate(-.5deg); }
-  78% { transform: translate3d(-1px,1px,0) scale(.995,.99); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; clip-path: inset(0 0 72% 0); }
+  68% { opacity: 1; clip-path: inset(0 0 0 0); }
+  78% { clip-path: inset(0 0 2px 0); }
+  to { opacity: 1; clip-path: inset(0); }
 }
-@keyframes capri-dialogue-out { to { opacity: 0; transform: translate3d(5px,4px,0) scale(.97,.94); } }
+@keyframes capri-dialogue-out { to { opacity: 0; clip-path: inset(0 0 12% 0); } }
 html[data-theme='capri'][data-motion='reduced'] .panel .panel__tail { animation: none !important; }
 html[data-theme='capri'][data-motion='reduced'] .panel .panel__frame,
 html[data-theme='capri'][data-motion='reduced'] .panel .panel__frame::before,

@@ -578,6 +578,7 @@ export class Chat {
     this.earlier = []; // each topic keeps its own context
     if (session !== this.startSession) return;
     this.cold = status.warmup && !this.warm;
+    this.localModel = Boolean(status.local);
     this.agent = Boolean(status.agent); // Claude Code answers, as her, and really works in your project
     this.hands = Boolean(status.tools) && !this.agent;
     if (!this.hands) this.listApps();
@@ -954,7 +955,10 @@ export class Chat {
       // too busy, gone even after trying other models, or stuck on this one message (main.js): said
       // plainly, not the server's JSON
       const stuckLine = this.brain.lang === 'ru' ? 'Застряла на этом сообщении — попробуй ещё раз, без файла или с другим.' : 'Got stuck on that message — try again, maybe without the file or with a different one.';
-      const why = res.code === 'busy' ? this.t.swamped : res.code === 'gone' ? this.t.gone : res.code === 'stuck' ? stuckLine : `${this.t.failed} ${res.error}`;
+      const busyLine = this.localModel
+        ? (this.brain.lang === 'ru' ? 'Локальная модель пока не приняла запрос. Попробуй ещё раз через несколько секунд.' : 'The local model could not accept this request yet. Try again in a few seconds.')
+        : this.t.swamped;
+      const why = res.code === 'busy' ? busyLine : res.code === 'gone' ? this.t.gone : res.code === 'stuck' ? stuckLine : `${this.t.failed} ${res.error}`;
       this.panel.stream(why, { done: true });
       this.live(why, { done: true, error: res.code || 'failed' });
       this.panel.setChatBusy(false);

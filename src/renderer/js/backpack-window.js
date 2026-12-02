@@ -19,7 +19,6 @@ const folderNextBtn = folderStepperEl.querySelector('[data-step="next"]');
 const folderValBtn = folderStepperEl.querySelector('.bp-stepper__val');
 const folderPipsEl = folderStepperEl.querySelector('.bp-stepper__pips');
 const openFolderBtn = document.getElementById('ct-open-folder');
-const releasedBtn = document.getElementById('ct-released');
 const pinTopBtn = document.getElementById('ct-pin-top');
 const addFileBtn = document.getElementById('ct-add-file');
 const captureBtn = document.getElementById('ct-capture');
@@ -44,11 +43,24 @@ const scroller = createDeckScroller({
   rightBtn: scrollRightBtn,
   isReaderOpen: () => readerOpen,
 });
+let cardPositions = new Map();
+function animateReflow() {
+  const next = new Map();
+  const reduced = document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const card of deckEl.querySelectorAll('.ct-card')) {
+    const now = { x: card.offsetLeft, y: card.offsetTop };
+    const before = cardPositions.get(card.dataset.id);
+    if (!reduced && before && (before.x !== now.x || before.y !== now.y))
+      card.animate([{ transform: `translate(${before.x - now.x}px, ${before.y - now.y}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    next.set(card.dataset.id, now);
+  }
+  cardPositions = next;
+}
+new ResizeObserver(animateReflow).observe(deckEl);
 
 folderPrevBtn.innerHTML = icons.chevLeft();
 folderNextBtn.innerHTML = icons.chevRight();
 openFolderBtn.innerHTML = icons.folderOpen();
-releasedBtn.innerHTML = icons.history();
 pinTopBtn.innerHTML = icons.pinTop();
 addFileBtn.innerHTML = icons.plus();
 captureBtn.innerHTML = icons.clipboard();
@@ -66,6 +78,7 @@ let lastUndoId = null;
 let lastUndoExpires = 0;
 let readerOpen = false;
 let folderMenuOpen = false;
+let folderTransition = false;
 let editingFolderId = null;
 let ctxState = null;
 let ctxFoldersOpen = false;
@@ -233,6 +246,7 @@ function stepFolder(delta) {
 }
 
 function selectFolder(id) {
+  if (id !== activeFolderId) folderTransition = true;
   activeFolderId = id;
   selectedIds.clear();
   readerOpen = false;
@@ -464,7 +478,7 @@ function drawFolderMenu() {
       const res = await runAction('createTab', { name: clean });
       if (!res?.tab) return;
       closePopovers();
-      await refresh(res.tab.id, { force: true });
+      await refresh(undefined, { force: true });
       showToast(shell, `Папка «${res.tab.name}»`);
     },
   });
@@ -637,7 +651,7 @@ function render() {
     readerOpen = false;
   }
 
-  const prevScroll = deckEl.scrollLeft;
+  const prevScroll = deckEl.scrollLeft, prevTop = deckEl.scrollTop;
   deckEl.replaceChildren();
   if (!visible.length) {
     const empty = document.createElement('div');
@@ -663,7 +677,8 @@ function render() {
   const fragment = document.createDocumentFragment();
   visible.forEach((item, index) => {
     const card = document.createElement('article');
-    card.className = `ct-card${item.id === selectedId ? ' is-active' : ''}${selectedIds.has(item.id) ? ' is-multi-selected' : ''}${cutIds.has(item.id) ? ' is-cut' : ''}`;
+    card.className = `ct-card${folderTransition ? ' is-arriving' : ''}${item.id === selectedId ? ' is-active' : ''}${selectedIds.has(item.id) ? ' is-multi-selected' : ''}${cutIds.has(item.id) ? ' is-cut' : ''}`;
+    if (folderTransition) card.style.setProperty('--arrival-order', Math.min(index, 10));
     card.draggable = true;
     card.dataset.id = item.id;
     card.dataset.kind = item.kind;
@@ -741,7 +756,10 @@ function render() {
     fragment.appendChild(card);
   });
   deckEl.appendChild(fragment);
+  folderTransition = false;
   scroller.restore(prevScroll);
+  deckEl.scrollTop = prevTop;
+  animateReflow();
 
   const current = visible.find(entry => entry.id === selectedId) || visible[0];
   renderReader(current);
@@ -802,7 +820,6 @@ closeBtn.addEventListener('click', () => {
   animation.finished.finally(() => host.close());
 });
 openFolderBtn.addEventListener('click', () => runAction('folder', { tabId: activeFolderId }));
-releasedBtn.addEventListener('click', () => runAction('released'));
 
 searchEl.addEventListener('input', () => {
   searchClearEl.hidden = !searchEl.value;
@@ -937,7 +954,8 @@ document.addEventListener('keydown', async event => {
     await performDelete(activeSelectionIds(current?.id));
   } else if (!inButton && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) && visible.length) {
     const isGrid = getComputedStyle(deckEl).display === 'grid';
-    const step = { ArrowLeft: -(isGrid ? 2 : 1), ArrowRight: isGrid ? 2 : 1, ArrowUp: isGrid ? -1 : 0, ArrowDown: isGrid ? 1 : 0 }[event.key];
+    const columns = isGrid ? getComputedStyle(deckEl).gridTemplateColumns.split(' ').length : 1;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
     if (step === 0) return;
     event.preventDefault();
     const cur = idx < 0 ? 0 : idx;
@@ -1015,6 +1033,16 @@ async function triggerUndo(undoId) {
 }
 
 host.onChanged(() => refresh());
+let lastRightClick = null;
+shell.addEventListener('contextmenu', event => {
+  if (event.target.closest('.ct-card, .ct-popover, button, input')) return;
+  event.preventDefault();
+  const now = performance.now();
+  if (lastRightClick && now - lastRightClick.at < 440 && Math.hypot(event.clientX - lastRightClick.x, event.clientY - lastRightClick.y) < 12) {
+    lastRightClick = null;
+    host.toggle();
+  } else lastRightClick = { at: now, x: event.clientX, y: event.clientY };
+});
 window.addEventListener('focus', () => refresh());
 window.addEventListener('blur', () => { if (!nativeDragging) pointerDownOnCard = false; });
 host.onError(message => showToast(shell, message, true));

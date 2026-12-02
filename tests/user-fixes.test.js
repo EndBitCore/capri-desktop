@@ -31,7 +31,9 @@ test('an explicit interface language prevents Russian input from forcing Russian
 test('voice follows the selected language and clears speech queued in the old language',async()=>{
  const {Speaker,langOf}=await import('../src/renderer/js/tts.js');let stopped=0;
  const speaker={lang:'ru',tune(){},stop(){stopped++;}};
- Speaker.prototype.configure.call(speaker,{voiceOn:true,lang:'en',voiceLang:'ru'});assert.equal(speaker.lang,'en');assert.equal(stopped,1);
- Speaker.prototype.configure.call(speaker,{voiceOn:true,lang:'en'});assert.equal(stopped,1);
+ Speaker.prototype.configure.call(speaker,{voiceOn:true,lang:'en',voiceLang:'ru'});assert.equal(speaker.lang,'ru');assert.equal(stopped,0);
+ Speaker.prototype.configure.call(speaker,{voiceOn:true,lang:'ru',voiceLang:'auto'});assert.equal(speaker.lang,'auto');assert.equal(stopped,1);
+ Speaker.prototype.configure.call(speaker,{voiceOn:true,lang:'en'});assert.equal(speaker.lang,'en');assert.equal(stopped,2);
  for(const lang of ['ru','en','fr','es','pt'])assert.equal(langOf('example',lang),lang);
+ assert.equal(langOf('Привет, Capri!','auto'),'ru');assert.equal(langOf('Hello, Capri!','auto'),'en');
 });

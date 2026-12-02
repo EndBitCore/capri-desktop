@@ -703,7 +703,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
 async function prewarm(id, cfg, { model, messages, tools, signal }) {
   const p = endpoint(id, cfg);
   if (!p.local) return;
-  if (p.kind === 'capri') p.url = await brain.ensure();
+  if (p.kind === 'capri') p.url = await brain.ensure(model);
   if (p.kind === 'ollama') { if (!(await ollama.ensure())) return; p.url = `${ollama.base()}/v1`; }
   const textual = tools?.length && toolless.has(`${p.url}|${model}`);
   const convo = [...messages];

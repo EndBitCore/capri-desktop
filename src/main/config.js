@@ -147,6 +147,10 @@ function load(fresh = false) {
       Object.assign(cache, old);
       try { writeBindings(cache); } catch (err) { console.error('[capri] could not migrate bindings:', err.message); }
     }
+    if (cache.shortcuts?.backpack === 'Control+Alt+Shift+B') {
+      cache.shortcuts = { ...cache.shortcuts, backpack: 'Control+Alt+B' };
+      try { writeBindings(cache); } catch (err) { console.error('[capri] could not update the Data Chip shortcut:', err.message); }
+    }
     if (cache.provider === 'openclaw') cache = { ...cache, provider: 'capri', chatModel: cache.chatModel === 'openclaw' ? null : cache.chatModel };
     // Defaults fill missing keys; preserve explicitly saved content preferences.
     if (!cache.ui6) cache = { ...cache, ui6: true };

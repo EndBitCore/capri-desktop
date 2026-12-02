@@ -43,22 +43,34 @@ public static class CapriDrag {
   }
   public static void Run() {
     bool down = false, armed = false, file = false, tabDown = false; int sx = 0, sy = 0;
-    bool desktopClick = false;
+    int[] mouseKeys = new int[] { 1, 2, 4, 5, 6 };
+    string[] mouseNames = new string[] { "MouseLeft", "MouseRight", "MouseMiddle", "Mouse4", "Mouse5" };
+    bool[] mouseWasDown = new bool[5];
+    bool desktopDown = false, desktopClick = false, desktopDouble = false; int desktopX = 0, desktopY = 0; long desktopPressedAt = 0;
     int clickX = 0, clickY = 0;
     int toleranceX = Math.Max(2, GetSystemMetrics(36) / 2);
     int toleranceY = Math.Max(2, GetSystemMetrics(37) / 2);
     var clock = Stopwatch.StartNew();
     long lastDesktopClick = -GetDoubleClickTime() - 1L;
-    long pressedAt = 0;
     while (true) {
       bool lb = (GetAsyncKeyState(1) & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
       bool tab = (GetAsyncKeyState(0x09) & 0x8000) != 0, shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
       P p; GetCursorPos(out p);
+      for (int i = 0; i < mouseKeys.Length; i++) {
+        short state = GetAsyncKeyState(mouseKeys[i]);
+        bool held = (state & 0x8000) != 0;
+        if (held && !mouseWasDown[i] || (state & 0x0001) != 0) {
+          var modifiers = new StringBuilder();
+          if (ct) modifiers.Append("Control+");
+          if (GetAsyncKeyState(0x12) < 0) modifiers.Append("Alt+");
+          if (shift) modifiers.Append("Shift+");
+          if ((GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0) modifiers.Append("Super+");
+          Console.Out.WriteLine("mouse " + mouseNames[i] + " " + (modifiers.Length > 0 ? modifiers.ToString(0, modifiers.Length - 1) : "-")); Console.Out.Flush();
+        }
+        mouseWasDown[i] = held;
+      }
       if (lb && !down) {
         down = true; armed = false; file = IsFile(p); sx = p.X; sy = p.Y;
-        desktopClick = !file && !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p);
-        pressedAt = clock.ElapsedMilliseconds;
-        if (!desktopClick) lastDesktopClick = -GetDoubleClickTime() - 1L;
         Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush();
       }
       else if (lb && down && file && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
@@ -66,21 +78,27 @@ public static class CapriDrag {
         down = false;
         if (armed) { Console.Out.WriteLine("up " + p.X + " " + p.Y); Console.Out.Flush(); }
         armed = false;
+      }
+      if (lb && !desktopDown) {
+        desktopDown = true; desktopX = p.X; desktopY = p.Y; desktopPressedAt = clock.ElapsedMilliseconds;
+        desktopDouble = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p)
+          && desktopPressedAt - lastDesktopClick <= GetDoubleClickTime()
+          && Math.Abs(desktopX - clickX) <= toleranceX && Math.Abs(desktopY - clickY) <= toleranceY;
+        desktopClick = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p);
+      } else if (!lb && desktopDown) {
+        desktopDown = false;
         var maxTime = GetDoubleClickTime();
-        if (desktopClick && Math.Abs(p.X - sx) <= toleranceX && Math.Abs(p.Y - sy) <= toleranceY && clock.ElapsedMilliseconds - pressedAt <= maxTime) {
-          if (pressedAt - lastDesktopClick <= maxTime && Math.Abs(sx - clickX) <= toleranceX && Math.Abs(sy - clickY) <= toleranceY) {
+        if (desktopClick && Math.Abs(p.X - desktopX) <= toleranceX && Math.Abs(p.Y - desktopY) <= toleranceY && clock.ElapsedMilliseconds - desktopPressedAt <= maxTime) {
+          if (desktopDouble) {
             Console.Out.WriteLine("desktop " + p.X + " " + p.Y); Console.Out.Flush();
             lastDesktopClick = -maxTime - 1L;
-          } else {
-            lastDesktopClick = pressedAt; clickX = sx; clickY = sy;
-          }
+          } else { lastDesktopClick = desktopPressedAt; clickX = desktopX; clickY = desktopY; }
         } else lastDesktopClick = -maxTime - 1L;
-        desktopClick = false;
+        desktopClick = false; desktopDouble = false;
       }
-      else if (desktopClick && (Math.Abs(p.X - sx) > toleranceX || Math.Abs(p.Y - sy) > toleranceY)) desktopClick = false;
       if (armed && tab && !tabDown) { Console.Out.WriteLine(shift ? "page 0 0" : "flip 0 0"); Console.Out.Flush(); }
       tabDown = tab;
-      Thread.Sleep(down ? 16 : 40);
+      Thread.Sleep(down || desktopDown ? 16 : 40);
     }
   }
 }
@@ -88,7 +106,7 @@ public static class CapriDrag {
 }
 [CapriDrag]::Run()`;
 
-function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {} }) {
+function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {} }) {
   if (process.platform !== 'win32') return { stop() {} };
   let child = null;
   let stopped = false;
@@ -102,6 +120,8 @@ function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClic
       while ((at = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, at).trim();
         buf = buf.slice(at + 1);
+        const mouse = /^mouse\s+(MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)\s+(-|[\w+]+)$/.exec(line);
+        if (mouse) { onMouseBinding(`${mouse[2] === '-' ? '' : mouse[2] + '+'}${mouse[1]}`); continue; }
         const m = /^(drag|up|flip|page|click|desktop)\s+(-?\d+)\s+(-?\d+)(?:\s+(space|ctrl))?$/.exec(line);
         if (!m) continue;
         const pt = { x: Number(m[2]), y: Number(m[3]) };

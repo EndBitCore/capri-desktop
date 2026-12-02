@@ -359,6 +359,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const entry = tab(state, id);
     const fallback = state.tabs.find(candidate => candidate.id !== entry.id);
     const fallbackDir = path.join(dir(), component(fallback.folder));
+    const sourceDir = path.join(dir(), component(entry.folder));
     fs.mkdirSync(fallbackDir, { recursive: true });
     const transfers = [];
     let movedCount = 0;
@@ -380,17 +381,30 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
         item.folder = fallback.folder;
         movedCount += 1;
       }
+      // Keep externally added files safe while ensuring the deleted folder can be removed.
+      if (fs.existsSync(sourceDir)) for (const name of fs.readdirSync(sourceDir)) {
+        const source = path.join(sourceDir, name);
+        const destination = available(fallbackDir, name, fs.statSync(source).isDirectory());
+        transfers.push({ change: transfer(source, destination), item: null, prev: null });
+      }
       state.tabs = state.tabs.filter(candidate => candidate.id !== entry.id);
       save(state);
     } catch (error) {
       for (const { change, item, prev } of transfers.reverse()) {
-        Object.assign(item, prev);
+        if (item) Object.assign(item, prev);
         try { change?.undo(); } catch { /* Leave files recoverable on disk. */ }
       }
       throw error;
     }
     transfers.forEach(({ change }) => change?.finish());
-    try { fs.rmdirSync(path.join(dir(), component(entry.folder))); } catch { /* Keep directory if non-empty. */ }
+    const removeEmpty = attempts => {
+      try { fs.rmdirSync(sourceDir); }
+      catch (error) {
+        if (error.code === 'ENOENT') return;
+        if (attempts > 0) setTimeout(() => removeEmpty(attempts - 1), 250).unref?.();
+      }
+    };
+    removeEmpty(4);
     return { fallbackTabId: fallback.id, movedCount };
   }
 

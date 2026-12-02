@@ -278,9 +278,20 @@ async function boot() {
     },
   });
   window.addEventListener('beforeunload', stopCursorWatch, { once: true });
+  let chipRightClick = null, chipMenuTimer = null;
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (chip.visible && chip.contains(e.clientX, e.clientY, 0)) host.openMenu();
+    if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
+    const now = performance.now();
+    if (chipRightClick && now - chipRightClick.at < 440 && Math.hypot(e.clientX - chipRightClick.x, e.clientY - chipRightClick.y) < 12) {
+      clearTimeout(chipMenuTimer);
+      chipRightClick = null;
+      host.toggleBackpack();
+      return;
+    }
+    chipRightClick = { at: now, x: e.clientX, y: e.clientY };
+    clearTimeout(chipMenuTimer);
+    chipMenuTimer = setTimeout(() => { chipRightClick = null; host.openMenu(); }, 440);
   });
   // (v55) her biochip in the corner: a click brings her out; Ctrl + click opens her mini chat right by it, and she
   // stays put away (Ctrl + click again: closed)

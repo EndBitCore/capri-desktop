@@ -1071,7 +1071,7 @@ function renderKeys() {
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
     ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+Shift+B', wheel: 'Control+Shift+Q', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
     ...(m.backpackRoot ? [
@@ -1080,7 +1080,7 @@ function renderKeys() {
           el('button', { type: 'button', textContent: ru ? 'Открыть' : 'Open', onclick: () => act('backpackOpenFolder') }),
           el('button', { type: 'button', textContent: ru ? 'Выбрать диск или папку…' : 'Choose drive or folder…', onclick: () => act('backpackPickFolder') }))),
       ...(s.platform === 'win32' ? [switchLine(
-        [ru ? 'Чип данных по двойному щелчку' : 'Double-click to open Data Chip', ru ? 'На свободном месте рабочего стола' : 'On an empty area of the desktop'],
+        [ru ? 'Чип данных по двойному ЛКМ' : 'Double left-click toggles Data Chip', ru ? 'На свободном месте рабочего стола' : 'On an empty area of the desktop'],
         m.backpackDesktopDoubleClick !== false, set('backpackDesktopDoubleClick'),
       )] : []),
     ] : []),
@@ -1117,24 +1117,40 @@ function renderKeys() {
 
 function bindRecorder(current, save, ru, optional = false, resetKey = '') {
   const wrap = el('div', { className: 'bind-recorder' });
-  const button = el('button', { type: 'button', className: 'bind-capture', textContent: current?.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign') });
+  const displayKey = key => String(key || '').replaceAll('Control', 'Ctrl')
+    .replaceAll('MouseLeft', ru ? 'ЛКМ' : 'Mouse Left').replaceAll('MouseRight', ru ? 'ПКМ' : 'Mouse Right')
+    .replaceAll('MouseMiddle', ru ? 'Колесо' : 'Mouse Middle').replaceAll('Mouse4', ru ? 'Боковая 1' : 'Mouse 4').replaceAll('Mouse5', ru ? 'Боковая 2' : 'Mouse 5');
+  const button = el('button', { type: 'button', className: 'bind-capture', textContent: displayKey(current) || (ru ? 'Назначить' : 'Assign') });
   const warning = el('small', { className: 'bind-warning' });
   button.dataset.key = current || '';
   wrap.dataset.key = current || '';
   wrap.append(button, warning);
   let active = false;
-  button.onclick = () => { active = true; button.textContent = ru ? 'НАЖМИТЕ КЛАВИШИ…' : 'PRESS KEYS…'; button.focus(); };
-  button.onblur = () => { if (active) { active = false; button.textContent = (wrap.dataset.key || '').replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign'); } };
+  let suppressClick = false;
+  let warningTimer = null;
+  button.onclick = () => {
+    if (suppressClick) { suppressClick = false; return; }
+    clearTimeout(warningTimer); wrap.classList.remove('bind-error'); warning.textContent = '';
+    active = true; button.textContent = ru ? 'НАЖМИТЕ КЛАВИШУ ИЛИ КНОПКУ МЫШИ…' : 'PRESS A KEY OR MOUSE BUTTON…'; button.focus();
+  };
+  button.onblur = () => { if (active) { active = false; button.textContent = displayKey(wrap.dataset.key) || (ru ? 'Назначить' : 'Assign'); } };
+  button.onmousedown = async e => {
+    if (!active) return;
+    const names = ['MouseLeft', 'MouseMiddle', 'MouseRight', 'Mouse4', 'Mouse5'];
+    const mouse = names[e.button];
+    if (!mouse) return;
+    e.preventDefault(); e.stopPropagation();
+    const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+    suppressClick = e.button === 0;
+    if (suppressClick) setTimeout(() => { suppressClick = false; }, 500);
+    await assign([...mods, mouse].join('+'));
+  };
+  button.oncontextmenu = e => { if (active) e.preventDefault(); };
   button.onkeydown = async (e) => {
     if (!active) return;
     e.preventDefault(); e.stopPropagation();
     if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
-      const result = await save(resetKey);
-      if (result?.ok) {
-        wrap.dataset.key = resetKey; button.dataset.key = resetKey;
-        button.textContent = resetKey.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign');
-        active = false; warning.textContent = ''; button.blur();
-      } else showError(result?.error || (ru ? 'СБРОС НЕДОСТУПЕН' : 'RESET UNAVAILABLE'));
+      await assign(resetKey);
       return;
     }
     if (e.key === 'Backspace' && optional && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
@@ -1146,13 +1162,21 @@ function bindRecorder(current, save, ru, optional = false, resetKey = '') {
     const name = e.code === 'Space' ? 'Space' : e.code === 'Tab' ? 'Tab' : e.code === 'Enter' ? 'Enter' : e.code === 'Escape' ? 'Escape' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ? e.code.slice(5) : ['Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete', 'Backspace'].includes(e.code) ? e.code : '';
     if (!name) return showError(ru ? 'Клавиша не поддерживается' : 'Unsupported key');
     const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
-    if (!mods.length && !/^F\d+$/.test(name)) return showError(ru ? 'Добавьте Ctrl, Alt, Shift или Win' : 'Add Ctrl, Alt, Shift or Win');
     const key = [...mods, name].join('+');
+    await assign(key);
+  };
+  async function assign(key) {
     const result = await save(key);
     if (!result?.ok) return showError(/already used/i.test(result?.error || '') ? (ru ? 'СОЧЕТАНИЕ УЖЕ ЗАНЯТО' : 'KEYS ALREADY IN USE') : (result?.error || (ru ? 'СОЧЕТАНИЕ НЕДОСТУПНО' : 'KEYS UNAVAILABLE')));
-    wrap.dataset.key = key; button.dataset.key = key; button.textContent = key.replaceAll('Control', 'Ctrl'); active = false; warning.textContent = ''; button.blur();
-  };
-  function showError(message) { warning.textContent = `⚠ ${message}`; wrap.classList.remove('bind-error'); void wrap.offsetWidth; wrap.classList.add('bind-error'); setTimeout(() => wrap.classList.remove('bind-error'), 850); }
+    clearTimeout(warningTimer); wrap.classList.remove('bind-error');
+    wrap.dataset.key = key; button.dataset.key = key; button.textContent = displayKey(key); active = false; warning.textContent = ''; button.blur();
+  }
+  function showError(message) {
+    clearTimeout(warningTimer);
+    warning.textContent = `⚠ ${message}`;
+    wrap.classList.add('bind-error');
+    warningTimer = setTimeout(() => wrap.classList.remove('bind-error'), 3400);
+  }
   return wrap;
 }
 

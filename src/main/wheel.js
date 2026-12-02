@@ -9,8 +9,8 @@ let ready = false;
 let pending = null;
 const actions = [
   { id: 'chat', label: 'ЧАТ', sub: 'CAPRI' },
-  { id: 'backpack', label: 'ЧИП ДАННЫХ', sub: 'ФАЙЛЫ' },
-  { id: 'files', label: 'ФАЙЛЫ', sub: 'ОБЗОР' },
+  { id: 'backpack', label: 'ОТКРЫТЬ ЧИП', sub: 'ФАЙЛЫ' },
+  { id: 'files', label: 'ПРОВОДНИК', sub: 'ФАЙЛЫ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
   { id: 'look', label: 'ЭКРАН', sub: 'ВЗГЛЯД' },
   { id: 'dictate', label: 'ДИКТОВКА', sub: 'ТЕКСТ' },
@@ -33,7 +33,10 @@ function show(point) {
   win.setBounds({ x: Math.round(Math.max(area.x, Math.min(point.x - SIZE / 2, area.x + area.width - SIZE))),
     y: Math.round(Math.max(area.y, Math.min(point.y - SIZE / 2, area.y + area.height - SIZE))), width: SIZE, height: SIZE });
   win.show(); win.focus();
-  win.webContents.send('wheel:open', { actions, lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion() });
+  const chipOpen = require('./backpack').visible();
+  win.webContents.send('wheel:open', { actions: actions.map(action => action.id === 'backpack'
+    ? { ...action, label: chipOpen ? 'ЗАКРЫТЬ ЧИП' : 'ОТКРЫТЬ ЧИП' } : action),
+    lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion() });
 }
 function open(point = screen.getCursorScreenPoint()) {
   if (!win || win.isDestroyed()) create();

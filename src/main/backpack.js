@@ -19,6 +19,9 @@ const store = require('./backpack-store').createBackpackStore(root, legacyRoot, 
 const windowURL = 'capri://app/src/renderer/backpack-window.html';
 const ownURL = /^capri:\/\/app\/src\/renderer\/(?:index|mainframe|backpack-window)\.html(?:[?#]|$)/;
 const windows = new Set();
+const fades = new WeakMap();
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
 let nativeDragActive = false;
 let pendingDrag = null;
 let dragTimeout = null;
@@ -141,6 +144,26 @@ const MIN_WIDTH = 380 + WINDOW_PAD;
 const MIN_HEIGHT = 210 + WINDOW_PAD;
 const MAX_WIDTH = 780 + WINDOW_PAD;
 const MAX_HEIGHT = 440 + WINDOW_PAD;
+const MAGNET = 14;
+
+function magnet(bounds, area, neighbors) {
+  const near = (value, positions) => {
+    let best = value, distance = MAGNET + 1;
+    for (const point of positions) if (Math.abs(point - value) < distance) {
+      best = point; distance = Math.abs(point - value);
+    }
+    return best;
+  };
+  const x = [area.x, area.x + area.width - bounds.width];
+  const y = [area.y, area.y + area.height - bounds.height];
+  for (const other of neighbors) {
+    if (Math.min(bounds.y + bounds.height, other.y + other.height) - Math.max(bounds.y, other.y) > 24)
+      x.push(other.x - bounds.width, other.x + other.width);
+    if (Math.min(bounds.x + bounds.width, other.x + other.width) - Math.max(bounds.x, other.x) > 24)
+      y.push(other.y - bounds.height, other.y + other.height);
+  }
+  return { x: near(bounds.x, x), y: near(bounds.y, y) };
+}
 
 function applyAlwaysOnTop(win, enabled) {
   if (!win || win.isDestroyed()) return;
@@ -148,27 +171,63 @@ function applyAlwaysOnTop(win, enabled) {
   else win.setAlwaysOnTop(false);
 }
 
-function open() {
+function showWindow(win) {
+  clearInterval(fades.get(win));
+  if (config.load().motion === 'reduced') { win.setOpacity(1); win.show(); return; }
+  const startOpacity = win.isVisible() ? win.getOpacity() : 0;
+  win.setOpacity(startOpacity);
+  win.show();
+  const start = Date.now();
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) return clearInterval(timer);
+    const progress = Math.min(1, (Date.now() - start) / 190);
+    win.setOpacity(startOpacity + (1 - startOpacity) * (1 - (1 - progress) ** 3));
+    if (progress === 1) clearInterval(timer);
+  }, 16);
+  fades.set(win, timer);
+}
+
+function hideWindow(win) {
+  clearInterval(fades.get(win));
+  if (config.load().motion === 'reduced') { win.hide(); return; }
+  const startOpacity = win.getOpacity();
+  const start = Date.now();
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) return clearInterval(timer);
+    const progress = Math.min(1, (Date.now() - start) / 130);
+    win.setOpacity(startOpacity * (1 - progress) ** 2);
+    if (progress === 1) { clearInterval(timer); win.setOpacity(1); win.hide(); }
+  }, 16);
+  fades.set(win, timer);
+}
+
+function open(tabId) {
+  const tabs = getCachedState().tabs;
+  if (!tabId) {
+    tabId = tabs.find(tab => tab.id === config.load().backpackLastTab)?.id || tabs[0]?.id;
+    if (!tabId) return;
+  }
+  if (!tabs.some(tab => tab.id === tabId)) return;
+  config.save({ backpackLastTab: tabId });
+  const savedWidget = config.load().backpackWidgets?.[tabId];
   const pointer = screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(pointer).workArea;
+  const area = savedWidget && Number.isFinite(savedWidget.x) && Number.isFinite(savedWidget.y)
+    ? screen.getDisplayNearestPoint({ x: savedWidget.x, y: savedWidget.y }).workArea : screen.getDisplayNearestPoint(pointer).workArea;
   const position = (width, height, offset = 0) => {
     const gap = 18;
     const beside = pointer.x + gap + width <= area.x + area.width
       ? pointer.x + gap : pointer.x - width - gap;
     return {
-      x: Math.round(Math.max(area.x, Math.min(area.x + area.width - width, beside + offset))),
-      y: Math.round(Math.max(area.y, Math.min(area.y + area.height - height, pointer.y - height / 2 + offset))),
+      x: Math.round(Math.max(area.x, Math.min(area.x + area.width - width, savedWidget?.x ?? beside + offset))),
+      y: Math.round(Math.max(area.y, Math.min(area.y + area.height - height, savedWidget?.y ?? pointer.y - height / 2 + offset))),
     };
   };
   const alwaysOnTop = config.load().backpackAlwaysOnTop !== false;
-  const existing = [...windows].reverse().find(win => !win.isDestroyed());
+  const existing = [...windows].reverse().find(win => !win.isDestroyed() && win.chipTab === tabId);
   if (existing) {
     if (existing.isMinimized()) existing.restore();
-    const [width, height] = existing.getSize();
-    const { x, y } = position(width, height);
-    existing.setPosition(x, y);
     applyAlwaysOnTop(existing, alwaysOnTop);
-    existing.show();
+    showWindow(existing);
     existing.focus();
     syncWatchers();
     return;
@@ -177,7 +236,7 @@ function open() {
   const maxH = Math.min(MAX_HEIGHT, area.height);
   const minW = Math.min(MIN_WIDTH, maxW);
   const minH = Math.min(MIN_HEIGHT, maxH);
-  const saved = config.load().backpackSize || {};
+  const saved = savedWidget || config.load().backpackSize || {};
   const width = Math.min(Math.max(minW, Number(saved.width) || DEFAULT_WIDTH), maxW);
   const height = Math.min(Math.max(minH, Number(saved.height) || DEFAULT_HEIGHT), maxH);
   const offset = Math.min(windows.size, 5) * 22;
@@ -191,40 +250,65 @@ function open() {
   win.setMenu(null);
   applyAlwaysOnTop(win, alwaysOnTop);
   windows.add(win);
+  win.chipTab = tabId;
   let resizeTimer = null;
-  win.on('resize', () => {
+  const persist = () => {
+    if (win.isDestroyed()) return;
+    const widgets = { ...(config.load().backpackWidgets || {}) };
+    widgets[win.chipTab] = win.getBounds();
+    config.save({ backpackWidgets: widgets });
+  };
+  const saveLater = () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      if (win.isDestroyed()) return;
-      try {
-        const [w, h] = win.getSize();
-        config.save({ backpackSize: { width: w, height: h } });
-      } catch {}
-    }, 250);
-  });
+    resizeTimer = setTimeout(persist, 250);
+  };
+  win.on('resize', saveLater);
+  let snapping = false;
+  const snapMove = () => {
+    if (snapping || win.isDestroyed()) return;
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const neighbors = [...windows].filter(other => other !== win && !other.isDestroyed() && other.isVisible()).map(other => other.getBounds());
+    const at = magnet(bounds, area, neighbors);
+    if (at.x !== bounds.x || at.y !== bounds.y) {
+      snapping = true;
+      win.setPosition(at.x, at.y);
+      snapping = false;
+    }
+    saveLater();
+  };
+  win.on('move', snapMove);
+  win.on('moved', snapMove);
+  win.on('close', persist);
+  win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide(); } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.once('ready-to-show', () => {
-    win.show();
+    persist();
+    showWindow(win);
     syncWatchers();
   });
   win.on('show', syncWatchers);
   win.on('hide', syncWatchers);
+  win.on('focus', () => config.save({ backpackLastTab: win.chipTab }));
   win.on('closed', () => {
     clearTimeout(resizeTimer);
     windows.delete(win);
     syncWatchers();
   });
-  win.loadURL(windowURL).catch(error => {
+  win.loadURL(`${windowURL}?tab=${encodeURIComponent(tabId)}`).catch(error => {
     console.error('[capri] chip window:', error);
     if (!win.isDestroyed()) win.destroy();
   });
 }
 
 function toggle() {
-  const focused = BrowserWindow.getFocusedWindow();
-  if (windows.has(focused)) focused.hide();
+  if (visible()) for (const win of windows) hideWindow(win);
   else open();
+}
+
+function visible() {
+  return [...windows].some(win => !win.isDestroyed() && win.isVisible());
 }
 
 function ownsDrag() {
@@ -387,6 +471,7 @@ function register({ react, chat } = {}) {
     };
   });
   ipcMain.handle('backpack:openWindow', event => { guard(event); open(); });
+  ipcMain.handle('backpack:toggle', event => { guard(event); toggle(); });
   ipcMain.handle('backpack:pickFiles', async (event, folders) => {
     guard(event);
     const properties = folders === true ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'];
@@ -510,17 +595,12 @@ function register({ react, chat } = {}) {
         const error = await shell.openPath(directory);
         if (error) throw Error(error);
       }
-      else if (action === 'released') {
-        const directory = path.join(root(), 'released');
-        await fs.promises.mkdir(directory, { recursive: true });
-        const error = await shell.openPath(directory);
-        if (error) throw Error(error);
-      }
       else if (action === 'watch') { store.setWatch(input); invalidateCache(); last = ''; changed(); }
       else if (action === 'createTab') {
         const tab = store.createTab(input?.name);
         invalidateCache();
         changed();
+        open(tab.id);
         syncWatchers();
         return { ok: true, tab };
       }
@@ -761,62 +841,24 @@ function finishDrag(result = {}) {
   nativeDragActive = false;
   const effect = result?.effect === 'move' || result?.effect === 'copy' ? result.effect : 'none';
   let removed = false;
-  let undoPayload = null;
   try {
-    if (effect === 'move' && result?.copy !== true) {
-      if (process.platform === 'win32') {
-        const remainingItems = [];
-        const remainingFiles = [];
-        for (const [index, item] of pending.items.entries()) {
-          const target = pending.files[index];
-          if (!fs.existsSync(target)) {
-            store.forget(item.id);
-            removed = true;
-          } else {
-            remainingItems.push(item);
-            remainingFiles.push(target);
-          }
-        }
-        if (remainingItems.length) {
-          const undoId = scheduleRelease(remainingItems, remainingFiles);
-          removed = true;
-          undoPayload = {
-            undoId,
-            count: remainingItems.length,
-            name: remainingItems[0]?.name || '',
-            ttl: releaseGraceMs,
-          };
-        }
-      } else {
-        for (const [index, item] of pending.items.entries()) {
-          const target = pending.files[index];
-          if (!fs.existsSync(target)) store.forget(item.id);
-          else store.remove(item.id);
-          removed = true;
-        }
+    for (const [index, item] of pending.items.entries()) {
+      // External drop targets often read files asynchronously. Keep managed sources in place
+      // unless the operating system actually moved the file out of the chip folder.
+      if (!fs.existsSync(pending.files[index])) {
+        store.forget(item.id);
+        removed = true;
       }
-      if (removed) {
-        invalidateCache();
-        changed();
-        sendReaction('take');
-      }
-    } else {
-      for (const [index, item] of pending.items.entries()) {
-        if (!fs.existsSync(pending.files[index])) {
-          store.forget(item.id);
-          removed = true;
-        }
-      }
-      if (removed) {
-        invalidateCache();
-        changed();
-      }
+    }
+    if (removed) {
+      invalidateCache();
+      changed();
+      sendReaction('take');
     }
   } catch (error) {
     if (!pending.sender.isDestroyed()) pending.sender.send('backpack:error', error.message);
   }
   if (!pending.sender.isDestroyed()) {
-    if (undoPayload) pending.sender.send('backpack:undoReady', undoPayload);
     pending.sender.send('backpack:dragDone', effect);
   }
 }
@@ -827,4 +869,4 @@ function setDragTestHooks(hooks = {}) {
   dragTestHooks = hooks || {};
 }
 
-module.exports = { register, open, toggle, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };
+module.exports = { register, open, toggle, visible, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };

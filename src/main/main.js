@@ -1180,24 +1180,19 @@ async function mainframeAct(name, arg) {
     case 'shortcut': {
       const { action, key } = arg || {};
       if (!SHORTCUTS[action] || !validBindKey(key)) throw new Error('invalid shortcut');
-      if (action === 'backpack') {
-        const parts = key.split('+');
-        const modifierCount = parts.length - 1;
-        if (parts.includes('Super') || modifierCount < 2 || parts.slice(0, -1).sort().join('+') === 'Control+Shift' && parts.at(-1) === 'Escape') {
-          throw new Error('Для рюкзака выберите сочетание с двумя модификаторами без клавиши Windows и системных комбинаций.');
-        }
-      }
       const cfg = config.load();
       const before = shortcutKey(cfg, action);
       if (key === before) return null;
       if (Object.keys(SHORTCUTS).some((other) => other !== action && shortcutKey(cfg, other) === key)) throw new Error('shortcut already used');
       if (cfg.quickBinds?.some((bind) => bind.key === key)) throw new Error('shortcut already used');
-      globalShortcut.unregister(before);
-      let ok = false;
-      try { ok = action === 'edit' ? textfix.register(globalShortcut, key) : globalShortcut.register(key, () => shortcutAction(action)); } catch { /* Windows rejected it */ }
+      if (!isMouseBind(before)) globalShortcut.unregister(before);
+      let ok = isMouseBind(key);
+      try { if (!isMouseBind(key)) ok = action === 'edit' ? textfix.register(globalShortcut, key) : globalShortcut.register(key, () => shortcutAction(action)); } catch { /* Windows rejected it */ }
       if (!ok) {
-        if (action === 'edit') textfix.register(globalShortcut, before);
-        else globalShortcut.register(before, () => shortcutAction(action));
+        if (!isMouseBind(before)) {
+          if (action === 'edit') textfix.register(globalShortcut, before);
+          else globalShortcut.register(before, () => shortcutAction(action));
+        }
         throw new Error('shortcut is used by another program');
       }
       return updateConfig({ shortcuts: { ...(cfg.shortcuts || {}), [action]: key } });
@@ -1219,18 +1214,18 @@ async function mainframeAct(name, arg) {
       if (key && Object.keys(SHORTCUTS).some((action) => shortcutKey(cfg, action) === key)) throw new Error('shortcut already used');
       if (key && next.some((bind, i) => i !== slot && bind.key === key)) throw new Error('shortcut already used');
       if (arg.remove === true) {
-        if (next[slot].key) globalShortcut.unregister(next[slot].key);
+        if (next[slot].key && !isMouseBind(next[slot].key)) globalShortcut.unregister(next[slot].key);
         next.splice(slot, 1);
         const saved = updateConfig({ quickBinds: next });
         globalShortcut.unregisterAll();registerShortcuts();return saved;
       }
       const before = next[slot].key;
-      if (before) globalShortcut.unregister(before);
+      if (before && !isMouseBind(before)) globalShortcut.unregister(before);
       next[slot] = { key, type, value: clean };
       let registered = true;
-      if (key) { try { registered = globalShortcut.register(key, () => runQuickBind(slot)); } catch { registered = false; } }
+      if (key && !isMouseBind(key)) { try { registered = globalShortcut.register(key, () => runQuickBind(slot)); } catch { registered = false; } }
       if (!registered) {
-        if (before) globalShortcut.register(before, () => runQuickBind(slot));
+        if (before && !isMouseBind(before)) globalShortcut.register(before, () => runQuickBind(slot));
         throw new Error('shortcut is used by another program');
       }
       return updateConfig({ quickBinds: next });
@@ -1267,7 +1262,6 @@ async function mainframeAct(name, arg) {
 }
 
 function updateConfig(patch) {
-  if ('lang' in patch) patch = { ...patch, voiceLang: resolveLang(patch.lang) };
   if ('earsClean' in patch) patch = { ...patch, micEcho: patch.earsClean !== false };
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
   config.save(patch);
@@ -1292,7 +1286,7 @@ const SHORTCUTS = {
   edit: ['Control+Alt+E', 'Control+Alt+R'],
   mute: ['Control+M'],
   newChat: ['Control+N'],
-  backpack: ['Control+Alt+Shift+B'],
+  backpack: ['Control+Alt+B'],
   wheel: ['Control+Shift+Q'],
 };
 const validBindKey = (key) => {
@@ -1300,9 +1294,9 @@ const validBindKey = (key) => {
   const mods = parts.slice(0, -1);
   const last = parts.at(-1);
   return parts.length <= 5 && new Set(parts).size === parts.length && mods.every((p) => ['Control', 'Alt', 'Shift', 'Super'].includes(p)) &&
-    /^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Escape|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete|Backspace)$/.test(last) &&
-    (mods.length > 0 || /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(last));
+    /^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Escape|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete|Backspace|MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)$/.test(last);
 };
+const isMouseBind = key => /(?:^|\+)(?:MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)$/.test(String(key || ''));
 const shortcutKey = (cfg, action) => validBindKey(cfg.shortcuts?.[action]) ? cfg.shortcuts[action] : SHORTCUTS[action][0];
 function shortcutAction(action) {
   if (action === 'wheel') return wheel.open();
@@ -1324,6 +1318,17 @@ function shortcutAction(action) {
     for (const stop of chats.values()) stop.abort?.();
     computer.stop(); textfix.stop(); sendCommand('stop');
   }
+}
+function runMouseBinding(key) {
+  const cfg = config.load();
+  const action = Object.keys(SHORTCUTS).find(name => shortcutKey(cfg, name) === key);
+  if (action) {
+    if (action === 'edit') textfix.direct().catch(error => console.error('[capri] textfix:', error.message));
+    else shortcutAction(action);
+    return;
+  }
+  const slot = cfg.quickBinds?.findIndex(bind => bind.key === key) ?? -1;
+  if (slot >= 0) runQuickBind(slot);
 }
 async function runQuickBind(slot) {
   const bind = config.load().quickBinds?.[slot];
@@ -1378,12 +1383,13 @@ function registerShortcuts() {
   const cfg = config.load();
   for (const action of Object.keys(SHORTCUTS)) {
     const key = shortcutKey(cfg, action);
+    if (isMouseBind(key)) continue;
     const ok = action === 'edit' ? textfix.register(globalShortcut, key) : globalShortcut.register(key, () => shortcutAction(action));
     if (!ok) console.log(`[capri] shortcut ${key} is taken by another program`);
   }
   for (let i = 0; i < (cfg.quickBinds?.length || 0); i++) {
     const bind = cfg.quickBinds?.[i];
-      if (bind?.key && !Object.keys(SHORTCUTS).some((action) => shortcutKey(cfg, action) === bind.key)) {
+      if (bind?.key && !isMouseBind(bind.key) && !Object.keys(SHORTCUTS).some((action) => shortcutKey(cfg, action) === bind.key)) {
         try { if (!globalShortcut.register(bind.key, () => runQuickBind(i))) console.log(`[capri] quick bind ${bind.key} is taken`); }
         catch { console.log(`[capri] quick bind ${bind.key} is invalid`); }
       }
@@ -4043,8 +4049,8 @@ function main() {
       const bounds = overlay.getBounds();
       sendCommand('cursorClick', { x: point.x - bounds.x, y: point.y - bounds.y });
     }, onDesktopDoubleClick: () => {
-      if (config.load().backpackDesktopDoubleClick !== false) require('./backpack').open();
-    }, onDrag: () => {}, onUp: () => {} });
+      if (config.load().backpackDesktopDoubleClick !== false) require('./backpack').toggle();
+    }, onMouseBinding: runMouseBinding, onDrag: () => {}, onUp: () => {} });
     // The first time she runs with this fix: whatever a short-lived earlier version of this build put in a `models`
 // folder next to her (a problem on its own when that folder was the Desktop) is copied into %LOCALAPPDATA%\Capri,
 // her real spot, same as her native sibling (nothing already there is downloaded again).

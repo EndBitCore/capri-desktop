@@ -107,6 +107,7 @@ let lastWindows = null;
 let chatModels = null; // the provider's models, as last seen (null: not reached)
 let chatError = null;  // why not, when the provider said
 let chatErrorCode = null; // 'nokey' or 'nourl': what her setup should ask for
+let modelsCheckedAt = 0, modelsStamp = '', modelsFlight = null;
 // Ollama's cloud, as last seen: your account ({ name } or { signin }) and the models free with it
 let cloud = { at: 0, account: null, free: [] };
 const chats = new Map(); // id -> AbortController of an answer being streamed
@@ -286,48 +287,122 @@ const MEMORY_STEPS = [10, 20, 30, 40, 60, 80, 100];
 const contextFor = (messages) => (messages <= 30 ? 16384 : messages <= 60 ? 24576 : 32768);
 
 const messageIdentity = m => `${m.t || ''}:${m.role}:${m.content}`;
+let lastProfileMarkdown = '', lastProfilePath = '';
+function syncProfile(state) {
+  const cfg = config.load(), value = input => String(input || '').trim();
+  const notes = (state.personalNotes || []).filter(note => value(note.text))
+    .map(note => `- ${note.subject === 'capri' ? 'О Capri' : 'О пользователе'}: ${value(note.text)}`);
+  const active = (state.threads || []).find(thread => thread.id === (state.activeThread || 'original'));
+  const markdown = [
+    '# Профиль памяти Capri', '',
+    '> Автоматическая копия настроек личности и закреплённых заметок. Источник настроек — config.json; история — memory.sqlite.', '',
+    '## Пользователь',
+    value(cfg.userName) ? `Имя: ${value(cfg.userName)}` : 'Имя пока не задано.',
+    value(cfg.persona) ? `Пожелание пользователя: ${value(cfg.persona)}` : '', '',
+    '## Роль и характер Capri',
+    value(cfg.role) || 'Используется стандартная роль Capri.',
+    value(cfg.character),
+    value(cfg.dialogStyle) ? `Стиль общения: ${value(cfg.dialogStyle)}` : '', '',
+    '## Закреплённые заметки', ...(notes.length ? notes : ['Пока нет заметок.']), '',
+    '## Долгая память', value(active?.summary?.text || state.summary?.text) || 'Резюме разговора пока не создано.', '',
+  ].join('\n');
+  const file = path.join(memory.dir(), 'profile.md');
+  if (markdown === lastProfileMarkdown && file === lastProfilePath) return;
+  const temporary = `${file}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(temporary, markdown, 'utf8');
+    fs.renameSync(temporary, file);
+    lastProfileMarkdown = markdown;
+    lastProfilePath = file;
+  } catch (error) { console.error('[capri] could not update memory profile:', error.message); }
+}
 function localDate(value = Date.now()) {
   const date = new Date(Number(value) || Date.now());
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 function excludedThreads(threads) { return threads.filter(thread => thread.remember === false); }
-function excludedMessages(threads) { return excludedThreads(threads).flatMap(thread => thread.history || []); }
 function rebuildDialogueNotes(state, threads) {
   const manual = (state.personalNotes || []).filter(note => note.source !== 'dialogue');
-  const history = threads.filter(thread => thread.remember !== false).flatMap(thread => (thread.history || []).map(message => ({ ...message, threadId: thread.id })));
-  return require('./personal-notes').learnNotes(manual, history).filter(note => !(state.ignoredNoteKeys || []).includes(`${note.subject}:${note.key}`));
+  const excluded = new Set(excludedThreads(threads).map(thread => thread.id));
+  function* visibleHistory() { for (const message of memory.iterateRecords()) if (!message.memoryExcluded && !excluded.has(message.threadId)) yield message; }
+  return require('./personal-notes').learnNotes(manual, visibleHistory()).filter(note => !(state.ignoredNoteKeys || []).includes(`${note.subject}:${note.key}`));
 }
 function readMemory() {
   const state = memory.read();
   if (!state.notesImported) {
-    const hidden = new Set(excludedMessages(state.threads || []).map(messageIdentity));
-    const records = memory.records().filter(message => !hidden.has(messageIdentity(message)));
-    const personalNotes = require('./personal-notes').learnNotes(state.personalNotes || [], records);
+    const hidden = new Set(excludedThreads(state.threads || []).flatMap(thread => memory.threadHistory(thread.id).map(messageIdentity)));
+    function* visibleRecords() { for (const message of memory.iterateRecords()) if (!message.memoryExcluded && !hidden.has(messageIdentity(message))) yield message; }
+    const personalNotes = require('./personal-notes').learnNotes(state.personalNotes || [], visibleRecords());
     for (const text of config.load().memories || []) if (!personalNotes.some(n => n.text === text)) personalNotes.push({ id: require('node:crypto').randomUUID(), subject: 'user', text, source: 'manual', at: Date.now() });
-    return memory.save({ personalNotes, notesImported: true });
+    const saved = memory.save({ personalNotes, notesImported: true });
+    syncProfile(saved);
+    return saved;
   }
+  syncProfile(state);
   return state;
 }
 function conversationThreads(state = readMemory()) {
-  const threads = Array.isArray(state.threads) && state.threads.length ? state.threads : [{ id: 'original', title: 'Первый диалог', updated: Date.now(), history: state.history || [], summary: state.summary || null }];
-  if (!state.archiveImported) {
-    const known = new Set(threads.flatMap(t => t.history || []).map(m => `${m.role}:${m.content}`));
+  const threads = Array.isArray(state.threads) && (state.threads.length || (state.threadIndexVersion || 0) >= 3) ? state.threads : [{ id: 'original', title: 'Первый диалог', updated: Date.now(), history: state.history || [], summary: state.summary || null }];
+  if ((state.threadIndexVersion || 0) < 2) {
     const groups = new Map();
-    for (const message of memory.records()) {
-      if (known.has(`${message.role}:${message.content}`)) continue;
+    memory.rethreadRecords(message => {
       const day = localDate(message.t || message.savedAt);
-      if (!groups.has(day)) groups.set(day, []);
-      groups.get(day).push(message);
+      let group = groups.get(day);
+      if (!group) groups.set(day, group = { count: 0, search: '', created: Number(message.t) || Date.now(), updated: Number(message.t) || 0 });
+      group.count++;
+      group.created = Math.min(group.created, Number(message.t) || group.created);
+      group.updated = Math.max(group.updated, Number(message.t) || group.updated);
+      if (message.role === 'user') group.search = `${group.search} ${message.content}`.slice(-5000).trim();
+      return message.threadId || `archive-${day}`;
+    });
+    for (const [day, info] of groups) {
+      const id = `archive-${day}`, existing = threads.find(thread => thread.id === id);
+      if (existing) {
+        existing.count = (existing.count || 0) + info.count;
+        existing.search = `${existing.search || ''} ${info.search}`.slice(-5000).trim();
+        existing.created = Math.min(existing.created || info.created, info.created);
+        existing.updated = Math.max(existing.updated || 0, info.updated);
+      } else threads.push({ id, title: `Архив · ${day}`, ...info, summary: null });
     }
-    for (const [day, history] of groups) threads.push({ id: `archive-${day}`, title: `Архив · ${day}`, created: history[0]?.t, updated: history.at(-1)?.t, history, summary: null });
-    memory.save({ threads, archiveImported: true });
+    memory.save({ threads, archiveImported: true, threadIndexVersion: 2 });
+  }
+  if ((state.threadIndexVersion || 0) < 3) {
+    const excluded = new Set(threads.filter(thread => thread.remember === false).map(thread => thread.id));
+    const grouped = new Map();
+    const activeBefore = threads.find(thread => thread.id === state.activeThread);
+    memory.groupRecords((message, sourceId) => {
+      const day = localDate(message.t || message.savedAt || activeBefore?.updated);
+      const id = `day-${day}`;
+      if (excluded.has(sourceId)) message.memoryExcluded = true;
+      return id;
+    });
+    for (const message of memory.iterateRecords()) {
+      const day = localDate(message.t || message.savedAt);
+      let item = grouped.get(day);
+      if (!item) grouped.set(day, item = { id: `day-${day}`, day, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), daily: true, remember: true, created: message.t || Date.now(), updated: message.t || 0, count: 0, search: '', excludedCount: 0, summary: null });
+      item.count++;
+      item.created = Math.min(item.created, message.t || item.created);
+      item.updated = Math.max(item.updated, message.t || 0);
+      if (message.role === 'user') item.search = `${item.search} ${message.content}`.slice(-5000).trim();
+      if (message.memoryExcluded) item.excludedCount++;
+    }
+    const today = localDate(Date.now());
+    if (!grouped.has(today)) grouped.set(today, { id: `day-${today}`, day: today, title: new Date(`${today}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), daily: true, remember: true, created: Date.now(), updated: Date.now(), count: 0, search: '', excludedCount: 0, summary: null });
+    const activeDay = activeBefore ? localDate(activeBefore.updated || activeBefore.created || Date.now()) : today;
+    const dailyThreads = [...grouped.values()].sort((a, b) => b.day.localeCompare(a.day));
+    const activeId = grouped.has(activeDay) ? `day-${activeDay}` : `day-${today}`;
+    const personalNotes = (state.personalNotes || []).filter(note => note.source !== 'dialogue' || !excluded.has(note.threadId))
+      .map(note => note.source === 'dialogue' && note.threadId ? { ...note, threadId: `day-${localDate(note.at || Date.now())}` } : note);
+    state = memory.save({ threads: dailyThreads, activeThread: activeId, history: [...memory.iterateRecords({ threadId: activeId })].slice(-200), personalNotes, summary: null, archiveImported: true, threadIndexVersion: 3 });
+    threads.splice(0, threads.length, ...dailyThreads);
   }
   return threads;
 }
 function threadPreview(thread) {
-  return { id: thread.id, title: thread.title, created: thread.created || thread.history?.[0]?.t || thread.updated, updated: thread.updated, count: thread.history?.length || 0,
-    remember: thread.remember !== false,
-    search: (thread.history || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join(' ').slice(-5000) };
+  const info = memory.threadInfo(thread.id) || thread;
+  return { id: thread.id, title: thread.title, created: info.created || thread.created || thread.updated, updated: info.updated || thread.updated, count: info.count || 0,
+    remember: thread.remember !== false, search: info.search || '', excludedCount: thread.excludedCount || 0 };
 }
 function saveMemory(patch) {
   try {
@@ -338,30 +413,31 @@ function saveMemory(patch) {
     let incoming = patch.history;
     const current = threads.find(thread => thread.id === activeThread);
     const lastUser = [...(incoming || [])].reverse().find(message => message.role === 'user');
-    const previousUser = [...(current?.history || [])].reverse().find(message => message.role === 'user');
     const day = lastUser && localDate(lastUser.t);
-    if (day && previousUser && localDate(previousUser.t) !== day && day > localDate(previousUser.t)) {
+    const previousDay = current?.day || (current?.updated ? localDate(current.updated) : current?.created ? localDate(current.created) : null);
+    if (day && previousDay && day > previousDay) {
       activeThread = `day-${day}`;
       let daily = threads.find(thread => thread.id === activeThread);
       if (!daily) {
         daily = { id: activeThread, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
-          created: lastUser.t, updated: Date.now(), history: [], summary: current.remember === false ? null : current.summary || null, daily: true, day };
+          created: lastUser.t, updated: Date.now(), history: [], summary: current?.remember === false ? null : current?.summary || null, daily: true, day };
         threads = [daily, ...threads];
       }
     }
     if (day && activeThread === `day-${day}`) incoming = incoming.filter(message => localDate(message.t) === day);
     const nextThreads = threads.map((thread) => {
-      if (thread.id !== activeThread) return thread;
-      const history = incoming ? [...(thread.history || []).filter(old => !incoming.some(m => (m.t && m.t === old.t && m.role === old.role) || (m.content === old.content && m.role === old.role))), ...incoming.map(message => ({ ...message, threadId: activeThread }))] : thread.history;
-      const first = history.find((m) => m.role === 'user' && typeof m.content === 'string');
-      return { ...thread, history, summary: thread.remember === false ? null : patch.summary === undefined ? thread.summary : patch.summary,
-        title: !thread.daily && (thread.title === 'Первый диалог' || thread.title === 'Новый диалог') ? String(first?.content || thread.title).replace(/\s+/g, ' ').slice(0, 58) : thread.title,
-        updated: Date.now() };
+      const { history: ignoredHistory, ...metadata } = thread;
+      if (thread.id !== activeThread) return metadata;
+      const added = (incoming || []).filter(message => message.role === 'user' && typeof message.content === 'string' && (!thread.updated || message.t > thread.updated));
+      const search = [...(thread.search ? [thread.search] : []), ...added.map(message => message.content)].join(' ').slice(-5000).trim();
+      return { ...metadata, search, summary: thread.remember === false ? null : patch.summary === undefined ? thread.summary : patch.summary, updated: Date.now() };
     });
     const active = nextThreads.find(thread => thread.id === activeThread);
     const personalNotes = active?.remember === false ? state.personalNotes || [] : require('./personal-notes').learnNotes(state.personalNotes || [], incoming || [], { threadId: activeThread }).filter(n => !(state.ignoredNoteKeys || []).includes(`${n.subject}:${n.key}`));
-    const savedHistory = incoming?.map(message => ({ ...message, threadId: activeThread }));
-    return memory.save({ ...patch, ...(savedHistory && { history: savedHistory }), summary: active?.remember === false ? null : active?.summary || null, activeThread, threads: nextThreads, personalNotes });
+    const savedHistory = incoming?.map(message => ({ ...message, ...(active?.remember === false && { memoryExcluded: true }), threadId: activeThread }));
+    const saved = memory.save({ ...patch, ...(savedHistory && { history: savedHistory }), summary: active?.remember === false ? null : active?.summary || null, activeThread, threads: nextThreads, personalNotes });
+    syncProfile(saved);
+    return saved;
   } catch (err) {
     console.error('[capri] could not save her memory:', err.message);
     throw err;
@@ -375,8 +451,9 @@ function switchConversation(id) {
   const threads = conversationThreads(state);
   const picked = threads.find((thread) => thread.id === id);
   if (!picked) throw new Error('Диалог не найден');
-  const history = picked.history || [];
-  memory.save({ activeThread: id, threads, history, summary: picked.remember === false ? null : picked.summary || null });
+  const history = memory.threadHistory(id);
+  const recent = history.slice(-200);
+  syncProfile(memory.save({ activeThread: id, threads: threads.map(({ history: ignoredHistory, ...item }) => item), history: recent, summary: picked.remember === false ? null : picked.summary || null }));
   sendCommand('chatThread');
   mainframe.chat({ history });
   return { active: id, threads: threads.map(threadPreview) };
@@ -386,9 +463,11 @@ function newConversation() {
   summaryAbort?.abort();
   llm.resetClaude();
   const state = readMemory();
-  const id = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const threads = [{ id, title: 'Новый диалог', updated: Date.now(), history: [], summary: null }, ...conversationThreads(state)];
-  memory.save({ activeThread: id, threads, history: [], summary: null });
+  const day = localDate(Date.now()), id = `day-${day}`;
+  const existing = conversationThreads(state).find(thread => thread.id === id);
+  if (existing) return switchConversation(id);
+  const threads = [{ id, day, daily: true, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), created: Date.now(), updated: Date.now(), history: [], summary: null }, ...conversationThreads(state)];
+  syncProfile(memory.save({ activeThread: id, threads, history: [], summary: null }));
   sendCommand('chatThread');
   mainframe.chat({ history: [] });
   return { active: id, threads: threads.map(threadPreview) };
@@ -888,11 +967,11 @@ async function mainframeAct(name, arg) {
     const existing = notes.find(n => n.id === arg?.id);
     const note = { id: existing?.id || require('node:crypto').randomUUID(), subject: arg?.subject === 'capri' ? 'capri' : 'user', text, source: 'manual', at: Date.now(), key: existing?.key || '' };
     if (existing) Object.assign(existing, note); else notes.push(note);
-    memory.save({ personalNotes: notes }); mainframe.changed(); return;
+    syncProfile(memory.save({ personalNotes: notes })); mainframe.changed(); return;
   }
   if (name === 'noteRemove') {
     const state = readMemory(), removed = (state.personalNotes || []).find(n => n.id === arg);
-    memory.save({ personalNotes: (state.personalNotes || []).filter(n => n.id !== arg), ignoredNoteKeys: [...new Set([...(state.ignoredNoteKeys || []), ...(removed?.key ? [`${removed.subject}:${removed.key}`] : [])])] }); mainframe.changed(); return;
+    syncProfile(memory.save({ personalNotes: (state.personalNotes || []).filter(n => n.id !== arg), ignoredNoteKeys: [...new Set([...(state.ignoredNoteKeys || []), ...(removed?.key ? [`${removed.subject}:${removed.key}`] : [])])] })); mainframe.changed(); return;
   }
   switch (name) {
     case 'provider': return pickProvider(String(arg));
@@ -1193,6 +1272,7 @@ function updateConfig(patch) {
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
   config.save(patch);
   if ('memories' in patch) saveMemory({ facts: config.load().memories || [] });
+  if (['userName', 'persona', 'role', 'character', 'dialogStyle'].some(key => key in patch)) syncProfile(memory.read());
   if ('rest' in patch) {
     fitOverlay(); // the taskbar in her window or not
     windowWatch?.refresh();
@@ -1542,16 +1622,26 @@ function pickModel(cfg = config.load()) {
 
 async function refreshModels() {
   const cfg = config.load();
-  chatError = null;
-  chatErrorCode = null;
-  chatModels = await llm.models(cfg.provider, llmConfig(cfg)).catch((err) => {
-    chatError = err.message;
-    chatErrorCode = err.code || null;
-    return null;
-  });
-  rebuildTray();
-  if (cfg.provider === 'ollama' && chatModels) refreshCloud(); // in the background: it asks ollama.com
-  return chatModels;
+  const stamp = `${cfg.provider}|${cfg.customUrl || ''}|${cfg.apiKeys?.[cfg.provider] || ''}`;
+  if (modelsFlight?.stamp === stamp) return modelsFlight.promise;
+  if (modelsStamp === stamp && chatModels && Date.now() - modelsCheckedAt < 15000) return chatModels;
+  const flight = { stamp, promise: null };
+  flight.promise = (async () => {
+    let models = null, error = null;
+    try { models = await llm.models(cfg.provider, llmConfig(cfg)); } catch (err) { error = err; }
+    if (modelsFlight === flight) {
+      chatModels = models;
+      chatError = error?.message || null;
+      chatErrorCode = error?.code || null;
+      modelsStamp = stamp;
+      modelsCheckedAt = Date.now();
+      rebuildTray();
+      if (cfg.provider === 'ollama' && chatModels) refreshCloud(); // in the background: it asks ollama.com
+    }
+    return models;
+  })().finally(() => { if (modelsFlight === flight) modelsFlight = null; });
+  modelsFlight = flight;
+  return flight.promise;
 }
 
 // Whether you're signed in to Ollama, and its free cloud models if so. Once a minute at most.
@@ -2158,7 +2248,12 @@ function translationOnly(output) {
     .replace(/^```[^\n]*\n?|\n?```$/g, '').trim();
 }
 const WEB_ASK = /в интернет|в инете|в сети|онлайн|загугли|погугли|поищи|найди инф|узнай|search (?:the )?(?:web|internet)|google it|look (?:it )?up|online/i;
-const NOW_ASK = /курс|погод|новост|сколько стоит|стоимост|цен[аыуе](?![\p{L}\p{N}])|когда (?:выйдет|выходит|будет|начн)|дат[аы] выхода|релиз|кто так(?:ой|ая|ие)|что так(?:ое|ой)|кто (?:сейчас|выиграл|победил)|последн(?:яя|ий|ие|юю) (?:верси|новост|сери|част)|сегодня|вчера|завтра|счёт|счет|матч|расписани|прогноз|рейтинг|топ[ -]?\d|лучши[ей] .*20\d\d|20(?:2[5-9]|3\d)|weather|news|price|cost|how much|release|who is|what is|latest|today|yesterday|score|exchange rate|forecast/iu;
+const NOW_ASK = /курс|погод|новост|сколько стоит|стоимост|цен[аыуе](?![\p{L}\p{N}])|когда (?:выйдет|выходит|будет|начн)|дат[аы] выхода|релиз|кто так(?:ой|ая|ие)|что так(?:ое|ой)|кто (?:сейчас|выиграл|победил)|последн(?:яя|ий|ие|юю) (?:верси|новост|сери|част)|сейчас|свеж[а-я]* (?:верси|модел)|сегодня|вчера|завтра|счёт|счет|матч|расписани|прогноз|рейтинг|топ[ -]?\d|лучши[ей] .*20\d\d|20(?:2[5-9]|3\d)|weather|news|price|cost|how much|release|who is|what is|latest|today|yesterday|score|exchange rate|forecast/iu;
+function currentTopicFollowup(text, messages) {
+  if (!require('./dialogue-context').isContextualFollowup(text, messages)) return false;
+  const previous = [...messages.slice(0, -1)].reverse().find(message => message.role === 'user');
+  return Boolean(previous && (NOW_ASK.test(String(previous.content)) || WEB_ASK.test(String(previous.content))));
+}
 const PC_ASK = /^(?:капри[, ]+)?(?:открой|запусти|закрой|удали|установи|поставь|скачай|включи|выключи|напечатай|нажми|создай|сделай|перемести|скопируй|найди файл|покажи файл|переименуй|сверни|разверни|громче|тише|open|launch|close|delete|install|uninstall|type|press|create|make|play|turn)(?![\p{L}\p{N}])/iu;
 // A request to do something on the PC (open, find, close, delete…), typos too: "октрой", "отркой", "найд", "запусит".
 // Such a message gets no internet search before the answer and no "always look" picture of the screen.
@@ -2195,9 +2290,9 @@ async function webBefore(hands, userText, signal, messages = []) {
   // Tool-capable models choose a query with the full dialogue before any network request.
   if(llm.toolsFor(config.load().provider))return {text:'',sources:[]};
   const explicit=require('./task-intent').taskIntent(userText,messages).research||WEB_ASK.test(userText||'');
-  if (require('./dialogue-context').isContextualFollowup(userText, messages) && !explicit) return { text: '', sources: [] };
+  if (require('./dialogue-context').isContextualFollowup(userText, messages) && !explicit && !currentTopicFollowup(userText, messages)) return { text: '', sources: [] };
   if (config.load().chatWeb === false && !explicit) return { text: '', sources: [] };
-  if (conversationOnly(userText) && !explicit) return { text: '', sources: [] };
+  if (conversationOnly(userText) && !explicit && !currentTopicFollowup(userText, messages)) return { text: '', sources: [] };
   if (!userText || userText.length < 6 || (PC_ASK.test(userText.trim()) && !explicit)) return { text: '', sources: [] };
   // (v63) about her, about you, about the two of you ("тебя вижу только я?", "ты меня любишь?"): never searched, she
   // just answers. The search before her answer took seconds every time and found nothing of use for those.
@@ -2206,7 +2301,7 @@ async function webBefore(hands, userText, signal, messages = []) {
   // "always search" (off unless turned on in her menu, v63): any real question or request for facts
   const always = config.load().webAlways === true && /^(?:что|кто|когда|где|како[йея]|сколько|почему|зачем|what|who|when|where|how)(?![\p{L}])/iu.test(userText) && userText.split(/\s+/).length >= 3 && !/^(?:спасибо|ок|окей|ага|да|нет|thanks|ok|okay|yes|no)\b/i.test(userText.trim());
   // otherwise only when you ask for it, or for something that changes (prices, news, weather, dates, scores…)
-  const asks = always || explicit || NOW_ASK.test(userText);
+  const asks = always || explicit || NOW_ASK.test(userText) || currentTopicFollowup(userText, messages);
   if (!asks) return { text: '', sources: [] };
   const query = require('./dialogue-context').searchQuery(userText,messages);
   if (!query) return {text:'The search reference is ambiguous. Ask one specific question about what to search for; do not guess the subject.',sources:[]};
@@ -2703,6 +2798,20 @@ function registerIpc() {
       const threads = conversationThreads(state);
       const hidden = excludedThreads(threads);
       const hiddenIds = new Set(hidden.map(thread => thread.id));
+      const askedAboutYesterday = /вчера(?:шн\w*)?|yesterday/iu.test(userContent) && /помн|вспомн|говор|обсужд|перепис|диалог|чат|remember|recall|talk/iu.test(userContent);
+      if (askedAboutYesterday) {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
+        const saved = memory.recordsBetween(yesterday.getTime(), today.getTime(), { excludeThreads: hiddenIds });
+        const userLines = saved.filter(message => message.role === 'user' && typeof message.content === 'string').slice(-5)
+          .map(message => `«${message.content.replace(/\s+/g, ' ').slice(0, 240)}»`);
+        const english = /yesterday/iu.test(userContent) && !/[а-яё]/iu.test(userContent);
+        const text = english
+          ? userLines.length ? `In yesterday's saved chat I can see your messages: ${userLines.join('; ')}. I can't verify anything beyond these records.` : "I can't find a saved chat from yesterday, so I can't reliably say what we discussed."
+          : userLines.length ? `За вчера в сохранённой переписке вижу ваши сообщения: ${userLines.join('; ')}. О чём говорили сверх этих записей, я не могу подтвердить.` : 'Я не вижу сохранённой переписки за вчера и не могу достоверно сказать, о чём мы говорили.';
+        thoughts.add('say', text);
+        return { ok: true, text, mood: turnMood, sources: [] };
+      }
       const persistent = require('./personal-notes').notesPrompt((state.personalNotes || []).filter(note => !hiddenIds.has(note.threadId)));
       const role = String(cfg.role || '').trim() || identity.DEFAULT_ROLE;
       if (messages[0]?.role === 'system') {
@@ -2820,7 +2929,7 @@ function registerIpc() {
       }
       // Research is selected by the model after reading the dialogue, never by stripping a command verb.
       const dialogueTools = !analysisOnly && !hands && llm.toolsFor(cfg.provider) ? require('./dialogue-choice').dialogueChoice({
-        goal:youSaid,signal:abort.signal,allowSearch:intent.research||WEB_ASK.test(youSaid)||NOW_ASK.test(youSaid)||cfg.webAlways===true&&cfg.chatWeb!==false&&!chatty,
+        goal:youSaid,signal:abort.signal,allowSearch:intent.research||WEB_ASK.test(youSaid)||NOW_ASK.test(youSaid)||currentTopicFollowup(youSaid,messages)||cfg.webAlways===true&&cfg.chatWeb!==false&&!chatty,
         ask:ask=>askUser(id,ask,abort.signal),read:url=>web.read(url,{max:4000,open:false}),
         onResult:(tool,result)=>{reviewEvidence.push({tool,result});thoughts.add('result',`${tool}: ${String(result.text||result.title||'').slice(0,300)}`);},
         lookup:async query=>{const context=require('./dialogue-context');const normalized=context.searchQuery(query,messages)||context.searchQuery(youSaid,messages);thoughts.add('tool',`search_internet ${JSON.stringify({query:normalized})}`);const found=await web.lookup(normalized);if(!found.results.length)throw Error('По этому запросу ничего не найдено. Уточните формулировку или написание.');return {text:web.brief(found,3500),sources:web.sources(found,6)};},
@@ -2833,7 +2942,7 @@ function registerIpc() {
       const currentThread = state.activeThread || 'original';
       const aboutPrevious = /(?:прошл\w*|предыдущ\w*|вчерашн\w*|позавчерашн\w*)\s+(?:диалог|чат|разговор|раз|тема)|о ч[её]м\s+(?:мы\s+)?говорили(?:\s+(?:вчера|раньше|в прошлый раз))?|(?:верн[её]мся|продолж(?:и|им|ить))\s+(?:к\s+)?(?:прошл\w*|предыдущ\w*|вчерашн\w*|той\s+тем)|remember\s+(?:the\s+)?(?:previous|last)\s+(?:chat|conversation)/iu.test(youSaid);
       const remembered = memory.recall(require('./dialogue-context').recallQuery(sent, youSaid), {
-        exclude: sent, excludeMessages: [...sent, ...excludedMessages(threads)],
+        exclude: sent, excludeMessages: sent,
         excludeThreads: [...hiddenIds, ...(aboutPrevious ? [currentThread] : [])], recent: aboutPrevious, limit: 6,
       });
       // a repair job ("почини интернет", "синий экран", "комп тормозит"): more rounds of tools, her technician's
@@ -3211,7 +3320,7 @@ function registerIpc() {
     const provider = cfg.provider === 'ollama' && ollama.isCloud(model) ? 'Ollama' : llm.PROVIDERS[cfg.provider]?.label || cfg.provider;
     return { local: llm.isLocal(cfg.provider, cfg, model), provider, model };
   });
-  ipcMain.handle('chat:memory', () => { const state = readMemory(); return conversationThreads(state).find(thread => thread.id === (state.activeThread || 'original'))?.history || state.history || []; });
+  ipcMain.handle('chat:memory', () => { const state = readMemory(); const active = state.activeThread || 'original'; if (conversationThreads(state).find(thread => thread.id === active)?.remember === false) return []; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
   // her long memory: what was said before what she has in mind, told back in short (chat.js keeps it up to date)
   ipcMain.handle('chat:summary', () => { const state = readMemory(); const thread = conversationThreads(state).find(item => item.id === (state.activeThread || 'original')); return thread ? thread.remember === false ? null : thread.summary || null : state.summary || null; });
   ipcMain.handle('chat:summarize', async (_e, { summary, messages, until } = {}) => {
@@ -3248,12 +3357,14 @@ function registerIpc() {
       if (summaryAbort?.signal === signal) summaryAbort = null;
     }
   });
-  ipcMain.on('chat:remember', (_e, history) => {
-    if (!Array.isArray(history)) return;
+  ipcMain.handle('chat:remember', (_e, history) => {
+    if (!Array.isArray(history)) throw new Error('История диалога имеет неверный формат');
     const saved = saveMemory({ history });
     mainframe.changed();
     const thread = conversationThreads(saved).find(item => item.id === saved.activeThread);
-    mainframe.chat({ history: thread?.history || history });
+    const savedHistory = saved.history || history;
+    mainframe.chat({ history: savedHistory });
+    return { history: thread?.remember === false ? history.filter(message => Number(message.t) >= (thread.excludedAt || 0)) : savedHistory };
   });
   ipcMain.on('chat:live', (_e, live) => mainframe.chat({ live }));
   // her chat opened: a local brain reads her prompt and your conversation now, while you type (llm.prewarm)
@@ -3275,7 +3386,7 @@ function registerIpc() {
   });
   // the Mainframe's Chat tab: the conversation so far, and a message to her (her overlay's chat answers it,
   // with her hands and all, without taking the keyboard from the Mainframe)
-  ipcMain.handle('mf:chatHistory', () => { const state = readMemory(); return conversationThreads(state).find(t => t.id === (state.activeThread || 'original'))?.history || state.history || []; });
+  ipcMain.handle('mf:chatHistory', () => { const state = readMemory(); const active = state.activeThread || 'original'; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
   ipcMain.handle('mf:threads', () => {
     const state = readMemory();
     return { active: state.activeThread || 'original', threads: conversationThreads(state).map(threadPreview) };
@@ -3292,14 +3403,26 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('mf:threadMemory', (_e, id) => {
+    if (chats.size) throw new Error('Сначала остановите текущий ответ');
     const state = readMemory();
     const threads = conversationThreads(state);
     const thread = threads.find(item => item.id === id);
     if (!thread) return false;
     thread.remember = thread.remember === false;
+    memory.setThreadExcluded(id, !thread.remember);
+    thread.excludedCount = thread.remember ? 0 : thread.count || memory.threadHistory(id).length;
+    if (thread.remember === false) thread.excludedAt = Date.now();
+    else delete thread.excludedAt;
+    prewarmAbort?.abort();
+    summaryAbort?.abort();
+    llm.resetClaude();
+    if (thread.remember === false) {
+      for (const item of threads) item.summary = null;
+    }
     const personalNotes = rebuildDialogueNotes(state, threads);
     const active = threads.find(item => item.id === (state.activeThread || 'original'));
-    memory.save({ threads, personalNotes, ...(active && { summary: active.remember === false ? null : active.summary || null }) });
+    syncProfile(memory.save({ threads, personalNotes, summary: active?.summary || null }));
+    sendCommand('chatThread');
     mainframe.changed();
     return true;
   });
@@ -3311,9 +3434,10 @@ function registerIpc() {
     const parent = BrowserWindow.fromWebContents(_e.sender);
     const result = await dialog.showMessageBox(parent, { type: 'question', title: 'Забыть переписку', message: `Забыть «${thread.title}»?`, detail: 'Сообщения и краткая память этой беседы будут удалены из архива Капри.', buttons: ['Отмена', 'Забыть'], defaultId: 0, cancelId: 0 });
     if (result.response !== 1) return false;
-    memory.forget(thread.history || []);
+    memory.forget(memory.threadHistory(id));
     const next = threads.filter(t => t.id !== id);
-    memory.save({ threads: next, archiveImported: true, ...(next.length ? {} : { history: [], summary: null }) });
+    const personalNotes = (state.personalNotes || []).filter(note => note.source !== 'dialogue' || note.threadId !== id);
+    syncProfile(memory.save({ threads: next, personalNotes, archiveImported: true, ...(next.length ? {} : { history: [], summary: null }) }));
     if ((state.activeThread || 'original') === id) { if (next.length) switchConversation(next[0].id); else newConversation(); }
     mainframe.changed();
     return true;
@@ -3325,13 +3449,16 @@ function registerIpc() {
     if (threadId !== active) throw new Error('Диалог изменился. Обновите историю.');
     const threads = conversationThreads(state);
     const thread = threads.find(t => t.id === active);
-    if (!Number.isInteger(index) || index < 0 || thread?.history?.[index]?.role !== 'user') throw new Error('Сообщение не найдено');
+    const threadHistory = memory.threadHistory(active);
+    if (!Number.isInteger(index) || index < 0 || threadHistory[index]?.role !== 'user') throw new Error('Сообщение не найдено');
     summaryAbort?.abort();
     llm.resetClaude();
-    const history = thread.history.slice(0, index);
-    memory.forget(thread.history.slice(index));
+    const history = threadHistory.slice(0, index);
+    memory.forget(threadHistory.slice(index));
+    if (thread) thread.history = history;
     const next = threads.map(t => t.id === active ? { ...t, history, summary: null, updated: Date.now() } : t);
-    memory.save({ activeThread: active, threads: next, history, summary: null, claude: null });
+    const personalNotes = rebuildDialogueNotes(state, next);
+    syncProfile(memory.save({ activeThread: active, threads: next, history, summary: null, claude: null, personalNotes }));
     sendCommand('chatThread');
     mainframe.chat({ history });
     return { history };

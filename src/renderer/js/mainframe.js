@@ -1664,10 +1664,12 @@ function renderSidebar() {
   $('c-subtitle').title = ru ? 'Здесь история выбранного чата. Сохранённые предпочтения и заметки — на вкладке «Память».' : 'History of this chat. Persistent notes and preferences are on the Memory tab.';
 }
 async function loadThreads() {
-  const state = await mf.threads().catch(() => null);
-  if (!state) return;
-  Object.assign(conversations, state);
-  renderTopics();
+  try {
+    Object.assign(conversations, await mf.threads());
+    renderTopics();
+  } catch (error) {
+    status(s?.lang === 'ru' ? `Не удалось загрузить диалоги: ${error.message}` : `Couldn't load conversations: ${error.message}`, 'bad');
+  }
 }
 function renderTopics() {
   renderSidebar();
@@ -1680,7 +1682,7 @@ function renderTopics() {
   const ordered = [...conversations.threads].sort((a, b) => (sort === 'oldest' ? 1 : -1) * (dateOf(a) - dateOf(b)));
   let previousDate = '';
   $('c-topics').replaceChildren(...ordered.filter((thread) => `${thread.title} ${thread.search || ''}`.toLowerCase().includes(query)).map((thread) => {
-    const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}` });
+    const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}${thread.remember === false ? ' is-forgotten' : thread.excludedCount ? ' has-forgotten' : ''}` });
     const open = el('button', { type: 'button', textContent: thread.title, title: thread.title, onclick: async () => {
       if (thread.id === conversations.active || chat.busy) return;
       editingMessage = null;
@@ -1693,8 +1695,10 @@ function renderTopics() {
       if (title && await mf.threadRename(thread.id, title)) loadThreads();
     } });
     row.append(open, rename);
-    const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}` });
+    const excluded = thread.remember === false ? (ru ? ' · Не в памяти' : ' · Excluded from memory') : thread.excludedCount ? (ru ? ` · исключено: ${thread.excludedCount}` : ` · excluded: ${thread.excludedCount}`) : '';
+    const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}${excluded}` });
     row.append(date);
+    row.onclick = event => { if (!event.target.closest('button')) open.click(); };
     row.oncontextmenu = (e) => {
       e.preventDefault();
       document.querySelector('.topic-menu')?.remove();
@@ -1706,12 +1710,15 @@ function renderTopics() {
         menu.replaceChildren(input, save); input.focus();
       } });
       const memoryButton = el('button', { type: 'button', textContent: ru ? (thread.remember === false ? 'Вернуть в память' : 'Вычеркнуть из памяти') : (thread.remember === false ? 'Remember this chat' : 'Exclude from memory'), onclick: async () => {
-        if (await mf.threadMemory(thread.id)) { await loadThreads(); close(); }
+        try { if (await mf.threadMemory(thread.id)) { await loadThreads(); close(); } }
+        catch (error) { status(ru ? `Не удалось изменить память: ${error.message}` : `Couldn't change memory: ${error.message}`, 'bad'); }
       } });
       menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton, memoryButton,
         el('button', { type: 'button', className: 'danger', textContent: ru ? 'Забыть переписку' : 'Forget conversation', onclick: async () => {
           if (chat.busy) return;
-          if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+          try {
+            if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+          } catch (error) { status(ru ? `Не удалось удалить диалог: ${error.message}` : `Couldn't forget conversation: ${error.message}`, 'bad'); }
           close();
         } }));
       document.body.append(menu);
@@ -3154,7 +3161,9 @@ function wire() {
   $('c-forget').onclick = async () => {
     if (chat.busy) return status(s.lang === 'ru' ? 'Сначала остановите ответ.' : 'Stop the reply first.', 'bad');
     if (!conversations.active) return;
-    if (await mf.threadForget(conversations.active)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+    try {
+      if (await mf.threadForget(conversations.active)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+    } catch (error) { status(s?.lang === 'ru' ? `Не удалось удалить диалог: ${error.message}` : `Couldn't forget conversation: ${error.message}`, 'bad'); }
   };
   let tabWheelAt = 0;
   $('tabs').addEventListener('wheel', (event) => {
@@ -3250,12 +3259,14 @@ function wire() {
   $('c-effort-panel').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleEffort(false); $('c-effort-toggle').focus(); } });
   const startNewChat = async () => {
     if (chat.busy) return status(s.lang === 'ru' ? 'Дождитесь ответа или остановите его.' : 'Wait for or stop the current reply.', 'bad');
-    editingMessage = null;
-    Object.assign(conversations, await mf.threadNew());
-    shown.clear(); tl.live = null; chat.log = []; chat.pending = ''; chat.live = ''; chat.error = '';
-    setCodingMode(false);
-    if (page !== 'chat') setPage('chat');
-    else { renderTopics(); renderChat(true); $('c-input').focus(); }
+    try {
+      Object.assign(conversations, await mf.threadNew());
+      editingMessage = null;
+      shown.clear(); tl.live = null; chat.log = await mf.chatHistory(); chat.pending = ''; chat.live = ''; chat.error = '';
+      setCodingMode(false);
+      if (page !== 'chat') setPage('chat');
+      else { renderTopics(); renderChat(true); $('c-input').focus(); }
+    } catch (error) { status(s?.lang === 'ru' ? `Не удалось создать диалог: ${error.message}` : `Couldn't start a conversation: ${error.message}`, 'bad'); }
   };
   $('c-new').onclick = startNewChat;
   $('c-topic-search').oninput = renderTopics;

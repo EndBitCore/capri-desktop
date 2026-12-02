@@ -805,7 +805,18 @@ export class Chat {
     this.displayFeeling = '';
     this.vc?.asked(); // what she was still saying stops
     this.history.push({ role: 'user', content: text, t: Date.now() });
-    this.host.chatRemember(this.history); // durable before model/tool work begins
+    try {
+      const saved = await this.host.chatRemember(this.history); // persisted before model/tool work begins
+      if (Array.isArray(saved?.history)) this.history = saved.history;
+    }
+    catch (error) {
+      this.turn = 0;
+      const line = this.brain.lang === 'ru' ? `Не удалось сохранить историю: ${error.message}` : `Couldn't save the conversation: ${error.message}`;
+      this.panel.stream(line, { done: true, error: 'memory' });
+      this.panel.setChatBusy(false);
+      this.live(line, { done: true, error: 'memory' });
+      return;
+    }
     this.done = [];
     this.panel.setChatBusy(true);
     this.panel.setSources?.([]);
@@ -954,7 +965,7 @@ export class Chat {
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
     const sources = Array.isArray(res.sources) ? res.sources.filter((s) => s?.url).slice(0, 6) : [];
-    this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
+    await this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
     this.panel.setSources?.(sources);
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word
@@ -1016,7 +1027,7 @@ export class Chat {
     const line = ok ? (ru ? `Открыла поиск в браузере: «${query}».` : `Opened the search in your browser: "${query}".`) : (ru ? 'Браузер не открылся (или этот сайт ты запретил).' : 'The browser didn’t open (or you blocked that site).');
     if (this.turn !== id) return;
     this.turn = 0;
-    this.remember({ role: 'assistant', content: line });
+    await this.remember({ role: 'assistant', content: line });
     this.panel.stream(line, { done: true });
     this.panel.setFace(ok ? 'laugh' : 'aside');
     this.panel.setChatBusy(false);
@@ -1162,8 +1173,12 @@ export class Chat {
   remember(message) {
     this.history.push({ ...message, t: Date.now() });
     this.history = this.history.slice(-Math.max(KEEP, this.window * 3));
-    this.host.chatRemember(this.history);
+    const saved = Promise.resolve(this.host.chatRemember(this.history)).catch(error => {
+      this.host.thought?.('error', `не удалось сохранить историю диалога: ${error.message}`);
+      return false;
+    });
     this.scheduleLongMemory();
+    return saved;
   }
 
   // how many of the last messages she has in mind (Settings › Her memory)

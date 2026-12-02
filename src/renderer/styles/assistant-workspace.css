@@ -157,15 +157,19 @@ html[data-motion='reduced'] .native-settings .foot button kbd{transition:none}
 .native-settings .chat-topics .cp-sel{flex:none}
 .native-settings .chat-topic-list{display:grid;align-content:start;gap:6px;padding-right:2px}
 .native-settings .topic-date-group{padding:12px 4px 6px;margin-bottom:2px;color:#9d6c77;font:600 11px/1.2 var(--cp-font);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid #74374744}
-.native-settings .chat-topics .chat-topic{display:grid;grid-template-columns:minmax(0,1fr) 26px;grid-template-rows:auto auto;align-items:center;gap:4px 6px;padding:10px 10px 10px 12px;margin:0;border:1px solid transparent;border-left:2px solid transparent;border-bottom:1px solid #7437472b;background:transparent;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);transition:background-color 140ms ease,border-color 140ms ease}
+.native-settings .chat-topics .chat-topic{display:grid;grid-template-columns:minmax(0,1fr) 26px;grid-template-rows:auto auto;align-items:center;gap:4px 6px;padding:0;margin:0;border:1px solid transparent;border-left:2px solid transparent;border-bottom:1px solid #7437472b;background:transparent;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);transition:background-color 140ms ease,border-color 140ms ease}
 .native-settings .chat-topics .chat-topic:hover{background:#5ce6f412;border-left-color:var(--ns-red)}
 .native-settings .chat-topics .chat-topic.is-active{border-color:#69dce244;border-left-color:var(--ns-cyan);background:linear-gradient(90deg,rgba(44,116,128,.34),rgba(16,38,48,.16) 80%);box-shadow:inset 0 -1px #72e5e733}
-.native-settings .chat-topics .chat-topic>button:first-child{grid-column:1;grid-row:1;min-height:0!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;clip-path:none!important;box-shadow:none!important;font:600 14px/1.3 var(--cp-font);text-transform:none;letter-spacing:.01em;text-align:left;color:#e2a4ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.native-settings .chat-topics .chat-topic.is-forgotten{border-left-color:#995b66;background:#27192099}
+.native-settings .chat-topics .chat-topic.is-forgotten>button:first-child{color:#a67f88!important;text-decoration:line-through}
+.native-settings .chat-topics .chat-topic.is-forgotten .topic-date{color:#bd8a95}
+.native-settings .chat-topics .chat-topic.has-forgotten .topic-date{color:#c28d64}
+.native-settings .chat-topics .chat-topic>button:first-child{grid-column:1;grid-row:1;width:100%;min-height:0!important;padding:10px 10px 6px 12px!important;margin:0!important;border:0!important;background:transparent!important;clip-path:none!important;box-shadow:none!important;font:600 14px/1.3 var(--cp-font);text-transform:none;letter-spacing:.01em;text-align:left;color:#e2a4ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .native-settings .chat-topics .chat-topic>button:first-child:hover:not(:disabled){background:transparent!important;border:0!important;box-shadow:none!important;color:#f6dce0;transform:none}
 .native-settings .chat-topics .chat-topic.is-active>button:first-child{color:var(--ns-cyan)!important}
 .native-settings .chat-topics .chat-topic .topic-rename{grid-column:2;grid-row:1 / span 2;width:26px;height:26px;min-height:26px!important;padding:0!important;margin:0!important;display:grid;place-items:center;border:1px solid transparent!important;background:transparent!important;clip-path:none!important;box-shadow:none!important;color:var(--ns-red-soft);font-size:13px}
 .native-settings .chat-topics .chat-topic .topic-rename:hover:not(:disabled){color:var(--ns-cyan)!important;border-color:#76edf355!important;background:rgba(118,237,243,.12)!important;transform:none}
-.native-settings .chat-topics .chat-topic .topic-date{grid-column:1;grid-row:2;padding:0;margin:0;font:400 11.5px/1.2 var(--cp-font);color:#9c6c77;letter-spacing:.02em}
+.native-settings .chat-topics .chat-topic .topic-date{grid-column:1;grid-row:2;padding:0 10px 10px 12px;margin:0;font:400 11.5px/1.2 var(--cp-font);color:#9c6c77;letter-spacing:.02em}
 .native-settings .chat-topics .chat-topic.is-active .topic-date{color:#8abfc7}
 .native-settings .topic-menu{background:var(--ns-surface-elevated);border:1px solid #96445499;border-left:2px solid var(--ns-rail);clip-path:var(--ns-cut-panel);padding:10px;gap:6px}
 .native-settings .topic-menu small{color:var(--ns-red-soft);font:12px var(--cp-font);margin-bottom:2px}

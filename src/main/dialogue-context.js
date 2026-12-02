@@ -28,7 +28,7 @@ function isContextualFollowup(text,messages=[]) {
  if(!assistant||value.length>180||value.split(/\s+/).length>14)return false;
  const request=requestText(value);
  if(/^(?:найди|найти|поищи|поискать|загугли|погугли|узнай|find|search)(?:\s+(?:мне|в интернете|в браузере|в сети|онлайн|online))?[?!.\s]*$/iu.test(request))return true;
- return /(?:^|\s)(?:е[её]|его|их|это|этом|этого|эту|него|неё|не[её]|it|that|them)(?=$|[^\p{L}])/iu.test(value) || /^(?:(?:ну|а|и|так|тогда)\s+)+(?:како[йея]|какие|котор|где|почему|зачем|что|как)(?![\p{L}])|^(?:како[йея]|какие|где|почему|что)\s+(?:же|именно)|^(?:подробнее|продолжи|продолжай|поясни|объясни это|сделай это|давай так|which one|what about it|go on)(?![\p{L}])/iu.test(value);
+ return /(?:^|\s)(?:е[её]|его|их|это|этом|этого|эту|него|неё|не[её]|it|that|them)(?=$|[^\p{L}])/iu.test(value) || /^(?:(?:ну|а|и|так|тогда)\s+)+(?:како[йея]|какая|какие|котор|где|почему|зачем|что|как)(?![\p{L}])|^(?:како[йея]|какая|какие|где|почему|что)\s+(?:же|именно)|^(?:подробнее|продолжи|продолжай|поясни|объясни это|сделай это|давай так|which one|what about it|go on)(?![\p{L}])/iu.test(value);
 }
 function followupHint(text,messages) {
  if(!isContextualFollowup(text,messages))return '';
@@ -40,6 +40,11 @@ Object.assign(module.exports,{isContextualFollowup,followupHint});
 function searchQuery(text,messages=[]){
  const clean=value=>requestText(String(value||'').split('\n\n(Note for you')[0]).replace(/^(?:(?:капри|capri)[,\s]+)?(?:(?:найди|найти|поищи|загугли|погугли|узнай|find|search)(?:\s+мне)?|что такое|кто такой|кто такая|расскажи (?:о|про)|what is)\s*/iu,'').replace(/(?:в интернете|в браузере|в инете|в сети|онлайн|on the internet|online|пожалуйста|please)/giu,' ').replace(/[?!.]+$/u,'').replace(/\s+/g,' ').trim();
  const query=clean(text);
+ if(isContextualFollowup(text,messages)&&query.split(/\s+/).length<=4){
+  const before=messages.at(-1)?.role==='user'&&plain(messages.at(-1))===String(text).trim()?messages.slice(0,-1):messages;
+  const previous=[...before].reverse().find(m=>m.role==='user'&&!m.scripted&&clean(plain(m)));
+  if(previous)return clean(plain(previous)).slice(0,300);
+ }
  if(/^(?:е[её]|его|их|это|этого|эту|об этом|про него|про не[её]|it|that|them)?[\s.!?]*$/iu.test(query)){
   const before=messages.at(-1)?.role==='user'&&plain(messages.at(-1))===String(text).trim()?messages.slice(0,-1):messages;
   const previous=[...before].reverse().find(m=>m.role==='user'&&!m.scripted&&clean(plain(m))&&!/^(?:е[её]|его|их|это|it|that|them)$/iu.test(clean(plain(m))));

@@ -34,7 +34,9 @@ function createMemoryStore({ dir, legacy = () => null }) {
       const { history: omitted, ...metadata } = thread;
       return { ...metadata, historyFile: name };
     });
-    return threads ? { ...data, threads } : data;
+    if (!threads) return data;
+    const { history, ...snapshotData } = data;
+    return { ...snapshotData, threads };
   }
   // (v82) Memory: the archive grows for as long as she's used, so it is never held whole. `known` keeps a short
   // fingerprint of each archived turn (it kept the full text of every message ever said, for as long as she ran),
@@ -134,29 +136,49 @@ function createMemoryStore({ dir, legacy = () => null }) {
     state = next;
     return state;
   }
-  function recall(query, { limit = 12, exclude = [] } = {}) {
+  function recall(query, { limit = 12, exclude = [], excludeMessages = [], excludeThreads = [], recent = false } = {}) {
     read();
     const words = [...new Set(String(query).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])]
       .filter(w => !/^(это|как|что|для|мне|тебя|сейчас|просто|the|and|you|this|that)$/.test(w))
       .map(w => w.slice(0, Math.max(3, w.length - 2)));
     if (!words.length) return [];
     const skip = new Set(exclude.map(m => m.content));
+    const skipIds = new Set(excludeMessages.map(key));
+    const skipThreads = new Set(excludeThreads);
     const facts = (state.facts || []).filter(x => typeof x === 'string').map(content => ({ role: 'user', content, t: 0 }));
     const score = content => { const low = content.toLowerCase(); return words.reduce((s, w) => s + Number(low.includes(w)), 0); };
     const hits = new Map(); // id -> { m, score }: the latest version of a turn decides whether it matches
     if (!searchIndex) { searchIndex = new Map(); eachRecord(m => searchIndex.set(m.id || key(m), indexRecord(m))); }
+    if (recent) {
+      const history = [...searchIndex.values()].filter(m => !skipIds.has(m.id || key(m)) && !skipThreads.has(m.threadId) && ['user', 'assistant'].includes(m.role)).sort((a, b) => (b.t || 0) - (a.t || 0));
+      const lastUser = history.find(m => m.role === 'user');
+      const threadId = lastUser?.threadId;
+      const sameThread = threadId ? history.filter(m => m.threadId === threadId) : history;
+      return sameThread.slice(0, 8).reverse().map(m => `${m.role === 'user' ? 'User' : 'Capri'}: ${m.content.slice(0, 1600)}`);
+    }
     searchIndex.forEach(m => {
       const id = m.id || key(m);
       // Capri's own older guesses are not evidence about the user. Keep explicit
       // completed actions, which carry a did marker, and the user's source turns.
       const trusted = m.role === 'user' || (m.role === 'assistant' && /\[\[did:/.test(m.content));
-      const sc = !trusted || skip.has(m.content) ? 0 : score(m.content);
+      const sc = !trusted || skip.has(m.content) || skipIds.has(id) || skipThreads.has(m.threadId) ? 0 : score(m.content);
       if (sc > 0) hits.set(id, { m, score: sc }); else hits.delete(id);
     });
-    const found = [...hits.values()].sort((a, b) => (a.m.t || 0) - (b.m.t || 0));
-    for (const m of facts) { const sc = skip.has(m.content) ? 0 : score(m.content); if (sc > 0) found.push({ m, score: sc }); }
-    return found.sort((a, b) => b.score - a.score || (b.m.t || 0) - (a.m.t || 0)).slice(0, limit)
-      .sort((a, b) => (a.m.t || 0) - (b.m.t || 0)).map(({ m }) => `${m.role === 'user' ? 'User' : 'Capri'}: ${m.content.slice(0, 1600)}`);
+    const records = [...searchIndex.values()].sort((a, b) => (a.t || 0) - (b.t || 0));
+    const selected = [...hits.values()].sort((a, b) => b.score - a.score || (b.m.t || 0) - (a.m.t || 0)).slice(0, limit);
+    const found = new Map();
+    for (const { m } of selected) {
+      found.set(m.id || key(m), m);
+      if (m.role !== 'user') continue;
+      const index = records.indexOf(m);
+      for (let i = index + 1; i < records.length && records[i].role !== 'user'; i++) {
+        const reply = records[i];
+        if (reply.role === 'assistant' && (!m.threadId || reply.threadId === m.threadId)) found.set(reply.id || key(reply), reply);
+      }
+    }
+    for (const m of facts) { const sc = skip.has(m.content) ? 0 : score(m.content); if (sc > 0) found.set(key(m), m); }
+    return [...found.values()].sort((a, b) => (a.t || 0) - (b.t || 0))
+      .map(m => `${m.role === 'user' ? 'User' : 'Capri'}: ${m.content.slice(0, 1600)}`);
   }
   function forget(messages) {
     read();

@@ -212,6 +212,9 @@ const INFO_ASK = [
 const QUESTION = /\?|combien|\bquel(?:le)?\b|c['’]est quoi|\breste\b|how much|how many|what(?:'s| is)|\bleft\b|cu[aá]nt|\bqu[eé]\b|quanto|\bqual\b|сколько|как(?:ой|ая|ое)|осталось/i;
 // its sound: "mets le son à 30 %", "volume 50"; off and back on
 const VOLUME_ASK = /(?:\bson\b|volume|\bsound\b|volumen|\bsom\b|звук|громкост\w*)\D{0,14}?(\d{1,3})\s*(?:%|pour ?cent|percent|por ?ciento|por ?cento|процент)?/i;
+const VOLUME_DELTA_ASK = /(тише|убав(?:ь|и)|уменьши|снизь|громче|прибав(?:ь|и)|увеличь|подними|quieter|louder|turn (?:it )?(?:up|down))[\s\S]{0,20}?(?:на|by)?\s*(\d{1,3})\s*(?:%|процент(?:а|ов)?|percent)?/i;
+const VOLUME_FOLLOWUP = /^\s*(?:на|до|к)\s*(\d{1,3})\s*(?:%|процент(?:а|ов)?)?\s*[.!?]*$/iu;
+const VOLUME_CONTEXT = /(?:громкост\w*|volume|\bsound\b|\bson\b|\bsom\b|звук|\b(?:тише|громче)\b)/iu;
 const MUTE_ASK = /coupe le son|mets? (?:le son )?en muet|\bmute\b|silencia|tira o som|sem som|выключи звук/i;
 const UNMUTE_ASK = /remets? le son|r[ée]active le son|unmute|sound (?:back )?on|quita el silencio|activa el sonido|volta o som|liga o som|включи звук/i;
 // a timer, counted down in her ticker
@@ -585,6 +588,10 @@ export class Chat {
     const moody = !tiny && feeling && t.moody[feeling];
     const hello = moody ? fmt(pick(moody), this.bond.mood.vars) : pick(this.history.length ? t.again : t.hello);
     this.opening = moody ? hello : null;
+    const lastUserIndex = this.history.findLastIndex(message => message.role === 'user');
+    const previousUser = lastUserIndex >= 0 ? this.history[lastUserIndex] : null;
+    const previousAnswer = previousUser && this.history.slice(lastUserIndex + 1).findLast(message => message.role === 'assistant' && !message.scripted);
+    const previousText = previousAnswer?.content ? String(previousAnswer.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '';
     if (session !== this.startSession) return;
     if (!quiet) host.focusOverlay(true); // the keyboard, for typing to her
     const shown = this.panel.say({
@@ -592,7 +599,8 @@ export class Chat {
       face: moody ? MOOD_FACE[feeling] : 'look',
       badge: t.badge,
       tag: shortModel,
-      line: tiny ? fmt(t.tiny, { model: shortModel }) : hello,
+      line: previousText || (tiny ? fmt(t.tiny, { model: shortModel }) : hello),
+      quote: previousText ? String(previousUser.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '',
       actions: tiny ? [{ id: 'better', label: t.better, primary: true }] : [],
       onAction: () => {
         this.panel.hide(); // her chat holds off her guide's panels: it goes first
@@ -1299,8 +1307,14 @@ export class Chat {
       if (ms >= 1000) return pc('timer', { ms });
     }
     if (count <= 10) {
+      const change = VOLUME_DELTA_ASK.exec(text);
+      if (change && Number(change[2]) <= 100) return pc('volume', { delta: /громче|прибав|увелич|подними|louder|turn (?:it )?up/i.test(change[1]) ? Number(change[2]) : -Number(change[2]) });
       const level = VOLUME_ASK.exec(text)?.[1];
       if (level && Number(level) <= 100) return pc('volume', { level: Number(level) });
+      if (/^(?:тише|убавь|убави|громче|louder|quieter)[.!?]*$/iu.test(text.trim())) return pc('volume', { delta: /^(?:громче|louder)/iu.test(text.trim()) ? 5 : -5 });
+      const followup = VOLUME_FOLLOWUP.exec(text);
+      const recent = this.history.slice(-3, -1);
+      if (followup && Number(followup[1]) <= 100 && recent.some(message => typeof message.content === 'string' && VOLUME_CONTEXT.test(message.content))) return pc('volume', { level: Number(followup[1]) });
       if (UNMUTE_ASK.test(text)) return pc('volume', { mute: false });
       if (MUTE_ASK.test(text)) return pc('volume', { mute: true });
     }
@@ -1346,7 +1360,7 @@ export class Chat {
       }
       case 'volume': {
         this.capri.pulse();
-        const r = await run({ action: 'volume', level: asked.level, mute: asked.mute });
+        const r = await run({ action: 'volume', level: asked.level, delta: asked.delta, mute: asked.mute });
         if (!r) return null;
         return { line: asked.mute === true ? t.muted : asked.mute === false ? t.unmuted : fmt(t.volume, { level: r.level }), face: 'smug' };
       }

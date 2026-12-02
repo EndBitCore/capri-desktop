@@ -285,10 +285,24 @@ const heardLog = {
 const MEMORY_STEPS = [10, 20, 30, 40, 60, 80, 100];
 const contextFor = (messages) => (messages <= 30 ? 16384 : messages <= 60 ? 24576 : 32768);
 
+const messageIdentity = m => `${m.t || ''}:${m.role}:${m.content}`;
+function localDate(value = Date.now()) {
+  const date = new Date(Number(value) || Date.now());
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function excludedThreads(threads) { return threads.filter(thread => thread.remember === false); }
+function excludedMessages(threads) { return excludedThreads(threads).flatMap(thread => thread.history || []); }
+function rebuildDialogueNotes(state, threads) {
+  const manual = (state.personalNotes || []).filter(note => note.source !== 'dialogue');
+  const history = threads.filter(thread => thread.remember !== false).flatMap(thread => (thread.history || []).map(message => ({ ...message, threadId: thread.id })));
+  return require('./personal-notes').learnNotes(manual, history).filter(note => !(state.ignoredNoteKeys || []).includes(`${note.subject}:${note.key}`));
+}
 function readMemory() {
   const state = memory.read();
   if (!state.notesImported) {
-    const personalNotes = require('./personal-notes').learnNotes(state.personalNotes || [], memory.records());
+    const hidden = new Set(excludedMessages(state.threads || []).map(messageIdentity));
+    const records = memory.records().filter(message => !hidden.has(messageIdentity(message)));
+    const personalNotes = require('./personal-notes').learnNotes(state.personalNotes || [], records);
     for (const text of config.load().memories || []) if (!personalNotes.some(n => n.text === text)) personalNotes.push({ id: require('node:crypto').randomUUID(), subject: 'user', text, source: 'manual', at: Date.now() });
     return memory.save({ personalNotes, notesImported: true });
   }
@@ -301,7 +315,7 @@ function conversationThreads(state = readMemory()) {
     const groups = new Map();
     for (const message of memory.records()) {
       if (known.has(`${message.role}:${message.content}`)) continue;
-      const day = new Date(message.t || message.savedAt || Date.now()).toISOString().slice(0, 10);
+      const day = localDate(message.t || message.savedAt);
       if (!groups.has(day)) groups.set(day, []);
       groups.get(day).push(message);
     }
@@ -312,24 +326,42 @@ function conversationThreads(state = readMemory()) {
 }
 function threadPreview(thread) {
   return { id: thread.id, title: thread.title, created: thread.created || thread.history?.[0]?.t || thread.updated, updated: thread.updated, count: thread.history?.length || 0,
+    remember: thread.remember !== false,
     search: (thread.history || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join(' ').slice(-5000) };
 }
 function saveMemory(patch) {
   try {
     const state = readMemory();
     if (!('history' in patch) && !('summary' in patch)) return memory.save(patch);
-    const activeThread = state.activeThread || 'original';
-    const threads = conversationThreads(state).map((thread) => {
+    let activeThread = state.activeThread || 'original';
+    let threads = conversationThreads(state);
+    let incoming = patch.history;
+    const current = threads.find(thread => thread.id === activeThread);
+    const lastUser = [...(incoming || [])].reverse().find(message => message.role === 'user');
+    const previousUser = [...(current?.history || [])].reverse().find(message => message.role === 'user');
+    const day = lastUser && localDate(lastUser.t);
+    if (day && previousUser && localDate(previousUser.t) !== day && day > localDate(previousUser.t)) {
+      activeThread = `day-${day}`;
+      let daily = threads.find(thread => thread.id === activeThread);
+      if (!daily) {
+        daily = { id: activeThread, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
+          created: lastUser.t, updated: Date.now(), history: [], summary: current.remember === false ? null : current.summary || null, daily: true, day };
+        threads = [daily, ...threads];
+      }
+    }
+    if (day && activeThread === `day-${day}`) incoming = incoming.filter(message => localDate(message.t) === day);
+    const nextThreads = threads.map((thread) => {
       if (thread.id !== activeThread) return thread;
-      const incoming = patch.history;
-      const history = incoming ? [...(thread.history || []).filter(old => !incoming.some(m => (m.t && m.t === old.t && m.role === old.role) || (m.content === old.content && m.role === old.role))), ...incoming] : thread.history;
+      const history = incoming ? [...(thread.history || []).filter(old => !incoming.some(m => (m.t && m.t === old.t && m.role === old.role) || (m.content === old.content && m.role === old.role))), ...incoming.map(message => ({ ...message, threadId: activeThread }))] : thread.history;
       const first = history.find((m) => m.role === 'user' && typeof m.content === 'string');
-      return { ...thread, history, summary: patch.summary === undefined ? thread.summary : patch.summary,
-        title: thread.title === 'Первый диалог' || thread.title === 'Новый диалог' ? String(first?.content || thread.title).replace(/\s+/g, ' ').slice(0, 58) : thread.title,
+      return { ...thread, history, summary: thread.remember === false ? null : patch.summary === undefined ? thread.summary : patch.summary,
+        title: !thread.daily && (thread.title === 'Первый диалог' || thread.title === 'Новый диалог') ? String(first?.content || thread.title).replace(/\s+/g, ' ').slice(0, 58) : thread.title,
         updated: Date.now() };
     });
-    const personalNotes = require('./personal-notes').learnNotes(state.personalNotes || [], patch.history || []).filter(n => !(state.ignoredNoteKeys || []).includes(`${n.subject}:${n.key}`));
-    return memory.save({ ...patch, activeThread, threads, personalNotes });
+    const active = nextThreads.find(thread => thread.id === activeThread);
+    const personalNotes = active?.remember === false ? state.personalNotes || [] : require('./personal-notes').learnNotes(state.personalNotes || [], incoming || [], { threadId: activeThread }).filter(n => !(state.ignoredNoteKeys || []).includes(`${n.subject}:${n.key}`));
+    const savedHistory = incoming?.map(message => ({ ...message, threadId: activeThread }));
+    return memory.save({ ...patch, ...(savedHistory && { history: savedHistory }), summary: active?.remember === false ? null : active?.summary || null, activeThread, threads: nextThreads, personalNotes });
   } catch (err) {
     console.error('[capri] could not save her memory:', err.message);
     throw err;
@@ -344,7 +376,7 @@ function switchConversation(id) {
   const picked = threads.find((thread) => thread.id === id);
   if (!picked) throw new Error('Диалог не найден');
   const history = picked.history || [];
-  memory.save({ activeThread: id, threads, history, summary: picked.summary || null });
+  memory.save({ activeThread: id, threads, history, summary: picked.remember === false ? null : picked.summary || null });
   sendCommand('chatThread');
   mainframe.chat({ history });
   return { active: id, threads: threads.map(threadPreview) };
@@ -2667,7 +2699,11 @@ function registerIpc() {
       const moodEvents = currentMood().add(userMood, 'user');
       if (moodEvents) config.save({ moodEvents });
       const turnMood = currentMood().snapshot();
-      const persistent = require('./personal-notes').notesPrompt(readMemory().personalNotes || []);
+      const state = readMemory();
+      const threads = conversationThreads(state);
+      const hidden = excludedThreads(threads);
+      const hiddenIds = new Set(hidden.map(thread => thread.id));
+      const persistent = require('./personal-notes').notesPrompt((state.personalNotes || []).filter(note => !hiddenIds.has(note.threadId)));
       const role = String(cfg.role || '').trim() || identity.DEFAULT_ROLE;
       if (messages[0]?.role === 'system') {
         const roleNote = String(messages[0].content).includes(role) ? '' : `Current role (presets only change tone):\n${role}`;
@@ -2722,6 +2758,7 @@ function registerIpc() {
         runTool: (name, args) => (console.log('[capri] tool', name, JSON.stringify(args).slice(0, 300)), watch.quiet(20000), thoughts.add('tool', `${name} ${JSON.stringify(args)}`), pctools.run(name, args, {
           display: targetDisplay(),
           userRequest: youSaid,
+          messages,
           // Routine edit/overwrite/close confirmations follow the selected policy.
           // Deletion, installation, arbitrary commands and screen control still ask.
           confirm: (ask) => (require('./confirmation-policy').autoConfirm(cfg, ask, repair.onlyLooks) ? Promise.resolve(true) : askUser(id, ask, abort.signal)),
@@ -2784,16 +2821,21 @@ function registerIpc() {
       // Research is selected by the model after reading the dialogue, never by stripping a command verb.
       const dialogueTools = !analysisOnly && !hands && llm.toolsFor(cfg.provider) ? require('./dialogue-choice').dialogueChoice({
         goal:youSaid,signal:abort.signal,allowSearch:intent.research||WEB_ASK.test(youSaid)||NOW_ASK.test(youSaid)||cfg.webAlways===true&&cfg.chatWeb!==false&&!chatty,
-        ask:ask=>askUser(id,ask,abort.signal),read:url=>web.read(url,{max:4000}),
+        ask:ask=>askUser(id,ask,abort.signal),read:url=>web.read(url,{max:4000,open:false}),
         onResult:(tool,result)=>{reviewEvidence.push({tool,result});thoughts.add('result',`${tool}: ${String(result.text||result.title||'').slice(0,300)}`);},
-        lookup:async query=>{thoughts.add('tool',`search_internet ${JSON.stringify({query})}`);const found=await web.lookup(query);if(!found.results.length)throw Error('По этому запросу ничего не найдено. Уточните формулировку или написание.');return {text:web.brief(found,3500),sources:web.sources(found,6)};},
+        lookup:async query=>{const context=require('./dialogue-context');const normalized=context.searchQuery(query,messages)||context.searchQuery(youSaid,messages);thoughts.add('tool',`search_internet ${JSON.stringify({query:normalized})}`);const found=await web.lookup(normalized);if(!found.results.length)throw Error('По этому запросу ничего не найдено. Уточните формулировку или написание.');return {text:web.brief(found,3500),sources:web.sources(found,6)};},
       }) : null;
       if(dialogueTools)dialogueTools.onRaw=piece=>thoughts.liveText(piece);
 
       if (youSaid) thoughts.add('you', youSaid);
       // (v83) what she recalls from older talks goes with your message, not into her prompt: a prompt that changes
       // with every message is read again from its start every time (her slowest part on this PC)
-      const remembered = memory.recall(require('./dialogue-context').recallQuery(sent, youSaid), { exclude: sent, limit: 6 });
+      const currentThread = state.activeThread || 'original';
+      const aboutPrevious = /(?:прошл\w*|предыдущ\w*|вчерашн\w*|позавчерашн\w*)\s+(?:диалог|чат|разговор|раз|тема)|о ч[её]м\s+(?:мы\s+)?говорили(?:\s+(?:вчера|раньше|в прошлый раз))?|(?:верн[её]мся|продолж(?:и|им|ить))\s+(?:к\s+)?(?:прошл\w*|предыдущ\w*|вчерашн\w*|той\s+тем)|remember\s+(?:the\s+)?(?:previous|last)\s+(?:chat|conversation)/iu.test(youSaid);
+      const remembered = memory.recall(require('./dialogue-context').recallQuery(sent, youSaid), {
+        exclude: sent, excludeMessages: [...sent, ...excludedMessages(threads)],
+        excludeThreads: [...hiddenIds, ...(aboutPrevious ? [currentThread] : [])], recent: aboutPrevious, limit: 6,
+      });
       // a repair job ("почини интернет", "синий экран", "комп тормозит"): more rounds of tools, her technician's
       // method in her prompt, every step written to a report (on the stick when portable)
       if (hands && youSaid && (repair.isRepair(youSaid) || Date.now() < repairUntil)) {
@@ -3169,9 +3211,9 @@ function registerIpc() {
     const provider = cfg.provider === 'ollama' && ollama.isCloud(model) ? 'Ollama' : llm.PROVIDERS[cfg.provider]?.label || cfg.provider;
     return { local: llm.isLocal(cfg.provider, cfg, model), provider, model };
   });
-  ipcMain.handle('chat:memory', () => readMemory().history || []);
+  ipcMain.handle('chat:memory', () => { const state = readMemory(); return conversationThreads(state).find(thread => thread.id === (state.activeThread || 'original'))?.history || state.history || []; });
   // her long memory: what was said before what she has in mind, told back in short (chat.js keeps it up to date)
-  ipcMain.handle('chat:summary', () => readMemory().summary || null);
+  ipcMain.handle('chat:summary', () => { const state = readMemory(); const thread = conversationThreads(state).find(item => item.id === (state.activeThread || 'original')); return thread ? thread.remember === false ? null : thread.summary || null : state.summary || null; });
   ipcMain.handle('chat:summarize', async (_e, { summary, messages, until } = {}) => {
     if (localAgent?.running) return null;
     if (!Array.isArray(messages) || !messages.length) return null;
@@ -3208,9 +3250,10 @@ function registerIpc() {
   });
   ipcMain.on('chat:remember', (_e, history) => {
     if (!Array.isArray(history)) return;
-    saveMemory({ history });
+    const saved = saveMemory({ history });
     mainframe.changed();
-    mainframe.chat({ history });
+    const thread = conversationThreads(saved).find(item => item.id === saved.activeThread);
+    mainframe.chat({ history: thread?.history || history });
   });
   ipcMain.on('chat:live', (_e, live) => mainframe.chat({ live }));
   // her chat opened: a local brain reads her prompt and your conversation now, while you type (llm.prewarm)
@@ -3245,6 +3288,18 @@ function registerIpc() {
     if (!name) return false;
     const threads = conversationThreads(state).map((thread) => thread.id === id ? { ...thread, title: name } : thread);
     memory.save({ threads });
+    mainframe.changed();
+    return true;
+  });
+  ipcMain.handle('mf:threadMemory', (_e, id) => {
+    const state = readMemory();
+    const threads = conversationThreads(state);
+    const thread = threads.find(item => item.id === id);
+    if (!thread) return false;
+    thread.remember = thread.remember === false;
+    const personalNotes = rebuildDialogueNotes(state, threads);
+    const active = threads.find(item => item.id === (state.activeThread || 'original'));
+    memory.save({ threads, personalNotes, ...(active && { summary: active.remember === false ? null : active.summary || null }) });
     mainframe.changed();
     return true;
   });
@@ -3306,7 +3361,8 @@ function registerIpc() {
     let parsed;
     try { parsed = new URL(String(url || '')); } catch { return false; }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    require('./browser-window').navigate(parsed.toString()).catch(() => {});
+    if (config.load().browserOnlySearch === true) require('./browser-window').navigate(parsed.toString()).catch(() => {});
+    else shell.openExternal(parsed.toString()).catch(() => {});
     return true;
   });
   // the same, for a file dropped on her chat window (or one from her magnifier)

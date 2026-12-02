@@ -661,7 +661,7 @@ async function boot() {
     panel.say({ kind: 'done', badge: 'LINK', line: brain.t.welcome.linked, hold: 6000 });
   };
 
-  // she hangs while her brain thinks for a while: white eyes, no green (capri.setDazed)
+  // clear any lingering eye overlay while her brain thinks; her green mask stays visible
   const chatBusy = panel.setChatBusy.bind(panel);
   panel.setChatBusy = (busy) => { chatBusy(busy); capri.setDazed(Boolean(busy)); };
 

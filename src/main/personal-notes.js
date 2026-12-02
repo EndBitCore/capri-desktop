@@ -1,7 +1,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 
-function learnNotes(notes, messages) {
+function learnNotes(notes, messages, { threadId = '' } = {}) {
   const next = [...notes];
   for (const message of messages) {
     if (!['user', 'assistant'].includes(message.role)) continue;
@@ -14,7 +14,7 @@ function learnNotes(notes, messages) {
       const key = `taste:${value.toLocaleLowerCase().replace(/\s+/g, ' ')}`;
       const existing = next.find(n => n.subject === 'user' && n.key === key);
       if (existing?.source === 'manual') continue;
-      const note = { id: existing?.id || randomUUID(), subject: 'user', key, text: `${negative ? 'Не нравится' : 'Нравится'}: ${value}`, source: 'dialogue', at: message.t || Date.now() };
+      const note = { id: existing?.id || randomUUID(), subject: 'user', key, text: `${negative ? 'Не нравится' : 'Нравится'}: ${value}`, source: 'dialogue', threadId: message.threadId || threadId || existing?.threadId, at: message.t || Date.now() };
       if (existing) Object.assign(existing, note); else next.push(note);
     }
     // Only explicit first-person preferences: questions and guesses are not facts.
@@ -29,7 +29,7 @@ function learnNotes(notes, messages) {
       // Capri keeps an established taste; the user can edit it explicitly in Notes.
       if (existing && (subject === 'capri' || existing.source === 'manual')) continue;
       if (existing?.text === `${match[1]}: ${value}`) continue;
-      const note = { id: existing?.id || randomUUID(), subject, key, text: `${match[1]}: ${value}`, source: 'dialogue', at: message.t || Date.now() };
+      const note = { id: existing?.id || randomUUID(), subject, key, text: `${match[1]}: ${value}`, source: 'dialogue', threadId: message.threadId || threadId || existing?.threadId, at: message.t || Date.now() };
       if (existing) Object.assign(existing, note); else next.push(note);
     }
   }

@@ -1705,7 +1705,10 @@ function renderTopics() {
         const save = el('button', { type: 'button', textContent: ru ? 'Сохранить' : 'Save', onclick: async () => { await mf.threadRename(thread.id, input.value); close(); loadThreads(); } });
         menu.replaceChildren(input, save); input.focus();
       } });
-      menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton,
+      const memoryButton = el('button', { type: 'button', textContent: ru ? (thread.remember === false ? 'Вернуть в память' : 'Вычеркнуть из памяти') : (thread.remember === false ? 'Remember this chat' : 'Exclude from memory'), onclick: async () => {
+        if (await mf.threadMemory(thread.id)) { await loadThreads(); close(); }
+      } });
+      menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton, memoryButton,
         el('button', { type: 'button', className: 'danger', textContent: ru ? 'Забыть переписку' : 'Forget conversation', onclick: async () => {
           if (chat.busy) return;
           if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
@@ -1713,7 +1716,7 @@ function renderTopics() {
         } }));
       document.body.append(menu);
       menu.style.left = `${Math.min(e.clientX, innerWidth - 230)}px`;
-      menu.style.top = `${Math.min(e.clientY, innerHeight - 180)}px`;
+      menu.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - menu.offsetHeight - 8))}px`;
       setTimeout(() => document.addEventListener('click', (event) => { if (!menu.contains(event.target)) close(); }, { once: true }), 0);
     };
     rename.onclick = (e) => { e.preventDefault(); row.dispatchEvent(new MouseEvent('contextmenu', { clientX: e.clientX, clientY: e.clientY, bubbles: true })); };
@@ -1754,7 +1757,9 @@ function bubble(role, content, extra = '', at = 0, sources = []) {
       let label = String(src.title || src.url).trim();
       try { label = label || new URL(src.url).hostname; } catch { /* keep raw */ }
       label = label.length > 64 ? `${label.slice(0, 61)}…` : label;
-      return el('a', { href: '#', title: src.url, textContent: label, onclick: (e) => { e.preventDefault(); mf.openUrl?.(src.url); } });
+      const link = el('a', { href: '#', title: src.url, textContent: label, onclick: (e) => { if (e.button === 0) { e.preventDefault(); mf.openUrl?.(src.url); } } });
+      link.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); mf.openUrl?.(src.url); } });
+      return link;
     });
   return el('div', { className: `msg is-${role}${extra}` },
     el('b', { textContent: `${role === 'user' ? t.you : 'Capri'}${at ? ` · ${new Date(at).toLocaleDateString('ru-RU')} · ${hhmm(at)}` : ''}` }),

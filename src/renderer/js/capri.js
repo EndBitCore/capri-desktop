@@ -1211,9 +1211,9 @@ export class Capri {
   // Hanging: thinking for a while (her chat waiting on her brain).
   setDazed(on) {
     clearTimeout(this.dazeTimer);
+    this.stare?.end();
+    this.stare = null;
     if (!on) {
-      this.stare?.end();
-      this.stare = null;
       return;
     }
     // (the staring eyes over her face are gone, by your wish: her own green mask stays while she thinks)

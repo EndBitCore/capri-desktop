@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('mf', {
   threadNew: () => ipcRenderer.invoke('mf:threadNew'),
   threadSwitch: (id) => ipcRenderer.invoke('mf:threadSwitch', id),
   threadRename: (id, title) => ipcRenderer.invoke('mf:threadRename', id, title),
+  threadMemory: (id) => ipcRenderer.invoke('mf:threadMemory', id),
   threadForget: (id) => ipcRenderer.invoke('mf:threadForget', id),
   chatSend: (text, files) => ipcRenderer.invoke('mf:chatSend', text, files),
   chatRewind: (index, thread) => ipcRenderer.invoke('mf:chatRewind', index, thread),

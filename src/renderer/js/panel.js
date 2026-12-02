@@ -302,7 +302,8 @@ export class Panel {
       title.textContent = String(source.title || source.url).slice(0, 100);
       const url = document.createElement('small'); url.textContent = source.url;
       a.append(title, url);
-      a.addEventListener('click', e => { e.preventDefault(); window.host.openUrl?.(source.url); });
+      a.addEventListener('click', e => { if (e.button === 0) { e.preventDefault(); window.host.openUrl?.(source.url); } });
+      a.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); window.host.openUrl?.(source.url); } });
       return a;
     }));
     box.hidden = !links.length;
@@ -666,7 +667,7 @@ export class Panel {
     this.note.hidden = true;
     this.note.replaceChildren();
     if (chat) this.state.textContent = '';
-    this.turns = []; // only her last line here: the whole conversation is in the Mainframe's Chat tab
+    this.turns = [];
     this.renderHistory();
     if (!chat) return;
     this.chatInput.type = chat.secret ? 'password' : 'text';

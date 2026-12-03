@@ -84,6 +84,10 @@ html[data-theme] body.native-settings .capri-window-offset {
   z-index: 0;
 }
 
+html[data-theme] body.native-settings:has(.frame.cp-pre) .capri-window-offset {
+  visibility: hidden;
+}
+
 html[data-theme] body.native-settings .frame {
   box-sizing: border-box;
   position: relative !important;
@@ -104,7 +108,7 @@ html[data-theme="capri"] body.native-settings .frame {
   background: var(--c-ink) !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
-  animation: capri-boot .34s both;
+  animation: none;
 }
 
 html[data-theme="capri"] body.native-settings .frame::before,

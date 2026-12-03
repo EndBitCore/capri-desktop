@@ -15,6 +15,7 @@ let hooks = null;
 let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
+let capriOpening=false;
 
 function register({ state, act, energyPosition }) {
   hooks = { state, act, energyPosition };
@@ -73,7 +74,7 @@ const sizeIn = (area) => {
   return { width: Math.min(Math.max(680, Number(saved.width) || W), area.width - 16), height: Math.min(Math.max(540, Number(saved.height) || H), area.height - 16) };
 };
 
-function open(page = null) {
+function open(page = null, arrivalFrom = null) {
   ++closeVersion;
   if(page==='browser')return require('./browser-window').open();
   goto = typeof page === 'string' ? page : null; // (a tray click passes its event: not a page)
@@ -88,7 +89,7 @@ function open(page = null) {
     win.setMenu(null);
     let resizeSave;
     win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed()) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
-    showWhenReady(2500); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
+    showWhenReady(2500, arrivalFrom); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
     win.loadURL('capri://app/src/renderer/mainframe.html');
     // like a menu: it goes when you click elsewhere
     // it stays open when you click elsewhere: ✕ or Esc close it
@@ -103,25 +104,42 @@ function open(page = null) {
   }
   place();
   win.webContents.send('mf:opened');
-  showWhenReady(250);
+  showWhenReady(250, arrivalFrom);
 }
 
 let readyWait = null;
-function showWhenReady(fallback) {
+function showWhenReady(fallback, arrivalFrom = null) {
+  const current=win,ticket=closeVersion;
   clearTimeout(readyWait?.timer);
   if (readyWait) ipcMain.removeListener('mf:ready', readyWait.go);
   const go = () => {
     clearTimeout(readyWait?.timer);
     ipcMain.removeListener('mf:ready', go);
     readyWait = null;
-    if (!win || win.isDestroyed()) return;
+    if (current!==win || current.isDestroyed() || ticket!==closeVersion) return;
     place();
-    win.show();
-    win.focus();
-    win.webContents.send('mf:visible');
+    const show = () => {
+      if (current!==win || current.isDestroyed() || ticket!==closeVersion) return;
+      capriOpening=false;
+      win.show();
+      win.focus();
+      win.webContents.send('mf:visible');
+    };
+    if (arrivalFrom) require('./window-transition').arrive(win, arrivalFrom, show);
+    else show();
   };
   readyWait = { go, timer: setTimeout(go, fallback) };
   ipcMain.once('mf:ready', go);
+}
+
+async function openFromCapri() {
+  if(capriOpening){capriOpening=false;++closeVersion;return;}
+  if(win && !win.isDestroyed() && win.isVisible()){hide();return;}
+  capriOpening=true;
+  const ticket=++closeVersion;
+  const from = await hooks?.energyPosition?.().catch(() => null);
+  if(ticket!==closeVersion)return;
+  open(null, from);
 }
 
 /** A download's progress (any of them: { live } or { pull }), for her Settings' bar alone: no whole-page redraw. */
@@ -180,4 +198,4 @@ function dictated(data) {
   if (win && !win.isDestroyed()) win.webContents.send('mf:dictated', data);
 }
 
-module.exports = { register, open, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };
+module.exports = { register, open, openFromCapri, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };

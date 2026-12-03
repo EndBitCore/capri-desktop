@@ -152,17 +152,19 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
 
 // the glitch her panels flicker in with (neon.css): again each time it opens
+let cancelArrival=null;
 function glitch(cls = 'glitch') {
+  cancelArrival?.();
   const f = document.querySelector('.frame');
   if (document.documentElement.dataset.theme === 'capri') {
     f.classList.remove('cp-pre', 'glitch');
-    windowArrival(f);
+    cancelArrival=windowArrival(f,{fromCenter:true});
     return;
   }
   f.classList.remove(cls);
   void f.offsetWidth;
   f.classList.add(cls);
-  windowArrival(f);
+  cancelArrival=windowArrival(f,{fromCenter:true});
 }
 
 async function act(name, arg) {
@@ -3084,7 +3086,7 @@ function render() {
 
 
 let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
-async function closeSettings() {if(settingsClosing)return;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
+async function closeSettings() {if(settingsClosing)return;cancelArrival?.();cancelArrival=null;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
   if ($('home-open-chat')) $('home-open-chat').onclick = () => setPage('chat');

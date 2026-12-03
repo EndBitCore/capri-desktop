@@ -57,7 +57,9 @@ app.whenReady().then(async () => {
     for (let wait = 0; wait < 12 && await js(`document.querySelector('.page[data-page="${page}"]').hidden`); wait++) await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(await js(`document.querySelector('.page[data-page="${page}"]').hidden`), false, `${page}: ${errors.join('\n')}`);
     if (page === 'chat') {
+      assert.equal(await js("document.querySelector('#chat-tab-dialog').closest('.chat-heading') !== null"), true);
       await js("document.querySelector('#chat-tab-code').click(); document.querySelector('#code-request').value='Напиши код'; document.querySelector('#code-generate').click()");
+      assert.equal(await js("document.querySelector('#chat-tab-code').getAttribute('aria-selected')"), 'true');
       await new Promise(resolve => setTimeout(resolve, 150));
       assert.equal(await js("document.querySelector('#code-workspace').hidden"), false);
       assert.equal(await js("document.querySelector('#code-editor').value"), 'console.log("hello");');
@@ -78,12 +80,18 @@ app.whenReady().then(async () => {
       fs.writeFileSync(path.join(temp, 'code.png'), (await win.webContents.capturePage()).toPNG());
       await js("document.querySelector('#chat-tab-dialog').click()");
       assert.equal(await js("document.querySelector('#code-workspace').hidden"), true);
+      await new Promise(resolve => setTimeout(resolve, 220));
+      await js("document.documentElement.dataset.theme='capri'");
+      fs.writeFileSync(path.join(temp, 'chat-capri.png'), (await win.webContents.capturePage()).toPNG());
+      await js("document.documentElement.dataset.theme='nightcity'");
     }
     await js('document.fonts.ready');
     fs.writeFileSync(path.join(temp, `${page}.png`), (await win.webContents.capturePage()).toPNG());
   }
   const categories = await js("[...document.querySelectorAll('#settings-sections button')].map(button => button.querySelector('b').textContent.trim())");
-  assert.deepEqual(categories, ['Все настройки', 'Мозг и LLM', 'Голос и слух', 'Экран и руки', 'Капри и облик', 'Скиллы и плагины', 'Клавиши и загрузки']);
+  assert.deepEqual(categories, ['Все настройки', 'Мозг и LLM', 'Голос и слух', 'Экран и руки', 'Капри и облик', 'Скиллы и плагины', 'Клавиши и загрузки', 'Разработчику']);
+  await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Разработчику').click()");
+  assert.equal(await js("document.querySelector('#sec-developer').hidden"), false);
   assert.equal(await js("document.getElementById('personality')"), null);
   assert.equal(await js("[...document.querySelector('#dialog-style').options].some(o=>o.value==='tsundere') && [...document.querySelector('#dialog-style').options].some(o=>o.value==='yandere')"), true);
   for (const [key, toggle, value] of [['llmTemperature','llmTemperatureOn',125], ['llmRepeatPenalty','llmRepeatOn',40]]) {

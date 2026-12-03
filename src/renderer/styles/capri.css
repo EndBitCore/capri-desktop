@@ -1050,10 +1050,14 @@ html[data-motion='full'] .panel__effort[data-mode='heavy'] { animation: panel-ef
 .panel__files-head { display: flex; align-items: center; justify-content: space-between; }
 .panel__attachments { display:flex; flex-wrap:wrap; gap:5px; max-height:100px; overflow-y:auto; margin:6px 0; }
 .panel__attachments[hidden] { display:none; }
-.panel__attachment { display:flex; align-items:center; gap:6px; max-width:100%; min-width:0; padding:4px 6px; background:#ffffff0a; border:1px solid #37f08a55; border-radius:6px; }
+.panel__attachment { display:flex; align-items:center; gap:6px; max-width:100%; min-width:0; padding:4px 6px; background:#ffffff0a; border:1px solid #37f08a55; border-radius:0; }
 .panel__attachment > span:not(.file-glyph) { min-width:0; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
-.panel__attachment > img { width:42px; height:34px; object-fit:cover; border-radius:3px; }
+.panel__attachment > img { width:42px; height:34px; object-fit:contain; border-radius:0; }
 .panel__attachment > button { padding:0 3px; border:0; background:none; color:inherit; cursor:pointer; }
+.panel__attachment-save svg { display:block; width:15px; height:15px; }
+.panel__attachment-save:hover svg, .panel__attachment-save:focus-visible svg { animation: attachment-save-arrow 650ms ease-in-out infinite; }
+@keyframes attachment-save-arrow { 50% { transform:translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .panel__attachment-save:hover svg, .panel__attachment-save:focus-visible svg { animation:none; } }
 .panel__chat .panel__attach { order:2; padding:4px 9px; }
 .panel__file { padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; gap: 5px; }
 .panel__file.is-gone { opacity: .45; }

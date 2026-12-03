@@ -20,13 +20,15 @@ const ollama = require('../src/main/ollama');
 Module._load = load;
 test.after(() => fs.rmSync(data, { recursive: true, force: true }));
 
-test('workload increases budgets and heavy review respects the answer-check toggle', () => {
+test('low effort keeps the full normal context and review remains an explicit choice', () => {
   const modes = ['fast', 'basic', 'heavy', 'extra', 'max'].map(chatEffort => responseProfile({ chatEffort }));
-  assert.ok(modes[0].maxTokens < modes[1].maxTokens && modes[1].maxTokens < modes[2].maxTokens);
-  for (let i = 1; i < modes.length; i++) { assert.ok(modes[i-1].context < modes[i].context); assert.ok(modes[i-1].maxTokens < modes[i].maxTokens); }
+  assert.equal(modes[0].context, modes[1].context);
+  assert.equal(modes[0].maxTokens, modes[1].maxTokens);
+  for (let i = 2; i < modes.length; i++) { assert.ok(modes[i-1].context < modes[i].context); assert.ok(modes[i-1].maxTokens < modes[i].maxTokens); }
   assert.equal(responseProfile({ chatEffort: 'invalid' }).mode, 'basic');
   assert.equal(responseProfile({ chatEffort: 'toString' }).mode, 'basic');
-  assert.equal(checkConversation({ provider: 'capri', chatEffort: 'heavy' }), true);
+  assert.equal(checkConversation({ provider: 'capri', chatEffort: 'heavy' }), false);
+  assert.equal(checkConversation({ provider: 'capri', chatEffort: 'heavy', talkCheck: true }), true);
   assert.equal(checkConversation({ provider: 'capri', chatEffort: 'heavy', answerCheck: false }), false);
   assert.equal(checkConversation({ provider: 'claude', chatEffort: 'heavy' }), false);
 });

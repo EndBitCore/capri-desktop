@@ -23,5 +23,5 @@ function boundContext(messages, tools = [], budget = 8000) {
   }
   return { messages: out, estimatedTokens: estimate(out, tools), removed };
 }
-const checkConversation = cfg => (cfg.talkCheck === true || (cfg.answerCheck !== false && require('./response-profile').responseProfile(cfg).review)) && cfg.provider !== 'claude';
+const checkConversation = cfg => cfg.talkCheck === true && cfg.provider !== 'claude';
 module.exports = { boundContext, estimate, checkConversation };

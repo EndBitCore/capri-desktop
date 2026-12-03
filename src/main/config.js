@@ -11,6 +11,7 @@ const DEFAULTS = {
   muted: false,
   volume: 0.7,
   lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
+  translateTo: 'auto', // auto follows Capri's current language
   displayId: null,   // null = primary display
   wander: true,      // random teleports when idle
   possess: true,     // now and then she dives into the window she sits on and takes it over
@@ -21,10 +22,12 @@ const DEFAULTS = {
   linked: false,     // a Claude Code event has reached her at least once
   chatModel: null,   // the model she talks with (null: the provider's first one)
   provider: 'capri', // her local model and built-in agent
-  convertKey: 'space', // Space + drag avoids Explorer's “+ copy” badge
   browserOnlySearch: false,
   browserZoom: 100,
   shortcuts: {},      // custom global shortcuts, by action
+  backpackRoot: null,
+  backpackDesktopDoubleClick: true,
+  backpackAlwaysOnTop: true,
   apiKeys: {},       // { openai: 'sk-...' }, else the provider's env variable
   customUrl: '',     // the 'custom' provider: any OpenAI-compatible base URL (http://host:port/v1)
   claudeCwd: null,   // the folder Claude Code works in (null: your home folder)
@@ -50,7 +53,7 @@ const DEFAULTS = {
   bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
   pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
   browserMiniPlayer: true,
-  fileReact: true,   // …and to your files: a download finished in Downloads, a new file on the Desktop, one deleted (watch.js)
+  fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled
   voiceSample: null,   // normalized local reference recording and its transcript
@@ -143,6 +146,10 @@ function load(fresh = false) {
     } else if (Object.keys(old.shortcuts).length || old.quickBinds.length) {
       Object.assign(cache, old);
       try { writeBindings(cache); } catch (err) { console.error('[capri] could not migrate bindings:', err.message); }
+    }
+    if (cache.shortcuts?.backpack === 'Control+Alt+Shift+B') {
+      cache.shortcuts = { ...cache.shortcuts, backpack: 'Control+Alt+B' };
+      try { writeBindings(cache); } catch (err) { console.error('[capri] could not update the Data Chip shortcut:', err.message); }
     }
     if (cache.provider === 'openclaw') cache = { ...cache, provider: 'capri', chatModel: cache.chatModel === 'openclaw' ? null : cache.chatModel };
     // Defaults fill missing keys; preserve explicitly saved content preferences.

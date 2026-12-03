@@ -3,6 +3,15 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mf', {
+  openBackpack: () => ipcRenderer.invoke('backpack:openWindow'),
+  backpackState: () => ipcRenderer.invoke('backpack:state'),
+  backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
+  backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  backpackFinishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
+  onBackpackDragDone: fn => ipcRenderer.on('backpack:dragDone', (_event, effect) => fn(effect)),
+  onBackpackChanged: fn => ipcRenderer.on('backpack:changed', () => fn()),
+  onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
   explorerOpen: () => ipcRenderer.invoke('explorer:open'),
   browserOpen: () => ipcRenderer.invoke('browser:open'),
   state: () => ipcRenderer.invoke('mf:state'),
@@ -46,10 +55,12 @@ contextBridge.exposeInMainWorld('mf', {
   onDl: (fn) => ipcRenderer.on('mf:dl', (_e, p) => fn(p)), // a download's bar, live
   // the Chat tab: your conversation with her, a message to her, her answer as it comes
   chatHistory: () => ipcRenderer.invoke('mf:chatHistory'),
+  historySearch: (query) => ipcRenderer.invoke('mf:historySearch', query),
   threads: () => ipcRenderer.invoke('mf:threads'),
   threadNew: () => ipcRenderer.invoke('mf:threadNew'),
   threadSwitch: (id) => ipcRenderer.invoke('mf:threadSwitch', id),
   threadRename: (id, title) => ipcRenderer.invoke('mf:threadRename', id, title),
+  threadMemory: (id) => ipcRenderer.invoke('mf:threadMemory', id),
   threadForget: (id) => ipcRenderer.invoke('mf:threadForget', id),
   chatSend: (text, files) => ipcRenderer.invoke('mf:chatSend', text, files),
   chatRewind: (index, thread) => ipcRenderer.invoke('mf:chatRewind', index, thread),

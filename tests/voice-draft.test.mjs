@@ -20,3 +20,10 @@ test('manual recording writes to the draft and never submits a model request',as
   await listener.heard('Это останется черновиком');
   assert.deepEqual(draft,['Это останется черновиком']);
 });
+test('translated reply passes its language to speech', () => {
+  const spoken = [];
+  const listener = Object.create(Listen.prototype);
+  Object.assign(listener, { speaker: { on: true, say: (...args) => spoken.push(args) }, interrupted: false, spokenAt: 0, lastFeel: '', readAhead() {} });
+  listener.said('Привет.', true, { language: 'ru' });
+  assert.equal(spoken[0][2].language, 'ru');
+});

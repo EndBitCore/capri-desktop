@@ -2,7 +2,7 @@
 
 // Workload changes response budgets, never the selected model or PC permissions.
 const PROFILES = Object.freeze({
-  fast: Object.freeze({ scale: 0.75, context: 6000, review: false }),
+  fast: Object.freeze({ scale: 1, context: 8000, review: false }),
   basic: Object.freeze({ scale: 1, context: 8000, review: false }),
   heavy: Object.freeze({ scale: 2, context: 14000, review: true }),
   extra: Object.freeze({ scale: 3, context: 20000, review: true }),
@@ -27,7 +27,7 @@ function responseProfile(cfg = {}, model = cfg.chatModel) {
   const profile = PROFILES[mode];
   const base = { short: 640, normal: 1024, long: 2048 }[cfg.replyLen] || 1024;
   const control = nativeEffort(cfg.provider, model, mode);
-  const reasoningBudget = control.native === 'openai' ? { fast: 2048, basic: 4096, heavy: 8192, extra: 16384, max: 24576 }[mode] : 0;
+  const reasoningBudget = control.native === 'openai' ? { fast: 4096, basic: 4096, heavy: 8192, extra: 16384, max: 24576 }[mode] : 0;
   return { ...profile, ...control, mode, maxTokens: Math.max(reasoningBudget, Math.round(base * profile.scale)) };
 }
 module.exports = { responseProfile, nativeEffort };

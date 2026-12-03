@@ -93,6 +93,31 @@ html[data-theme] .native-settings .cp-sel.has-pips > .cp-pips {
   -webkit-app-region: no-drag;
 }
 
+html[data-theme] body.native-settings .capri-listbox {
+  animation: settings-dropdown-in 180ms cubic-bezier(.2, .8, .2, 1) both;
+  transform-origin: top center;
+}
+
+html[data-theme] body.native-settings .capri-listbox.is-closing {
+  animation: settings-dropdown-out 160ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes settings-dropdown-in {
+  from { opacity: 0; transform: translateY(-7px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes settings-dropdown-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-5px) scale(.98); }
+}
+
+html[data-motion="reduced"] body.native-settings .capri-listbox { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme]:not([data-motion="full"]) body.native-settings .capri-listbox { animation: none !important; }
+}
+
 .capri-listbox [role="option"] {
   display: flex;
   align-items: center;

@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="styles/voice-input.css">
   <link rel="stylesheet" href="styles/settings-search.css">
   <link rel="stylesheet" href="styles/dropdown.css">
+  <link rel="stylesheet" href="styles/backpack-drawer.css">
 </head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
@@ -121,14 +122,6 @@
           <p class="hint note" id="hands-quick-note"></p>
         </section>
         <section class="capri-home-strip capri-only">
-          <div class="capri-home-mini-toggle">
-            <span id="home-dvd-label">Режим DVD</span>
-            <div id="home-dvd-switch"></div>
-          </div>
-          <div class="capri-home-mini-toggle">
-            <span id="home-uyu-label">Режим ЪУЪ</span>
-            <div id="home-uyu-switch"></div>
-          </div>
           <button type="button" class="is-pink" id="home-open-keys">Клавиши →</button>
         </section>
         <section class="capri-home-legacy">
@@ -136,7 +129,6 @@
           <div class="row three"><button type="button" id="hide"></button><button type="button" id="bring"></button><button type="button" id="talk"></button></div>
           <p class="hint" id="capri-keys"></p>
           <div id="conversation-permissions"></div>
-          <div class="row"><button type="button" id="mini-dvd" aria-pressed="false">DVD</button><button type="button" id="mini-uyu" aria-pressed="false">ЪУЪ</button></div>
         </section>
         </div>
       </div>
@@ -144,13 +136,10 @@
       <!-- the Chat page: the whole conversation with her -->
       <div class="page chatpage" data-page="chat">
         <header class="chat-heading">
-          <button type="button" id="c-sidebar-toggle" class="sidebar-toggle" aria-controls="c-sidebar" aria-expanded="true" title="Скрыть список бесед"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" id="c-sidebar-toggle" class="sidebar-toggle" aria-controls="c-sidebar" aria-expanded="true" title="Скрыть список бесед"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/></svg></button>
           <div><span class="chat-brand">CAPRI</span><b id="c-title">Диалог</b><small id="c-subtitle"></small></div>
-          <span class="chat-heading-mark" aria-hidden="true">CAPRI / LINK</span>
-
-
+          <div class="code-tabs" role="tablist" aria-label="Режим чата"><button type="button" id="chat-tab-dialog" class="on" role="tab" aria-selected="true">Диалог</button><button type="button" id="chat-tab-code" role="tab" aria-selected="false">Программирование</button></div>
         </header>
-        <div class="code-tabs"><button type="button" id="chat-tab-dialog" class="on">Диалог</button><button type="button" id="chat-tab-code">Программирование</button></div>
         <div id="code-workspace" class="code-workspace" hidden>
           <div class="code-topbar">
             <div class="code-tabs-group">
@@ -200,14 +189,27 @@
         <p id="c-agent-info" class="hint agent-info" hidden></p>
         <div class="chat-workspace">
           <aside class="chat-topics" id="c-sidebar" aria-label="Диалоги">
+            <div class="chat-topics__inner">
+            <header class="chat-topics-head"><div><small>ИСТОРИЯ</small><b id="c-topic-count"></b></div></header>
             <button type="button" id="c-new" class="hot"></button>
-            <input type="search" id="c-topic-search" autocomplete="off" aria-label="Поиск бесед">
+            <label class="chat-search"><span aria-hidden="true">⌕</span><input type="search" id="c-topic-search" autocomplete="off" aria-label="Поиск по истории"></label>
+            <div class="chat-topic-filters" role="group" aria-label="Фильтр истории">
+              <button type="button" data-chat-filter="all" class="is-active">Все</button>
+              <button type="button" data-chat-filter="saved">В памяти</button>
+              <button type="button" data-chat-filter="excluded">Исключённые</button>
+            </div>
             <select id="c-topic-sort" aria-label="Сортировка бесед"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="created">По дате создания</option></select>
             <div id="c-topics" class="chat-topic-list"></div>
-          <button type="button" id="c-forget" class="danger">Забыть переписку</button>
+          <button type="button" id="c-forget" class="danger">Забыть текущий чат</button>
+            </div>
           </aside>
           <div class="chat-conversation"><div class="chatlog" id="c-log" aria-live="polite"></div>
         <div class="filebar" id="c-files" hidden></div>
+        <section id="c-backpack" class="backpack-drawer" hidden aria-label="Чип данных Капри">
+          <header class="backpack-drawer__top"><b>ЧИП ДАННЫХ</b><output class="backpack-drawer__count"></output><nav class="backpack-drawer__tabs" aria-label="Фильтр"><button type="button" data-filter="all" aria-pressed="true">Всё</button><button type="button" data-filter="media">Медиа</button><button type="button" data-filter="link">Ссылки</button><button type="button" data-filter="file">Файлы</button></nav><span class="backpack-drawer__brand" aria-hidden="true">Capri</span><button class="backpack-drawer__close" type="button" aria-label="Закрыть чип данных">✕</button></header>
+          <input class="backpack-drawer__search" type="search" placeholder="Поиск или #тег" aria-label="Поиск чипов">
+          <p class="backpack-drawer__status" role="status" aria-live="polite"></p><div class="backpack-drawer__viewport"><div class="backpack-drawer__items"></div><div class="backpack-drawer__rail" aria-hidden="true"><span></span></div></div>
+        </section>
         <form class="chatbar" id="c-form" autocomplete="off">
           <div class="composer">
             <div class="composer__field">
@@ -215,7 +217,7 @@
             </div>
             <div class="composer__tools">
               <div class="composer__group composer__group--left">
-                <button type="button" id="c-attach" class="composer-btn" aria-label="Добавить медиа или файл" aria-haspopup="true" aria-expanded="false" title="Добавить">+</button>
+                <button type="button" id="c-attach" class="composer-btn" aria-label="Чип данных" title="Чип данных">+</button>
 
                 <button type="button" id="c-web" class="composer-btn" aria-label="Поиск в сети" title="Поиск в сети" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 12h17.6M12 2.9c2.4 2.4 3.6 5.4 3.6 9.1s-1.2 6.7-3.6 9.1c-2.4-2.4-3.6-5.4-3.6-9.1S9.6 5.3 12 2.9Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.4 7c1.7.7 3.7.9 6 .3 1.6-.4 3-.3 4.3.2M5.1 16.6c1.3-.7 2.9-1 4.8-.9 1.6.1 3 .6 4.1 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
                 <button type="button" id="c-effort-toggle" class="composer-chip" aria-haspopup="dialog" aria-controls="c-effort-panel" aria-expanded="false"><span id="c-effort-label"></span><span aria-hidden="true">⌄</span></button>
@@ -234,12 +236,6 @@
               <b id="c-effort-title"></b><small id="c-effort-model"></small><p id="c-effort-note"></p>
               <div class="effort-track"><div class="effort-segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><input id="c-effort-range" type="range" min="0" max="4" step="0.01" value="1" data-native-skip aria-label="Уровень ответа"></div>
               <div id="c-effort-stops" class="effort-stops"></div>
-            </div>
-            <div id="c-add-menu" class="composer-menu" hidden>
-              <button type="button" id="c-add-media" class="composer-menu__item">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="m4.5 17 4.8-4.6 3.4 3.1 2.6-2.4 4.2 3.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                <span>Медиа и файлы</span>
-              </button>
             </div>
         </form>
           </div>
@@ -344,11 +340,18 @@
           <div class="row"><button type="button" id="dl-all" class="hot"></button><button type="button" id="dl-folder"></button></div>
           <p class="hint" id="dl-hint"></p>
         </section>
+        <section data-cat="developer" id="sec-developer">
+          <h2 id="h-dev-modes">Режимы отображения</h2>
+          <div id="dev-display-modes"></div>
+          <h2>Разработчику · память</h2>
+          <p class="hint">Архив диалогов и важные факты хранятся в SQLite. Краткие выжимки и заметки доступны во вкладке «Память».</p>
+          <div class="field"><span>Каталог данных</span><output id="dev-memory-path"></output></div>
+          <button type="button" id="dev-memory-open">Открыть каталог памяти</button>
+        </section>
         <section data-cat="extras">
           <h2 id="h-extras"></h2>
           <div class="grid2" id="m-fun"></div>
         </section>
-        <div class="capri-settings-hint">Быстрый поиск по параметрам открывается клавишей <kbd>/</kbd></div>
         </div>
       </div>
 
@@ -376,7 +379,7 @@
         </div>
       </div>
 
-      <!-- Keyboard shortcuts and the converter's drag key -->
+      <!-- Keyboard shortcuts -->
       <div class="page" data-page="notes">
         <div class="persona-subnav capri-only" id="persona-subnav" role="tablist" aria-label="Разделы личности">
           <button type="button" class="persona-subtab is-active" data-personatab="mood" role="tab" aria-selected="true">Настроение</button>
@@ -412,7 +415,7 @@
                   <button type="button" data-notesubj="capri">О Капри</button>
                 </div>
               </div>
-              <p class="hint">Переписка сохраняется, пока вы её не удалите. Для ответа используются последние сообщения, краткая память и найденные записи из архива. Полный архив не загружается в модель целиком.</p>
+              <p class="hint">История переписки хранится отдельно и доступна в чате. В долговременные заметки попадает только важное, по категориям и ключам. Для ответа Капри получает последние сообщения и подходящие записи, а не весь архив.</p>
               <h3>Личность и предпочтения</h3>
               <p class="hint">Записи Капри и пользователя хранятся отдельно. Стиль общения меняет тон, но не роль и сохранённые вкусы. Явные любимые вещи из диалога добавляются автоматически; остальные важные сведения можно записать здесь.</p>
               <select id="note-subject"><option value="user">О пользователе</option><option value="capri">О Капри</option></select>
@@ -472,6 +475,7 @@
           <button type="button" id="search-close" aria-label="Закрыть поиск">ESC</button>
         </div>
         <input id="top-search" type="search" autocomplete="off" spellcheck="false" aria-controls="search-results">
+        <select id="search-scope" aria-label="Раздел поиска"></select>
         <div id="search-results" class="cp-search-modal__results"></div>
       </div>
     </div>

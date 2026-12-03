@@ -204,7 +204,7 @@ async function boot() {
     const r = panel.rect();
     const onPanel = r && mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
     document.body.style.cursor = onChip() ? 'pointer' : '';
-    return setInteractive(Boolean(onPanel || capri.hit(mouse.x, mouse.y) || onChip()));
+    return setInteractive(Boolean(onPanel || panel.backpack?.contains(mouse.x, mouse.y) || capri.hit(mouse.x, mouse.y) || onChip()));
   };
   // Her biochip: her eyes on it follow the pointer over it, and she comes out when you click it
   // (only then, so the pointer passing through that corner doesn't call her back).
@@ -278,9 +278,20 @@ async function boot() {
     },
   });
   window.addEventListener('beforeunload', stopCursorWatch, { once: true });
+  let chipRightClick = null, chipMenuTimer = null;
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (chip.visible && chip.contains(e.clientX, e.clientY, 0)) host.openMenu();
+    if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
+    const now = performance.now();
+    if (chipRightClick && now - chipRightClick.at < 440 && Math.hypot(e.clientX - chipRightClick.x, e.clientY - chipRightClick.y) < 12) {
+      clearTimeout(chipMenuTimer);
+      chipRightClick = null;
+      host.toggleBackpack();
+      return;
+    }
+    chipRightClick = { at: now, x: e.clientX, y: e.clientY };
+    clearTimeout(chipMenuTimer);
+    chipMenuTimer = setTimeout(() => { chipRightClick = null; host.openMenu(); }, 440);
   });
   // (v55) her biochip in the corner: a click brings her out; Ctrl + click opens her mini chat right by it, and she
   // stays put away (Ctrl + click again: closed)
@@ -302,7 +313,7 @@ async function boot() {
     if (chipDragged) { chipDragged = false; return; }
     if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
     if (e.ctrlKey) {
-      if (chat.open && chat.mini) panel.hide();
+      if (chat.open && chat.mini) { if (!keepChatOpen()) panel.hide(); }
       else chat.start({ mini: true });
       return;
     }
@@ -354,7 +365,7 @@ async function boot() {
   // the red light has gone up (never during, nothing should cover that)
   capri.onGaze = (when) => {
     const lines = when === 'end' ? brain.t.uplink : brain.t.gaze;
-    if (!panel.visible && Math.random() < (when === 'end' ? 0.6 : 0.4)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
+    if (!panel.visible && Math.random() < (when === 'end' ? 0.15 : 0.1)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
   };
   panel.onChar = (kind) => voice.play('blip', { mood: kind });
   panel.onTalk = (talking) => { if (talking) capri.perform('talk'); capri.restTalking?.(Boolean(talking), 0); };
@@ -365,6 +376,14 @@ async function boot() {
   const guide = new Guide({ capri, panel, voice, host, brain });
   // Talking to her (chat.js): "Talk to her" in her menu, or the button when you click her idle.
   const chat = new Chat({ capri, panel, voice, host, brain });
+  panel.onBackpackTake = async item => {
+    if (item.kind === 'text' || item.kind === 'link') {
+      if (!chat.open) await chat.start();
+      if (!chat.open) return;
+      panel.chatInput.value = [panel.chatInput.value, item.text].filter(Boolean).join(' ');
+      panel.chatInput.focus();
+    } else await panel.onFiles?.(await host.filesInfo([item.path]));
+  };
   // (v57) her visor in the corner talks while she says something (her panel's line coming in, her voice), and frowns
   // while she's cross with you
   chip.talking = () => performance.now() - (panel.lastTalk || 0) < 260 || Boolean(chat.vc?.speaking);
@@ -400,8 +419,8 @@ async function boot() {
   // her hearing (listen.js): the microphone in her chat, "Hey Capri", and the PC's own sound
   const vc = new Listen({ host, panel, guide, chat, brain });
   chat.vc = vc;
-  // (v62) every line of hers shown in her panel outside the chat (written beforehand: greetings, reactions, reminders,
-  // what she says about your PC…) goes into her chat and is said aloud
+  const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
+  // Prepared panel lines may be spoken without entering the conversation archive.
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
     const shown = sayShown(msg);
@@ -455,7 +474,7 @@ async function boot() {
   // About to close one of your other AIs' pages, she leaves it.
   capri.onClick = () => {
     if (jealousy.spare()) return;
-    if (panel.visible) panel.hide();
+    if (panel.visible) { if (!keepChatOpen()) panel.hide(); }
     else if (!jealousy.onClick()) {
       brain.status();
       bond.add('click', 1);
@@ -466,7 +485,7 @@ async function boot() {
   // the DOM element that receives the pointer event.
   panel.el.addEventListener('click', (event) => {
     if (chat.open && !event.target.closest('button, input, textarea, select, a, [contenteditable="true"]')
-        && capri.hit(event.clientX, event.clientY)) panel.hide();
+        && capri.hit(event.clientX, event.clientY) && !keepChatOpen()) panel.hide();
   }, true);
 
   // Thrown around (capri.js throwHer): she says how it was. The first time she's shaken (or she
@@ -652,7 +671,7 @@ async function boot() {
     panel.say({ kind: 'done', badge: 'LINK', line: brain.t.welcome.linked, hold: 6000 });
   };
 
-  // she hangs while her brain thinks for a while: white eyes, no green (capri.setDazed)
+  // clear any lingering eye overlay while her brain thinks; her green mask stays visible
   const chatBusy = panel.setChatBusy.bind(panel);
   panel.setChatBusy = (busy) => { chatBusy(busy); capri.setDazed(Boolean(busy)); };
 
@@ -835,9 +854,24 @@ async function boot() {
     }
   });
 
+  let lastChipReactionAt = -Infinity;
   host.onCommand(async (cmd) => {
     const t = brain.t;
     switch (cmd.name) {
+      case 'chipChat': await panel.onBackpackTake?.(cmd.item); break;
+      case 'chipReaction': {
+        if (performance.now() - lastChipReactionAt < 12000) break;
+        lastChipReactionAt = performance.now();
+        const put = cmd.kind === 'put';
+        const ru = brain.lang === 'ru';
+        const line = put ? (ru ? 'Записала на носитель.' : 'Saved it.') : cmd.kind === 'attach' ? (ru ? 'Добавила в чат.' : 'Added to chat.') : (ru ? 'Перенесла.' : 'Transferred.');
+        if (!capri.hidden && !capri.stowed) {
+          const at = capri.head();
+          if (!reducedMotion.matches) fx.strike(at.x, at.y, { reach: 58, count: 2, life: 220, inward: put, width: .5 });
+          if (!panel.visible) panel.say({ kind: 'info', line, hold: 3000 });
+        }
+        break;
+      }
       case 'agentTaskStarted': vc.stopTalking(); break;
       case 'lookFx': // she looks at your screen with your message (main.js, eyes): her eyes and the scanline on it
         if (!capri.hidden && !capri.stowed) look.effect();
@@ -855,7 +889,7 @@ async function boot() {
       case 'stop': chat.stop(); vc.dictate(null); break;
       case 'actionBolt':
         if(liveCfg.motion==='reduced' || (liveCfg.motion!=='full' && matchMedia('(prefers-reduced-motion: reduce)').matches))break;
-      case 'convertBolt': { // (v108) a converted file came out there: her lightning strikes the spot
+      case 'quickLaunchBolt': { // quick launch feedback at the pointer
         const at = { x: Number(cmd.x) || 0, y: Number(cmd.y) || 0 };
         if (!capri.hidden && !capri.stowed) { const h = capri.head(); fx.travel({ x: h.x, y: h.top + 20 }, at, { life: 160, reach: 70, sharp: true }); }
         setTimeout(() => {
@@ -903,10 +937,10 @@ async function boot() {
         bond.add(cmd.source || 'chat', cmd.n || 1);
         break;
       case 'cursorClick': { // the desktop click passes through the transparent overlay
-        if (!chat.open || !panel.visible) break;
+        if (!chat.open || !panel.visible || keepChatOpen()) break;
         const r = panel.rect();
         const onPanel = r && cmd.x >= r.left && cmd.x <= r.right && cmd.y >= r.top && cmd.y <= r.bottom;
-        if (!onPanel && !capri.hit(cmd.x, cmd.y)) panel.hide();
+        if (!onPanel && !panel.backpack?.contains(cmd.x, cmd.y) && !capri.hit(cmd.x, cmd.y)) panel.hide();
         break;
       }
       case 'rearmed': // a new mouse hook (main.js): click-through until the pointer comes over her again

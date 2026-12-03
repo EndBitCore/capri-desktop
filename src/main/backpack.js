@@ -1,0 +1,872 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, nativeImage, shell, dialog, screen } = require('electron');
+const path = require('node:path');
+const { createHash, randomUUID } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const fs = require('node:fs');
+const config = require('./config');
+let keyState = require('./win-key-state');
+const RELEASE_GRACE_MS = 5000;
+let releaseGraceMs = RELEASE_GRACE_MS;
+const pendingReleases = new Map();
+const releasingPaths = new Set();
+let dragTestHooks = {};
+const root = () => config.load().backpackRoot || path.join(require('./sibling').root(), 'Capri-chip');
+const legacyRoot = () => path.join(require('./sibling').root(), 'memory', 'backpack');
+const store = require('./backpack-store').createBackpackStore(root, legacyRoot, {
+  isIgnoredPath: filePath => releasingPaths.has(path.resolve(filePath).toLowerCase()),
+});
+const windowURL = 'capri://app/src/renderer/backpack-window.html';
+const ownURL = /^capri:\/\/app\/src\/renderer\/(?:index|mainframe|backpack-window)\.html(?:[?#]|$)/;
+const windows = new Set();
+const fades = new WeakMap();
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
+let nativeDragActive = false;
+let pendingDrag = null;
+let dragTimeout = null;
+let dragPollTimer = null;
+let sendReaction = () => {};
+let sendToChat = () => {};
+
+let cachedState = null;
+let cacheRoot = null;
+const previewCache = new Map();
+const dragIconCache = new Map();
+let fallbackDragIcon = null;
+const watchers = new Map();
+let watchDebounce = null;
+
+function setBounded(map, key, value, max) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= max) map.delete(map.keys().next().value);
+  map.set(key, value);
+}
+
+function loadFresh() {
+  const currentRoot = root();
+  const state = store.load();
+  cachedState = state;
+  cacheRoot = currentRoot;
+  return state;
+}
+
+function getCachedState() {
+  const currentRoot = root();
+  if (cachedState && cacheRoot === currentRoot) return cachedState;
+  return loadFresh();
+}
+
+function invalidateCache() {
+  cachedState = null;
+}
+
+function resizePreserveAspect(image, maxEdge = 64) {
+  const { width, height } = image.getSize();
+  if (!width || !height || (width <= maxEdge && height <= maxEdge)) return image;
+  return image.resize(width >= height ? { width: maxEdge, quality: 'good' } : { height: maxEdge, quality: 'good' });
+}
+
+function getFallbackDragIcon() {
+  if (fallbackDragIcon && !fallbackDragIcon.isEmpty()) return fallbackDragIcon;
+  for (const rel of ['../../assets/icons/capri.png', '../../assets/icons/tray.png']) {
+    const candidate = path.join(__dirname, rel);
+    if (fs.existsSync(candidate)) {
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) {
+        fallbackDragIcon = resizePreserveAspect(img, 48);
+        return fallbackDragIcon;
+      }
+    }
+  }
+  fallbackDragIcon = nativeImage.createFromBitmap(Buffer.from([245, 22, 87, 255]), { width: 1, height: 1 });
+  return fallbackDragIcon;
+}
+
+function closeWatchers() {
+  clearTimeout(watchDebounce);
+  watchDebounce = null;
+  for (const watcher of watchers.values()) {
+    try { watcher.close(); } catch {}
+  }
+  watchers.clear();
+}
+
+function scheduleWatchRefresh() {
+  if (nativeDragActive) return;
+  clearTimeout(watchDebounce);
+  watchDebounce = setTimeout(() => {
+    watchDebounce = null;
+    if (nativeDragActive) return;
+    invalidateCache();
+    changed();
+    syncWatchers();
+  }, 180);
+  if (typeof watchDebounce.unref === 'function') watchDebounce.unref();
+}
+
+function syncWatchers() {
+  const hasVisibleWindow = [...windows].some(win => !win.isDestroyed() && win.isVisible());
+  if (!hasVisibleWindow) {
+    closeWatchers();
+    return;
+  }
+  const currentRoot = root();
+  let tabs = [];
+  try { tabs = getCachedState().tabs || []; } catch { return; }
+  const targets = new Set([currentRoot]);
+  for (const tab of tabs) {
+    if (tab?.folder) targets.add(path.join(currentRoot, tab.folder));
+  }
+  for (const [dir, watcher] of watchers.entries()) {
+    if (!targets.has(dir)) {
+      try { watcher.close(); } catch {}
+      watchers.delete(dir);
+    }
+  }
+  for (const dir of targets) {
+    if (watchers.has(dir) || !fs.existsSync(dir)) continue;
+    try {
+      const watcher = fs.watch(dir, () => scheduleWatchRefresh());
+      watcher.on('error', () => {
+        try { watcher.close(); } catch {}
+        watchers.delete(dir);
+      });
+      watchers.set(dir, watcher);
+    } catch {}
+  }
+}
+
+const WINDOW_PAD = 14;
+const DEFAULT_WIDTH = 560 + WINDOW_PAD;
+const DEFAULT_HEIGHT = 256 + WINDOW_PAD;
+const MIN_WIDTH = 380 + WINDOW_PAD;
+const MIN_HEIGHT = 210 + WINDOW_PAD;
+const MAX_WIDTH = 780 + WINDOW_PAD;
+const MAX_HEIGHT = 440 + WINDOW_PAD;
+const MAGNET = 14;
+
+function magnet(bounds, area, neighbors) {
+  const near = (value, positions) => {
+    let best = value, distance = MAGNET + 1;
+    for (const point of positions) if (Math.abs(point - value) < distance) {
+      best = point; distance = Math.abs(point - value);
+    }
+    return best;
+  };
+  const x = [area.x, area.x + area.width - bounds.width];
+  const y = [area.y, area.y + area.height - bounds.height];
+  for (const other of neighbors) {
+    if (Math.min(bounds.y + bounds.height, other.y + other.height) - Math.max(bounds.y, other.y) > 24)
+      x.push(other.x - bounds.width, other.x + other.width);
+    if (Math.min(bounds.x + bounds.width, other.x + other.width) - Math.max(bounds.x, other.x) > 24)
+      y.push(other.y - bounds.height, other.y + other.height);
+  }
+  return { x: near(bounds.x, x), y: near(bounds.y, y) };
+}
+
+function applyAlwaysOnTop(win, enabled) {
+  if (!win || win.isDestroyed()) return;
+  if (enabled) win.setAlwaysOnTop(true, 'floating');
+  else win.setAlwaysOnTop(false);
+}
+
+function showWindow(win) {
+  clearInterval(fades.get(win));
+  if (config.load().motion === 'reduced') { win.setOpacity(1); win.show(); return; }
+  const startOpacity = win.isVisible() ? win.getOpacity() : 0;
+  win.setOpacity(startOpacity);
+  win.show();
+  const start = Date.now();
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) return clearInterval(timer);
+    const progress = Math.min(1, (Date.now() - start) / 190);
+    win.setOpacity(startOpacity + (1 - startOpacity) * (1 - (1 - progress) ** 3));
+    if (progress === 1) clearInterval(timer);
+  }, 16);
+  fades.set(win, timer);
+}
+
+function hideWindow(win) {
+  clearInterval(fades.get(win));
+  if (config.load().motion === 'reduced') { win.hide(); return; }
+  const startOpacity = win.getOpacity();
+  const start = Date.now();
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) return clearInterval(timer);
+    const progress = Math.min(1, (Date.now() - start) / 130);
+    win.setOpacity(startOpacity * (1 - progress) ** 2);
+    if (progress === 1) { clearInterval(timer); win.setOpacity(1); win.hide(); }
+  }, 16);
+  fades.set(win, timer);
+}
+
+function open(tabId) {
+  const tabs = getCachedState().tabs;
+  if (!tabId) {
+    tabId = tabs.find(tab => tab.id === config.load().backpackLastTab)?.id || tabs[0]?.id;
+    if (!tabId) return;
+  }
+  if (!tabs.some(tab => tab.id === tabId)) return;
+  config.save({ backpackLastTab: tabId });
+  const savedWidget = config.load().backpackWidgets?.[tabId];
+  const pointer = screen.getCursorScreenPoint();
+  const area = savedWidget && Number.isFinite(savedWidget.x) && Number.isFinite(savedWidget.y)
+    ? screen.getDisplayNearestPoint({ x: savedWidget.x, y: savedWidget.y }).workArea : screen.getDisplayNearestPoint(pointer).workArea;
+  const position = (width, height, offset = 0) => {
+    const gap = 18;
+    const beside = pointer.x + gap + width <= area.x + area.width
+      ? pointer.x + gap : pointer.x - width - gap;
+    return {
+      x: Math.round(Math.max(area.x, Math.min(area.x + area.width - width, savedWidget?.x ?? beside + offset))),
+      y: Math.round(Math.max(area.y, Math.min(area.y + area.height - height, savedWidget?.y ?? pointer.y - height / 2 + offset))),
+    };
+  };
+  const alwaysOnTop = config.load().backpackAlwaysOnTop !== false;
+  const existing = [...windows].reverse().find(win => !win.isDestroyed() && win.chipTab === tabId);
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    applyAlwaysOnTop(existing, alwaysOnTop);
+    showWindow(existing);
+    existing.focus();
+    syncWatchers();
+    return;
+  }
+  const maxW = Math.min(MAX_WIDTH, area.width);
+  const maxH = Math.min(MAX_HEIGHT, area.height);
+  const minW = Math.min(MIN_WIDTH, maxW);
+  const minH = Math.min(MIN_HEIGHT, maxH);
+  const saved = savedWidget || config.load().backpackSize || {};
+  const width = Math.min(Math.max(minW, Number(saved.width) || DEFAULT_WIDTH), maxW);
+  const height = Math.min(Math.max(minH, Number(saved.height) || DEFAULT_HEIGHT), maxH);
+  const offset = Math.min(windows.size, 5) * 22;
+  const win = new BrowserWindow({
+    width, height, minWidth: minW, minHeight: minH, maxWidth: maxW, maxHeight: maxH,
+    ...position(width, height, offset),
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
+    resizable: true, maximizable: false, alwaysOnTop, show: false,
+    webPreferences: { preload: path.join(__dirname, '../backpack-preload.js'), contextIsolation: true, sandbox: true },
+  });
+  win.setMenu(null);
+  applyAlwaysOnTop(win, alwaysOnTop);
+  windows.add(win);
+  win.chipTab = tabId;
+  let resizeTimer = null;
+  const persist = () => {
+    if (win.isDestroyed()) return;
+    const widgets = { ...(config.load().backpackWidgets || {}) };
+    widgets[win.chipTab] = win.getBounds();
+    config.save({ backpackWidgets: widgets });
+  };
+  const saveLater = () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(persist, 250);
+  };
+  win.on('resize', saveLater);
+  let snapping = false;
+  const snapMove = () => {
+    if (snapping || win.isDestroyed()) return;
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const neighbors = [...windows].filter(other => other !== win && !other.isDestroyed() && other.isVisible()).map(other => other.getBounds());
+    const at = magnet(bounds, area, neighbors);
+    if (at.x !== bounds.x || at.y !== bounds.y) {
+      snapping = true;
+      win.setPosition(at.x, at.y);
+      snapping = false;
+    }
+    saveLater();
+  };
+  win.on('move', snapMove);
+  win.on('moved', snapMove);
+  win.on('close', persist);
+  win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide(); } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.once('ready-to-show', () => {
+    persist();
+    showWindow(win);
+    syncWatchers();
+  });
+  win.on('show', syncWatchers);
+  win.on('hide', syncWatchers);
+  win.on('focus', () => config.save({ backpackLastTab: win.chipTab }));
+  win.on('closed', () => {
+    clearTimeout(resizeTimer);
+    windows.delete(win);
+    syncWatchers();
+  });
+  win.loadURL(`${windowURL}?tab=${encodeURIComponent(tabId)}`).catch(error => {
+    console.error('[capri] chip window:', error);
+    if (!win.isDestroyed()) win.destroy();
+  });
+}
+
+function toggle() {
+  if (visible()) for (const win of windows) hideWindow(win);
+  else open();
+}
+
+function visible() {
+  return [...windows].some(win => !win.isDestroyed() && win.isVisible());
+}
+
+function ownsDrag() {
+  return nativeDragActive || windows.has(BrowserWindow.getFocusedWindow());
+}
+
+async function setRoot(destination) {
+  if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
+  if (path.resolve(root()).toLowerCase() === path.resolve(destination).toLowerCase()) return root();
+  closeWatchers();
+  flushPendingReleases();
+  try {
+    store.relocate(destination);
+    config.save({ backpackRoot: destination });
+    invalidateCache();
+    changed();
+  } finally {
+    syncWatchers();
+  }
+  return root();
+}
+
+function finalizeRelease(undoId, attempt = 0) {
+  const release = pendingReleases.get(undoId);
+  if (!release) return;
+  const remaining = [];
+  for (const entry of release.entries) {
+    if (!fs.existsSync(entry.file)) {
+      releasingPaths.delete(entry.key);
+      continue;
+    }
+    try {
+      fs.rmSync(entry.file, { recursive: true, force: true });
+      releasingPaths.delete(entry.key);
+    } catch (error) {
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code) && attempt < 30) {
+        remaining.push(entry);
+      } else {
+        releasingPaths.delete(entry.key);
+      }
+    }
+  }
+  if (remaining.length) {
+    release.entries = remaining;
+    release.timer = setTimeout(() => finalizeRelease(undoId, attempt + 1), 2000);
+    if (typeof release.timer.unref === 'function') release.timer.unref();
+    return;
+  }
+  pendingReleases.delete(undoId);
+}
+
+function scheduleRelease(items, files) {
+  const stateItems = getCachedState().items;
+  const undoId = randomUUID();
+  const entries = [];
+  for (const [index, item] of items.entries()) {
+    const file = files[index];
+    const key = path.resolve(file).toLowerCase();
+    const prevIndex = stateItems.findIndex(entry => entry.id === item.id);
+    releasingPaths.add(key);
+    entries.push({ item: { ...item, _prevIndex: prevIndex >= 0 ? prevIndex : 0 }, file, key });
+    store.forget(item.id);
+  }
+  const timer = setTimeout(() => finalizeRelease(undoId, 0), releaseGraceMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  pendingReleases.set(undoId, { entries, timer });
+  return undoId;
+}
+
+function undoRelease(undoId) {
+  const targetId = undoId || [...pendingReleases.keys()].pop();
+  const release = targetId ? pendingReleases.get(targetId) : null;
+  if (!release) return { ok: false, error: 'Нечего отменять.' };
+  clearTimeout(release.timer);
+  pendingReleases.delete(targetId);
+  for (const entry of release.entries) releasingPaths.delete(entry.key);
+  let restored = 0;
+  const sorted = [...release.entries].sort((a, b) => (a.item._prevIndex || 0) - (b.item._prevIndex || 0));
+  for (const entry of sorted) {
+    if (store.restore(entry.item)) restored += 1;
+  }
+  invalidateCache();
+  changed();
+  if (!restored) return { ok: false, error: 'Файл уже перемещён с диска.' };
+  return { ok: true, count: restored };
+}
+
+function flushPendingReleases() {
+  for (const [undoId, release] of [...pendingReleases.entries()]) {
+    clearTimeout(release.timer);
+    for (const entry of release.entries) {
+      try { fs.rmSync(entry.file, { recursive: true, force: true }); } catch {}
+      releasingPaths.delete(entry.key);
+    }
+    pendingReleases.delete(undoId);
+  }
+}
+
+let busy = false, last = '';
+function changed() {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed() && ownURL.test(window.webContents.getURL())) window.webContents.send('backpack:changed');
+  }
+}
+
+async function capture(automatic = false, tabId) {
+  if (busy) { if (automatic) return; throw Error('Запись уже идёт, повторите через секунду.'); }
+  busy = true;
+  try {
+    const text = await clipboard.readText();
+    let png = null;
+    for (const entry of await clipboard.read()) {
+      if (entry.types.includes('image/png')) { png = Buffer.from(await (await entry.getType('image/png')).arrayBuffer()); break; }
+    }
+    const fileClip = !automatic || (!png && !text.trim()) ? await require('./file-clipboard').read() : null;
+    const input = fileClip?.files?.length ? { files: fileClip.files } : png ? { png } : { text };
+    const signature = createHash('sha256').update(input.png || JSON.stringify(input)).digest('hex');
+    if (automatic && signature === last) return;
+    if (automatic && !text.trim() && !png && !fileClip?.files?.length) { last = signature; return; }
+    store.add({ ...input, tabId });
+    invalidateCache();
+    last = signature;
+    changed();
+    return true;
+  } finally { busy = false; }
+}
+
+function resolveSelection(state, input, fallbackItem) {
+  const ids = new Set(Array.isArray(input?.ids) ? input.ids.slice(0, 100) : []);
+  if (fallbackItem && !ids.size) ids.add(fallbackItem.id);
+  const selected = ids.size ? state.items.filter(entry => ids.has(entry.id)) : [];
+  if (selected.length) return selected;
+  return fallbackItem ? [fallbackItem] : [];
+}
+
+function register({ react, chat } = {}) {
+  if (react) sendReaction = react;
+  if (chat) sendToChat = chat;
+  const guard = event => {
+    if (!ownURL.test(event.senderFrame?.url || event.sender.getURL())) throw Error('Откройте рюкзак Капри.');
+  };
+  ipcMain.handle('backpack:add', (event, input) => {
+    guard(event);
+    try {
+      if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
+      const items = store.add({ text: input?.text, files: input?.files, tabId: input?.tabId, move: input?.move === true });
+      invalidateCache();
+      changed();
+      if (input?.files?.length) sendReaction('put');
+      return { ok: true, items };
+    } catch (error) { invalidateCache(); changed(); return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('backpack:state', event => {
+    guard(event);
+    return {
+      ...loadFresh(),
+      root: root(),
+      motion: config.load().motion || 'auto',
+      alwaysOnTop: config.load().backpackAlwaysOnTop !== false,
+    };
+  });
+  ipcMain.handle('backpack:openWindow', event => { guard(event); open(); });
+  ipcMain.handle('backpack:toggle', event => { guard(event); toggle(); });
+  ipcMain.handle('backpack:pickFiles', async (event, folders) => {
+    guard(event);
+    const properties = folders === true ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'];
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties });
+    return result.filePaths;
+  });
+  ipcMain.on('backpack:resize', (event, size) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed() || !windows.has(win)) return;
+    const bounds = win.getBounds();
+    const area = screen.getDisplayMatching(bounds).workArea;
+    const maxW = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, area.x + area.width - bounds.x));
+    const maxH = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, area.y + area.height - bounds.y));
+    const width = Math.round(Math.max(MIN_WIDTH, Math.min(maxW, Number(size?.width) || bounds.width)));
+    const height = Math.round(Math.max(MIN_HEIGHT, Math.min(maxH, Number(size?.height) || bounds.height)));
+    win.setBounds({ x: bounds.x, y: bounds.y, width, height });
+  });
+  ipcMain.on('backpack:window', (event, action) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!windows.has(win)) return;
+    if (action === 'close') win.close();
+    if (action === 'minimize') win.minimize();
+  });
+  ipcMain.handle('backpack:mediaPreview', async (event, id) => {
+    guard(event);
+    let item = getCachedState().items.find(entry => entry.id === id);
+    if (!item) item = loadFresh().items.find(entry => entry.id === id);
+    if (!item || !['media', 'file'].includes(item.kind)) return '';
+    const file = store.file(item);
+    const stat = await fs.promises.stat(file).catch(() => null);
+    const cacheKey = `${file}|${stat?.mtimeMs || 0}|${stat?.size || 0}`;
+    if (previewCache.has(cacheKey)) return previewCache.get(cacheKey);
+
+    if (item.kind === 'file') {
+      let iconFile = file;
+      if (/\.lnk$/i.test(file)) {
+        try {
+          const link = shell.readShortcutLink(file);
+          iconFile = [link.icon, link.target].find(candidate => candidate && fs.existsSync(candidate)) || file;
+        } catch {}
+      }
+      let iconImage = null;
+      if (/\.ico$/i.test(iconFile)) {
+        const image = nativeImage.createFromPath(iconFile);
+        if (!image.isEmpty()) iconImage = image;
+      }
+      if (!iconImage) {
+        const icon = await app.getFileIcon(iconFile, { size: 'large' }).catch(() => null);
+        if (icon && !icon.isEmpty()) iconImage = icon;
+      }
+      const dataUrl = iconImage ? iconImage.toDataURL() : '';
+      if (dataUrl) {
+        setBounded(previewCache, cacheKey, dataUrl, 300);
+        setBounded(dragIconCache, file, resizePreserveAspect(iconImage, 64), 100);
+      }
+      return dataUrl;
+    }
+
+    let source = file;
+    const isVideo = /\.(mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i.test(file);
+    if (isVideo) {
+      const key = createHash('sha256').update(JSON.stringify([file, stat?.mtimeMs || 0, stat?.size || 0])).digest('hex');
+      const cacheDir = path.join(app.getPath('userData'), 'chip-thumbnails');
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      source = path.join(cacheDir, `${key}.jpg`);
+      if (!fs.existsSync(source)) {
+        const bundled = require('ffmpeg-static');
+        const ffmpeg = bundled && fs.existsSync(bundled) ? bundled : 'ffmpeg';
+        await new Promise(resolve => execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=320:-1', '-y', source], { timeout: 15000, windowsHide: true }, () => resolve()));
+      }
+    } else if (stat && stat.size > 200 * 1024) {
+      const key = createHash('sha256').update(JSON.stringify([file, stat.mtimeMs, stat.size])).digest('hex');
+      const cacheDir = path.join(app.getPath('userData'), 'chip-thumbnails');
+      const cachedThumb = path.join(cacheDir, `${key}.png`);
+      if (fs.existsSync(cachedThumb)) {
+        source = cachedThumb;
+      } else {
+        const full = nativeImage.createFromPath(file);
+        if (!full.isEmpty()) {
+          const { width } = full.getSize();
+          const resized = width > 320 ? full.resize({ width: 320, quality: 'good' }) : full;
+          await fs.promises.mkdir(cacheDir, { recursive: true });
+          await fs.promises.writeFile(cachedThumb, resized.toPNG()).catch(() => {});
+          const dataUrl = resized.toDataURL();
+          setBounded(previewCache, cacheKey, dataUrl, 300);
+          setBounded(dragIconCache, file, resizePreserveAspect(resized, 64), 100);
+          return dataUrl;
+        }
+      }
+    }
+
+    const image = nativeImage.createFromPath(source);
+    if (image.isEmpty()) return '';
+    const { width } = image.getSize();
+    const resized = width > 320 ? image.resize({ width: 320, quality: 'good' }) : image;
+    const dataUrl = resized.toDataURL();
+    setBounded(previewCache, cacheKey, dataUrl, 300);
+    setBounded(dragIconCache, file, resizePreserveAspect(resized, 64), 100);
+    return dataUrl;
+  });
+  ipcMain.handle('backpack:action', async (event, action, input) => {
+    guard(event);
+    try {
+      if (nativeDragActive && action !== 'icon') throw Error('Сначала завершите перетаскивание.');
+      if (action === 'capture' || action === 'paste') await capture(false, input?.tabId);
+      else if (action === 'togglePinTop') {
+        const next = !(config.load().backpackAlwaysOnTop !== false);
+        config.save({ backpackAlwaysOnTop: next });
+        for (const win of windows) applyAlwaysOnTop(win, next);
+        changed();
+        return { ok: true, alwaysOnTop: next };
+      }
+      else if (action === 'undoDrag') {
+        return undoRelease(input?.undoId);
+      }
+      else if (action === 'folder') {
+        const tabs = getCachedState().tabs;
+        const group = tabs.find(tab => tab.id === input?.tabId) || tabs[0];
+        const directory = path.join(root(), group.folder);
+        await fs.promises.mkdir(directory, { recursive: true });
+        const error = await shell.openPath(directory);
+        if (error) throw Error(error);
+      }
+      else if (action === 'watch') { store.setWatch(input); invalidateCache(); last = ''; changed(); }
+      else if (action === 'createTab') {
+        const tab = store.createTab(input?.name);
+        invalidateCache();
+        changed();
+        open(tab.id);
+        syncWatchers();
+        return { ok: true, tab };
+      }
+      else if (action === 'renameTab') {
+        closeWatchers();
+        try {
+          store.renameTab(input?.id, input?.name);
+          invalidateCache();
+          changed();
+        } finally {
+          syncWatchers();
+        }
+      }
+      else if (action === 'deleteTab') {
+        closeWatchers();
+        let result;
+        try {
+          result = store.deleteTab(input?.id);
+          invalidateCache();
+          changed();
+        } finally {
+          syncWatchers();
+        }
+        return { ok: true, ...result };
+      }
+      else {
+        const currentState = loadFresh();
+        const selection = resolveSelection(currentState, input, currentState.items.find(entry => entry.id === input?.id));
+        const item = currentState.items.find(entry => entry.id === input?.id) || selection[0];
+        if (!item) throw Error('Чип не найден.');
+        const file = store.file(item);
+        if (action === 'delete') {
+          for (const entry of selection) {
+            const target = store.file(entry);
+            if (fs.existsSync(target)) await shell.trashItem(target);
+            store.forget(entry.id);
+          }
+          invalidateCache();
+          changed();
+        }
+        else if (action === 'rename') { store.rename(item.id, input.name); invalidateCache(); changed(); }
+        else if (action === 'pin') { const pinned = store.togglePin(item.id); invalidateCache(); changed(); return { ok: true, pinned }; }
+        else if (action === 'moveToTab') {
+          for (const entry of selection) store.moveToTab(entry.id, input.tabId);
+          invalidateCache();
+          changed();
+        }
+        else if (action === 'desktop' || action === 'moveToDirectory') {
+          let directory = app.getPath('desktop');
+          if (action === 'moveToDirectory') {
+            const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openDirectory'], title: 'Куда переместить файл' });
+            if (picked.canceled || !picked.filePaths[0]) return { ok: true, canceled: true };
+            directory = picked.filePaths[0];
+          }
+          for (const entry of selection) store.exportTo(entry.id, directory, { copy: input.copy === true });
+          invalidateCache();
+          changed();
+          if (!input.copy) sendReaction('take');
+          return { ok: true, count: selection.length, copied: input.copy === true };
+        }
+        else if (action === 'move') { store.move(item.id, input.before); invalidateCache(); changed(); }
+        else if (action === 'tags') { store.update(item.id, input.tags); invalidateCache(); changed(); }
+        else if (action === 'take') {
+          const taken = { ...item, path: file };
+          changed();
+          if (windows.has(BrowserWindow.fromWebContents(event.sender))) sendToChat(taken);
+          sendReaction('attach');
+          return { ok: true, item: taken };
+        }
+        else if (action === 'icon') {
+          const icon = await app.getFileIcon(file, { size: 'large' }).catch(() => null);
+          return { ok: true, url: icon?.toDataURL() || '' };
+        }
+        else if (action === 'reveal') { shell.showItemInFolder(file); }
+        else if (action === 'cut') {
+          const files = selection.map(entry => store.file(entry));
+          if (files.some(target => !fs.existsSync(target))) throw Error('Файл на носителе не найден.');
+          if (process.platform === 'win32') await require('./file-clipboard').write(files, true);
+          else await require('./file-clipboard').write(files, false);
+          return { ok: true, count: files.length };
+        }
+        else if (action === 'copy') {
+          if (selection.length === 1 && (item.kind === 'text' || item.kind === 'link')) {
+            await clipboard.writeText(item.text);
+          } else if (process.platform === 'win32') {
+            const files = selection.map(entry => store.file(entry));
+            if (files.some(target => !fs.existsSync(target))) throw Error('Файл на носителе не найден.');
+            const isSingleImage = selection.length === 1 && /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file);
+            await require('./file-clipboard').write(files, false, { includeImage: isSingleImage });
+          } else if (selection.length > 1) {
+            await require('./file-clipboard').write(selection.map(entry => store.file(entry)), false);
+          } else {
+            const image = /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file) ? nativeImage.createFromPath(file) : null;
+            if (image && !image.isEmpty()) await clipboard.write([new ClipboardItem({ 'image/png': new Blob([image.toPNG()], { type: 'image/png' }) })]);
+            else await require('./file-clipboard').write([file], false);
+          }
+          return { ok: true, count: selection.length };
+        } else if (action === 'open') {
+          if (item.kind === 'link' && /^https?:\/\/[^\s]+$/i.test(item.text.trim())) await shell.openExternal(item.text.trim());
+          else { const error = await shell.openPath(file); if (error) throw Error(error); }
+        }
+        else throw Error('Неизвестное действие.');
+      }
+      return { ok: true };
+    } catch (error) { return { ok: false, error: error.message }; }
+  });
+
+  ipcMain.on('backpack:drag', (event, request) => {
+    try {
+      guard(event);
+      if (pendingDrag) return;
+      const ids = new Set(Array.isArray(request?.ids) ? request.ids.slice(0, 100) : [request]);
+      let items = getCachedState().items.filter(item => ids.has(item.id));
+      if (!items.length || items.length < ids.size) {
+        items = loadFresh().items.filter(item => ids.has(item.id));
+      }
+      if (!items.length) throw Error('Чип не найден.');
+      const files = items.map(item => store.file(item));
+      if (files.some(file => !fs.existsSync(file))) throw Error('Файл на носителе не найден.');
+
+      let icon = dragIconCache.get(files[0]);
+      if (!icon || icon.isEmpty()) {
+        const picture = typeof request?.icon === 'string' && request.icon.length < 1_000_000 && request.icon.startsWith('data:image/png;base64,')
+          ? nativeImage.createFromDataURL(request.icon) : null;
+        icon = picture && !picture.isEmpty() ? resizePreserveAspect(picture, 64) : getFallbackDragIcon();
+      }
+
+      pendingDrag = { sender: event.sender, items, files, onDestroyed: () => finishDrag() };
+      nativeDragActive = true;
+      event.sender.once('destroyed', pendingDrag.onDestroyed);
+
+      let win = null;
+      try { win = BrowserWindow.fromWebContents(event.sender); } catch {}
+      const winBounds = dragTestHooks.winBounds !== undefined
+        ? dragTestHooks.winBounds
+        : (win && !win.isDestroyed() ? win.getBounds() : null);
+      const getCursor = dragTestHooks.getCursorScreenPoint || (() => screen.getCursorScreenPoint());
+      const now = dragTestHooks.now || Date.now;
+      const startCursor = getCursor();
+      const startedAt = now();
+      keyState.clearLatch();
+
+      event.sender.startDrag({ file: files[0], files, icon });
+
+      if (pendingDrag?.sender === event.sender) {
+        if (process.platform === 'win32') {
+          let leftWindow = false;
+          let sawEscape = false;
+          let sawRmb = false;
+          let lastCtrl = request?.copy === true;
+          const isInsideWin = pt => Boolean(winBounds
+            && pt.x >= winBounds.x - 4
+            && pt.x <= winBounds.x + winBounds.width + 4
+            && pt.y >= winBounds.y - 4
+            && pt.y <= winBounds.y + winBounds.height + 4);
+
+          const evaluateAndFinish = () => {
+            if (pendingDrag?.sender !== event.sender) return;
+            const mods = keyState.readDragModifiers();
+            const endCursor = getCursor();
+            sawEscape ||= mods.escPressed;
+            sawRmb ||= mods.rmbPressed;
+            const anyGone = files.some(file => !fs.existsSync(file));
+            const insideSelf = isInsideWin(endCursor);
+            const tooShort = !leftWindow
+              && (now() - startedAt < 60)
+              && Math.hypot(endCursor.x - startCursor.x, endCursor.y - startCursor.y) < 12;
+            const wasCopy = request?.copy === true || lastCtrl || mods.ctrlHeld;
+
+            if (anyGone) finishDrag({ effect: 'move', copy: false });
+            else if (sawEscape || sawRmb || insideSelf || tooShort) finishDrag({ effect: 'none', copy: true });
+            else if (wasCopy) finishDrag({ effect: 'copy', copy: true });
+            else finishDrag({ effect: 'move', copy: false });
+          };
+
+          const initialMods = keyState.readDragModifiers();
+          sawEscape ||= initialMods.escPressed;
+          sawRmb ||= initialMods.rmbPressed;
+          if (initialMods.lmbDown) lastCtrl = request?.copy === true || initialMods.ctrlHeld;
+
+          if (initialMods.lmbDown) {
+            dragPollTimer = setInterval(() => {
+              if (pendingDrag?.sender !== event.sender) {
+                clearInterval(dragPollTimer);
+                dragPollTimer = null;
+                return;
+              }
+              const cur = getCursor();
+              if (!isInsideWin(cur)) leftWindow = true;
+              const mods = keyState.readDragModifiers();
+              sawEscape ||= mods.escPressed;
+              sawRmb ||= mods.rmbPressed;
+              if (mods.lmbDown) lastCtrl = request?.copy === true || mods.ctrlHeld;
+              if (!mods.lmbDown || sawEscape || sawRmb || (now() - startedAt > 60000)) {
+                clearInterval(dragPollTimer);
+                dragPollTimer = null;
+                dragTimeout = setTimeout(evaluateAndFinish, dragTestHooks.settleMs ?? 50);
+                if (typeof dragTimeout.unref === 'function') dragTimeout.unref();
+              }
+            }, 25);
+            if (typeof dragPollTimer.unref === 'function') dragPollTimer.unref();
+          } else {
+            evaluateAndFinish();
+          }
+        } else {
+          dragTimeout = setTimeout(() => finishDrag(files.every(file => !fs.existsSync(file)) ? { effect: 'move' } : {}), 200);
+        }
+      }
+    } catch (error) {
+      const active = pendingDrag?.sender === event.sender;
+      if (active) finishDrag();
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('backpack:error', error.message);
+        if (!active) event.sender.send('backpack:dragDone', 'Error');
+      }
+    }
+  });
+  ipcMain.on('backpack:dragFinish', (event, result) => {
+    guard(event);
+    if (process.platform !== 'win32' && pendingDrag?.sender === event.sender) finishDrag(result);
+  });
+
+  app.on('before-quit', () => {
+    closeWatchers();
+    flushPendingReleases();
+  });
+}
+
+function finishDrag(result = {}) {
+  const pending = pendingDrag;
+  if (!pending) return;
+  pending.sender.removeListener('destroyed', pending.onDestroyed);
+  clearTimeout(dragTimeout);
+  dragTimeout = null;
+  clearInterval(dragPollTimer);
+  dragPollTimer = null;
+  pendingDrag = null;
+  nativeDragActive = false;
+  const effect = result?.effect === 'move' || result?.effect === 'copy' ? result.effect : 'none';
+  let removed = false;
+  try {
+    for (const [index, item] of pending.items.entries()) {
+      // External drop targets often read files asynchronously. Keep managed sources in place
+      // unless the operating system actually moved the file out of the chip folder.
+      if (!fs.existsSync(pending.files[index])) {
+        store.forget(item.id);
+        removed = true;
+      }
+    }
+    if (removed) {
+      invalidateCache();
+      changed();
+      sendReaction('take');
+    }
+  } catch (error) {
+    if (!pending.sender.isDestroyed()) pending.sender.send('backpack:error', error.message);
+  }
+  if (!pending.sender.isDestroyed()) {
+    pending.sender.send('backpack:dragDone', effect);
+  }
+}
+
+function setDragTestHooks(hooks = {}) {
+  keyState = hooks.keyState || require('./win-key-state');
+  releaseGraceMs = Number.isFinite(hooks.graceMs) ? hooks.graceMs : RELEASE_GRACE_MS;
+  dragTestHooks = hooks || {};
+}
+
+module.exports = { register, open, toggle, visible, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };

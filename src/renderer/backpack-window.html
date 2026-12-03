@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru" data-theme="capri" data-motion="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Capri · Чип данных</title>
+  <link rel="stylesheet" href="styles/theme-capri-tokens.css">
+  <link rel="stylesheet" href="styles/backpack-window.css">
+</head>
+<body>
+  <section class="bp-shell ct-shell" id="ct-shell" aria-label="Рюкзак Капри — Картриджи">
+    <svg class="bp-outline" viewBox="0 0 560 242" preserveAspectRatio="none" aria-hidden="true">
+      <path class="bp-outline__main" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+      <path class="bp-outline__jitter" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+    </svg>
+
+    <div class="bp-body ct-body">
+      <header class="ct-head">
+        <div class="bp-crown-tag">
+          <span>ЧИП ДАННЫХ</span>
+          <span class="bp-crown-tag__count" id="ct-count">0 ЧИП.</span>
+        </div>
+        <div class="bp-stepper ct-folder-stepper" id="ct-folder-stepper" aria-label="Папки">
+          <button type="button" class="bp-stepper__arr" data-step="prev" aria-label="Предыдущая папка"></button>
+          <button type="button" class="bp-stepper__val" title="Нажми для списка папок · Колесо — переключение" aria-expanded="false"></button>
+          <button type="button" class="bp-stepper__arr" data-step="next" aria-label="Следующая папка"></button>
+          <div class="bp-stepper__pips" aria-hidden="true"></div>
+        </div>
+
+        <div class="ct-head__btns">
+          <button type="button" class="bp-icon-btn" id="ct-open-folder" title="Открыть папку чипа в Проводнике" aria-label="Открыть папку чипа в Проводнике"></button>
+          <button type="button" class="bp-icon-btn is-pinned" id="ct-pin-top" title="Поверх всех окон" aria-label="Поверх всех окон" aria-pressed="true"></button>
+          <button type="button" class="bp-icon-btn" id="ct-add-file" title="Добавить файл в папку (ПКМ — папку)" aria-label="Добавить файл"></button>
+          <button type="button" class="bp-icon-btn" id="ct-capture" title="Снять из буфера" aria-label="Снять из буфера"></button>
+          <button type="button" class="bp-icon-btn is-close" id="ct-close" title="Закрыть" aria-label="Закрыть"></button>
+        </div>
+      </header>
+
+      <div class="ct-controls">
+        <div class="bp-search-wrap ct-search-wrap">
+          <div class="bp-search-inner">
+            <span class="bp-search-icon" id="ct-search-icon"></span>
+            <input class="bp-search" id="ct-search" type="search" placeholder="Поиск..." aria-label="Поиск чипов">
+            <button type="button" class="bp-search-clear" id="ct-search-clear" hidden aria-label="Сбросить поиск">×</button>
+          </div>
+        </div>
+        <nav class="ct-types" id="ct-types" aria-label="Фильтр по типу"></nav>
+      </div>
+
+      <div class="ct-deck-wrap">
+        <button type="button" class="ct-deck-arrow" id="ct-scroll-left" title="Влево" aria-label="Влево"></button>
+        <div class="ct-deck" id="ct-deck" role="listbox" aria-label="Картриджи" tabindex="0"></div>
+        <button type="button" class="ct-deck-arrow" id="ct-scroll-right" title="Вправо" aria-label="Вправо"></button>
+        <div class="ct-reader" id="ct-reader" hidden aria-label="Просмотр картриджа"></div>
+        <div class="ct-sel-bar" id="ct-sel-bar" hidden aria-label="Действия с выбранными"></div>
+      </div>
+    </div>
+
+    <aside class="ct-popover ct-folder-menu" id="ct-folder-menu" hidden aria-label="Папки"></aside>
+    <aside class="ct-popover ct-ctx-menu" id="ct-ctx-menu" hidden aria-label="Действия с чипом"></aside>
+    <aside class="ct-popover ct-rename-popover" id="ct-rename-popover" hidden aria-label="Переименовать"></aside>
+
+    <button type="button" class="ct-resize-handle" id="ct-resize-handle" title="Потяните, чтобы изменить размер" aria-label="Изменить размер окна"></button>
+  </section>
+
+  <script type="module" src="js/backpack-window.js"></script>
+</body>
+</html>

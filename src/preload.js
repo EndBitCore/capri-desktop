@@ -9,6 +9,17 @@ const on = (channel) => (fn) => {
 };
 
 contextBridge.exposeInMainWorld('host', {
+  backpackAdd: input => ipcRenderer.invoke('backpack:add', input),
+  openBackpack: () => ipcRenderer.invoke('backpack:openWindow'),
+  toggleBackpack: () => ipcRenderer.invoke('backpack:toggle'),
+  backpackState: () => ipcRenderer.invoke('backpack:state'),
+  backpackAction: (action, input) => ipcRenderer.invoke('backpack:action', action, input),
+  backpackMediaPreview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  backpackDrag: id => ipcRenderer.send('backpack:drag', id),
+  backpackFinishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
+  onBackpackDragDone: on('backpack:dragDone'),
+  onBackpackChanged: on('backpack:changed'),
+  onBackpackError: on('backpack:error'),
   onEnergyPosition: on('capri:energy-position-request'),
   energyPosition: value => ipcRenderer.send('capri:energy-position', value),
   farewellDone: () => ipcRenderer.send('capri:farewell-done'), // she's flown off: Capri can close (main.js quitting)
@@ -63,7 +74,8 @@ contextBridge.exposeInMainWorld('host', {
   chatStop: (id) => ipcRenderer.send('chat:stop', id),
   stopAll: () => ipcRenderer.send('chat:stopAll'), // the ■ button: everything she's doing for you stops (answer, hands, text)
   chatMemory: () => ipcRenderer.invoke('chat:memory'),
-  chatRemember: (history) => ipcRenderer.send('chat:remember', history),
+  chatRemember: (history) => ipcRenderer.invoke('chat:remember', history),
+  chatRememberFact: (fact, sourceMessageId) => ipcRenderer.invoke('chat:rememberFact', fact, sourceMessageId),
   chatSummary: () => ipcRenderer.invoke('chat:summary'),
   chatSummarize: (request) => ipcRenderer.invoke('chat:summarize', request),
   chatLive: (live) => ipcRenderer.send('chat:live', live),

@@ -15,6 +15,7 @@ import { sharpExit,configureWindowEffects,windowArrival } from './window-effects
 import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
+import { createBackpackDrawer } from './backpack-drawer.js';
 
 const mf = window.mf;
 const $ = (id) => document.getElementById(id);
@@ -75,7 +76,7 @@ const T = {
     pause: 'Sentence ends after', pauseList: [[0.5, '0.5 s of quiet (quickest)'], [0.6, '0.6 s'], [0.7, '0.7 s'], [0.9, '0.9 s'], [1.3, '1.3 s (slow speech)']],
     gate: ['Mic threshold', 'sounds under the line are not heard: 0 = she learns the room herself'], gateAuto: 'auto', gateHint: 'Speak at your normal voice: your voice should go well over the line, the room’s noise (a fan, the keyboard, a game) stay under it. The bar is live while this section is open.',
     barge: 'Your voice cuts her off', bargeList: [['clear', 'A clear phrase (not noise or her echo)'], ['any', 'Any sound of speech'], ['off', 'Never: she finishes talking']],
-    speed: 'Response speed and workload', speeds: { fast: ['Low', 'Fast, concise replies'], basic: ['Medium', 'Balanced for most conversations'], heavy: ['High', 'Careful answers to complex questions'], extra: ['Extra', 'Expanded context and answer budget'], max: ['Max', 'Largest context and answer budget'] },
+    speed: 'Response effort', speeds: { fast: ['Low', 'Less reasoning where the model supports it; full context'], basic: ['Medium', 'Balanced for most conversations'], heavy: ['High', 'Careful answers to complex questions'], extra: ['Extra', 'Expanded context and answer budget'], max: ['Max', 'Largest context and answer budget'] },
     clean: ['Clean up the mic', 'Windows’ echo cancelling and noise suppression'], pc: ['Hear my PC', 'videos and calls: she remembers what was said'],
     pcLast: (t) => `Last heard from the PC: “${t}”`,
   },
@@ -134,7 +135,7 @@ const T = {
     pause: 'Конец фразы после', pauseList: [[0.5, '0,5 с тишины (быстрее всего)'], [0.6, '0,6 с'], [0.7, '0,7 с'], [0.9, '0,9 с'], [1.3, '1,3 с (медленная речь)']],
     gate: ['Порог микрофона', 'что тише черты — не слышит; 0 = сама подстраивается под комнату'], gateAuto: 'авто', gateHint: 'Скажите что-нибудь обычным голосом: голос должен уходить заметно выше черты, а шум комнаты (вентилятор, клавиатура, игра) оставаться под ней. Полоска живая, пока открыт этот раздел.',
     barge: 'Ваш голос её перебивает', bargeList: [['clear', 'Чёткая фраза (не шум и не её эхо)'], ['any', 'Любой звук речи'], ['off', 'Никогда: договаривает до конца']],
-    speed: 'Скорость ответа и нагрузка', speeds: { fast: ['Low', 'Быстрые и короткие ответы'], basic: ['Medium', 'Баланс для большинства чатов'], heavy: ['High', 'Внимательно разберёт сложное'], extra: ['Extra', 'Больше контекста и подробностей'], max: ['Max', 'Максимальный бюджет для сложных задач'] },
+    speed: 'Уровень раздумья', speeds: { fast: ['Low', 'Меньше рассуждений, если модель это умеет; контекст сохранён'], basic: ['Medium', 'Баланс для большинства чатов'], heavy: ['High', 'Внимательно разберёт сложное'], extra: ['Extra', 'Больше контекста и подробностей'], max: ['Max', 'Максимальный бюджет для сложных задач'] },
     clean: ['Чистить микрофон', 'подавление эха и шума Windows'], pc: ['Слышать звук ПК', 'видео и звонки: запоминает, что сказали'],
     pcLast: (t) => `Последнее со звука ПК: «${t}»`,
   },
@@ -151,17 +152,19 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
 
 // the glitch her panels flicker in with (neon.css): again each time it opens
+let cancelArrival=null;
 function glitch(cls = 'glitch') {
+  cancelArrival?.();
   const f = document.querySelector('.frame');
   if (document.documentElement.dataset.theme === 'capri') {
     f.classList.remove('cp-pre', 'glitch');
-    windowArrival(f);
+    cancelArrival=windowArrival(f,{fromCenter:true});
     return;
   }
   f.classList.remove(cls);
   void f.offsetWidth;
   f.classList.add(cls);
-  windowArrival(f);
+  cancelArrival=windowArrival(f,{fromCenter:true});
 }
 
 async function act(name, arg) {
@@ -290,8 +293,8 @@ function renderDevice() {
     $('speed').hidden = false;
     $('speed').replaceChildren(
       fieldWithHint(
-        ru ? 'Скорость и глубина ответа' : 'Response speed & depth',
-        ru ? 'Low — быстрые ответы; High/Max — больше контекста и рассуждений.' : 'Low for fast replies; High/Max for more context and reasoning.',
+        ru ? 'Уровень раздумья' : 'Response effort',
+        ru ? 'Low снижает раздумья только у моделей с поддержкой этой настройки. Контекст не урезается.' : 'Low reduces reasoning only on models that support it. Context stays intact.',
         choice(effortModes.map((v) => [v, t.speeds[v][0]]), s.more.chatEffort || 'basic', (v) => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v })),
       ),
     );
@@ -330,7 +333,7 @@ function showChatEffort(value) {
   $('c-effort-note').textContent = t.speeds[mode][1];
   const profile = s.more.responseProfiles?.[mode];
   const ru = s.lang === 'ru';
-  const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Контекст и лимит ответа' : 'Context and answer budget');
+  const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Без управления раздумьем · контекст и ответ' : 'No reasoning control · context and answer');
   $('c-effort-model').textContent = `${s.model || (ru ? 'Модель не выбрана' : 'No model selected')} · ${effect}`;
   $('c-effort-model').title = profile ? `${ru ? 'Контекст' : 'Context'}: ${profile.context}; ${ru ? 'лимит генерации' : 'generation limit'}: ${profile.maxTokens}` : '';
   for (const [i, segment] of [...document.querySelectorAll('.effort-segments i')].entries()) { segment.style.setProperty('--segment-fill', `${Math.max(0, Math.min(1, Number(value) + 1 - i)) * 100}%`); segment.classList.toggle('current', i === index); }
@@ -585,6 +588,9 @@ function renderWatch() {
   $('watch').replaceChildren(see(), el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.lookNow, onclick: () => act('look') })),
     field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
+    field(ru ? 'Переводить на' : 'Translate to', choice(ru
+      ? [['auto', 'Автоматически (язык Capri)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
+      : [['auto', 'Automatically (Capri language)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
     field(ru ? 'Комментирует экран' : 'Comments on the screen', choice(ru
       ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
       : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
@@ -741,13 +747,50 @@ function renderVoice() {
 
 let voiceTestSpeaker = null;
 let chatReadSpeaker = null;
+let chatReadButton = null;
+let chatReadFallback = null;
 function readChatMessage(text, button) {
-  if (chatReadSpeaker?.playing) { chatReadSpeaker.stop(); return; }
-  if (!chatReadSpeaker) chatReadSpeaker = new Speaker({ host: mf, onError: error => status(String(error), 'bad') });
-  chatReadSpeaker.onState = playing => { button.setAttribute('aria-pressed', String(playing)); };
+  if (chatReadFallback) {
+    const sameButton = chatReadButton === button;
+    window.speechSynthesis.cancel();
+    chatReadButton?.setAttribute('aria-pressed', 'false');
+    chatReadFallback = null;
+    chatReadButton = null;
+    if (sameButton) return;
+  }
+  if (chatReadSpeaker?.playing) {
+    const sameButton = chatReadButton === button;
+    chatReadSpeaker.stop();
+    if (sameButton) return;
+  }
   const v = s.voice || {};
-  chatReadSpeaker.configure({ voiceOn: true, muted: s.capri.muted, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
-  chatReadSpeaker.say(untag(text));
+  if (!v.hasKey && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+    const speech = new SpeechSynthesisUtterance(untag(text));
+    speech.lang = v.lang === 'auto' || !v.lang ? s.lang : v.lang;
+    speech.volume = Math.max(0, Math.min(1, Number(v.vol ?? 85) / 100));
+    speech.rate = Math.max(.5, Math.min(2, Number(v.speed ?? 100) / 100));
+    chatReadFallback = speech;
+    chatReadButton = button;
+    button.setAttribute('aria-pressed', 'true');
+    const finish = () => {
+      if (chatReadFallback !== speech) return;
+      button.setAttribute('aria-pressed', 'false');
+      chatReadFallback = null;
+      chatReadButton = null;
+    };
+    speech.onend = finish;
+    speech.onerror = finish;
+    window.speechSynthesis.speak(speech);
+    return;
+  }
+  if (!chatReadSpeaker) chatReadSpeaker = new Speaker({ host: mf, onError: error => status(String(error), 'bad') });
+  chatReadButton = button;
+  chatReadSpeaker.onState = playing => {
+    button.setAttribute('aria-pressed', String(playing));
+    if (!playing && chatReadButton === button) chatReadButton = null;
+  };
+  chatReadSpeaker.configure({ voiceOn: true, muted: false, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
+  chatReadSpeaker.say(untag(text), '', { force: true });
 }
 let voiceTestFailed = false;
 async function testVoice() {
@@ -794,24 +837,17 @@ function renderCapri() {
     handsSw.classList.add('is-bare');
     $('home-hands-quick').replaceChildren(handsSw);
   }
-  if ($('home-dvd-label')) $('home-dvd-label').textContent = ru ? 'Режим DVD' : 'DVD mode';
-  if ($('home-uyu-label')) $('home-uyu-label').textContent = ru ? 'Режим ЪУЪ' : 'UYU mode';
   if ($('home-open-keys')) $('home-open-keys').textContent = ru ? 'Клавиши →' : 'Hotkeys →';
-  if ($('home-dvd-switch')) {
-    const dvdSw = switchLine(['DVD', ''], Boolean(s.capri.miniDvd), () => act('miniDvd'));
-    dvdSw.classList.add('is-bare', 'is-compact');
-    $('home-dvd-switch').replaceChildren(dvdSw);
-  }
-  if ($('home-uyu-switch')) {
-    const uyuSw = switchLine(['ЪУЪ', ''], Boolean(s.capri.miniUyu), () => act('miniUyu'));
-    uyuSw.classList.add('is-bare', 'is-compact');
-    $('home-uyu-switch').replaceChildren(uyuSw);
-  }
+  $('h-dev-modes').textContent = ru ? 'Режимы отображения' : 'Display modes';
+  $('dev-display-modes').replaceChildren(
+    switchLine(
+      [ru ? 'Режим DVD' : 'DVD mode', ru ? 'Анимация перемещения и заставки Капри.' : 'Capri’s bouncing movement and screensaver animation.'],
+      Boolean(s.capri.miniDvd), () => act('miniDvd')),
+    switchLine(
+      [ru ? 'Режим ЪУЪ' : 'UYU mode', ru ? 'Альтернативная анимация Капри.' : 'Capri’s alternate animation.'],
+      Boolean(s.capri.miniUyu), () => act('miniUyu')),
+  );
   renderHomeStage();
-  for (const [id, key, label] of [['mini-dvd', 'miniDvd', 'DVD'], ['mini-uyu', 'miniUyu', 'ЪУЪ']]) {
-    $(id).setAttribute('aria-pressed', String(Boolean(s.capri[key])));
-    $(id).textContent = label + (s.capri[key] ? ' ✓' : '');
-  }
   $('capri-keys').textContent = ru
     ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
     : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
@@ -1053,7 +1089,6 @@ function renderHabits() {
     switchLine(t.toggles.closePages, m.closePages, set('closePages')),
     ...(m.screens > 1 ? [switchLine(t.toggles.follow, m.follow, set('follow'))] : []),
     switchLine(t.toggles.muted, c.muted, (on) => act('toggle', { key: 'muted', on })),
-    switchLine(ru() ? ['Конвертер файлов', 'клавиша для перетаскивания — на вкладке «Клавиши»'] : ['File converter', 'drag key is on the Keys tab'], m.convertWheel !== false, set('convertWheel')),
     field(ru() ? 'Свёрнута в биочип' : 'Folded away', choice(ru() ? [['talk', 'Разговаривает как обычно'], ['quiet', 'Молчит: без голоса и замечаний']] : [['talk', 'Talks as usual'], ['quiet', 'Keeps quiet: no voice, no remarks']], m.stowedTalk || 'talk', set('stowedTalk'))),
     switchLine(t.toggles.startup, m.startup, (on) => act('startup', on)),
     field(t.watches, choice([['', t.watchNone], ...m.assistants.map((a) => [a.id, a.name])], m.assistant, (v) => act('assistant', v))),
@@ -1067,11 +1102,20 @@ function renderKeys() {
   $('h-keys').textContent = t.tabKeys;
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
-    field(ru ? 'Клавиша конвертера' : 'Converter drag key', choice(ru ? [['space', 'Пробел (без «+ копирование»)'], ['ctrl', 'Ctrl (копирование)']] : [['space', 'Space (no copy badge)'], ['ctrl', 'Ctrl (copy badge)']], m.convertKey || 'space', set('convertKey'))),
-    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
+    ...(m.backpackRoot ? [
+      fieldWithHint(ru ? 'Папка Чипа данных' : 'Data Chip folder', m.backpackRoot,
+        el('div', { className: 'row backpack-path-actions' },
+          el('button', { type: 'button', textContent: ru ? 'Открыть' : 'Open', onclick: () => act('backpackOpenFolder') }),
+          el('button', { type: 'button', textContent: ru ? 'Выбрать диск или папку…' : 'Choose drive or folder…', onclick: () => act('backpackPickFolder') }))),
+      ...(s.platform === 'win32' ? [switchLine(
+        [ru ? 'Чип данных по двойному ЛКМ' : 'Double left-click toggles Data Chip', ru ? 'На свободном месте рабочего стола' : 'On an empty area of the desktop'],
+        m.backpackDesktopDoubleClick !== false, set('backpackDesktopDoubleClick'),
+      )] : []),
+    ] : []),
     el('div', { className: 'row', textContent: ru ? 'БЫСТРЫЕ ДЕЙСТВИЯ — запрос, программа или сайт' : 'QUICK ACTIONS — prompt, app or website' }),
     ...(m.quickBinds || []).map((bind, slot) => {
       const row = el('div', { className: 'row quick-bind' });
@@ -1105,24 +1149,40 @@ function renderKeys() {
 
 function bindRecorder(current, save, ru, optional = false, resetKey = '') {
   const wrap = el('div', { className: 'bind-recorder' });
-  const button = el('button', { type: 'button', className: 'bind-capture', textContent: current?.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign') });
+  const displayKey = key => String(key || '').replaceAll('Control', 'Ctrl')
+    .replaceAll('MouseLeft', ru ? 'ЛКМ' : 'Mouse Left').replaceAll('MouseRight', ru ? 'ПКМ' : 'Mouse Right')
+    .replaceAll('MouseMiddle', ru ? 'Колесо' : 'Mouse Middle').replaceAll('Mouse4', ru ? 'Боковая 1' : 'Mouse 4').replaceAll('Mouse5', ru ? 'Боковая 2' : 'Mouse 5');
+  const button = el('button', { type: 'button', className: 'bind-capture', textContent: displayKey(current) || (ru ? 'Назначить' : 'Assign') });
   const warning = el('small', { className: 'bind-warning' });
   button.dataset.key = current || '';
   wrap.dataset.key = current || '';
   wrap.append(button, warning);
   let active = false;
-  button.onclick = () => { active = true; button.textContent = ru ? 'НАЖМИТЕ КЛАВИШИ…' : 'PRESS KEYS…'; button.focus(); };
-  button.onblur = () => { if (active) { active = false; button.textContent = (wrap.dataset.key || '').replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign'); } };
+  let suppressClick = false;
+  let warningTimer = null;
+  button.onclick = () => {
+    if (suppressClick) { suppressClick = false; return; }
+    clearTimeout(warningTimer); wrap.classList.remove('bind-error'); warning.textContent = '';
+    active = true; button.textContent = ru ? 'НАЖМИТЕ КЛАВИШУ ИЛИ КНОПКУ МЫШИ…' : 'PRESS A KEY OR MOUSE BUTTON…'; button.focus();
+  };
+  button.onblur = () => { if (active) { active = false; button.textContent = displayKey(wrap.dataset.key) || (ru ? 'Назначить' : 'Assign'); } };
+  button.onmousedown = async e => {
+    if (!active) return;
+    const names = ['MouseLeft', 'MouseMiddle', 'MouseRight', 'Mouse4', 'Mouse5'];
+    const mouse = names[e.button];
+    if (!mouse) return;
+    e.preventDefault(); e.stopPropagation();
+    const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+    suppressClick = e.button === 0;
+    if (suppressClick) setTimeout(() => { suppressClick = false; }, 500);
+    await assign([...mods, mouse].join('+'));
+  };
+  button.oncontextmenu = e => { if (active) e.preventDefault(); };
   button.onkeydown = async (e) => {
     if (!active) return;
     e.preventDefault(); e.stopPropagation();
     if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
-      const result = await save(resetKey);
-      if (result?.ok) {
-        wrap.dataset.key = resetKey; button.dataset.key = resetKey;
-        button.textContent = resetKey.replaceAll('Control', 'Ctrl') || (ru ? 'Назначить' : 'Assign');
-        active = false; warning.textContent = ''; button.blur();
-      } else showError(result?.error || (ru ? 'СБРОС НЕДОСТУПЕН' : 'RESET UNAVAILABLE'));
+      await assign(resetKey);
       return;
     }
     if (e.key === 'Backspace' && optional && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
@@ -1134,13 +1194,21 @@ function bindRecorder(current, save, ru, optional = false, resetKey = '') {
     const name = e.code === 'Space' ? 'Space' : e.code === 'Tab' ? 'Tab' : e.code === 'Enter' ? 'Enter' : e.code === 'Escape' ? 'Escape' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ? e.code.slice(5) : ['Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete', 'Backspace'].includes(e.code) ? e.code : '';
     if (!name) return showError(ru ? 'Клавиша не поддерживается' : 'Unsupported key');
     const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
-    if (!mods.length && !/^F\d+$/.test(name)) return showError(ru ? 'Добавьте Ctrl, Alt, Shift или Win' : 'Add Ctrl, Alt, Shift or Win');
     const key = [...mods, name].join('+');
+    await assign(key);
+  };
+  async function assign(key) {
     const result = await save(key);
     if (!result?.ok) return showError(/already used/i.test(result?.error || '') ? (ru ? 'СОЧЕТАНИЕ УЖЕ ЗАНЯТО' : 'KEYS ALREADY IN USE') : (result?.error || (ru ? 'СОЧЕТАНИЕ НЕДОСТУПНО' : 'KEYS UNAVAILABLE')));
-    wrap.dataset.key = key; button.dataset.key = key; button.textContent = key.replaceAll('Control', 'Ctrl'); active = false; warning.textContent = ''; button.blur();
-  };
-  function showError(message) { warning.textContent = `⚠ ${message}`; wrap.classList.remove('bind-error'); void wrap.offsetWidth; wrap.classList.add('bind-error'); setTimeout(() => wrap.classList.remove('bind-error'), 850); }
+    clearTimeout(warningTimer); wrap.classList.remove('bind-error');
+    wrap.dataset.key = key; button.dataset.key = key; button.textContent = displayKey(key); active = false; warning.textContent = ''; button.blur();
+  }
+  function showError(message) {
+    clearTimeout(warningTimer);
+    warning.textContent = `⚠ ${message}`;
+    wrap.classList.add('bind-error');
+    warningTimer = setTimeout(() => wrap.classList.remove('bind-error'), 3400);
+  }
   return wrap;
 }
 
@@ -1421,7 +1489,15 @@ function wireSearch() {
   const modal = $('search-modal');
   const scrim = $('search-modal-scrim');
   const input = $('top-search');
+  const scope = $('search-scope');
   const list = $('search-results');
+  let closeTimer;
+  const pageItems = searchItems('').filter((item) => item.isPage);
+  scope.setAttribute('aria-label', s.lang === 'ru' ? 'Раздел поиска' : 'Search section');
+  scope.replaceChildren(
+    el('option', { value: '', textContent: s.lang === 'ru' ? 'Все разделы' : 'All sections' }),
+    ...pageItems.map((item) => el('option', { value: item.pageName, textContent: item.pageLabel })),
+  );
   let activeIndex = 0;
   const syncSelection = () => {
     const items = [...list.querySelectorAll('.search-res-btn')];
@@ -1436,7 +1512,7 @@ function wireSearch() {
   };
   const update = () => {
     const query = searchText(input.value);
-    const matches = searchItems(query);
+    const matches = searchItems(query).filter((item) => !scope.value || item.pageName === scope.value);
     activeIndex = 0;
     list.replaceChildren(...(matches.length ? matches.map((item, index) => {
       const btn = el('button', {
@@ -1449,6 +1525,8 @@ function wireSearch() {
     syncSelection();
   };
   const open = () => {
+    clearTimeout(closeTimer);
+    modal.classList.remove('is-closing');
     modal.hidden = false;
     const trigger = $('open-search');
     trigger.setAttribute('aria-expanded', 'true');
@@ -1460,8 +1538,15 @@ function wireSearch() {
     input.focus();
   };
   const close = ({ restoreFocus = true } = {}) => {
-    if (modal.hidden) return;
-    modal.hidden = true;
+    if (modal.hidden || modal.classList.contains('is-closing')) return;
+    if (calm()) modal.hidden = true;
+    else {
+      modal.classList.add('is-closing');
+      closeTimer = setTimeout(() => {
+        modal.hidden = true;
+        modal.classList.remove('is-closing');
+      }, 160);
+    }
     $('open-search').setAttribute('aria-expanded', 'false');
     input.value = '';
     if (restoreFocus) $('open-search')?.focus();
@@ -1517,12 +1602,13 @@ function wireSearch() {
   scrim.onclick = () => close();
   modal.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab') return;
-    const controls = [...modal.querySelectorAll('button, input')];
+    const controls = [...modal.querySelectorAll('button, input, select')];
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   input.addEventListener('input', update);
+  scope.addEventListener('change', update);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -1637,6 +1723,18 @@ async function loadChat() {
 }
 
 const conversations = { active: '', threads: [] };
+let historyMatches = new Map(), historySearchId = 0;
+let chatFilter = 'all';
+async function searchConversations() {
+  const query = $('c-topic-search').value.trim(), id = ++historySearchId;
+  if (!query) { historyMatches = new Map(); renderTopics(); return; }
+  try {
+    const matches = await mf.historySearch(query);
+    if (id !== historySearchId) return;
+    historyMatches = new Map(matches.map(item => [item.threadId, item.snippet]));
+    renderTopics();
+  } catch (error) { status(`Не удалось найти в истории: ${error.message}`, 'bad'); }
+}
 let sidebarClosed = false;
 try { sidebarClosed = localStorage.getItem('mf-sidebar-closed') === '1'; } catch { /* storage unavailable */ }
 function renderSidebar() {
@@ -1652,23 +1750,35 @@ function renderSidebar() {
   $('c-subtitle').title = ru ? 'Здесь история выбранного чата. Сохранённые предпочтения и заметки — на вкладке «Память».' : 'History of this chat. Persistent notes and preferences are on the Memory tab.';
 }
 async function loadThreads() {
-  const state = await mf.threads().catch(() => null);
-  if (!state) return;
-  Object.assign(conversations, state);
-  renderTopics();
+  try {
+    Object.assign(conversations, await mf.threads());
+    renderTopics();
+  } catch (error) {
+    status(s?.lang === 'ru' ? `Не удалось загрузить диалоги: ${error.message}` : `Couldn't load conversations: ${error.message}`, 'bad');
+  }
 }
 function renderTopics() {
   renderSidebar();
   const ru = s?.lang === 'ru';
   $('c-new').textContent = ru ? '＋ Новый диалог' : '＋ New chat';
-  $('c-topic-search').placeholder = ru ? 'Поиск по темам' : 'Search topics';
+  $('c-topic-search').placeholder = ru ? 'Поиск по всей истории' : 'Search all history';
+  $('c-forget').textContent = ru ? 'Забыть текущий чат' : 'Forget current chat';
+  const filterLabels = ru ? { all: 'Все', saved: 'В памяти', excluded: 'Исключённые' } : { all: 'All', saved: 'Remembered', excluded: 'Excluded' };
+  document.querySelectorAll('[data-chat-filter]').forEach(button => {
+    button.textContent = filterLabels[button.dataset.chatFilter];
+    button.classList.toggle('is-active', button.dataset.chatFilter === chatFilter);
+    button.setAttribute('aria-pressed', String(button.dataset.chatFilter === chatFilter));
+  });
   const query = $('c-topic-search').value.trim().toLowerCase();
   const sort = $('c-topic-sort').value;
   const dateOf = thread => Number((sort === 'created' ? thread.created : thread.updated) || thread.created || 0);
   const ordered = [...conversations.threads].sort((a, b) => (sort === 'oldest' ? 1 : -1) * (dateOf(a) - dateOf(b)));
   let previousDate = '';
-  $('c-topics').replaceChildren(...ordered.filter((thread) => `${thread.title} ${thread.search || ''}`.toLowerCase().includes(query)).map((thread) => {
-    const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}` });
+  const visible = ordered.filter(thread => (!query || thread.title.toLowerCase().includes(query) || historyMatches.has(thread.id))
+    && (chatFilter === 'all' || (chatFilter === 'excluded') === (thread.remember === false)));
+  $('c-topic-count').textContent = query ? `${visible.length} / ${conversations.threads.length}` : `${conversations.threads.length} ${ru ? 'диалогов' : 'chats'}`;
+  $('c-topics').replaceChildren(...(visible.length ? visible.map((thread) => {
+    const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}${thread.remember === false ? ' is-forgotten' : thread.excludedCount ? ' has-forgotten' : ''}` });
     const open = el('button', { type: 'button', textContent: thread.title, title: thread.title, onclick: async () => {
       if (thread.id === conversations.active || chat.busy) return;
       editingMessage = null;
@@ -1681,8 +1791,11 @@ function renderTopics() {
       if (title && await mf.threadRename(thread.id, title)) loadThreads();
     } });
     row.append(open, rename);
-    const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}` });
+    const excluded = thread.remember === false ? (ru ? ' · Не в памяти' : ' · Excluded from memory') : thread.excludedCount ? (ru ? ` · исключено: ${thread.excludedCount}` : ` · excluded: ${thread.excludedCount}`) : '';
+    const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}${excluded}` });
     row.append(date);
+    if (historyMatches.has(thread.id)) row.append(el('small', { className: 'topic-match', textContent: historyMatches.get(thread.id) }));
+    row.onclick = event => { if (!event.target.closest('button')) open.click(); };
     row.oncontextmenu = (e) => {
       e.preventDefault();
       document.querySelector('.topic-menu')?.remove();
@@ -1693,15 +1806,21 @@ function renderTopics() {
         const save = el('button', { type: 'button', textContent: ru ? 'Сохранить' : 'Save', onclick: async () => { await mf.threadRename(thread.id, input.value); close(); loadThreads(); } });
         menu.replaceChildren(input, save); input.focus();
       } });
-      menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton,
+      const memoryButton = el('button', { type: 'button', textContent: ru ? (thread.remember === false ? 'Вернуть в память' : 'Вычеркнуть из памяти') : (thread.remember === false ? 'Remember this chat' : 'Exclude from memory'), onclick: async () => {
+        try { if (await mf.threadMemory(thread.id)) { await loadThreads(); close(); } }
+        catch (error) { status(ru ? `Не удалось изменить память: ${error.message}` : `Couldn't change memory: ${error.message}`, 'bad'); }
+      } });
+      menu.append(el('small', { textContent: `${ru ? 'Создан' : 'Created'}: ${new Date(thread.created || thread.updated).toLocaleString()}` }), renameButton, memoryButton,
         el('button', { type: 'button', className: 'danger', textContent: ru ? 'Забыть переписку' : 'Forget conversation', onclick: async () => {
           if (chat.busy) return;
-          if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+          try {
+            if (await mf.threadForget(thread.id)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+          } catch (error) { status(ru ? `Не удалось удалить диалог: ${error.message}` : `Couldn't forget conversation: ${error.message}`, 'bad'); }
           close();
         } }));
       document.body.append(menu);
       menu.style.left = `${Math.min(e.clientX, innerWidth - 230)}px`;
-      menu.style.top = `${Math.min(e.clientY, innerHeight - 180)}px`;
+      menu.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - menu.offsetHeight - 8))}px`;
       setTimeout(() => document.addEventListener('click', (event) => { if (!menu.contains(event.target)) close(); }, { once: true }), 0);
     };
     rename.onclick = (e) => { e.preventDefault(); row.dispatchEvent(new MouseEvent('contextmenu', { clientX: e.clientX, clientY: e.clientY, bubbles: true })); };
@@ -1711,7 +1830,7 @@ function renderTopics() {
     previousDate = dateLabel;
     fragment.append(row);
     return fragment;
-  }));
+  }) : [el('p', { className: 'chat-topics-empty', textContent: query ? (ru ? 'Совпадений нет. Попробуйте другое слово.' : 'No matches. Try another word.') : (ru ? 'Здесь пока нет диалогов.' : 'No chats yet.') })]));
 }
 
 // on the Chat page the Mainframe stays open when you click elsewhere (you may be watching her do something)
@@ -1742,7 +1861,9 @@ function bubble(role, content, extra = '', at = 0, sources = []) {
       let label = String(src.title || src.url).trim();
       try { label = label || new URL(src.url).hostname; } catch { /* keep raw */ }
       label = label.length > 64 ? `${label.slice(0, 61)}…` : label;
-      return el('a', { href: '#', title: src.url, textContent: label, onclick: (e) => { e.preventDefault(); mf.openUrl?.(src.url); } });
+      const link = el('a', { href: '#', title: src.url, textContent: label, onclick: (e) => { if (e.button === 0) { e.preventDefault(); mf.openUrl?.(src.url); } } });
+      link.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); mf.openUrl?.(src.url); } });
+      return link;
     });
   return el('div', { className: `msg is-${role}${extra}` },
     el('b', { textContent: `${role === 'user' ? t.you : 'Capri'}${at ? ` · ${new Date(at).toLocaleDateString('ru-RU')} · ${hhmm(at)}` : ''}` }),
@@ -1804,6 +1925,7 @@ function setCodingMode(on) {
   codingMode=on; document.querySelector('.chatpage').classList.toggle('code-mode',on);
   $('code-workspace').hidden=!on;
   $('chat-tab-code').classList.toggle('on',on); $('chat-tab-dialog').classList.toggle('on',!on);
+  $('chat-tab-code').setAttribute('aria-selected', String(on)); $('chat-tab-dialog').setAttribute('aria-selected', String(!on));
   if(on) { renderCodeModels(); $('code-editor').focus(); } else { renderChat(); $('c-input').focus(); }
 }
 let agentState = { running: false, tasks: [], model: '', enabled: true };
@@ -1885,7 +2007,7 @@ function renderChat(toBottom = false) {
     return node;
   };
   chat.log
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .filter((m) => !m.scripted && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .forEach((m, i) => items.push(keep(`h|${conversations.active}|${i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []), () => {
       const node = bubble(m.role === 'user' ? 'user' : 'her', m.content.replace(/\s*\[\[[^\]]*\]\]/g, ''), '', m.t, m.sources || []);
       if (m.role === 'user') {
@@ -1896,7 +2018,9 @@ function renderChat(toBottom = false) {
           action('edit', s?.lang === 'ru' ? 'Изменить с этого сообщения' : 'Edit from here', () => rewindMessage(m, text)),
           el('button', { type: 'button', textContent: '↶', title: s?.lang === 'ru' ? 'Вернуться к этому сообщению' : 'Rewind to here', onclick: () => rewindMessage(m, text) })));
       } else {
-        const read = el('button', { type: 'button', title: s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-label': s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-pressed': 'false' }, icon('speaker'));
+        const read = el('button', { type: 'button', title: s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud' }, icon('speaker'));
+        read.setAttribute('aria-label', read.title);
+        read.setAttribute('aria-pressed', 'false');
         read.onclick = () => readChatMessage(m.content, read);
         node.append(el('div', { className: 'msg-actions' }, el('button', { type: 'button', title: s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', 'aria-label': s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', onclick: () => navigator.clipboard.writeText(untag(m.content)) }, icon('copy')), read));
       }
@@ -2363,15 +2487,19 @@ function renderMood() {
 function renderNotes() {
   refreshDropdown($('note-subject'));
   const subj = $('note-subject')?.value || 'user';
+  const labels = { identity: 'Личное', preferences: 'Предпочтения', location: 'Место', pets: 'Питомцы', people: 'Люди', work: 'Работа', projects: 'Проекты', plans: 'Планы', interests: 'Интересы', other: 'Другое' };
+  const order = Object.keys(labels);
+  const kindOf = note => note.kind || (/^(?:taste|favorite):/.test(note.key || '') ? 'preferences' : 'other');
   document.querySelectorAll('#note-subj-pills button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.notesubj === subj));
-  $('notes-list').replaceChildren(...(s.notes || []).map(note => el('article', { className: 'memory-note' },
+  const notes = (s.notes || []).filter(note => note.subject === subj).sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)) || (b.at || 0) - (a.at || 0));
+  $('notes-list').replaceChildren(...notes.map(note => el('article', { className: 'memory-note' },
     el('b', { textContent: note.subject === 'capri' ? 'КАПРИ' : 'ПОЛЬЗОВАТЕЛЬ' }),
     el('p', { textContent: note.text }),
-    el('small', { textContent: `${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
+    el('small', { textContent: `${labels[kindOf(note)]} · ${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
     el('div', { className: 'row' },
       el('button', { type: 'button', textContent: 'Изменить', onclick: () => { editingNote = note.id; $('note-subject').value = note.subject; renderNotes(); $('note-text').value = note.text; $('note-cancel').hidden = false; $('note-text').focus(); } }),
       el('button', { type: 'button', textContent: 'Удалить', onclick: () => act('noteRemove', note.id) })))));
-  if (!s.notes?.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
+  if (!notes.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
 }
 const SETTINGS_ICONS = {
   all: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 6h16M4 12h16M4 18h16"/><rect x="7" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="13.5" y="10" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="8.5" y="16" width="3.5" height="4" fill="currentColor" stroke="none"/></svg>',
@@ -2389,6 +2517,7 @@ const SETTINGS_GROUP_CATS = {
   look: ['look', 'habits'],
   ext: ['skills', 'plugins'],
   sys: ['you', 'keys', 'dl'],
+  dev: ['developer'],
 };
 const SETTINGS_LAYOUT_ICONS = {
   toHorizontal: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><rect x="1.5" y="2" width="13" height="12"/><path d="M1.5 6h13M1.5 8.8h13"/></svg>',
@@ -2432,6 +2561,7 @@ const SETTINGS_H_CATALOG = [
     id: 'data', ru: 'Данные', en: 'Data',
     sections: [
       { id: 'dl', ru: 'Загрузки', en: 'Downloads', match: (sec) => sec.dataset.cat === 'dl' },
+      { id: 'developer', ru: 'Разработчику', en: 'Developer', match: (sec) => sec.dataset.cat === 'developer' },
       { id: 'all', ru: 'Все настройки', en: 'All settings', match: (sec) => sec.dataset.cat !== 'extras' },
     ],
   },
@@ -2461,6 +2591,7 @@ function verticalGroupForHSub(subId) {
   if (subId === 'look' || subId === 'habits') return 'look';
   if (subId === 'skills' || subId === 'plugins') return 'ext';
   if (subId === 'you' || subId === 'keys' || subId === 'dl') return 'sys';
+  if (subId === 'developer') return 'dev';
   return 'brain';
 }
 function setHorizontalSelection(primaryId, subId) {
@@ -2480,6 +2611,7 @@ function syncHorizontalFromVertical(cat) {
     look: ['capri', 'look'],
     ext: ['actions', 'skills'],
     sys: ['system', 'keys'],
+    dev: ['data', 'developer'],
     all: ['data', 'all'],
   };
   const [primaryId, subId] = map[cat] || ['system', 'brain'];
@@ -2627,6 +2759,8 @@ function renderLlmSettings() {
 }
 function renderSettingsSections() {
   const ru = s.lang === 'ru';
+  $('dev-memory-path').textContent = s.memoryDir || '';
+  $('dev-memory-open').textContent = ru ? 'Открыть каталог памяти' : 'Open memory folder';
   if (settingsCategory !== 'all' && !SETTINGS_GROUP_CATS[settingsCategory]) {
     settingsCategory = groupForCat(settingsCategory);
   }
@@ -2660,6 +2794,7 @@ function renderSettingsSections() {
         ['look', 'Капри и облик'],
         ['ext', 'Скиллы и плагины'],
         ['sys', 'Клавиши и загрузки'],
+        ['dev', 'Разработчику'],
       ]
     : [
         ['all', 'All settings'],
@@ -2669,6 +2804,7 @@ function renderSettingsSections() {
         ['look', 'Capri & Look'],
         ['ext', 'Skills & Plugins'],
         ['sys', 'Keys & Downloads'],
+        ['dev', 'Developer'],
       ];
   const nav = $('settings-sections');
   renderSettingsNav(nav, s.lang, groups, settingsCategory, ([key, label]) => {
@@ -2866,8 +3002,8 @@ function renderChangedPanels() {
     [renderReply, m.answerCheck, m.talkCheck, m.chatMemory, m.memorySteps, m.replyLen],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
     [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
-    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.convertWheel, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
-    [renderKeys, m.quickBinds, m.shortcuts, m.convertKey],
+    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
+    [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort, m.personality],
     [renderReminders, s.reminders, m.speakReminders],
@@ -2950,7 +3086,7 @@ function render() {
 
 
 let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
-async function closeSettings() {if(settingsClosing)return;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
+async function closeSettings() {if(settingsClosing)return;cancelArrival?.();cancelArrival=null;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
   if ($('home-open-chat')) $('home-open-chat').onclick = () => setPage('chat');
@@ -3137,7 +3273,9 @@ function wire() {
   $('c-forget').onclick = async () => {
     if (chat.busy) return status(s.lang === 'ru' ? 'Сначала остановите ответ.' : 'Stop the reply first.', 'bad');
     if (!conversations.active) return;
-    if (await mf.threadForget(conversations.active)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+    try {
+      if (await mf.threadForget(conversations.active)) { chat.log = await mf.chatHistory(); shown.clear(); await loadThreads(); renderChat(); }
+    } catch (error) { status(s?.lang === 'ru' ? `Не удалось удалить диалог: ${error.message}` : `Couldn't forget conversation: ${error.message}`, 'bad'); }
   };
   let tabWheelAt = 0;
   $('tabs').addEventListener('wheel', (event) => {
@@ -3233,15 +3371,19 @@ function wire() {
   $('c-effort-panel').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggleEffort(false); $('c-effort-toggle').focus(); } });
   const startNewChat = async () => {
     if (chat.busy) return status(s.lang === 'ru' ? 'Дождитесь ответа или остановите его.' : 'Wait for or stop the current reply.', 'bad');
-    editingMessage = null;
-    Object.assign(conversations, await mf.threadNew());
-    shown.clear(); tl.live = null; chat.log = []; chat.pending = ''; chat.live = ''; chat.error = '';
-    setCodingMode(false);
-    if (page !== 'chat') setPage('chat');
-    else { renderTopics(); renderChat(true); $('c-input').focus(); }
+    try {
+      Object.assign(conversations, await mf.threadNew());
+      editingMessage = null;
+      shown.clear(); tl.live = null; chat.log = await mf.chatHistory(); chat.pending = ''; chat.live = ''; chat.error = '';
+      setCodingMode(false);
+      if (page !== 'chat') setPage('chat');
+      else { renderTopics(); renderChat(true); $('c-input').focus(); }
+    } catch (error) { status(s?.lang === 'ru' ? `Не удалось создать диалог: ${error.message}` : `Couldn't start a conversation: ${error.message}`, 'bad'); }
   };
   $('c-new').onclick = startNewChat;
-  $('c-topic-search').oninput = renderTopics;
+  $('c-topic-search').oninput = searchConversations;
+  document.querySelectorAll('[data-chat-filter]').forEach(button => button.onclick = () => { chatFilter = button.dataset.chatFilter; renderTopics(); });
+  $('dev-memory-open').onclick = () => act('memoryFolder');
   $('reminder-type').onchange = () => {
     const timer = $('reminder-type').value === 'timer';
     $('timer-dials').hidden = !timer;
@@ -3316,8 +3458,6 @@ function wire() {
   $('hide').onclick = () => act('toggle', { key: 'screenHidden', on: !s.capri.screenHidden });
   $('bring').onclick = () => act('bring');
   $('talk').onclick = () => act('chat');
-  $('mini-dvd').onclick = () => act('miniDvd');
-  $('mini-uyu').onclick = () => act('miniUyu');
   $('name-save').onclick = () => act('set', { key: 'userName', value: $('name').value.trim() });
   $('name').onkeydown = (e) => { if (e.key === 'Enter') $('name-save').click(); };
   $('lang').onchange = () => act('set', { key: 'lang', value: $('lang').value });
@@ -3398,19 +3538,16 @@ function wire() {
   $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
 
   for (const id of ['role', 'character']) $(id).oninput = () => { $(id).dataset.dirty = '1'; };
-  // files: the plus, or dropped anywhere on the Chat page
-  $('c-attach').title = t.attach;
-  const addMenu = $('c-add-menu');
-  const closeAddMenu = () => { addMenu.hidden = true; $('c-attach').setAttribute('aria-expanded', 'false'); };
-  const openAddMenu = async () => {
-    addMenu.hidden = false;
-    $('c-attach').setAttribute('aria-expanded', 'true');
-    $('c-add-media').focus();
-  };
-  $('c-attach').onclick = (event) => { event.stopPropagation(); if (addMenu.hidden) openAddMenu(); else closeAddMenu(); };
-  $('c-add-menu').addEventListener('click', (event) => event.stopPropagation());
-  document.addEventListener('click', () => { if (!addMenu.hidden) closeAddMenu(); });
-  $('c-add-media').onclick = async () => { closeAddMenu(); addFiles(await mf.pickFiles()); };
+  // The plus opens persistent chips; files may still be dropped into the chat.
+  $('c-attach').title = 'Чип данных';
+  $('c-attach').setAttribute('aria-label', 'Чип данных');
+  $('c-attach').removeAttribute('aria-haspopup');
+  $('c-attach').removeAttribute('aria-expanded');
+  const backpack = createBackpackDrawer({ el: document.querySelector('.chatpage'), place() {}, async onBackpackTake(item) {
+    if (item.kind === 'text' || item.kind === 'link') { $('c-input').value = [$('c-input').value, item.text].filter(Boolean).join(' '); $('c-input').focus(); }
+    else addFiles(await mf.fileInfo([item.path]));
+  } }, mf);
+  $('c-attach').onclick = (event) => { event.stopPropagation(); mf.openBackpack ? mf.openBackpack() : backpack.toggle(); };
   $('c-web').onclick = async () => { const enabled = $('c-web').getAttribute('aria-pressed') !== 'true'; await act('set', { key: 'chatWeb', value: enabled }); $('c-web').setAttribute('aria-pressed', String(enabled)); };
   // Mainframe dictation uses a microphone button; recognized words enter the text field.
   const dictateButton = $('c-dictate');
@@ -3420,7 +3557,7 @@ function wire() {
   let dictOn = false;
   const voiceInput = createVoiceInput($('c-form').querySelector('.composer'), () => mf.dictate(false));
   const setDictation = (on) => { dictOn = on; voiceInput.setActive(on); dictateButton.classList.toggle('on', on); dictateButton.setAttribute('aria-pressed', on ? 'true' : 'false'); $('c-input').placeholder = on ? (ruD() ? 'Диктуйте — я пишу…' : 'Dictate, I’m writing…') : t.chatPlaceholder; };
-  dictateButton.onclick = () => { dictateTitle(); setDictation(!dictOn); mf.dictate(dictOn); $('c-input').focus(); };
+  dictateButton.onclick = () => { dictateTitle(); setDictation(!dictOn); mf.dictate(dictOn); if (!dictOn) $('c-input').focus(); };
   mf.onDictated?.(({ on, text, error, level } = {}) => {
     if (Number.isFinite(level)) voiceInput.level(level);
     if (typeof on === 'boolean') setDictation(on);

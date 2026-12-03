@@ -81,6 +81,7 @@ export class Pc {
   // your Downloads and Desktop (watch.js in main): a download finished, a new file, files deleted
   async onFiles(ev) {
     if (!this.enabled || !ev?.files?.length) return;
+    if (ev.where !== 'downloads' || ev.type !== 'new' || ev.files[0]?.kind !== 'program') return;
     const t = this.t.files || {};
     const first = ev.files[0];
     const n = ev.count || ev.files.length;

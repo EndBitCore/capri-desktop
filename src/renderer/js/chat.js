@@ -212,6 +212,9 @@ const INFO_ASK = [
 const QUESTION = /\?|combien|\bquel(?:le)?\b|c['’]est quoi|\breste\b|how much|how many|what(?:'s| is)|\bleft\b|cu[aá]nt|\bqu[eé]\b|quanto|\bqual\b|сколько|как(?:ой|ая|ое)|осталось/i;
 // its sound: "mets le son à 30 %", "volume 50"; off and back on
 const VOLUME_ASK = /(?:\bson\b|volume|\bsound\b|volumen|\bsom\b|звук|громкост\w*)\D{0,14}?(\d{1,3})\s*(?:%|pour ?cent|percent|por ?ciento|por ?cento|процент)?/i;
+const VOLUME_DELTA_ASK = /(тише|убав(?:ь|и)|уменьши|снизь|громче|прибав(?:ь|и)|увеличь|подними|quieter|louder|turn (?:it )?(?:up|down))[\s\S]{0,20}?(?:на|by)?\s*(\d{1,3})\s*(?:%|процент(?:а|ов)?|percent)?/i;
+const VOLUME_FOLLOWUP = /^\s*(?:на|до|к)\s*(\d{1,3})\s*(?:%|процент(?:а|ов)?)?\s*[.!?]*$/iu;
+const VOLUME_CONTEXT = /(?:громкост\w*|volume|\bsound\b|\bson\b|\bsom\b|звук|\b(?:тише|громче)\b)/iu;
 const MUTE_ASK = /coupe le son|mets? (?:le son )?en muet|\bmute\b|silencia|tira o som|sem som|выключи звук/i;
 const UNMUTE_ASK = /remets? le son|r[ée]active le son|unmute|sound (?:back )?on|quita el silencio|activa el sonido|volta o som|liga o som|включи звук/i;
 // a timer, counted down in her ticker
@@ -355,6 +358,7 @@ export function textFixAsked(text) {
   // without "выделенный" it has to be a short command about a text ("исправь ошибки", "сделай текст короче")
   if (!SELECTED.test(t) && (t.length > 50 || !ABOUT_TEXT.test(t))) return null;
   const hit = FIX_MODES.find(([, re]) => re.test(t));
+  if (hit?.[0] === 'translate' && !/\b(?:paste|replace)\b|встав|замени/iu.test(t)) return null;
   return hit ? { mode: hit[0] } : null;
 }
 // "найди в интернете …", "поищи в браузере …", "загугли …", "найди … в гугле": the search opened in your browser, for real
@@ -420,7 +424,6 @@ const SITE = /\b(site|web|page|lien|link|url|enlace|p[aá]gina)|сайт|ссы�
 const NAME_ASK = /(?:appelle[- ]moi|call me|my name is|je m['’]appelle|ll[aá]mame|me llamo|me cham[ae] de|meu nome [eé]|зови меня|меня зовут)\s+([\p{L}\p{N}'’-]{1,24})/iu;
 // "souviens-toi que…", "remember that…", "recuerda que…", "lembra que…", "запомни, что…" (said first thing)
 const MEMO_ASK = /^\s*(?:capri,?\s+|stp,?\s+|please,?\s+)?(?:souviens[- ]toi(?: que| de)?|n['’]oublie pas(?: que| de)?|remember(?: that)?|recuerda(?: que)?|lembr[ae](?:-se)?(?: que| de)?|запомни,?(?: что)?)\s+(.{3,200})/iu;
-const MEMORIES_MAX = Infinity; // facts are persistent; older ones are retrieved from the archive
 // sites asked for by name ("open youtube") when no app on the PC goes by it: the address is hers, not
 // the model's, so it opens right away like an app you named
 const SITES = {
@@ -574,6 +577,7 @@ export class Chat {
     this.earlier = []; // each topic keeps its own context
     if (session !== this.startSession) return;
     this.cold = status.warmup && !this.warm;
+    this.localModel = Boolean(status.local);
     this.agent = Boolean(status.agent); // Claude Code answers, as her, and really works in your project
     this.hands = Boolean(status.tools) && !this.agent;
     if (!this.hands) this.listApps();
@@ -584,6 +588,10 @@ export class Chat {
     const moody = !tiny && feeling && t.moody[feeling];
     const hello = moody ? fmt(pick(moody), this.bond.mood.vars) : pick(this.history.length ? t.again : t.hello);
     this.opening = moody ? hello : null;
+    const lastUserIndex = this.history.findLastIndex(message => message.role === 'user');
+    const previousUser = lastUserIndex >= 0 ? this.history[lastUserIndex] : null;
+    const previousAnswer = previousUser && this.history.slice(lastUserIndex + 1).findLast(message => message.role === 'assistant' && !message.scripted);
+    const previousText = previousAnswer?.content ? String(previousAnswer.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '';
     if (session !== this.startSession) return;
     if (!quiet) host.focusOverlay(true); // the keyboard, for typing to her
     const shown = this.panel.say({
@@ -591,7 +599,8 @@ export class Chat {
       face: moody ? MOOD_FACE[feeling] : 'look',
       badge: t.badge,
       tag: shortModel,
-      line: tiny ? fmt(t.tiny, { model: shortModel }) : hello,
+      line: previousText || (tiny ? fmt(t.tiny, { model: shortModel }) : hello),
+      quote: previousText ? String(previousUser.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '',
       actions: tiny ? [{ id: 'better', label: t.better, primary: true }] : [],
       onAction: () => {
         this.panel.hide(); // her chat holds off her guide's panels: it goes first
@@ -796,7 +805,18 @@ export class Chat {
     this.displayFeeling = '';
     this.vc?.asked(); // what she was still saying stops
     this.history.push({ role: 'user', content: text, t: Date.now() });
-    this.host.chatRemember(this.history); // durable before model/tool work begins
+    try {
+      const saved = await this.host.chatRemember(this.history); // persisted before model/tool work begins
+      if (Array.isArray(saved?.history)) this.history = saved.history;
+    }
+    catch (error) {
+      this.turn = 0;
+      const line = this.brain.lang === 'ru' ? `Не удалось сохранить историю: ${error.message}` : `Couldn't save the conversation: ${error.message}`;
+      this.panel.stream(line, { done: true, error: 'memory' });
+      this.panel.setChatBusy(false);
+      this.live(line, { done: true, error: 'memory' });
+      return;
+    }
     this.done = [];
     this.panel.setChatBusy(true);
     this.panel.setSources?.([]);
@@ -934,7 +954,10 @@ export class Chat {
       // too busy, gone even after trying other models, or stuck on this one message (main.js): said
       // plainly, not the server's JSON
       const stuckLine = this.brain.lang === 'ru' ? 'Застряла на этом сообщении — попробуй ещё раз, без файла или с другим.' : 'Got stuck on that message — try again, maybe without the file or with a different one.';
-      const why = res.code === 'busy' ? this.t.swamped : res.code === 'gone' ? this.t.gone : res.code === 'stuck' ? stuckLine : `${this.t.failed} ${res.error}`;
+      const busyLine = this.localModel
+        ? (this.brain.lang === 'ru' ? 'Локальная модель пока не приняла запрос. Попробуй ещё раз через несколько секунд.' : 'The local model could not accept this request yet. Try again in a few seconds.')
+        : this.t.swamped;
+      const why = res.code === 'busy' ? busyLine : res.code === 'gone' ? this.t.gone : res.code === 'stuck' ? stuckLine : `${this.t.failed} ${res.error}`;
       this.panel.stream(why, { done: true });
       this.live(why, { done: true, error: res.code || 'failed' });
       this.panel.setChatBusy(false);
@@ -945,7 +968,7 @@ export class Chat {
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
     const sources = Array.isArray(res.sources) ? res.sources.filter((s) => s?.url).slice(0, 6) : [];
-    this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
+    await this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
     this.panel.setSources?.(sources);
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word
@@ -959,7 +982,7 @@ export class Chat {
     // (v82) what came in live isn't always what she ends on (a tool round, a retry): what she already said aloud
     // isn't said twice, and she carries on from where the final answer picks it up
     if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
-    this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel }); // the rest of it, said (Claude Code's comes in one piece)
+    this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel, language: res.translationLang }); // the rest of it, said (Claude Code's comes in one piece)
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
     if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);
@@ -1007,7 +1030,7 @@ export class Chat {
     const line = ok ? (ru ? `Открыла поиск в браузере: «${query}».` : `Opened the search in your browser: "${query}".`) : (ru ? 'Браузер не открылся (или этот сайт ты запретил).' : 'The browser didn’t open (or you blocked that site).');
     if (this.turn !== id) return;
     this.turn = 0;
-    this.remember({ role: 'assistant', content: line });
+    await this.remember({ role: 'assistant', content: line });
     this.panel.stream(line, { done: true });
     this.panel.setFace(ok ? 'laugh' : 'aside');
     this.panel.setChatBusy(false);
@@ -1153,8 +1176,12 @@ export class Chat {
   remember(message) {
     this.history.push({ ...message, t: Date.now() });
     this.history = this.history.slice(-Math.max(KEEP, this.window * 3));
-    this.host.chatRemember(this.history);
+    const saved = Promise.resolve(this.host.chatRemember(this.history)).catch(error => {
+      this.host.thought?.('error', `не удалось сохранить историю диалога: ${error.message}`);
+      return false;
+    });
     this.scheduleLongMemory();
+    return saved;
   }
 
   // how many of the last messages she has in mind (Settings › Her memory)
@@ -1298,8 +1325,14 @@ export class Chat {
       if (ms >= 1000) return pc('timer', { ms });
     }
     if (count <= 10) {
+      const change = VOLUME_DELTA_ASK.exec(text);
+      if (change && Number(change[2]) <= 100) return pc('volume', { delta: /громче|прибав|увелич|подними|louder|turn (?:it )?up/i.test(change[1]) ? Number(change[2]) : -Number(change[2]) });
       const level = VOLUME_ASK.exec(text)?.[1];
       if (level && Number(level) <= 100) return pc('volume', { level: Number(level) });
+      if (/^(?:тише|убавь|убави|громче|louder|quieter)[.!?]*$/iu.test(text.trim())) return pc('volume', { delta: /^(?:громче|louder)/iu.test(text.trim()) ? 5 : -5 });
+      const followup = VOLUME_FOLLOWUP.exec(text);
+      const recent = this.history.slice(-3, -1);
+      if (followup && Number(followup[1]) <= 100 && recent.some(message => typeof message.content === 'string' && VOLUME_CONTEXT.test(message.content))) return pc('volume', { level: Number(followup[1]) });
       if (UNMUTE_ASK.test(text)) return pc('volume', { mute: false });
       if (MUTE_ASK.test(text)) return pc('volume', { mute: true });
     }
@@ -1345,7 +1378,7 @@ export class Chat {
       }
       case 'volume': {
         this.capri.pulse();
-        const r = await run({ action: 'volume', level: asked.level, mute: asked.mute });
+        const r = await run({ action: 'volume', level: asked.level, delta: asked.delta, mute: asked.mute });
         if (!r) return null;
         return { line: asked.mute === true ? t.muted : asked.mute === false ? t.unmuted : fmt(t.volume, { level: r.level }), face: 'smug' };
       }
@@ -1459,8 +1492,8 @@ export class Chat {
       return { line: fmt(this.brain.t.custom.named, { name: asked.name }), face: 'laugh' };
     }
     if (asked.kind === 'memo') {
-      custom.memories = [...(custom.memories || []).filter((m) => m !== asked.text), asked.text].slice(-MEMORIES_MAX);
-      this.host.setConfig({ memories: custom.memories });
+      const source = [...this.history].reverse().find(message => message.role === 'user');
+      await this.host.chatRememberFact(asked.text, source?.id || (source?.t ? `${source.t}:user` : ''));
       return { line: this.brain.t.custom.remembered, face: 'smug' };
     }
     if (asked.kind === 'appkey') {
@@ -1874,28 +1907,24 @@ export class Chat {
     return lines;
   }
 
-  // Something of hers that can't wait (a reminder), said right in the chat, with its buttons.
+  // An immediate panel notice with actions, outside the saved conversation.
   // False if she's in the middle of an answer.
   interject(line, actions, onAction, { speak = true } = {}) {
     if (!this.open || this.turn) return false;
     this.panel.setFace('look');
     this.panel.stream(line, { done: true });
     this.panel.setActions(actions, onAction);
-    this.remember({ role: 'assistant', content: line });
     if (speak) this.speak(line, 'look');
     return true;
   }
 
-  // (v62) A line of hers written beforehand (her greetings, her reactions, what she says about your PC, a reminder…),
-  // shown in her panel outside the chat: into her chat too (so it's in the conversation, in her Mainframe's Chat tab,
-  // and her brain knows she said it), and said aloud, with the feeling of her face.
+  // Prepared ambient lines are spoken without becoming conversation history.
   scripted(line, face = '') {
     const text = clean(String(line || '')).trim();
     if (!text || text.length < 2) return;
     const now = Date.now();
     if (text === this.lastScripted?.text && now - this.lastScripted.at < 60000) return; // the same line again: once
     this.lastScripted = { text, at: now };
-    this.remember({ role: 'assistant', content: text, scripted: true });
     this.speak(text, face);
   }
 
@@ -1908,14 +1937,13 @@ export class Chat {
 
   // What the user made her (custom.js): their name, how they want her, what to remember.
   personal() {
-    const { userName, persona, memories = [] } = this.brain.custom || {};
+    const { userName, persona } = this.brain.custom || {};
     // small models mix the user up with the assistant she watches: said plainly
     const watched = this.brain.watching ? (this.brain.assistant === 'claude' ? 'Claude' : ASSISTANT_NAMES[this.brain.assistant]) : '';
     const notThem = watched ? ` Never call them "${watched}", that's their coding assistant.` : '';
     return [
       userName ? `The user's name is ${userName}: call them that now and then.${notThem}` : `You do not know the user's name. Never guess it from a Windows account, file path, workspace folder or tool output.${notThem}`,
       persona ? `How the user wants you to be, in their own words (follow the selected role and character): ${persona}` : '',
-      memories.length ? `Things the user asked you to remember:\n${memories.slice(-100).map((m) => `- ${m}`).join('\n')}` : '',
     ].filter(Boolean);
   }
 
@@ -2003,7 +2031,7 @@ export class Chat {
       // a big model asked "who are you?" otherwise answers with its own name ("I'm Gemini")
       "If asked which model or provider runs you, answer honestly from known configuration. If unknown, say so. Your character identity does not conceal technical settings.",
       ...(this.agent ? [] : [
-        'When the user tells you something about themselves worth keeping (what they like, their plans, people and pets, what they work on), call remember with it on your own, without asking.',
+        'Save a memory only when the user explicitly asks or shares a durable personal fact that will matter in later conversations: stable preferences, important people or pets, ongoing work or projects, meaningful plans. Never save small talk, one-off questions, task details, temporary moods or routine updates.',
       ]),
       ...this.personal(),
       ...(this.agent

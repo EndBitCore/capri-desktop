@@ -148,12 +148,13 @@ async function ensure(want = '') {
   const device = config.load().brainDevice || 'auto';
   // the same model, but you picked another place for it to think (Settings): restarted there
   if (server && server.model === model.name && server.child.exitCode === null && (server.device !== device || server.speed !== speed())) stop();
-  if (server && server.model === model.name && server.child.exitCode === null) return `http://127.0.0.1:${server.port}/v1`;
   if (starting) {
-    const url = await starting.catch(() => null);
+    const pending = starting;
+    const url = await pending.catch(() => null);
     if (url && server?.model === model.name) return url;
-    if (starting) return starting;
+    if (starting) return ensure(want);
   }
+  if (server && server.model === model.name && server.child.exitCode === null) return `http://127.0.0.1:${server.port}/v1`;
   stop();
   starting = launch(model, wantedLevel(model))
     .then((s) => `http://127.0.0.1:${s.port}/v1`)

@@ -46,12 +46,14 @@ ipcMain.on('mf:ready', event => event.sender.send('mf:visible'));
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
 
 let browserOpens=0,explorerOpens=0;ipcMain.handle('browser:open',()=>{browserOpens++;return true;});ipcMain.handle('explorer:open',()=>{explorerOpens++;return true;});
+ipcMain.handle('backpack:state',()=>({items:[{id:'prompt',kind:'text',name:'Запись.txt',text:'Проверь этот промпт',tags:[],created:Date.now(),bytes:36}],watch:true}));
+ipcMain.handle('backpack:action',(_event,action,input)=>({ok:true,item:action==='take'?{id:input.id,kind:'text',text:'Проверь этот промпт'}:undefined}));
 ipcMain.handle('mf:threadNew',()=>({active:'new',threads:[]}));
 ipcMain.handle('mf:chatSend',(_event,text)=>{history.push({role:'user',content:text,t:Date.now()});return false;});
 app.on('window-all-closed',()=>{});
 ipcMain.handle('files:icon',()=> '');
  let rewinds=0;ipcMain.handle('mf:chatRewind',(_e,index,thread)=>{assert.equal(thread,'preview');rewinds++;return {history:history.slice(0,index)};});
- ipcMain.handle('mf:pickFiles',()=>[{path:'C:/fixture/photo.png',name:'photo.png',kind:'image',size:'83 KB'},{path:'C:/fixture/notes.txt',name:'notes.txt',kind:'text',size:'1 KB'}]);
+ ipcMain.handle('mf:fileInfo',()=>[{path:'C:/fixture/photo.png',name:'photo.png',kind:'image',size:'83 KB'},{path:'C:/fixture/notes.txt',name:'notes.txt',kind:'text',size:'1 KB'}]);
 ipcMain.handle('mf:fileThumbnail',()=> 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
 history.push({role:'user',content:'Фото\n\n(Files: C:/fixture/photo.png (image, 83 KB))',t:3});
 app.whenReady().then(async()=>{
@@ -59,7 +61,20 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));
  const js=c=>win.webContents.executeJavaScript(c),wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(900);
  for(let i=0;i<8;i++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="chat"]'))`)){await js(`document.querySelector('#tabs button[data-page="chat"]').click()`);break;}await js(`document.querySelector('#tabs .next').click()`);await wait(100);}
- await wait(400);await js(`document.querySelector('#c-add-media').click()`);await wait(300);
+ await wait(400);await js(`document.querySelector('#c-attach').click()`);await wait(100);
+ assert.equal(await js(`document.querySelector('#c-backpack').hidden`),false);assert.equal(explorerOpens,0);
+ await wait(100);await js(`document.querySelector('#c-backpack .backpack-shard').click()`);await wait(100);
+ assert.equal(await js(`document.querySelector('#c-input').value`),'Проверь этот промпт');
+ await js(`document.querySelector('#c-input').value=''`);
+ // Native file inputs give Electron real file paths, just like an external drop.
+ const fixture=path.join(temp,'drop.txt');fs.writeFileSync(fixture,'example');
+ await js(`const input=document.createElement('input');input.type='file';input.id='drop-fixture';input.hidden=true;document.body.append(input)`);
+ win.webContents.debugger.attach('1.3');
+ const {root:dom}=await win.webContents.debugger.sendCommand('DOM.getDocument');
+ const {nodeId}=await win.webContents.debugger.sendCommand('DOM.querySelector',{nodeId:dom.nodeId,selector:'#drop-fixture'});
+ await win.webContents.debugger.sendCommand('DOM.setFileInputFiles',{nodeId,files:[fixture]});
+ await js(`const dt=new DataTransfer();dt.items.add(document.getElementById('drop-fixture').files[0]);document.querySelector('.chatpage').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true}));`);
+ win.webContents.debugger.detach();await wait(300);
  assert.equal(await js(`document.querySelectorAll('#c-files .filechip').length`),2);
  assert.equal(await js(`document.querySelectorAll('#c-files .facts,.filecard').length`),0);
  assert.equal(await js(`document.querySelectorAll('#c-files .filechip-thumb').length`),1);

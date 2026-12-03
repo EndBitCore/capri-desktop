@@ -107,11 +107,12 @@ public static class CapriAudio {
 }
 `;
 
-// { level } (0 to 100, unmuted too), { mute: true | false }, or neither: the level now
-async function volume({ level = null, mute = null } = {}) {
+// { level } (0 to 100), { delta } (relative percent), { mute: true | false }, or neither: the level now
+async function volume({ level = null, delta = null, mute = null } = {}) {
   if (!WIN) return null;
   let line = '';
-  if (Number.isFinite(level)) line = `[CapriAudio]::Set(${Math.round(Math.min(100, Math.max(0, level)))}); [CapriAudio]::Mute($false); `;
+  if (Number.isFinite(delta)) line = `[CapriAudio]::Set([Math]::Max(0,[Math]::Min(100,[CapriAudio]::Level + ${Math.round(Math.min(100, Math.max(-100, delta)))}))); [CapriAudio]::Mute($false); `;
+  else if (Number.isFinite(level)) line = `[CapriAudio]::Set(${Math.round(Math.min(100, Math.max(0, level)))}); [CapriAudio]::Mute($false); `;
   else if (typeof mute === 'boolean') line = `[CapriAudio]::Mute($${mute}); `;
   const out = await apps.powershell(`${AUDIO}${line}[CapriAudio]::Level`).catch(() => null);
   const now = Number.parseInt(out, 10);
@@ -201,7 +202,7 @@ function act(req = {}, { display } = {}) {
   switch (req.action) {
     case 'settings': return settings(String(req.page));
     case 'info': return info(String(req.what));
-    case 'volume': return volume({ level: Number.isFinite(req.level) ? req.level : null, mute: typeof req.mute === 'boolean' ? req.mute : null });
+    case 'volume': return volume({ level: Number.isFinite(req.level) ? req.level : null, delta: Number.isFinite(req.delta) ? req.delta : null, mute: typeof req.mute === 'boolean' ? req.mute : null });
     case 'mic': return mic({ mute: typeof req.mute === 'boolean' ? req.mute : null });
     case 'snip': return snip();
     case 'tidy': return tidy(Boolean(req.back));

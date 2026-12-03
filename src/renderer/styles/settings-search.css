@@ -1,7 +1,13 @@
 /* The restored settings menu and the supplied magnifier animation. */
 .native-settings #search-modal { place-items: start end; padding: 84px 24px 16px; }
 .native-settings #search-modal .cp-search-modal__box { width: min(440px, 100%); max-height: calc(100vh - 120px); overflow-y: auto; }
-.native-settings #search-modal .cp-search-modal__scrim { background: transparent; backdrop-filter: none; }
+.native-settings #search-modal .cp-search-modal__box { box-shadow: 0 10px 24px rgba(0, 0, 0, .42), inset 0 3px 0 var(--c-pink) !important; }
+.native-settings #search-modal .cp-search-modal__scrim { background: rgba(7, 5, 11, .22) !important; backdrop-filter: none !important; }
+.native-settings #search-modal:not([hidden]) { animation: search-menu-fade 180ms ease-out both; }
+.native-settings #search-modal:not([hidden]) .cp-search-modal__box { animation: search-menu-enter 220ms cubic-bezier(.2, .8, .2, 1) both; }
+.native-settings #search-modal.is-closing { animation: search-menu-fade-out 160ms ease-in both; }
+.native-settings #search-modal.is-closing .cp-search-modal__box { animation: search-menu-exit 160ms ease-in both; pointer-events: none; }
+.native-settings #search-modal #top-search:focus { outline: none !important; border-color: transparent !important; box-shadow: inset 2px 0 0 var(--c-pink) !important; }
 #open-search svg { overflow: visible; }
 #open-search .search-group { transform-origin: 11px 11px; }
 #open-search .search-spark { opacity: 0; stroke: #19fc75; }
@@ -17,7 +23,27 @@
   0%, 45%, 100% { opacity: 0; }
   60%, 80% { opacity: 1; }
 }
+@keyframes search-menu-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes search-menu-enter {
+  from { opacity: .7; transform: translateY(-8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes search-menu-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes search-menu-exit {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(.98); }
+}
 @media (prefers-reduced-motion: reduce) {
   #open-search.play .search-group, #open-search.play .search-spark { animation: none; }
+  .native-settings #search-modal:not([hidden]),
+  .native-settings #search-modal:not([hidden]) .cp-search-modal__box { animation: none; }
   #open-search { transition: none !important; }
 }
+html[data-motion='reduced'] .native-settings #search-modal:not([hidden]),
+html[data-motion='reduced'] .native-settings #search-modal:not([hidden]) .cp-search-modal__box { animation: none !important; }

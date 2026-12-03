@@ -1,0 +1,26 @@
+'use strict';
+const { app, BrowserWindow, protocol, net } = require('electron');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const wheel = require('../src/main/wheel');
+protocol.registerSchemesAsPrivileged([{ scheme: 'capri', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.whenReady().then(async () => {
+  const project = path.resolve(__dirname, '..');
+  protocol.handle('capri', request => net.fetch(pathToFileURL(path.join(project, decodeURIComponent(new URL(request.url).pathname))).href));
+  let ran = '';
+  wheel.init({ lang: () => 'ru', theme: () => 'capri', motion: () => 'auto', run: id => { ran = id; } });
+  wheel.open();
+  const win = BrowserWindow.getAllWindows()[0];
+  await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(win.isVisible(), true);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 7);
+  await new Promise(resolve => setTimeout(resolve, 450));
+  require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel.png'), (await win.webContents.capturePage()).toPNG());
+  assert.equal(await win.webContents.executeJavaScript("wheel.run('backpack')"), true);
+  assert.equal(ran, 'backpack');
+  assert.equal(win.isVisible(), false);
+  win.destroy(); app.quit();
+  console.log('Quick wheel passed: seven actions and action dispatch.');
+}).catch(error => { console.error(error); app.exit(1); });

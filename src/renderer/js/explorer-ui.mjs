@@ -5,7 +5,7 @@ const btn=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.on
 const date=n=>n?new Intl.DateTimeFormat('ru',{dateStyle:'short',timeStyle:'short'}).format(n):'—';
 export function mountExplorer(root,host,{effect=async()=>{}}={}){
  let rowLimit=500,baseRows=[],pendingRefresh=false;
- let folder='',query='',rows=[],scopes=[],apps=false,history=[''],position=0,sequence=0,busy=false,showHidden=false,sort='name',descending=false,anchor=0,timer,clipboardReady=false;
+ let folder='',query='',rows=[],scopes=[],apps=false,history=[''],position=0,sequence=0,busy=false,showHidden=false,sort='name',descending=false,anchorId=null,timer,clipboardReady=false;
  const selected=new Set(),deleted=new Set();let visible=[];const treeCache=new Map();
  root.classList.add('explorer-body');
  const back=btn('←',()=>visit(history[position-1],false,--position)),forward=btn('→',()=>visit(history[position+1],false,++position)),up=btn('↑',()=>visit(parentFolder(folder))),reload=btn('↻',()=>load(true));
@@ -82,7 +82,20 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   back.disabled=busy||position<=0;forward.disabled=busy||position>=history.length-1;up.disabled=busy||!folder||apps;reload.disabled=busy;address.disabled=busy;search.disabled=busy;
   selectAll.checked=visible.length>0&&selected.size===visible.length;selectAll.indeterminate=selected.size>0&&selected.size<visible.length;
  }
- function selection(row,event={},index=0){if(event.shiftKey){if(!event.ctrlKey)selected.clear();for(let i=Math.min(anchor,index);i<=Math.max(anchor,index);i++)selected.add(visible[i].id);}else if(event.ctrlKey||event.metaKey){selected.has(row.id)?selected.delete(row.id):selected.add(row.id);anchor=index;}else {selected.clear();selected.add(row.id);anchor=index;}paintSelection();}
+ function selection(row,event={},index=0){
+  const modifier=event.ctrlKey||event.metaKey;
+  const anchor=visible.findIndex(item=>item.id===anchorId);
+  if(event.shiftKey&&anchor>=0){
+   if(!modifier)selected.clear();
+   for(let i=Math.min(anchor,index);i<=Math.max(anchor,index);i++)selected.add(visible[i].id);
+  }else if(modifier){
+   if(selected.has(row.id))selected.delete(row.id);else selected.add(row.id);
+   anchorId=row.id;
+  }else{
+   selected.clear();selected.add(row.id);anchorId=row.id;
+  }
+  paintSelection();
+ }
  function paintSelection(){for(const row of body.children){const chosen=selected.has(row.dataset.id);row.classList.toggle('selected',chosen);row.setAttribute('aria-selected',String(chosen));row.querySelector('input').checked=chosen;}for(const tile of map.children)tile.classList.toggle('selected',selected.has(tile.dataset.id));updateActions();status.textContent=`${visible.length} объектов · Выделено: ${selected.size}`;}
  function render(){
   visible=rows.filter(row=>!deleted.has(row.path));visible.sort((a,b)=>{const folders=Number(b.dir||b.drive||false)-Number(a.dir||a.drive||false);if(folders)return folders;const v=sort==='bytes'||sort==='time'?(a[sort]??-1)-(b[sort]??-1):String(a[sort]||'').localeCompare(String(b[sort]||''),'ru',{numeric:true});return descending?-v:v;});
@@ -122,7 +135,7 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
  }
  function treeBranch(row){const branch=node('details'),summary=node('summary',row.name),children=node('div',null,'explorer-tree-children');branch.append(summary,children);summary.onclick=()=>visit(row.path);branch.ontoggle=async()=>{if(!branch.open||branch.dataset.loaded)return;branch.dataset.loaded='1';try{const result=treeCache.get(row.path)||await host.list(row.path,{hidden:showHidden});treeCache.set(row.path,result);for(const child of result.rows.filter(r=>r.dir).slice(0,100))children.append(treeBranch(child));}catch{}};return branch;}
  async function visit(target,record=true,index=position,force=false){
-  if(target==null||busy&&!force)return;apps=target==='@apps';folder=apps?'':target;if(!folder)host.window?.('unwatch');baseRows=[];query='';search.value='';selected.clear();if(record){history.splice(position+1);history.push(target);position=history.length-1;}else position=index;
+  if(target==null||busy&&!force)return;apps=target==='@apps';folder=apps?'':target;if(!folder)host.window?.('unwatch');baseRows=[];query='';search.value='';selected.clear();anchorId=null;if(record){history.splice(position+1);history.push(target);position=history.length-1;}else position=index;
   await load();
  }
  async function load(refresh=false){
@@ -143,6 +156,10 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
  document.addEventListener('pointerdown',e=>{if(!context.contains(e.target))context.hidden=true;});
  async function drop(event,destination){const internal=event.dataTransfer.getData('application/x-capri-files');let files=[];try{files=internal?JSON.parse(internal):[...event.dataTransfer.files].map(file=>host.pathForFile(file)).filter(Boolean);}catch{}if(!files.length)return;await perform(async()=>{await call({action:'transfer',files,folder:destination,move:Boolean(internal&&!event.ctrlKey)});treeCache.clear();await load(true);});}
  list.ondragover=e=>{if(folder&&!apps){e.preventDefault();e.dataTransfer.dropEffect=e.ctrlKey?'copy':'move';}};list.ondrop=e=>{e.preventDefault();if(folder&&!apps)drop(e,folder);};
+ list.addEventListener('click',event=>{
+  if(event.target.closest('tr, button')||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  selected.clear();anchorId=null;paintSelection();
+ });
  selectAll.onchange=()=>{selected.clear();if(selectAll.checked)visible.forEach(row=>selected.add(row.id));paintSelection();};
  address.onkeydown=e=>{if(e.key==='Enter'){const value=address.value.trim().replace(/^"|"$/g,'');visit(value);}if(e.key==='Escape')address.value=folder;};
  search.oninput=()=>{query=search.value.trim();++sequence;clearTimeout(timer);timer=setTimeout(()=>load(),100);};search.onkeydown=e=>{if(e.key==='Enter'){clearTimeout(timer);load();}};
@@ -153,10 +170,24 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   if(event.altKey&&event.key==='ArrowLeft'){event.preventDefault();if(position>0)back.click();return;}if(event.altKey&&event.key==='ArrowRight'){event.preventDefault();if(position<history.length-1)forward.click();return;}if(event.altKey&&event.key==='ArrowUp'){event.preventDefault();up.click();return;}
   if(event.key==='F5'){event.preventDefault();reload.click();return;}if(editing||busy)return;
   const key=event.key.toLowerCase();if(event.ctrlKey||event.metaKey){const id={c:'copy',x:'cut',v:'paste'}[key];if(id){event.preventDefault();actions[id].click();return;}if(key==='a'){event.preventDefault();selectAll.checked=true;selectAll.onchange();return;}if(event.shiftKey&&key==='n'){event.preventDefault();actions['new-folder'].click();return;}}
-  if(event.code==='Space'){event.preventDefault();actions.preview.click();return;}
+  if(event.code==='Space'){
+   event.preventDefault();
+   const index=visible.findIndex(row=>row.id===event.target.closest('tr')?.dataset.id);
+   if((event.ctrlKey||event.metaKey)&&index>=0)selection(visible[index],event,index);
+   else actions.preview.click();
+   return;
+  }
   if(key==='f2'){event.preventDefault();actions.rename.click();}if(key==='delete'){event.preventDefault();actions.trash.click();}if(key==='enter'&&event.target.closest('.explorer-table')){event.preventDefault();actions.open.click();}
-  if(['ArrowDown','ArrowUp'].includes(event.key)&&event.target.closest('.explorer-list')){event.preventDefault();const current=visible.findIndex(row=>row.id===event.target.closest('tr')?.dataset.id),index=Math.max(0,Math.min(visible.length-1,current+(event.key==='ArrowDown'?1:-1)));if(visible[index]){selection(visible[index],event,index);body.children[index]?.focus();}}
-  if(event.key==='Escape'){context.hidden=true;selected.clear();paintSelection();}
+  if(['ArrowDown','ArrowUp'].includes(event.key)&&event.target.closest('.explorer-list')){
+   event.preventDefault();
+   const current=visible.findIndex(row=>row.id===event.target.closest('tr')?.dataset.id);
+   const index=Math.max(0,Math.min(body.children.length-1,current+(event.key==='ArrowDown'?1:-1)));
+   if(visible[index]){
+    if(event.shiftKey||!(event.ctrlKey||event.metaKey))selection(visible[index],event,index);
+    body.children[index]?.focus();
+   }
+  }
+  if(event.key==='Escape'){context.hidden=true;selected.clear();anchorId=null;paintSelection();}
  });
  root.addEventListener('mousedown',event=>{
   if(event.button!==3&&event.button!==4)return;

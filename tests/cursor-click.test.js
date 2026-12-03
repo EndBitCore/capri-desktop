@@ -16,7 +16,7 @@ test('Windows watcher dispatches spaced and fragmented click and drag records', 
     module, exports: module.exports, Buffer, process: { platform: 'win32' }, setTimeout,
     require: name => name === 'node:child_process' ? { spawn: () => child } : require(name),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main/convert.js'), 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main/desktop-watch.js'), 'utf8'), context);
   const events = [];
   const watcher = module.exports.watchDrags({
     onClick: p => events.push(['click', p.x, p.y]),

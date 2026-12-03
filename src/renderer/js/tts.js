@@ -164,7 +164,9 @@ export class Speaker {
     if (cfg.voiceSmooth !== false) { this.fx.glitch = 0; this.fx.layer = 0; }
     this.tune();
     this.on = Boolean(cfg.voiceOn) && cfg.muted !== true;
-    const nextLang = ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.lang) ? cfg.lang : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto';
+    const nextLang = cfg.voiceLang === 'auto' ? 'auto'
+      : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.voiceLang) ? cfg.voiceLang
+        : ['ru', 'en', 'fr', 'es', 'pt'].includes(cfg.lang) ? cfg.lang : 'auto';
     const languageChanged = this.lang !== nextLang;
     this.lang = nextLang;
     if (!this.on || languageChanged) this.stop();
@@ -223,12 +225,15 @@ export class Speaker {
   }
 
   /** Say `text` (feeling `feel`). force: even with her voice turned off (the Mainframe's test button). */
-  say(text, feel = '', { force = false } = {}) {
+  say(text, feel = '', { force = false, language } = {}) {
     clearTimeout(this.fadeTimer);
     this.fadeTimer = null;
     if (!this.on && !force) return;
+    const now = Date.now();
+    if (!force && this.lastSpeech?.text === text && now - this.lastSpeech.at < 5000) return;
+    this.lastSpeech = { text, at: now };
     this.duck(false);
-    for (const piece of pieces(text)) this.queue.push({ text: piece, feel, lang: langOf(piece, this.lang), gen: this.gen });
+    for (const piece of pieces(text)) this.queue.push({ text: piece, feel, lang: langOf(piece, language || this.lang), gen: this.gen });
     this.graph();
     this.tune();
     clearTimeout(this.idleTimer);

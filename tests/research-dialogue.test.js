@@ -16,9 +16,12 @@ test('fallback for providers without tools respects context and exposes actual s
  const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');const start=source.indexOf('async function webBefore('),end=source.indexOf('\nlet summaryAbort',start);const calls=[];let fail=false;const config={load:()=>({webAlways:true,browserOnlySearch:true})};
  const constants=['WEB_ASK','PC_ASK','PERSONAL','SMALL_TALK','NOW_ASK'].map(name=>source.split('\n').find(line=>line.startsWith('const '+name+' ='))).join('\n');
  const context=vm.createContext({llm:{toolsFor:()=>false},require:name=>require('../src/main/'+name.replace('./','')),config,thoughts:{add(){}},conversationOnly:require('../src/main/conversation').conversationOnly,web:{lookup:async query=>{calls.push(query);if(fail)throw Error('CAPTCHA');return {results:[{title:'Observed result',url:'https://example.test'}]};},brief:()=> 'Observed result',sources:()=>[]},setTimeout,clearTimeout});
- const run=vm.runInContext(constants+'\n'+source.slice(start,end)+'\nwebBefore',context),signal=new AbortController().signal;
+ const helperStart=source.indexOf('function currentTopicFollowup('),helperEnd=source.indexOf('\nconst PC_ASK',helperStart);
+ const run=vm.runInContext(constants+'\n'+source.slice(helperStart,helperEnd)+'\n'+source.slice(start,end)+'\nwebBefore',context),signal=new AbortController().signal;
  await run(null,'абрамцева сталь',signal,[]);await run(null,'что такое абрамцева сталь',signal,[]);assert.equal(calls.length,0);
  const result=await run(null,history.at(-1).content,signal,history);assert.equal(calls[0],'абрамцева сталь');assert.equal(result.text,'Observed result');
+ const phone=[{role:'user',content:'Какая сейчас самая свежая версия iPhone?'},{role:'assistant',content:'Я посмотрю.'},{role:'user',content:'И какая же?'}];
+ await run(null,phone.at(-1).content,signal,phone);assert.equal(calls.at(-1),'Какая сейчас самая свежая версия iPhone');
  fail=true;const error=await run(null,'найди абрамцеву сталь',signal,[]);assert.match(error.text,/CAPTCHA/);assert.doesNotMatch(error.text,/выполнение задачи/);
  context.llm.toolsFor=()=>true;const before=calls.length;await run(null,'найди её в интернете',signal,history);assert.equal(calls.length,before,'A tool-capable model must interpret the dialogue before any search');
 });

@@ -2,6 +2,7 @@ const controls = new WeakMap();
 const enabled = option => option && !option.disabled && !option.closest('optgroup')?.disabled;
 let nextId = 0;
 let openControl;
+const CLOSE_MS = 160;
 
 export function closeDropdown() {
   openControl?.close();
@@ -51,6 +52,7 @@ function createDropdown(select, sounds) {
   let lastLetter = 0;
   let optionsKey = '';
   let listeners;
+  let closeTimer;
   const controller = { close, sync };
   const options = () => [...select.options];
   const available = () => options().flatMap((option, index) => enabled(option) ? [index] : []);
@@ -88,13 +90,25 @@ function createDropdown(select, sounds) {
     if (openControl !== controller) return;
     openControl = undefined;
     listeners.abort();
-    list.hidePopover();
-    list.remove();
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
     prefix = '';
     optionsKey = '';
     if (restoreFocus) trigger.focus({ preventScroll: true });
+    const reduced = document.documentElement.dataset.motion === 'reduced'
+      || (!document.documentElement.dataset.motion && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    clearTimeout(closeTimer);
+    if (reduced) finishClose();
+    else {
+      list.classList.add('is-closing');
+      closeTimer = setTimeout(finishClose, CLOSE_MS);
+    }
+  }
+
+  function finishClose() {
+    list.hidePopover();
+    list.remove();
+    list.classList.remove('is-closing');
   }
 
   function position() {
@@ -170,12 +184,14 @@ function createDropdown(select, sounds) {
   function open(index = select.selectedIndex) {
     closeDropdown();
     if (trigger.disabled) return;
+    clearTimeout(closeTimer);
+    list.classList.remove('is-closing');
     highlighted = index;
     openControl = controller;
     listeners = new AbortController();
     const { signal } = listeners;
     document.body.append(list);
-    list.showPopover();
+    if (!list.matches(':popover-open')) list.showPopover();
     trigger.setAttribute('aria-expanded', 'true');
     sounds.click();
     document.addEventListener('pointerdown', event => {

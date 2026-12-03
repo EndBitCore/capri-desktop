@@ -30,7 +30,7 @@ export function createVoiceInput(host, cancel) {
       host.classList.toggle('voice-mode', next);
       surface.inert = !next; surface.setAttribute('aria-hidden', String(!next));
       // The desktop recorder replaces only the text field; its toolbar stays usable.
-      for (const child of host.children) if (child !== surface && (!host.classList.contains('panel__chat') || child.matches('.panel__input, .panel__send'))) {
+      for (const child of host.children) if (child !== surface && (host.classList.contains('composer') ? child.matches('.composer__field') : !host.classList.contains('panel__chat') || child.matches('.panel__input, .panel__send'))) {
         if (next) { inertBefore.set(child, child.inert); child.inert = true; }
         else { child.inert = inertBefore.get(child) || false; }
       }

@@ -66,7 +66,8 @@ async function failure(res) {
   } catch {
     // not JSON: the start of the body says it
   }
-  const code = res.status === 429 || res.status === 503 || /overloaded|high demand|unavailable/i.test(message) ? 'busy'
+  const code = [408, 425, 429, 500, 502, 503, 504].includes(res.status)
+    || /overloaded|high demand|temporarily unavailable|service unavailable|capacity exceeded|rate limit|too many requests/i.test(message) ? 'busy'
     : res.status === 404 ? 'gone' : null;
   return Object.assign(new Error(message), { status: res.status, code });
 }
@@ -702,7 +703,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
 async function prewarm(id, cfg, { model, messages, tools, signal }) {
   const p = endpoint(id, cfg);
   if (!p.local) return;
-  if (p.kind === 'capri') p.url = await brain.ensure();
+  if (p.kind === 'capri') p.url = await brain.ensure(model);
   if (p.kind === 'ollama') { if (!(await ollama.ensure())) return; p.url = `${ollama.base()}/v1`; }
   const textual = tools?.length && toolless.has(`${p.url}|${model}`);
   const convo = [...messages];

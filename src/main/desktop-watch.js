@@ -1,0 +1,142 @@
+'use strict';
+const { spawn } = require('node:child_process');
+
+const WATCH = `if (-not ('CapriDrag' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Automation;
+public static class CapriDrag {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out P p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int capacity);
+  [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  static string ClassName(IntPtr h) {
+    var name = new StringBuilder(128);
+    GetClassName(h, name, name.Capacity);
+    return name.ToString();
+  }
+  static bool IsDesktopBackground(P p) {
+    var view = WindowFromPoint(p);
+    if (ClassName(view) != "SysListView32") return false;
+    if (ClassName(GetAncestor(view, 1)) != "SHELLDLL_DefView") return false;
+    var root = ClassName(GetAncestor(view, 2));
+    if (root != "Progman" && root != "WorkerW") return false;
+    try {
+      var hit = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+      var control = hit.Current.ControlType;
+      return control == ControlType.List || control == ControlType.Pane;
+    } catch { return false; }
+  }
+  static bool IsFile(P p) {
+    try {
+      var item = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+      for (var e = item; e != null; e = TreeWalker.ControlViewWalker.GetParent(e)) {
+        var type = e.Current.ControlType;
+        if (type != ControlType.ListItem && type != ControlType.DataItem) continue;
+        if (String.IsNullOrWhiteSpace(e.Current.Name)) return false;
+        return Process.GetProcessById(e.Current.ProcessId).ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+      }
+    } catch { }
+    return false;
+  }
+  public static void Run() {
+    bool down = false, armed = false, file = false, tabDown = false; int sx = 0, sy = 0;
+    int[] mouseKeys = new int[] { 1, 2, 4, 5, 6 };
+    string[] mouseNames = new string[] { "MouseLeft", "MouseRight", "MouseMiddle", "Mouse4", "Mouse5" };
+    bool[] mouseWasDown = new bool[5];
+    bool desktopDown = false, desktopClick = false, desktopDouble = false; int desktopX = 0, desktopY = 0; long desktopPressedAt = 0;
+    int clickX = 0, clickY = 0;
+    int toleranceX = Math.Max(2, GetSystemMetrics(36) / 2);
+    int toleranceY = Math.Max(2, GetSystemMetrics(37) / 2);
+    var clock = Stopwatch.StartNew();
+    long lastDesktopClick = -GetDoubleClickTime() - 1L;
+    while (true) {
+      bool lb = (GetAsyncKeyState(1) & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
+      bool tab = (GetAsyncKeyState(0x09) & 0x8000) != 0, shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
+      P p; GetCursorPos(out p);
+      for (int i = 0; i < mouseKeys.Length; i++) {
+        short state = GetAsyncKeyState(mouseKeys[i]);
+        bool held = (state & 0x8000) != 0;
+        if (held && !mouseWasDown[i] || (state & 0x0001) != 0) {
+          var modifiers = new StringBuilder();
+          if (ct) modifiers.Append("Control+");
+          if (GetAsyncKeyState(0x12) < 0) modifiers.Append("Alt+");
+          if (shift) modifiers.Append("Shift+");
+          if ((GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0) modifiers.Append("Super+");
+          Console.Out.WriteLine("mouse " + mouseNames[i] + " " + (modifiers.Length > 0 ? modifiers.ToString(0, modifiers.Length - 1) : "-")); Console.Out.Flush();
+        }
+        mouseWasDown[i] = held;
+      }
+      if (lb && !down) {
+        down = true; armed = false; file = IsFile(p); sx = p.X; sy = p.Y;
+        Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush();
+      }
+      else if (lb && down && file && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
+      else if (!lb && down) {
+        down = false;
+        if (armed) { Console.Out.WriteLine("up " + p.X + " " + p.Y); Console.Out.Flush(); }
+        armed = false;
+      }
+      if (lb && !desktopDown) {
+        desktopDown = true; desktopX = p.X; desktopY = p.Y; desktopPressedAt = clock.ElapsedMilliseconds;
+        desktopDouble = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p)
+          && desktopPressedAt - lastDesktopClick <= GetDoubleClickTime()
+          && Math.Abs(desktopX - clickX) <= toleranceX && Math.Abs(desktopY - clickY) <= toleranceY;
+        desktopClick = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p);
+      } else if (!lb && desktopDown) {
+        desktopDown = false;
+        var maxTime = GetDoubleClickTime();
+        if (desktopClick && Math.Abs(p.X - desktopX) <= toleranceX && Math.Abs(p.Y - desktopY) <= toleranceY && clock.ElapsedMilliseconds - desktopPressedAt <= maxTime) {
+          if (desktopDouble) {
+            Console.Out.WriteLine("desktop " + p.X + " " + p.Y); Console.Out.Flush();
+            lastDesktopClick = -maxTime - 1L;
+          } else { lastDesktopClick = desktopPressedAt; clickX = desktopX; clickY = desktopY; }
+        } else lastDesktopClick = -maxTime - 1L;
+        desktopClick = false; desktopDouble = false;
+      }
+      if (armed && tab && !tabDown) { Console.Out.WriteLine(shift ? "page 0 0" : "flip 0 0"); Console.Out.Flush(); }
+      tabDown = tab;
+      Thread.Sleep(down || desktopDown ? 16 : 40);
+    }
+  }
+}
+'@
+}
+[CapriDrag]::Run()`;
+
+function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {} }) {
+  if (process.platform !== 'win32') return { stop() {} };
+  let child = null;
+  let stopped = false;
+  let restarts = 0;
+  const start = () => {
+    child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WATCH, 'utf16le').toString('base64')], { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'ignore'] });
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let at;
+      while ((at = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, at).trim();
+        buf = buf.slice(at + 1);
+        const mouse = /^mouse\s+(MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)\s+(-|[\w+]+)$/.exec(line);
+        if (mouse) { onMouseBinding(`${mouse[2] === '-' ? '' : mouse[2] + '+'}${mouse[1]}`); continue; }
+        const m = /^(drag|up|flip|page|click|desktop)\s+(-?\d+)\s+(-?\d+)(?:\s+(space|ctrl))?$/.exec(line);
+        if (!m) continue;
+        const pt = { x: Number(m[2]), y: Number(m[3]) };
+        if (m[1] === 'click') onClick(pt);
+        else if (m[1] === 'desktop') onDesktopDoubleClick(pt);
+        else if (m[1] === 'drag') onDrag(pt, m[4]);
+        else if (m[1] === 'flip') onFlip();
+        else if (m[1] === 'page') onPage();
+        else onUp(pt);
+      }
+    });
+    child.on('exit', () => { if (!stopped && restarts++ < 5) setTimeout(start, 2000); });
+  };
+  start();
+  return { stop() { stopped = true; try { child?.kill(); } catch { /* gone */ } } };
+}
+
+module.exports = { watchDrags };

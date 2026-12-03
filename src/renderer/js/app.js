@@ -420,8 +420,7 @@ async function boot() {
   const vc = new Listen({ host, panel, guide, chat, brain });
   chat.vc = vc;
   const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
-  // (v62) every line of hers shown in her panel outside the chat (written beforehand: greetings, reactions, reminders,
-  // what she says about your PC…) goes into her chat and is said aloud
+  // Prepared panel lines may be spoken without entering the conversation archive.
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
     const shown = sayShown(msg);

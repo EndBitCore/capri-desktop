@@ -91,7 +91,7 @@ const TOOLS = [
     in_minutes: { type: 'number', description: 'minutes from now' },
     at: str('local date and time "YYYY-MM-DD HH:MM" (use the current time you were given to work out "tomorrow at 9")'),
   }, ['text']),
-  fn('remember', 'Remember a fact about the user for later chats (their taste, pets, plans). Only when they ask you to remember, or tell you something clearly worth keeping.', { fact: str('the fact, one short sentence') }, ['fact']),
+  fn('remember', 'Save durable personal information for future conversations. Use only when the user explicitly asks or shares a stable preference, important person/pet, ongoing project, work or meaningful plan. Do not save small talk, one-off questions, task details, temporary states or ordinary conversation.', { fact: str('one concise fact about the user') }, ['fact']),
   fn('call_me', 'Remember what the user wants to be called.', { name: str('their name or nickname') }, ['name']),
   // files and documents: paths can be full, or start with Desktop/, Documents/, Downloads/ (a bare name goes on the Desktop)
   fn('create_document', 'Create a Word (.docx), text or Markdown document with the given text and open it. Lines starting "# " are headings, "- " bullets, **bold** is bold. Use it for letters, notes, plans, essays the user asks you to write.', {
@@ -772,7 +772,7 @@ async function act(name, args = {}, ctx = {}) {
       return { ok: true, reminder: text, at: new Date(at).toString() };
     }
     case 'remember':
-      ctx.remember?.(String(args.fact || '').slice(0, 200));
+      ctx.remember?.(String(args.fact || '').slice(0, 200), String(args.category || ''));
       return { ok: true };
     case 'call_me':
       ctx.callMe?.(String(args.name || '').slice(0, 24));

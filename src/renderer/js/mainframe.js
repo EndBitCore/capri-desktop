@@ -745,13 +745,50 @@ function renderVoice() {
 
 let voiceTestSpeaker = null;
 let chatReadSpeaker = null;
+let chatReadButton = null;
+let chatReadFallback = null;
 function readChatMessage(text, button) {
-  if (chatReadSpeaker?.playing) { chatReadSpeaker.stop(); return; }
-  if (!chatReadSpeaker) chatReadSpeaker = new Speaker({ host: mf, onError: error => status(String(error), 'bad') });
-  chatReadSpeaker.onState = playing => { button.setAttribute('aria-pressed', String(playing)); };
+  if (chatReadFallback) {
+    const sameButton = chatReadButton === button;
+    window.speechSynthesis.cancel();
+    chatReadButton?.setAttribute('aria-pressed', 'false');
+    chatReadFallback = null;
+    chatReadButton = null;
+    if (sameButton) return;
+  }
+  if (chatReadSpeaker?.playing) {
+    const sameButton = chatReadButton === button;
+    chatReadSpeaker.stop();
+    if (sameButton) return;
+  }
   const v = s.voice || {};
-  chatReadSpeaker.configure({ voiceOn: true, muted: s.capri.muted, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
-  chatReadSpeaker.say(untag(text));
+  if (!v.hasKey && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+    const speech = new SpeechSynthesisUtterance(untag(text));
+    speech.lang = v.lang === 'auto' || !v.lang ? s.lang : v.lang;
+    speech.volume = Math.max(0, Math.min(1, Number(v.vol ?? 85) / 100));
+    speech.rate = Math.max(.5, Math.min(2, Number(v.speed ?? 100) / 100));
+    chatReadFallback = speech;
+    chatReadButton = button;
+    button.setAttribute('aria-pressed', 'true');
+    const finish = () => {
+      if (chatReadFallback !== speech) return;
+      button.setAttribute('aria-pressed', 'false');
+      chatReadFallback = null;
+      chatReadButton = null;
+    };
+    speech.onend = finish;
+    speech.onerror = finish;
+    window.speechSynthesis.speak(speech);
+    return;
+  }
+  if (!chatReadSpeaker) chatReadSpeaker = new Speaker({ host: mf, onError: error => status(String(error), 'bad') });
+  chatReadButton = button;
+  chatReadSpeaker.onState = playing => {
+    button.setAttribute('aria-pressed', String(playing));
+    if (!playing && chatReadButton === button) chatReadButton = null;
+  };
+  chatReadSpeaker.configure({ voiceOn: true, muted: false, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
+  chatReadSpeaker.say(untag(text), '', { force: true });
 }
 let voiceTestFailed = false;
 async function testVoice() {
@@ -1673,6 +1710,18 @@ async function loadChat() {
 }
 
 const conversations = { active: '', threads: [] };
+let historyMatches = new Map(), historySearchId = 0;
+let chatFilter = 'all';
+async function searchConversations() {
+  const query = $('c-topic-search').value.trim(), id = ++historySearchId;
+  if (!query) { historyMatches = new Map(); renderTopics(); return; }
+  try {
+    const matches = await mf.historySearch(query);
+    if (id !== historySearchId) return;
+    historyMatches = new Map(matches.map(item => [item.threadId, item.snippet]));
+    renderTopics();
+  } catch (error) { status(`Не удалось найти в истории: ${error.message}`, 'bad'); }
+}
 let sidebarClosed = false;
 try { sidebarClosed = localStorage.getItem('mf-sidebar-closed') === '1'; } catch { /* storage unavailable */ }
 function renderSidebar() {
@@ -1699,13 +1748,23 @@ function renderTopics() {
   renderSidebar();
   const ru = s?.lang === 'ru';
   $('c-new').textContent = ru ? '＋ Новый диалог' : '＋ New chat';
-  $('c-topic-search').placeholder = ru ? 'Поиск по темам' : 'Search topics';
+  $('c-topic-search').placeholder = ru ? 'Поиск по всей истории' : 'Search all history';
+  $('c-forget').textContent = ru ? 'Забыть текущий чат' : 'Forget current chat';
+  const filterLabels = ru ? { all: 'Все', saved: 'В памяти', excluded: 'Исключённые' } : { all: 'All', saved: 'Remembered', excluded: 'Excluded' };
+  document.querySelectorAll('[data-chat-filter]').forEach(button => {
+    button.textContent = filterLabels[button.dataset.chatFilter];
+    button.classList.toggle('is-active', button.dataset.chatFilter === chatFilter);
+    button.setAttribute('aria-pressed', String(button.dataset.chatFilter === chatFilter));
+  });
   const query = $('c-topic-search').value.trim().toLowerCase();
   const sort = $('c-topic-sort').value;
   const dateOf = thread => Number((sort === 'created' ? thread.created : thread.updated) || thread.created || 0);
   const ordered = [...conversations.threads].sort((a, b) => (sort === 'oldest' ? 1 : -1) * (dateOf(a) - dateOf(b)));
   let previousDate = '';
-  $('c-topics').replaceChildren(...ordered.filter((thread) => `${thread.title} ${thread.search || ''}`.toLowerCase().includes(query)).map((thread) => {
+  const visible = ordered.filter(thread => (!query || thread.title.toLowerCase().includes(query) || historyMatches.has(thread.id))
+    && (chatFilter === 'all' || (chatFilter === 'excluded') === (thread.remember === false)));
+  $('c-topic-count').textContent = query ? `${visible.length} / ${conversations.threads.length}` : `${conversations.threads.length} ${ru ? 'диалогов' : 'chats'}`;
+  $('c-topics').replaceChildren(...(visible.length ? visible.map((thread) => {
     const row = el('div', { className: `chat-topic${thread.id === conversations.active ? ' is-active' : ''}${thread.remember === false ? ' is-forgotten' : thread.excludedCount ? ' has-forgotten' : ''}` });
     const open = el('button', { type: 'button', textContent: thread.title, title: thread.title, onclick: async () => {
       if (thread.id === conversations.active || chat.busy) return;
@@ -1722,6 +1781,7 @@ function renderTopics() {
     const excluded = thread.remember === false ? (ru ? ' · Не в памяти' : ' · Excluded from memory') : thread.excludedCount ? (ru ? ` · исключено: ${thread.excludedCount}` : ` · excluded: ${thread.excludedCount}`) : '';
     const date = el('small', { className: 'topic-date', textContent: `${new Date(thread.updated || thread.created || Date.now()).toLocaleDateString(ru ? 'ru-RU' : 'en-US')} · ${thread.count || 0}${excluded}` });
     row.append(date);
+    if (historyMatches.has(thread.id)) row.append(el('small', { className: 'topic-match', textContent: historyMatches.get(thread.id) }));
     row.onclick = event => { if (!event.target.closest('button')) open.click(); };
     row.oncontextmenu = (e) => {
       e.preventDefault();
@@ -1757,7 +1817,7 @@ function renderTopics() {
     previousDate = dateLabel;
     fragment.append(row);
     return fragment;
-  }));
+  }) : [el('p', { className: 'chat-topics-empty', textContent: query ? (ru ? 'Совпадений нет. Попробуйте другое слово.' : 'No matches. Try another word.') : (ru ? 'Здесь пока нет диалогов.' : 'No chats yet.') })]));
 }
 
 // on the Chat page the Mainframe stays open when you click elsewhere (you may be watching her do something)
@@ -1852,6 +1912,7 @@ function setCodingMode(on) {
   codingMode=on; document.querySelector('.chatpage').classList.toggle('code-mode',on);
   $('code-workspace').hidden=!on;
   $('chat-tab-code').classList.toggle('on',on); $('chat-tab-dialog').classList.toggle('on',!on);
+  $('chat-tab-code').setAttribute('aria-selected', String(on)); $('chat-tab-dialog').setAttribute('aria-selected', String(!on));
   if(on) { renderCodeModels(); $('code-editor').focus(); } else { renderChat(); $('c-input').focus(); }
 }
 let agentState = { running: false, tasks: [], model: '', enabled: true };
@@ -1933,7 +1994,7 @@ function renderChat(toBottom = false) {
     return node;
   };
   chat.log
-    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .filter((m) => !m.scripted && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .forEach((m, i) => items.push(keep(`h|${conversations.active}|${i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []), () => {
       const node = bubble(m.role === 'user' ? 'user' : 'her', m.content.replace(/\s*\[\[[^\]]*\]\]/g, ''), '', m.t, m.sources || []);
       if (m.role === 'user') {
@@ -1944,7 +2005,9 @@ function renderChat(toBottom = false) {
           action('edit', s?.lang === 'ru' ? 'Изменить с этого сообщения' : 'Edit from here', () => rewindMessage(m, text)),
           el('button', { type: 'button', textContent: '↶', title: s?.lang === 'ru' ? 'Вернуться к этому сообщению' : 'Rewind to here', onclick: () => rewindMessage(m, text) })));
       } else {
-        const read = el('button', { type: 'button', title: s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-label': s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud', 'aria-pressed': 'false' }, icon('speaker'));
+        const read = el('button', { type: 'button', title: s.lang === 'ru' ? 'Озвучить ответ' : 'Read aloud' }, icon('speaker'));
+        read.setAttribute('aria-label', read.title);
+        read.setAttribute('aria-pressed', 'false');
         read.onclick = () => readChatMessage(m.content, read);
         node.append(el('div', { className: 'msg-actions' }, el('button', { type: 'button', title: s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', 'aria-label': s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', onclick: () => navigator.clipboard.writeText(untag(m.content)) }, icon('copy')), read));
       }
@@ -2411,15 +2474,19 @@ function renderMood() {
 function renderNotes() {
   refreshDropdown($('note-subject'));
   const subj = $('note-subject')?.value || 'user';
+  const labels = { identity: 'Личное', preferences: 'Предпочтения', location: 'Место', pets: 'Питомцы', people: 'Люди', work: 'Работа', projects: 'Проекты', plans: 'Планы', interests: 'Интересы', other: 'Другое' };
+  const order = Object.keys(labels);
+  const kindOf = note => note.kind || (/^(?:taste|favorite):/.test(note.key || '') ? 'preferences' : 'other');
   document.querySelectorAll('#note-subj-pills button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.notesubj === subj));
-  $('notes-list').replaceChildren(...(s.notes || []).map(note => el('article', { className: 'memory-note' },
+  const notes = (s.notes || []).filter(note => note.subject === subj).sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)) || (b.at || 0) - (a.at || 0));
+  $('notes-list').replaceChildren(...notes.map(note => el('article', { className: 'memory-note' },
     el('b', { textContent: note.subject === 'capri' ? 'КАПРИ' : 'ПОЛЬЗОВАТЕЛЬ' }),
     el('p', { textContent: note.text }),
-    el('small', { textContent: `${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
+    el('small', { textContent: `${labels[kindOf(note)]} · ${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
     el('div', { className: 'row' },
       el('button', { type: 'button', textContent: 'Изменить', onclick: () => { editingNote = note.id; $('note-subject').value = note.subject; renderNotes(); $('note-text').value = note.text; $('note-cancel').hidden = false; $('note-text').focus(); } }),
       el('button', { type: 'button', textContent: 'Удалить', onclick: () => act('noteRemove', note.id) })))));
-  if (!s.notes?.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
+  if (!notes.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
 }
 const SETTINGS_ICONS = {
   all: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 6h16M4 12h16M4 18h16"/><rect x="7" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="13.5" y="10" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="8.5" y="16" width="3.5" height="4" fill="currentColor" stroke="none"/></svg>',
@@ -2437,6 +2504,7 @@ const SETTINGS_GROUP_CATS = {
   look: ['look', 'habits'],
   ext: ['skills', 'plugins'],
   sys: ['you', 'keys', 'dl'],
+  dev: ['developer'],
 };
 const SETTINGS_LAYOUT_ICONS = {
   toHorizontal: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><rect x="1.5" y="2" width="13" height="12"/><path d="M1.5 6h13M1.5 8.8h13"/></svg>',
@@ -2480,6 +2548,7 @@ const SETTINGS_H_CATALOG = [
     id: 'data', ru: 'Данные', en: 'Data',
     sections: [
       { id: 'dl', ru: 'Загрузки', en: 'Downloads', match: (sec) => sec.dataset.cat === 'dl' },
+      { id: 'developer', ru: 'Разработчику', en: 'Developer', match: (sec) => sec.dataset.cat === 'developer' },
       { id: 'all', ru: 'Все настройки', en: 'All settings', match: (sec) => sec.dataset.cat !== 'extras' },
     ],
   },
@@ -2509,6 +2578,7 @@ function verticalGroupForHSub(subId) {
   if (subId === 'look' || subId === 'habits') return 'look';
   if (subId === 'skills' || subId === 'plugins') return 'ext';
   if (subId === 'you' || subId === 'keys' || subId === 'dl') return 'sys';
+  if (subId === 'developer') return 'dev';
   return 'brain';
 }
 function setHorizontalSelection(primaryId, subId) {
@@ -2528,6 +2598,7 @@ function syncHorizontalFromVertical(cat) {
     look: ['capri', 'look'],
     ext: ['actions', 'skills'],
     sys: ['system', 'keys'],
+    dev: ['data', 'developer'],
     all: ['data', 'all'],
   };
   const [primaryId, subId] = map[cat] || ['system', 'brain'];
@@ -2675,6 +2746,8 @@ function renderLlmSettings() {
 }
 function renderSettingsSections() {
   const ru = s.lang === 'ru';
+  $('dev-memory-path').textContent = s.memoryDir || '';
+  $('dev-memory-open').textContent = ru ? 'Открыть каталог памяти' : 'Open memory folder';
   if (settingsCategory !== 'all' && !SETTINGS_GROUP_CATS[settingsCategory]) {
     settingsCategory = groupForCat(settingsCategory);
   }
@@ -2708,6 +2781,7 @@ function renderSettingsSections() {
         ['look', 'Капри и облик'],
         ['ext', 'Скиллы и плагины'],
         ['sys', 'Клавиши и загрузки'],
+        ['dev', 'Разработчику'],
       ]
     : [
         ['all', 'All settings'],
@@ -2717,6 +2791,7 @@ function renderSettingsSections() {
         ['look', 'Capri & Look'],
         ['ext', 'Skills & Plugins'],
         ['sys', 'Keys & Downloads'],
+        ['dev', 'Developer'],
       ];
   const nav = $('settings-sections');
   renderSettingsNav(nav, s.lang, groups, settingsCategory, ([key, label]) => {
@@ -3293,7 +3368,9 @@ function wire() {
     } catch (error) { status(s?.lang === 'ru' ? `Не удалось создать диалог: ${error.message}` : `Couldn't start a conversation: ${error.message}`, 'bad'); }
   };
   $('c-new').onclick = startNewChat;
-  $('c-topic-search').oninput = renderTopics;
+  $('c-topic-search').oninput = searchConversations;
+  document.querySelectorAll('[data-chat-filter]').forEach(button => button.onclick = () => { chatFilter = button.dataset.chatFilter; renderTopics(); });
+  $('dev-memory-open').onclick = () => act('memoryFolder');
   $('reminder-type').onchange = () => {
     const timer = $('reminder-type').value === 'timer';
     $('timer-dials').hidden = !timer;
@@ -3469,7 +3546,7 @@ function wire() {
   let dictOn = false;
   const voiceInput = createVoiceInput($('c-form').querySelector('.composer'), () => mf.dictate(false));
   const setDictation = (on) => { dictOn = on; voiceInput.setActive(on); dictateButton.classList.toggle('on', on); dictateButton.setAttribute('aria-pressed', on ? 'true' : 'false'); $('c-input').placeholder = on ? (ruD() ? 'Диктуйте — я пишу…' : 'Dictate, I’m writing…') : t.chatPlaceholder; };
-  dictateButton.onclick = () => { dictateTitle(); setDictation(!dictOn); mf.dictate(dictOn); $('c-input').focus(); };
+  dictateButton.onclick = () => { dictateTitle(); setDictation(!dictOn); mf.dictate(dictOn); if (!dictOn) $('c-input').focus(); };
   mf.onDictated?.(({ on, text, error, level } = {}) => {
     if (Number.isFinite(level)) voiceInput.level(level);
     if (typeof on === 'boolean') setDictation(on);

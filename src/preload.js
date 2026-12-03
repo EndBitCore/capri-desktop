@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld('host', {
   stopAll: () => ipcRenderer.send('chat:stopAll'), // the ■ button: everything she's doing for you stops (answer, hands, text)
   chatMemory: () => ipcRenderer.invoke('chat:memory'),
   chatRemember: (history) => ipcRenderer.invoke('chat:remember', history),
+  chatRememberFact: (fact, sourceMessageId) => ipcRenderer.invoke('chat:rememberFact', fact, sourceMessageId),
   chatSummary: () => ipcRenderer.invoke('chat:summary'),
   chatSummarize: (request) => ipcRenderer.invoke('chat:summarize', request),
   chatLive: (live) => ipcRenderer.send('chat:live', live),

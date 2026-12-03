@@ -145,13 +145,10 @@
       <!-- the Chat page: the whole conversation with her -->
       <div class="page chatpage" data-page="chat">
         <header class="chat-heading">
-          <button type="button" id="c-sidebar-toggle" class="sidebar-toggle" aria-controls="c-sidebar" aria-expanded="true" title="Скрыть список бесед"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" id="c-sidebar-toggle" class="sidebar-toggle" aria-controls="c-sidebar" aria-expanded="true" title="Скрыть список бесед"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/></svg></button>
           <div><span class="chat-brand">CAPRI</span><b id="c-title">Диалог</b><small id="c-subtitle"></small></div>
-          <span class="chat-heading-mark" aria-hidden="true">CAPRI / LINK</span>
-
-
+          <div class="code-tabs" role="tablist" aria-label="Режим чата"><button type="button" id="chat-tab-dialog" class="on" role="tab" aria-selected="true">Диалог</button><button type="button" id="chat-tab-code" role="tab" aria-selected="false">Программирование</button></div>
         </header>
-        <div class="code-tabs"><button type="button" id="chat-tab-dialog" class="on">Диалог</button><button type="button" id="chat-tab-code">Программирование</button></div>
         <div id="code-workspace" class="code-workspace" hidden>
           <div class="code-topbar">
             <div class="code-tabs-group">
@@ -201,11 +198,19 @@
         <p id="c-agent-info" class="hint agent-info" hidden></p>
         <div class="chat-workspace">
           <aside class="chat-topics" id="c-sidebar" aria-label="Диалоги">
+            <div class="chat-topics__inner">
+            <header class="chat-topics-head"><div><small>ИСТОРИЯ</small><b id="c-topic-count"></b></div></header>
             <button type="button" id="c-new" class="hot"></button>
-            <input type="search" id="c-topic-search" autocomplete="off" aria-label="Поиск бесед">
+            <label class="chat-search"><span aria-hidden="true">⌕</span><input type="search" id="c-topic-search" autocomplete="off" aria-label="Поиск по истории"></label>
+            <div class="chat-topic-filters" role="group" aria-label="Фильтр истории">
+              <button type="button" data-chat-filter="all" class="is-active">Все</button>
+              <button type="button" data-chat-filter="saved">В памяти</button>
+              <button type="button" data-chat-filter="excluded">Исключённые</button>
+            </div>
             <select id="c-topic-sort" aria-label="Сортировка бесед"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="created">По дате создания</option></select>
             <div id="c-topics" class="chat-topic-list"></div>
-          <button type="button" id="c-forget" class="danger">Забыть переписку</button>
+          <button type="button" id="c-forget" class="danger">Забыть текущий чат</button>
+            </div>
           </aside>
           <div class="chat-conversation"><div class="chatlog" id="c-log" aria-live="polite"></div>
         <div class="filebar" id="c-files" hidden></div>
@@ -344,6 +349,12 @@
           <div class="row"><button type="button" id="dl-all" class="hot"></button><button type="button" id="dl-folder"></button></div>
           <p class="hint" id="dl-hint"></p>
         </section>
+        <section data-cat="developer" id="sec-developer">
+          <h2>Разработчику · память</h2>
+          <p class="hint">Архив диалогов и важные факты хранятся в SQLite. Краткие выжимки и заметки доступны во вкладке «Память».</p>
+          <div class="field"><span>Каталог данных</span><output id="dev-memory-path"></output></div>
+          <button type="button" id="dev-memory-open">Открыть каталог памяти</button>
+        </section>
         <section data-cat="extras">
           <h2 id="h-extras"></h2>
           <div class="grid2" id="m-fun"></div>
@@ -411,7 +422,7 @@
                   <button type="button" data-notesubj="capri">О Капри</button>
                 </div>
               </div>
-              <p class="hint">Переписка сохраняется, пока вы её не удалите. Для ответа используются последние сообщения, краткая память и найденные записи из архива. Полный архив не загружается в модель целиком.</p>
+              <p class="hint">История переписки хранится отдельно и доступна в чате. В долговременные заметки попадает только важное, по категориям и ключам. Для ответа Капри получает последние сообщения и подходящие записи, а не весь архив.</p>
               <h3>Личность и предпочтения</h3>
               <p class="hint">Записи Капри и пользователя хранятся отдельно. Стиль общения меняет тон, но не роль и сохранённые вкусы. Явные любимые вещи из диалога добавляются автоматически; остальные важные сведения можно записать здесь.</p>
               <select id="note-subject"><option value="user">О пользователе</option><option value="capri">О Капри</option></select>

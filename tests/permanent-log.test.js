@@ -18,17 +18,20 @@ Module._load = function (name, ...args) {
 const thoughts = require('../src/main/thoughts');
 Module._load = load;
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
-test('old logs migrate beside the brain and are never automatically expired', () => {
+test('legacy text logs remain readable while new logs use JSONL and old diagnostics expire', () => {
   const old = path.join(thoughts.dir(), '2024-01-01.txt');
-  assert.ok(fs.existsSync(old)); thoughts.tidy(); assert.ok(fs.existsSync(old));
+  assert.ok(fs.existsSync(old));
   assert.ok(fs.existsSync(path.join(legacy, 'thoughts/2024-01-01.txt')));
+  thoughts.tidy(); assert.equal(fs.existsSync(old), false);
 });
-test('full log text and the complete draft survive the bounded live display', () => {
+test('JSONL preserves full log text and the complete draft without a duplicate text file', () => {
   const long = 'полный ответ '.repeat(1000);
   thoughts.add('result', long);
   thoughts.liveStart(); thoughts.liveText(long); thoughts.liveText(' КОНЕЦ'); thoughts.liveEnd();
-  const file = thoughts.file().replace(/\.txt$/, '.jsonl');
+  const file = thoughts.file();
+  assert.equal(path.extname(file), '.jsonl');
   const records = fs.readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(records.find(x => x.kind === 'result').text, long);
   assert.equal(records.find(x => x.kind === 'think').text, long + ' КОНЕЦ');
+  assert.equal(fs.existsSync(file.replace(/\.jsonl$/, '.txt')), false);
 });

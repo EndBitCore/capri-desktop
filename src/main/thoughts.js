@@ -3,7 +3,7 @@
 // Her log of what she thinks and does: your message, how she took it (a plain command done at once, or her
 // brain), what her brain said to itself between tools, each tool and what it gave, when she was told off
 // (refused, wrong language, a call written as text), her answer, errors. Shown live in her Mainframe (the Log
-// tab) and kept by day in userData/thoughts/YYYY-MM-DD.txt (two weeks).
+// tab) and kept as one JSONL stream per day (14 days). Conversation history lives in SQLite.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,6 +11,7 @@ const { app } = require('electron');
 
 const memory = require('./memory');
 const RECENT = 400;
+const RETENTION_DAYS = 14;
 const TALK_MAX = 12000; // characters of one message kept for the Chat tab
 const KINDS = new Set(['you', 'plan', 'think', 'tool', 'result', 'note', 'say', 'error']);
 
@@ -31,7 +32,6 @@ const dir = () => {
   return target;
 };
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const clock = (d) => d.toTimeString().slice(0, 8);
 const one = (text, max = 600) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // --- her thinking right now (one answer at a time): the steps so far and what her brain is writing, live ---
@@ -96,7 +96,6 @@ function add(kind, text) {
     fs.mkdirSync(dir(), { recursive: true });
     const full = String(text ?? '');
     fs.appendFileSync(path.join(dir(), `${day(now)}.jsonl`), JSON.stringify({ ...entry, text: full }) + '\n');
-    fs.appendFileSync(path.join(dir(), `${day(now)}.txt`), `[${clock(now)}] ${k.toUpperCase()}: ${full.replace(/\s+/g, ' ').trim()}\n`);
   } catch { /* the log is a nicety */ }
 }
 
@@ -121,12 +120,7 @@ function today() {
       }).filter(Boolean).slice(-RECENT);
       return recent;
     }
-    recent = fs.readFileSync(path.join(dir(), `${day(d)}.txt`), 'utf8').split('\n').slice(-RECENT).map((l) => {
-      const m = /^\[(\d\d):(\d\d):(\d\d)\] ([A-Z]+): (.*)$/.exec(l);
-      if (!m) return null;
-      const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +m[1], +m[2], +m[3]).getTime();
-      return { t, kind: m[4].toLowerCase(), text: m[5] };
-    }).filter(Boolean);
+    recent = readLegacyText(path.join(dir(), `${day(d)}.txt`), day(d)).slice(-RECENT);
   } catch { /* nothing yet today */ }
   return recent;
 }
@@ -138,12 +132,14 @@ function lines(days = 14, kinds = ['you', 'say']) {
   const out = [];
   for (let d = days - 1; d >= 0; d--) {
     const date = new Date(Date.now() - d * 864e5);
-    let text = '';
-    try { text = fs.readFileSync(path.join(dir(), `${day(date)}.txt`), 'utf8'); } catch { continue; }
-    for (const l of text.split('\n')) {
-      const m = /^\[(\d\d:\d\d):\d\d\] ([A-Z]+): (.*)$/.exec(l);
-      if (m && kinds.includes(m[2].toLowerCase())) out.push({ day: day(date), time: m[1], kind: m[2].toLowerCase(), text: m[3] });
-    }
+    const dateKey = day(date), file = path.join(dir(), `${dateKey}.jsonl`);
+    try {
+      for (const raw of fs.readFileSync(file, 'utf8').split('\n')) try {
+        const entry = JSON.parse(raw);
+        if (Number.isFinite(entry.t) && kinds.includes(entry.kind) && entry.t > clearedAt(dateKey))
+          out.push({ day: dateKey, time: new Date(entry.t).toTimeString().slice(0, 5), kind: entry.kind, text: String(entry.text || '').replace(/\s+/g, ' ').trim() });
+      } catch { /* ignore a partial final line */ }
+    } catch { out.push(...readLegacyText(path.join(dir(), `${dateKey}.txt`), dateKey).filter(e => kinds.includes(e.kind))); }
   }
   return out;
 }
@@ -173,12 +169,55 @@ function onAdd(fn) {
 
 function clear() {
   recent = [];
-  try { fs.rmSync(path.join(dir(), `${day()}.txt`), { force: true }); } catch { /* fine */ }
-  // the whole-line log stays (it's permanent); what's shown from it starts again from now
+  // Keep the JSONL audit trail, but hide earlier entries from today's view and recall.
   try { fs.writeFileSync(path.join(dir(), `${day()}.cleared`), String(Date.now())); } catch { /* fine */ }
 }
 
-// Permanent logs: only an explicit clear operation removes them.
-function tidy() {}
+/** Remove only the spoken turns belonging to a forgotten conversation. */
+function forgetConversation(history = []) {
+  const targets = history.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+    .map(m => ({ kind: m.role === 'user' ? 'you' : 'say', text: String(m.content).replace(/\s*\[\[[^\]]*(?:\]\]|$)\s*/g, ' ').trim().slice(0, TALK_MAX), t: Number(m.t) || 0 }));
+  if (!targets.length) return 0;
+  const recentTargets = targets.slice();
+  const matches = (entry, target) => entry.kind === target.kind && entry.text === target.text && (!target.t || Math.abs(entry.t - target.t) < 24 * 60 * 60e3);
+  let removed = 0;
+  for (const file of fs.readdirSync(dir()).filter(name => /^\d{4}-\d\d-\d\d\.jsonl$/.test(name))) {
+    const fullPath = path.join(dir(), file);
+    const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
+    const kept = lines.filter(line => {
+      if (!line) return true;
+      let entry;
+      try { entry = JSON.parse(line); } catch { return true; }
+      const index = targets.findIndex(target => matches(entry, target));
+      if (index < 0) return true;
+      targets.splice(index, 1);
+      removed++;
+      return false;
+    });
+    if (kept.length !== lines.length) fs.writeFileSync(fullPath, kept.join('\n'));
+  }
+  recent = recent.filter(entry => !recentTargets.some(target => matches(entry, target)));
+  return removed;
+}
 
-module.exports = { recall, lastTalk, liveStart, liveText, liveEnd, onLive, liveNow, add, today, onAdd, clear, tidy, dir, file: () => path.join(dir(), `${day()}.txt`) };
+function clearedAt(dateKey) {
+  try { return Number(fs.readFileSync(path.join(dir(), `${dateKey}.cleared`), 'utf8')) || 0; } catch { return 0; }
+}
+function readLegacyText(file, dateKey) {
+  try { return fs.readFileSync(file, 'utf8').split('\n').map(line => {
+    const m = /^\[(\d\d):(\d\d):(\d\d)\] ([A-Z]+): (.*)$/.exec(line);
+    if (!m) return null;
+    const date = new Date(`${dateKey}T12:00:00`), t = new Date(date.getFullYear(), date.getMonth(), date.getDate(), +m[1], +m[2], +m[3]).getTime();
+    return t > clearedAt(dateKey) ? { t, kind: m[4].toLowerCase(), text: m[5] } : null;
+  }).filter(Boolean); } catch { return []; }
+}
+function tidy() {
+  const cutoff = new Date(); cutoff.setHours(0, 0, 0, 0); cutoff.setDate(cutoff.getDate() - RETENTION_DAYS);
+  for (const file of fs.readdirSync(dir())) {
+    const match = /^(\d{4}-\d\d-\d\d)\.(?:jsonl|txt|cleared)$/.exec(file);
+    if (match && new Date(`${match[1]}T00:00:00`) < cutoff) fs.rmSync(path.join(dir(), file), { force: true });
+    else if (file.endsWith('.txt') && fs.existsSync(path.join(dir(), `${file.slice(0, -4)}.jsonl`))) fs.rmSync(path.join(dir(), file), { force: true });
+  }
+}
+
+module.exports = { recall, lastTalk, liveStart, liveText, liveEnd, onLive, liveNow, add, today, onAdd, clear, forgetConversation, tidy, dir, file: () => path.join(dir(), `${day()}.jsonl`) };

@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('mf', {
   onDl: (fn) => ipcRenderer.on('mf:dl', (_e, p) => fn(p)), // a download's bar, live
   // the Chat tab: your conversation with her, a message to her, her answer as it comes
   chatHistory: () => ipcRenderer.invoke('mf:chatHistory'),
+  historySearch: (query) => ipcRenderer.invoke('mf:historySearch', query),
   threads: () => ipcRenderer.invoke('mf:threads'),
   threadNew: () => ipcRenderer.invoke('mf:threadNew'),
   threadSwitch: (id) => ipcRenderer.invoke('mf:threadSwitch', id),

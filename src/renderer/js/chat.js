@@ -424,7 +424,6 @@ const SITE = /\b(site|web|page|lien|link|url|enlace|p[aá]gina)|сайт|ссы�
 const NAME_ASK = /(?:appelle[- ]moi|call me|my name is|je m['’]appelle|ll[aá]mame|me llamo|me cham[ae] de|meu nome [eé]|зови меня|меня зовут)\s+([\p{L}\p{N}'’-]{1,24})/iu;
 // "souviens-toi que…", "remember that…", "recuerda que…", "lembra que…", "запомни, что…" (said first thing)
 const MEMO_ASK = /^\s*(?:capri,?\s+|stp,?\s+|please,?\s+)?(?:souviens[- ]toi(?: que| de)?|n['’]oublie pas(?: que| de)?|remember(?: that)?|recuerda(?: que)?|lembr[ae](?:-se)?(?: que| de)?|запомни,?(?: что)?)\s+(.{3,200})/iu;
-const MEMORIES_MAX = Infinity; // facts are persistent; older ones are retrieved from the archive
 // sites asked for by name ("open youtube") when no app on the PC goes by it: the address is hers, not
 // the model's, so it opens right away like an app you named
 const SITES = {
@@ -1493,8 +1492,8 @@ export class Chat {
       return { line: fmt(this.brain.t.custom.named, { name: asked.name }), face: 'laugh' };
     }
     if (asked.kind === 'memo') {
-      custom.memories = [...(custom.memories || []).filter((m) => m !== asked.text), asked.text].slice(-MEMORIES_MAX);
-      this.host.setConfig({ memories: custom.memories });
+      const source = [...this.history].reverse().find(message => message.role === 'user');
+      await this.host.chatRememberFact(asked.text, source?.id || (source?.t ? `${source.t}:user` : ''));
       return { line: this.brain.t.custom.remembered, face: 'smug' };
     }
     if (asked.kind === 'appkey') {
@@ -1908,28 +1907,24 @@ export class Chat {
     return lines;
   }
 
-  // Something of hers that can't wait (a reminder), said right in the chat, with its buttons.
+  // An immediate panel notice with actions, outside the saved conversation.
   // False if she's in the middle of an answer.
   interject(line, actions, onAction, { speak = true } = {}) {
     if (!this.open || this.turn) return false;
     this.panel.setFace('look');
     this.panel.stream(line, { done: true });
     this.panel.setActions(actions, onAction);
-    this.remember({ role: 'assistant', content: line });
     if (speak) this.speak(line, 'look');
     return true;
   }
 
-  // (v62) A line of hers written beforehand (her greetings, her reactions, what she says about your PC, a reminder…),
-  // shown in her panel outside the chat: into her chat too (so it's in the conversation, in her Mainframe's Chat tab,
-  // and her brain knows she said it), and said aloud, with the feeling of her face.
+  // Prepared ambient lines are spoken without becoming conversation history.
   scripted(line, face = '') {
     const text = clean(String(line || '')).trim();
     if (!text || text.length < 2) return;
     const now = Date.now();
     if (text === this.lastScripted?.text && now - this.lastScripted.at < 60000) return; // the same line again: once
     this.lastScripted = { text, at: now };
-    this.remember({ role: 'assistant', content: text, scripted: true });
     this.speak(text, face);
   }
 
@@ -1942,14 +1937,13 @@ export class Chat {
 
   // What the user made her (custom.js): their name, how they want her, what to remember.
   personal() {
-    const { userName, persona, memories = [] } = this.brain.custom || {};
+    const { userName, persona } = this.brain.custom || {};
     // small models mix the user up with the assistant she watches: said plainly
     const watched = this.brain.watching ? (this.brain.assistant === 'claude' ? 'Claude' : ASSISTANT_NAMES[this.brain.assistant]) : '';
     const notThem = watched ? ` Never call them "${watched}", that's their coding assistant.` : '';
     return [
       userName ? `The user's name is ${userName}: call them that now and then.${notThem}` : `You do not know the user's name. Never guess it from a Windows account, file path, workspace folder or tool output.${notThem}`,
       persona ? `How the user wants you to be, in their own words (follow the selected role and character): ${persona}` : '',
-      memories.length ? `Things the user asked you to remember:\n${memories.slice(-100).map((m) => `- ${m}`).join('\n')}` : '',
     ].filter(Boolean);
   }
 
@@ -2037,7 +2031,7 @@ export class Chat {
       // a big model asked "who are you?" otherwise answers with its own name ("I'm Gemini")
       "If asked which model or provider runs you, answer honestly from known configuration. If unknown, say so. Your character identity does not conceal technical settings.",
       ...(this.agent ? [] : [
-        'When the user tells you something about themselves worth keeping (what they like, their plans, people and pets, what they work on), call remember with it on your own, without asking.',
+        'Save a memory only when the user explicitly asks or shares a durable personal fact that will matter in later conversations: stable preferences, important people or pets, ongoing work or projects, meaningful plans. Never save small talk, one-off questions, task details, temporary moods or routine updates.',
       ]),
       ...this.personal(),
       ...(this.agent

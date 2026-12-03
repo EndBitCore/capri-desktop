@@ -12,6 +12,15 @@ test('user and Capri retain distinct preferences; Capri does not silently change
 test('a question about someone else is not a remembered preference', () => {
   assert.equal(learnNotes([], [{ role: 'user', content: 'Какой твой любимый цвет?' }]).length, 0);
 });
+test('durable personal facts are extracted while small talk and questions stay out', () => {
+  const notes = learnNotes([], [
+    { role: 'user', content: 'Привет, как дела?' },
+    { role: 'user', content: 'У меня есть кот Барсик.', t: 1 },
+    { role: 'user', content: 'Я разрабатываю игру про космос.', t: 2 },
+    { role: 'user', content: 'Как назвать моего кота?' },
+  ]);
+  assert.deepEqual(notes.map(note => note.kind).sort(), ['pets', 'projects']);
+});
 test('likes and dislikes are learned from explicit statements, not questions or reported speech', () => {
   const notes = learnNotes([], [
     { role: 'user', content: 'Мне нравится джаз.' },
@@ -26,7 +35,7 @@ test('likes and dislikes are learned from explicit statements, not questions or 
   assert.equal(changed.length, 2);
   assert.ok(changed.some(n => n.text === 'Нравится: кофе'));
 });
-test('separate conversation files restore full history on restart', () => {
+test('conversation history is restored from SQLite after restart', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const { createMemoryStore } = require('../src/main/memory-store');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-notes-test-'));
@@ -35,7 +44,8 @@ test('separate conversation files restore full history on restart', () => {
   first.save({ history, threads: [{ id: 'one', history }] });
   const snapshot = JSON.parse(fs.readFileSync(path.join(dir, 'memory.json')));
   assert.equal(snapshot.threads[0].history, undefined);
-  assert.match(snapshot.threads[0].historyFile, /\.json$/);
+  first.close();
   const restored = createMemoryStore({ dir: () => dir });
-  assert.deepEqual(restored.read().threads[0].history, history);
+  assert.deepEqual(restored.threadHistory('one').map(({ role, content, t }) => ({ role, content, t })), history);
+  restored.close();
 });

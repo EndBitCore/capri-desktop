@@ -1045,7 +1045,7 @@ export class Panel {
       this.el.classList.add('is-leaving');
       setTimeout(() => {
         if (this.leaving) this.el.hidden = true;
-      }, 150);
+      }, 190);
     }
     // back to the ticker if Claude is still busy
     if (this.tickerAction) this.setTicker(this.tickerAction);
@@ -1188,8 +1188,7 @@ export class Panel {
       this.el.style.setProperty('--persona-origin-x', `${tipX}px`);
       const actualTipY = clamp(y - top, 44, ph - 12);
       this.el.style.setProperty('--persona-tip-y', `${actualTipY}px`);
-      // Keep the reference's outline, but let its left notch follow her when
-      // the viewport clamps the panel. The right corners remain stationary.
+      // Keep the speaker tip aimed at Capri as the panel changes size.
       const outline = this.el.querySelector('.panel__outline');
       if (outline) {
         const frameHeight = ph - 32, tip = actualTipY - 32;

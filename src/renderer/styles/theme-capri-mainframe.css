@@ -929,7 +929,7 @@ html[data-theme="capri"] .capri-home-plate .hint {
 html[data-theme="capri"] .capri-home-deck > section.capri-home-strip {
   grid-column: 1 / -1;
   display: grid !important;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr;
   gap: 12px;
   align-items: center;
   padding: 9px 15px !important;
@@ -940,30 +940,13 @@ html[data-theme="capri"] .capri-home-deck > section.capri-home-strip:hover {
   background: var(--c-slab) !important;
 }
 
-html[data-theme="capri"] .capri-home-mini-toggle {
-  display: grid;
-  grid-template-columns: auto minmax(0, 114px);
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-html[data-theme="capri"] .capri-home-mini-toggle > span {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--c-paper-2);
-  white-space: nowrap;
-}
-
 html[data-theme="capri"] body.native-settings .capri-home-strip button.is-pink {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
   min-height: 34px;
   padding: 6px 14px;
   white-space: nowrap;
+  justify-self: start;
 }
 
 html[data-theme="capri"] body.native-settings .capri-home-strip button.is-pink:hover:not(:disabled) {
@@ -1256,6 +1239,26 @@ html[data-theme="capri"] body.native-settings .switch input:not(:checked) ~ .seg
 html[data-theme="capri"] body.native-settings .switch input:checked ~ .seg i:last-child {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] body.native-settings .switch .seg i {
+  transition: background-color 180ms ease, color 180ms ease, filter 180ms ease, transform 180ms ease !important;
+}
+
+html[data-theme="capri"] body.native-settings .switch:hover .seg i,
+html[data-theme="capri"] body.native-settings .switch:focus-within .seg i {
+  filter: brightness(1.12) !important;
+}
+
+html[data-theme="capri"] body.native-settings .switch:hover input:not(:checked) ~ .seg i:first-child,
+html[data-theme="capri"] body.native-settings .switch:focus-within input:not(:checked) ~ .seg i:first-child,
+html[data-theme="capri"] body.native-settings .switch:hover input:checked ~ .seg i:last-child,
+html[data-theme="capri"] body.native-settings .switch:focus-within input:checked ~ .seg i:last-child {
+  transform: translateY(-1px);
+}
+
+html[data-motion="reduced"] body.native-settings .switch .seg i {
+  transition: none !important;
 }
 
 /* Exact Capri Stepper (.cp-sel): < Value > + crisp flat pips */

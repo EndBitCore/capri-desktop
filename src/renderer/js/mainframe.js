@@ -835,24 +835,17 @@ function renderCapri() {
     handsSw.classList.add('is-bare');
     $('home-hands-quick').replaceChildren(handsSw);
   }
-  if ($('home-dvd-label')) $('home-dvd-label').textContent = ru ? 'Режим DVD' : 'DVD mode';
-  if ($('home-uyu-label')) $('home-uyu-label').textContent = ru ? 'Режим ЪУЪ' : 'UYU mode';
   if ($('home-open-keys')) $('home-open-keys').textContent = ru ? 'Клавиши →' : 'Hotkeys →';
-  if ($('home-dvd-switch')) {
-    const dvdSw = switchLine(['DVD', ''], Boolean(s.capri.miniDvd), () => act('miniDvd'));
-    dvdSw.classList.add('is-bare', 'is-compact');
-    $('home-dvd-switch').replaceChildren(dvdSw);
-  }
-  if ($('home-uyu-switch')) {
-    const uyuSw = switchLine(['ЪУЪ', ''], Boolean(s.capri.miniUyu), () => act('miniUyu'));
-    uyuSw.classList.add('is-bare', 'is-compact');
-    $('home-uyu-switch').replaceChildren(uyuSw);
-  }
+  $('h-dev-modes').textContent = ru ? 'Режимы отображения' : 'Display modes';
+  $('dev-display-modes').replaceChildren(
+    switchLine(
+      [ru ? 'Режим DVD' : 'DVD mode', ru ? 'Анимация перемещения и заставки Капри.' : 'Capri’s bouncing movement and screensaver animation.'],
+      Boolean(s.capri.miniDvd), () => act('miniDvd')),
+    switchLine(
+      [ru ? 'Режим ЪУЪ' : 'UYU mode', ru ? 'Альтернативная анимация Капри.' : 'Capri’s alternate animation.'],
+      Boolean(s.capri.miniUyu), () => act('miniUyu')),
+  );
   renderHomeStage();
-  for (const [id, key, label] of [['mini-dvd', 'miniDvd', 'DVD'], ['mini-uyu', 'miniUyu', 'ЪУЪ']]) {
-    $(id).setAttribute('aria-pressed', String(Boolean(s.capri[key])));
-    $(id).textContent = label + (s.capri[key] ? ' ✓' : '');
-  }
   $('capri-keys').textContent = ru
     ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
     : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
@@ -1494,7 +1487,15 @@ function wireSearch() {
   const modal = $('search-modal');
   const scrim = $('search-modal-scrim');
   const input = $('top-search');
+  const scope = $('search-scope');
   const list = $('search-results');
+  let closeTimer;
+  const pageItems = searchItems('').filter((item) => item.isPage);
+  scope.setAttribute('aria-label', s.lang === 'ru' ? 'Раздел поиска' : 'Search section');
+  scope.replaceChildren(
+    el('option', { value: '', textContent: s.lang === 'ru' ? 'Все разделы' : 'All sections' }),
+    ...pageItems.map((item) => el('option', { value: item.pageName, textContent: item.pageLabel })),
+  );
   let activeIndex = 0;
   const syncSelection = () => {
     const items = [...list.querySelectorAll('.search-res-btn')];
@@ -1509,7 +1510,7 @@ function wireSearch() {
   };
   const update = () => {
     const query = searchText(input.value);
-    const matches = searchItems(query);
+    const matches = searchItems(query).filter((item) => !scope.value || item.pageName === scope.value);
     activeIndex = 0;
     list.replaceChildren(...(matches.length ? matches.map((item, index) => {
       const btn = el('button', {
@@ -1522,6 +1523,8 @@ function wireSearch() {
     syncSelection();
   };
   const open = () => {
+    clearTimeout(closeTimer);
+    modal.classList.remove('is-closing');
     modal.hidden = false;
     const trigger = $('open-search');
     trigger.setAttribute('aria-expanded', 'true');
@@ -1533,8 +1536,15 @@ function wireSearch() {
     input.focus();
   };
   const close = ({ restoreFocus = true } = {}) => {
-    if (modal.hidden) return;
-    modal.hidden = true;
+    if (modal.hidden || modal.classList.contains('is-closing')) return;
+    if (calm()) modal.hidden = true;
+    else {
+      modal.classList.add('is-closing');
+      closeTimer = setTimeout(() => {
+        modal.hidden = true;
+        modal.classList.remove('is-closing');
+      }, 160);
+    }
     $('open-search').setAttribute('aria-expanded', 'false');
     input.value = '';
     if (restoreFocus) $('open-search')?.focus();
@@ -1590,12 +1600,13 @@ function wireSearch() {
   scrim.onclick = () => close();
   modal.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab') return;
-    const controls = [...modal.querySelectorAll('button, input')];
+    const controls = [...modal.querySelectorAll('button, input, select')];
     const first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   input.addEventListener('input', update);
+  scope.addEventListener('change', update);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -3445,8 +3456,6 @@ function wire() {
   $('hide').onclick = () => act('toggle', { key: 'screenHidden', on: !s.capri.screenHidden });
   $('bring').onclick = () => act('bring');
   $('talk').onclick = () => act('chat');
-  $('mini-dvd').onclick = () => act('miniDvd');
-  $('mini-uyu').onclick = () => act('miniUyu');
   $('name-save').onclick = () => act('set', { key: 'userName', value: $('name').value.trim() });
   $('name').onkeydown = (e) => { if (e.key === 'Enter') $('name-save').click(); };
   $('lang').onchange = () => act('set', { key: 'lang', value: $('lang').value });

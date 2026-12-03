@@ -315,8 +315,9 @@ textarea:focus { outline: 1px solid var(--hot); }
 .agent-plan { border-left:2px solid #ff7771; padding:8px 24px; color:#cbdcdf; }
 .extension-switch { position:relative; display:inline-block; flex:0 0 58px; height:24px; cursor:pointer; }
 .extension-switch input { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
-.extension-switch span { display:block; height:100%; background:#21131c; border:1px solid #6d343e; pointer-events:none; clip-path:polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%); }
-.extension-switch span::after { content:'ВЫКЛ'; display:block; text-align:center; font-size:10px; line-height:23px; color:#e87777; }
+.extension-switch span { display:block; height:100%; background:#21131c; border:1px solid #6d343e; pointer-events:none; clip-path:polygon(0 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%); transition:background-color 180ms ease,border-color 180ms ease,filter 180ms ease,transform 180ms ease; }
+.extension-switch:hover span { filter:brightness(1.16); transform:translateY(-1px); }
+.extension-switch span::after { content:'ВЫКЛ'; display:block; text-align:center; font-size:10px; line-height:23px; color:#e87777; transition:color 180ms ease; }
 .extension-switch input:checked + span { border-color:#68dce4; background:#163a40; }
 .extension-switch input:checked + span::after { content:'ВКЛ'; color:#7cf4f6; }
 .extension-switch input:focus-visible + span { outline:2px solid #a7faff; outline-offset:2px; }

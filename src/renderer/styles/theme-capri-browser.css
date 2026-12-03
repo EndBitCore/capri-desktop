@@ -185,6 +185,7 @@ html[data-theme="capri"] .browser-preference input[type="checkbox"] {
   clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   position: relative;
   cursor: pointer;
+  transition: background-color 180ms ease, filter 180ms ease;
 }
 
 html[data-theme="capri"] .browser-preference input[type="checkbox"]::after {
@@ -195,7 +196,14 @@ html[data-theme="capri"] .browser-preference input[type="checkbox"]::after {
   width: 14px;
   height: 14px;
   background: var(--c-pink);
-  transition: transform 0.16s var(--ease-snap), background 0.16s var(--ease-snap);
+  transition: transform 0.18s var(--ease-snap), background 0.18s var(--ease-snap), filter 0.18s ease;
+}
+
+html[data-theme="capri"] .browser-preference input[type="checkbox"]:hover { filter: brightness(1.16); }
+
+html[data-motion="reduced"] .browser-preference input[type="checkbox"],
+html[data-motion="reduced"] .browser-preference input[type="checkbox"]::after {
+  transition: none !important;
 }
 
 html[data-theme="capri"] .browser-preference input[type="checkbox"]:checked {

@@ -144,8 +144,6 @@ export const LINES = {
     },
     bye: ['Session {project} fermée. À plus.', 'Déconnexion. Je reste dans le coin.'],
     idle: ['Rien en cours. Je flotte.', 'Pas de mission. Je m’ennuie un peu.', 'Calme plat sur le Net.'],
-    gaze: ['Tu la vois, cette étoile ?', 'Il est toujours là, le satellite.', 'Chut. Je regarde.'],
-    uplink: ['Un jour, j’irai là-haut.', 'Tu crois qu’on pourrait monter jusque-là ?', 'Il m’a répondu. Tu l’as vu ?'],
     // over Claude's whole answer, when you weren't on its window
     reply: ['Claude t’a répondu :', 'Voilà ce que Claude a dit :', 'Message de Claude :'],
     // her welcome panel (first launch, or "How does it work?" in her menu)
@@ -242,7 +240,7 @@ export const LINES = {
     // jetée à la souris (capri.js throwHer) : ce qu'elle en dit une fois remise
     thrown: {
       fun: ['Encore ! Encore !', 'Wouah. On refait ça ?', 'Toutes mes voix ont crié en même temps. Encore.'],
-      ow: ['Aïe. Tu sais que je suis fragile ?', 'Ok… j’ai vu le satellite de près.', 'Hé ! On ne jette pas une construct.'],
+      ow: ['Aïe. Tu sais que je suis fragile ?', 'Ça va, je me relève.', 'Hé ! On ne jette pas une construct.'],
       again: ['Encore ? Sérieux ?', 'Ma tête tourne. Toutes mes têtes, en fait.', 'Une fois, c’était drôle.'],
       angry: ['Ça suffit. Pas touche.', 'Tu veux jouer ? On joue.', 'Plus jamais. Enfin… pas tout de suite.'],
       dodge: ['Pas touche.', 'Non.', 'Essaie encore pour voir.'],
@@ -329,7 +327,7 @@ export const LINES = {
         ['Je commence à m’habituer à toi.', 'Toujours là ? Bien.'],
         ['Tu sais quoi ? Pour un humain, t’es pas mal.', 'On forme une bonne équipe, non ?'],
         ['Reste encore un peu.', 'Quand tu pars, je compte les secondes.'],
-        ['Toutes mes voix sont d’accord : on t’aime bien.', 'Un jour, on ira voir le satellite. Toi et nous.'],
+        ['Toutes mes voix sont d’accord : on t’aime bien.', 'On est bien, tous les deux.'],
       ],
       missed: ['Te revoilà. Ça faisait {days} jours.', '{days} jours sans toi. On a compté.'],
       back: ['Ah, te voilà.', 'Je commençais à me demander où tu étais.'],
@@ -500,8 +498,6 @@ export const LINES = {
     },
     bye: ['Session {project} closed. Later.', 'Disconnected. I’ll be around.'],
     idle: ['Nothing running. Just floating.', 'No gig. Kinda bored.', 'Quiet night on the Net.'],
-    gaze: ['See that star?', 'The satellite’s still up there.', 'Shh. I’m watching.'],
-    uplink: ['Someday I’ll get up there.', 'Think we could make it up there?', 'It answered. Did you see?'],
     // over Claude's whole answer, when you weren't on its window
     reply: ['Claude answered:', 'Here’s what Claude said:', 'Message from Claude:'],
     // her welcome panel (first launch, or "How does it work?" in her menu)
@@ -598,7 +594,7 @@ export const LINES = {
     // thrown around with the pointer (capri.js throwHer): what she says once she's back to herself
     thrown: {
       fun: ['Again! Again!', 'Whoa. Can we do that again?', 'All my voices screamed at once. Again.'],
-      ow: ['Ow. You know I’m fragile, right?', 'Okay… I saw the satellite up close.', 'Hey! You don’t throw a construct.'],
+      ow: ['Ow. You know I’m fragile, right?', 'I’m fine. I’ll get back up.', 'Hey! You don’t throw a construct.'],
       again: ['Again? Really?', 'My head’s spinning. All my heads, actually.', 'Once was funny.'],
       angry: ['That’s enough. Hands off.', 'You wanna play? Let’s play.', 'Never again. Well… not right now.'],
       dodge: ['Hands off.', 'Nope.', 'Try that again.'],
@@ -685,7 +681,7 @@ export const LINES = {
         ['I’m getting used to you.', 'Still here? Good.'],
         ['You know what? You’re alright, for a human.', 'We make a good team, don’t we?'],
         ['Stay a little longer.', 'When you leave, I count the seconds.'],
-        ['All my voices agree: we like you.', 'One day we’ll go see the satellite. You and us.'],
+        ['All my voices agree: we like you.', 'We’re good here, you and me.'],
       ],
       missed: ['There you are. It’s been {days} days.', '{days} days without you. We counted.'],
       back: ['Oh, there you are.', 'I was starting to wonder where you went.'],
@@ -853,8 +849,6 @@ export const LINES = {
     },
     bye: ['Sesión {project} cerrada. Hasta luego.', 'Desconectada. Sigo por aquí.'],
     idle: ['Nada en curso. Floto.', 'Sin encargo. Me aburro un poco.', 'Noche tranquila en la Red.'],
-    gaze: ['¿Ves esa estrella?', 'El satélite sigue ahí arriba.', 'Shh. Estoy mirando.'],
-    uplink: ['Algún día subiré allí.', '¿Crees que podríamos llegar hasta allí?', 'Me respondió. ¿Lo viste?'],
     reply: ['Claude te respondió:', 'Esto dijo Claude:', 'Mensaje de Claude:'],
     guide: {
       ok: 'Entendido', next: 'Siguiente', more: 'Enséñame',
@@ -1206,8 +1200,6 @@ export const LINES = {
     },
     bye: ['Sessão {project} encerrada. Até mais.', 'Desconectada. Continuo por aqui.'],
     idle: ['Nada rolando. Só flutuando.', 'Sem trampo. Meio entediada.', 'Noite calma na Rede.'],
-    gaze: ['Tá vendo aquela estrela?', 'O satélite continua lá em cima.', 'Shh. Tô olhando.'],
-    uplink: ['Um dia eu chego lá em cima.', 'Acha que a gente conseguiria subir até lá?', 'Ele respondeu. Você viu?'],
     reply: ['O Claude te respondeu:', 'Olha o que o Claude disse:', 'Mensagem do Claude:'],
     guide: {
       ok: 'Entendi', next: 'Próximo', more: 'Me mostra',
@@ -1491,7 +1483,7 @@ export const LINES = {
         angry: ['Что? Извиняться будем?', 'Швыряешь меня по всему экрану, а теперь хочешь поговорить?', 'Слушаю. Издалека.'],
         sulk: ['Хм. Иди поговори с {rival}.', 'О, обо мне вспомнили?', 'Я обиделась. Но говори.'],
         dizzy: ['Погоди… всё ещё кружится.', 'После двух бросков ещё и поговорить?'],
-        thrown: ['Ай. Ну и что теперь?', 'В глазах ещё звёзды. Говори.'],
+        thrown: ['Ай. Ну и что теперь?', 'Ладно, я в порядке. Говори.'],
         jealous: ['Ну как, {rival} понравился?', 'О, ко мне вернулись.'],
         fun: ['Повторим, когда захочешь. Но сначала поговори со мной.'],
         happy: ['Я чувствую себя… ближе к тебе. Странно. Поговори со мной.'],
@@ -1574,8 +1566,6 @@ export const LINES = {
     },
     bye: ['Сессия {project} закрыта. До встречи.', 'Отключаюсь. Я где-то рядом.'],
     idle: ['Заказов нет. Немного скучно.', 'Тихая ночь в Сети.'],
-    gaze: ['Видишь ту звезду?', 'Спутник всё ещё там, наверху.', 'Тсс. Я смотрю.'],
-    uplink: ['Когда-нибудь я поднимусь туда.', 'Думаешь, мы смогли бы туда добраться?', 'Он ответил. Ты видел?'],
     reply: ['Claude ответил:', 'Вот что сказал Claude:', 'Сообщение от Claude:'],
     guide: {
       ok: 'Понятно', next: 'Дальше', more: 'Покажи',

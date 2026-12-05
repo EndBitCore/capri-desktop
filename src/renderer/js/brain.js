@@ -6,8 +6,6 @@ import { pick, fmt, duration, basename, rand } from './util.js';
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const HACKING_TOOLS = new Set(['Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'Agent', 'Task']);
 const WORKING_EVERY = 20; // say something about progress every N tool calls
-const LONG_JOB_MS = 8 * 60 * 1000; // a job this long (or this busy) earns the whole satellite sequence
-const LONG_JOB_ACTIONS = 50;
 // mid-task with not a word from Claude: this long and the ticker starts counting (it's thinking),
 // this long and she says something about it, this long and she tells you nothing's stuck
 const THINK_AFTER = 15000;
@@ -31,7 +29,7 @@ export class Brain {
     this.onTalk = null;     // opens a chat with her (app.js, chat.js)
     this.watching = true;   // she follows Claude Code (her menu; off, she just keeps you company)
     this.thinkTimer = 0;
-    this.thinking = null;   // { s, since, said, fidget, gazed } while Claude is quiet mid-task
+    this.thinking = null;   // { s, since, said, fidget } while Claude is quiet mid-task
   }
 
   get t() {
@@ -163,17 +161,14 @@ export class Brain {
       return;
     }
     let th = this.thinking;
-    if (th?.s !== s || th.since !== s.seen) th = this.thinking = { s, since: s.seen, said: 0, fidget: 0, gazed: false };
+    if (th?.s !== s || th.since !== s.seen) th = this.thinking = { s, since: s.seen, said: 0, fidget: 0 };
     const t = this.t.thinking;
     this.panel.setTicker({ verb: t.verb, target: duration(quiet, this.lang), thinking: true });
 
     const now = performance.now();
     if (now > th.fidget && !this.capri.stowed) {
       th.fidget = now + rand(9000, 16000);
-      // once in a long think she looks up at the satellite; otherwise a little something
-      const gazed = !th.gazed && quiet > 25000 && this.capri.gaze({ big: false });
-      if (gazed) th.gazed = true;
-      else this.capri.flourish();
+      this.capri.flourish();
     }
     if (th.said < 1 && quiet >= THINK_SAY) {
       th.said = 1;
@@ -300,8 +295,6 @@ export class Brain {
     if (bigJob) await this.capri.teleport(this.capri.spot('stage'));
     // the panel comes in once she's back down from her victory pose
     this.capri.celebrate({ onSpeak: () => done({ summary, hold: 14000 }) });
-    // a long one: she'll send the red light up to the satellite once it's all quiet
-    if ((s.taskStart && Date.now() - s.taskStart >= LONG_JOB_MS) || s.count >= LONG_JOB_ACTIONS) this.capri.earnUplink();
   }
 
   // Is the window you typed your prompt in (Claude's) no longer the one in front?

@@ -361,12 +361,6 @@ async function boot() {
     }
   };
   capri.onMode = (mode, prev) => chip.setMode(mode, prev);
-  // now and then she says something about the satellite: while she looks at it, or once
-  // the red light has gone up (never during, nothing should cover that)
-  capri.onGaze = (when) => {
-    const lines = when === 'end' ? brain.t.uplink : brain.t.gaze;
-    if (!panel.visible && Math.random() < (when === 'end' ? 0.15 : 0.1)) panel.say({ kind: 'info', line: pick(lines), hold: 3800 });
-  };
   panel.onChar = (kind) => voice.play('blip', { mood: kind });
   panel.onTalk = (talking) => { if (talking) capri.perform('talk'); capri.restTalking?.(Boolean(talking), 0); };
   capri.onMenu = () => host.openMenu();
@@ -1051,7 +1045,7 @@ async function boot() {
         break;
       case 'pose':
         capri.debug = cmd.params || null;
-        if (cmd.still) capri.nextMove = capri.nextGaze = Infinity; // no wandering off mid-test
+        if (cmd.still) capri.nextMove = Infinity; // no wandering off mid-test
         if (cmd.hush) {
           panel.setTicker(null);
           panel.hide();
@@ -1073,7 +1067,7 @@ async function boot() {
         capri.hidden = Boolean(cmd.on);
         break;
       case 'act':
-        // behaviours by method name (gaze, celebrate, hurt, shed, peek, fall, wanderStep...) or acts by name
+        // behaviours by method name (celebrate, hurt, shed, peek, fall, wanderStep...) or acts by name
         if (cmd.act === 'sit') {
           // pile: n-th window she could sit on from the top of the pile (0: the --dev test window
           // opened last), instead of the usual choice

@@ -49,7 +49,6 @@ const STROKE = 22;
 const PET_GAP = 700;
 const PET_ENOUGH = 8000;
 
-const UPLINK_DAY = 'capri.uplinkDay'; // the last day she sent the red light up
 
 const GREEN = [0.21, 1, 0.48];
 const INK = [0.08, 0.06, 0.11];
@@ -143,13 +142,11 @@ export class Capri {
     this.lastActivity = now;
     this.nextTwitch = now + rand(4000, 9000);
     this.nextMove = now + rand(40000, 80000);
-    this.nextGaze = now + rand(40000, 90000);
     this.nextShed = now + rand(3000, 8000);
     this.nextNotice = 0;
     this.peekUntil = 0;
     this.lastGlyph = 0;
     this.sleptAt = 0;
-    this.uplinkDue = false;
     this.pointing = null; // what she's showing you: { rect, aim, dir, side, reach, label, pointer }
     this.mouse = null; // last pointer position seen
 
@@ -157,7 +154,6 @@ export class Capri {
     this.onTeleport = null; // ('start' | 'end')
     this.onClick = null;
     this.onMenu = null;   // right-click on her
-    this.onGaze = null;
     this.onMode = null;   // (mode, previous)
     this.onStow = null;   // she's in her biochip
     this.onUnstow = null; // she's coming out of it
@@ -758,11 +754,6 @@ export class Capri {
       if (!reducedMotion.matches && this.stance !== 'peek') this.shed();
     }
 
-    if (this.mode === 'idle' && this.stance !== 'peek' && now > this.nextGaze) {
-      this.nextGaze = now + rand(90000, 180000);
-      this.gaze();
-    }
-
     if (this.mode === 'idle' && now - this.lastActivity > SLEEP_AFTER) this.setMode('sleep');
     if (this.mode === 'sleep' && now - this.sleptAt > DOZE_AFTER) {
       this.doze();
@@ -1188,7 +1179,6 @@ export class Capri {
     if (mode !== 'sleep') this.lastActivity = now;
     // after anything happens, stay put a while (so she doesn't wander off right after "done")
     this.nextMove = Math.max(this.nextMove, now + rand(55000, 120000));
-    this.nextGaze = Math.max(this.nextGaze, now + rand(30000, 70000));
     if (this.mode === mode) return;
     const prev = this.mode;
     this.mode = mode;
@@ -1312,90 +1302,6 @@ export class Capri {
       sx = mirror - sx;
     }
     return { shoulder: this.toScreen(sx, shoulder.y), hand: this.toScreen(hx, hy) };
-  }
-
-  // The satellite. It crosses high over the open side of the screen, slowly, and her hand
-  // follows it. Mostly she just looks at it ("gaze"). She sends the red light up to it
-  // ("uplink") only when it means something: the first time of the day, and a little while
-  // after Claude finishes a long job (earnUplink). The cues in onCue do the sky.
-  gaze({ big } = {}) {
-    if (this.busy || this.hidden || this.act || this.stance === 'peek' || this.stance === 'fall') return false;
-    big ??= this.uplinkDue || this.lastUplinkDay() !== today();
-    if (reducedMotion.matches) big = false; // no strobing bolt
-    if (big) {
-      this.uplinkDue = false;
-      try {
-        localStorage.setItem(UPLINK_DAY, today());
-      } catch {
-        // no storage: she'll just do it again next launch
-      }
-    }
-    const dir = this.towardCenter();
-    const { w } = this.view;
-    const side = this.armToward(dir);
-    const { shoulder } = this.limb(side);
-    // up and well off to the side, so her arm points at it clear of her mane
-    const y = clamp(shoulder.y - rand(280, 400), 50, shoulder.y - 180);
-    const x = clamp(shoulder.x + dir * rand(380, 520), 40, w - 40);
-    const to = { x: clamp(x + dir * rand(170, 260), 30, w - 30), y: y - rand(10, 40) };
-    const sat = this.fx.satellite({ x, y }, to, { duration: 9500 });
-    // how far up the arm must come to point at it right now (it hangs ~30 degrees low at rest)
-    const reach = () => {
-      const at = sat.pos();
-      const sh = this.limb(side).shoulder;
-      return clamp(Math.atan2(sh.y - at.y, Math.abs(at.x - sh.x)) + 0.52, 0.5, 1.6);
-    };
-    // from her fingertips to it
-    const road = () => [this.limb(side).hand, sat.pos()];
-    this.sky = { sat, road, dir, side, motes: null, surge: null, head: null };
-    if (!big) this.onGaze?.('start');
-    this.perform(big ? 'uplink' : 'gaze', dir, { reach }).then(() => {
-      this.clearSky();
-      if (big) this.onGaze?.('end');
-    });
-    return true;
-  }
-
-  lastUplinkDay() {
-    try {
-      return localStorage.getItem(UPLINK_DAY);
-    } catch {
-      return null;
-    }
-  }
-
-  // Claude just finished a long job: the next time she looks up, once things have settled, it's the whole thing.
-  earnUplink() {
-    this.uplinkDue = true;
-    this.nextGaze = performance.now() + rand(25000, 40000);
-  }
-
-  clearSky() {
-    if (!this.sky) return;
-    const { sat, motes, surge } = this.sky;
-    surge?.break();
-    motes?.home(...this.moved());
-    sat.fade();
-    this.sky = null;
-    tween(this.p, { sparkle: this.mode === 'sleep' ? 0.35 : 1 }, 400, ease.out);
-  }
-
-  // How far her head has moved since her stars lifted off it.
-  moved() {
-    const was = this.sky?.head;
-    if (!was) return [0, 0];
-    const h = this.head();
-    return [h.x - was.x, h.y - was.y];
-  }
-
-  // Points on her mane, where her white specks are (for the stars that lift off it).
-  manePoints(n) {
-    const s = this.scale;
-    const h = this.head();
-    return Array.from({ length: n }, () => {
-      const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random());
-      return { x: h.x + Math.cos(a) * r * 92 * s, y: h.y - 44 * s + Math.sin(a) * r * 66 * s };
-    });
   }
 
   // Red sparks off her fingers: she's hacking something. On a window, she jacks into it:
@@ -1541,78 +1447,6 @@ export class Capri {
         this.voice.play('jealous');
         break;
       default:
-        if (this.sky) this.skyCue(cue);
-        break;
-    }
-  }
-
-  // The satellite's cues (acting.js "gaze" and "uplink").
-  skyCue(cue) {
-    const s = this.scale;
-    const sky = this.sky;
-    const hand = () => this.limb(sky.side).hand;
-    switch (cue) {
-      case 'glint':
-        this.voice.play('star');
-        break;
-      case 'starlight': // her specks catch its light
-        tween(this.p, { sparkle: 1.8 }, 500, ease.out);
-        break;
-      case 'stars': // they lift off and become a sky; her mane goes dark without them
-        sky.head = this.head();
-        sky.motes = this.fx.motes(this.manePoints(30), { lift: 230 * s + 60, spread: 320 * s + 80 });
-        tween(this.p, { sparkle: 0.15 }, 500, ease.out);
-        break;
-      case 'align': // into a road, from her fingers to it
-        sky.motes?.align(sky.road);
-        this.voice.play('tick');
-        break;
-      case 'charge': {
-        this.fx.crackle(hand, { life: 640, radius: 70 * s + 14, count: 3 });
-        const at = hand();
-        this.fx.burst(at.x, at.y, { count: 14, inward: true, power: 0.5, spread: 90 * s });
-        this.voice.play('charge');
-        break;
-      }
-      case 'surge': { // the red light goes up
-        const at = hand();
-        sky.surge = this.fx.surge(sky.road, {
-          onHit: () => {
-            const top = sky.sat.pos();
-            sky.sat.twinkle(1.25);
-            this.fx.ring(top.x, top.y, { size: 0.55 });
-            this.fx.lines(top.x, top.y, { inner: 60, life: 460 });
-            this.voice.play('star');
-          },
-        });
-        sky.motes?.light(125);
-        this.fx.ring(at.x, at.y, { size: 0.6 });
-        this.flash([INK, RED]);
-        this.voice.play('bolt');
-        this.voice.play('rise');
-        break;
-      }
-      case 'break':
-        sky.surge?.break();
-        sky.surge = null;
-        sky.motes?.dim();
-        this.voice.play('tick');
-        break;
-      case 'twinkle': { // and it answers
-        const at = sky.sat.pos();
-        sky.sat.twinkle(1);
-        this.fx.ring(at.x, at.y, { size: 0.4 });
-        this.voice.play('star');
-        break;
-      }
-      case 'glimmer':
-        sky.sat.twinkle(0.55);
-        if (!sky.motes) this.voice.play('star');
-        break;
-      case 'home': // her stars come back to her, and her mane lights up with them
-        sky.motes?.home(...this.moved());
-        sky.motes = null;
-        tween(this.p, { sparkle: 1.7 }, 400, ease.out).then(() => tween(this.p, { sparkle: 1 }, 700, ease.inOut));
         break;
     }
   }
@@ -1663,7 +1497,6 @@ export class Capri {
     const s = this.scale;
     const from = { ...this.pos };
     const head = this.head();
-    if (this.sky) this.endAct(false); // the satellite stays here, she doesn't
     this.stopPointing(); // nor does what she was showing you
     if (reducedMotion.matches) {
       await tween(p, { alpha: 0 }, 160, ease.linear);
@@ -2108,7 +1941,6 @@ export class Capri {
 
   fall() {
     if (this.stance === 'fall') return;
-    if (this.sky) this.endAct(false);
     this.landingSpot = this.landing();
     this.setStance('fall');
     this.vy = 0;
@@ -3318,7 +3150,7 @@ export class Capri {
   stroke(x, y) {
     const now = performance.now();
     const s = this.scale;
-    const free = !this.busy && !this.dragging && !this.hidden && !this.stowed && !this.dormant && !this.sky
+    const free = !this.busy && !this.dragging && !this.hidden && !this.stowed && !this.dormant
       && !SPUN.has(this.stance) && this.stance !== 'fall' && now >= this.petRefuseUntil;
     const head = this.head();
     const onMane = y <= head.y + 30 * s
@@ -3377,7 +3209,7 @@ export class Capri {
   // When the pointer comes close she turns around to face it and cocks her head;
   // if she's peeking, she's shy and ducks away.
   notice(x, y) {
-    if (this.busy || this.hidden || this.stance === 'fall' || this.sky) return; // the satellite has all her attention
+    if (this.busy || this.hidden || this.stance === 'fall') return
     const h = this.head();
     if (Math.hypot(x - h.x, y - h.y) > 230) return;
     const now = performance.now();

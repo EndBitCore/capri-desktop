@@ -34,8 +34,15 @@ const HEY = '(?:hey|hi|hello|okay|ok|yo|hé|hep|salut|coucou|bonjour|hola|oye|ei
 export const WAKE = new RegExp(`^\\s*(?:${HEY}[\\s,.!?:;-]+)?${NAME}(?![\\p{L}])[\\s,.!?:;-]*(.*)$`, 'isu');
 
 /** Does it start with her name? Null when not; else what comes after it ('' when only her name). */
-export function wakeRest(text) {
-  const m = WAKE.exec(String(text || ''));
+export function wakeRest(text, words = null) {
+  let pattern = WAKE;
+  if (Array.isArray(words)) {
+    const names = words.filter(w => typeof w === 'string' && w.trim()).map(w => w.trim()).sort((a, b) => b.length - a.length)
+      .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+    if (!names.length) return null;
+    pattern = new RegExp(`^\\s*(?:${HEY}[\\s,.!?:;-]+)?(?:${names.join('|')})(?![\\p{L}\\p{N}])[\\s,.!?:;-]*(.*)$`, 'isu');
+  }
+  const m = pattern.exec(String(text || ''));
   return m ? m[1].trim() : null;
 }
 

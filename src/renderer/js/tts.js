@@ -154,6 +154,14 @@ export class Speaker {
   }
 
   configure(cfg) {
+    const voiceSelection = `${cfg.fishVoiceChoice || 'preset'}`;
+    if (this.voiceSelection && this.voiceSelection !== voiceSelection) this.stop();
+    this.voiceSelection = voiceSelection;
+    const output = String(cfg.outputDeviceId || '');
+    if (output !== this.outputDeviceId) {
+      this.outputDeviceId = output;
+      if (this.ctx?.setSinkId) this.ctx.setSinkId(output).catch(error => this.onError?.(`Устройство вывода: ${error.message}`));
+    }
     // (v60) her voice's effects, 0…100 in her config; (v61) her pitch (semitones) and how fast she reads (%)
     const pct = (v, d) => (Number.isFinite(Number(v)) ? clamp01(Number(v) / 100) : d);
     this.fx = {
@@ -184,7 +192,7 @@ export class Speaker {
   // ---- her effects: master volume, and the echo under her voice (the layer: her words again, later and quieter) ----
   graph() {
     if (this.bus) return;
-    const ctx = this.ctx || (this.ctx = new AudioContext());
+    const ctx = this.ctx || (this.ctx = new AudioContext({ sinkId: this.outputDeviceId || '' }));
     this.master = ctx.createGain();
     this.duckBus = ctx.createGain();
     this.master.connect(this.duckBus).connect(ctx.destination);

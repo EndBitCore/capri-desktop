@@ -22,11 +22,6 @@ touch(path.join(B, 'brain/engine-b11669/llama-server.exe'));
 touch(path.join(B, 'brain/models/gemma-4-E4B-it-Q4_0.gguf'), 4000);
 touch(path.join(B, 'brain/models/mmproj-gemma-4-E4B-it-Q8_0.gguf'), 10);
 for (const f of ['encoder.int8.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt']) touch(path.join(B, 'ears/giga-am-v3-ru', f));
-for (const f of ['model.onnx', 'voices.bin', 'tokens.txt', 'espeak-ng-data/phontab']) touch(path.join(B, 'voice/capri-voice-1', f));
-touch(path.join(B, 'voice/engine-qwentts-5916bf7-ctx/tts-server.exe'));
-touch(path.join(B, 'voice/qwen3-tts-1.7b/qwen-talker-1.7b-base-Q5_K_M.gguf'));
-touch(path.join(B, 'voice/qwen3-tts-1.7b/qwen-tokenizer-12hz-Q8_0.gguf'));
-touch(path.join(B, 'voice/qwen3-tts-1.7b/reference.wav'));
 
 const fakeElectron = {
   app: { getPath: () => path.join(data, 'userData') },

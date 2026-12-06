@@ -71,6 +71,13 @@ test('first sentence speaks immediately and later short sentences share a TTS re
   assert.equal(spoken.join(' '), text);
 });
 
+test('a completed first sentence does not wait for a trailing space from the model', () => {
+  const spoken = [];
+  const listener = Object.assign(Object.create(Listen.prototype), { speaker:{on:true,say:text=>spoken.push(text)},readAhead(){} });
+  listener.said('Привет.');
+  assert.deepEqual(spoken,['Привет.']);
+});
+
 test('memory compression waits until both reply generation and speaking are idle', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;

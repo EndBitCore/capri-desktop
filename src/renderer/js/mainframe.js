@@ -670,9 +670,31 @@ function voiceSampleBox(v) {
   return el('div', { className: 'voice-sample-box' },
     el('h3', { textContent: ru ? 'Голос по записи' : 'Voice from a recording' }), drop,
     el('p', { className: 'hint', textContent: ru ? '3–30 секунд одного голоса без музыки. Из длинного файла берутся первые 30 секунд. MP3, WAV, M4A, FLAC, OGG.' : '3–30 seconds of one speaker without music. Longer clips use the first 30 seconds.' }),
-    transcript,
+    ...(v.sample ? [transcript] : []),
     v.sample ? el('button', { type: 'button', textContent: ru ? 'Убрать образец' : 'Remove sample', onclick: () => act('voiceSampleClear') }) : null,
   );
+}
+
+let voiceTuningOpen = false;
+let voiceTuningTarget = false;
+let voiceChoiceTransition = null;
+function fishVoiceChoices(v) {
+  const ru = s.lang === 'ru';
+  const card = (id, name, note) => {
+    const pick = el('span', { className:'voice-cartridge-select', textContent:name });
+    pick.dataset.voiceChoice = id;
+    const selected = v.choice === id;
+    const status = el('span',{className:'voice-cartridge-status',textContent:selected ? (ru ? 'Выбран' : 'Selected') : note});
+    const shell = el('div',{className:`voice-cartridge${selected ? ' is-selected' : ''}`},el('div',{},pick,status));
+    shell.tabIndex = 0;
+    shell.setAttribute('role','radio'); shell.setAttribute('aria-checked',String(selected));
+    shell.addEventListener('click', () => { if (!selected) voiceChoiceTransition = id; act('set',{key:'fishVoiceChoice',value:id}); });
+    shell.addEventListener('keydown', event => { if (event.target === shell && ['Enter',' '].includes(event.key)) { event.preventDefault(); if (!selected) voiceChoiceTransition = id; act('set',{key:'fishVoiceChoice',value:id}); } });
+    return shell;
+  };
+  return el('div',{className:'voice-cartridges'},
+    card('preset','ГОЛОС ПО ID',ru ? 'Голос Fish Audio' : 'Fish Audio voice'),
+    card('custom','СВОЙ ГОЛОС',ru ? 'Голос по MP3 через Fish Audio' : 'MP3 voice through Fish Audio'));
 }
 
 function renderVoice() {
@@ -681,26 +703,30 @@ function renderVoice() {
   const ru = s.lang === 'ru';
   $('h-voice').textContent = T.head;
   const key = el('input', { type: 'password', placeholder: v.hasKey ? T.keySet : T.keyPh, spellcheck: false, autocomplete: 'off' });
-  const keyRow = el('div', { className: 'row' }, key,
-    el('button', { type: 'button', textContent: T.save, onclick: () => { if (key.value.trim()) act('fishKey', key.value.trim()); } }),
-    v.hasKey ? el('button', { type: 'button', textContent: T.forget, onclick: () => act('fishKey', '') }) : null);
+  const keyRow = el('div', { className: 'row voice-key-row' }, key,
+    el('button', { className:'voice-key-save', type: 'button', textContent: T.save, onclick: () => { if (key.value.trim()) act('fishKey', key.value.trim()); } }),
+    v.hasKey ? el('button', { className:'voice-key-forget', type: 'button', textContent: T.forget, onclick: () => act('fishKey', '') }) : null);
+  const keyField = field(T.key,keyRow);
+  keyField.classList.add('voice-key-field');
   const idField = (label, value, k) => {
-    const inp = el('input', { type: 'text', value, placeholder: T.idPh, spellcheck: false });
+    const inp = el('input', { id:k, type: 'text', value, placeholder: T.idPh, spellcheck: false });
     inp.onchange = () => act('set', { key: k, value: inp.value.trim() });
     return field(label, inp);
   };
-  $('voice-box').replaceChildren(
-    switchLine(ru ? ['Озвучивать ответы', 'выбранным голосом'] : ['Speak answers', 'using the selected voice'], v.on, set('voiceOn')),
-    el('p', { className: 'hint', textContent: ru ? 'Движок голоса: Fish Audio — через интернет' : 'Voice engine: Fish Audio — online' }),
-    voiceSampleBox(v),
-    field(T.lang, choice(T.langs, v.lang || 'auto', set('voiceLang'))),
-    field(T.model, choice(T.models, v.model || 's2.1-pro', set('voiceModel'))), field(T.key, keyRow),
-      ...(!v.sample ? [idField(T.ru, v.ru || '', 'voiceRu'), idField(T.en, v.en || '', 'voiceEn')] : []),
-      el('p', { className: 'hint', textContent: ru ? 'В режиме Fish Audio при озвучивании текст ответа и образец голоса отправляются Fish Audio. Нужны API-ключ и интернет.' : 'Fish Audio receives the text and voice sample during synthesis. An API key and internet access are required.' }),
-    el('h3', { className: 'voice-fx', textContent: T.fx }),
-    switchLine(ru ? ['Плавная речь', 'Без искусственных заиканий, обрывов и повторной дорожки эха'] : ['Smooth speech', 'Disable deliberate stutters, dropouts and the duplicate echo track'], v.smooth !== false, set('voiceSmooth')),
-    slider(T.vol, v.vol ?? 85, 'voiceVol', { min: 0, max: 150, step: 5 }), // (v89) up to 150 %: louder than the file
-    slider(s.lang === 'ru' ? ['Звуки', 'Её щелчки, молнии, шаги'] : ['Sounds', 'Her blips, lightning, steps'], v.sfx ?? 70, 'sfxVol'),
+  const box = $('voice-box');
+  const enteringVoiceChoice = voiceChoiceTransition === v.choice;
+  if (enteringVoiceChoice) voiceChoiceTransition = null;
+  const voiceFields = el('div',{className:`voice-mode-fields${enteringVoiceChoice ? ' is-entering' : ''}`},
+    field(T.model,choice(T.models,v.model || 's2.1-pro-free',set('voiceModel'))),
+    keyField,
+    fishVoiceChoices(v),
+    ...(v.choice === 'custom' ? [voiceSampleBox(v)] : [idField(T.ru,v.ru || '','voiceRu'),idField(T.en,v.en || '','voiceEn')])
+  );
+  const tuneSummary = el('summary',{textContent:ru ? 'Звук и эффекты' : 'Sound and effects'});
+  const tuneBody = el('div',{className:'voice-tuning-body'},
+    field(T.lang,choice(T.langs,v.lang || 'auto',set('voiceLang'))),
+    switchLine(ru ? ['Плавная речь', 'Без искусственных заиканий и эха'] : ['Smooth speech', 'Without deliberate stutters and echo'], v.smooth !== false, set('voiceSmooth')),
+    slider(s.lang === 'ru' ? ['Звуки', 'Щелчки, молнии, шаги'] : ['Sounds', 'Blips, lightning, steps'], v.sfx ?? 70, 'sfxVol'),
     slider(T.glitch, v.glitch ?? 25, 'voiceGlitch', { disabled: v.smooth !== false }),
     slider(T.layer, v.layer ?? 30, 'voiceLayer', { disabled: v.smooth !== false }),
     slider(T.pitch, v.pitch ?? 0, 'voicePitch', { min: -8, max: 8, step: 1, unit: '' }),
@@ -714,13 +740,33 @@ function renderVoice() {
         await act('set', { key: 'voiceLayer', value: l });
         testVoice();
       },
-    }))),
-    el('div', { className: 'row' },
-      el('button', { type: 'button', textContent: T.test, onclick: () => testVoice() }),
-      el('button', { type: 'button', textContent: T.page, onclick: () => act('fishPage') })),
+    }))));
+  const tuning = el('details',{className:'voice-advanced voice-tuning'},tuneSummary,tuneBody);
+  tuning.open = voiceTuningOpen;
+  voiceTuningTarget = voiceTuningOpen;
+  tuneSummary.addEventListener('click',event=>{
+    event.preventDefault();
+    const opening=!voiceTuningTarget;
+    voiceTuningTarget=opening;
+    voiceTuningOpen=opening;
+    tuneBody.getAnimations().forEach(animation=>animation.cancel());
+    if (document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches) { tuning.open=opening; return; }
+    if (opening) {
+      tuning.open=true;
+      tuneBody.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:'ease-out'});
+    } else {
+      const animation=tuneBody.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(4px)'}],{duration:170,easing:'ease-in'});
+      animation.onfinish=()=>{if(!voiceTuningTarget)tuning.open=false;};
+    }
+  });
+  box.replaceChildren(
+    switchLine(ru ? ['Озвучивать ответы', ''] : ['Speak answers', ''], v.on, set('voiceOn')),
+    voiceFields,
+    slider(T.vol,v.vol ?? 85,'voiceVol',{min:0,max:150,step:5}),
+    el('button',{type:'button',textContent:T.test,onclick:()=>testVoice()}),
+    tuning,
   );
-  const note = v.sample
-    ? ru ? 'Для максимального сходства выберите пресет «Чистый». В режиме Fish Audio запись используется при каждом озвучивании.' : 'Choose the Clean preset for the closest match. Fish Audio uses the sample for each synthesis.' : T.note;
+  const note = v.choice === 'custom' ? (ru ? 'Fish Audio использует MP3 и его текст как образец вашего голоса.' : 'Fish Audio uses the MP3 and its transcript as your voice sample.') : (ru ? 'Fish Audio: модель, ключ API и ID голосов для русского и английского.' : 'Fish Audio: model, API key and Russian/English voice IDs.');
   const muteNote = s.capri.muted ? (ru ? '\nОбщий звук выключен: голосовые ответы также заглушены.' : '\nGlobal mute is on: spoken replies are muted too.') : '';
   $('voice-note').textContent = (v.err ? `${note}\n${T.err(v.err)}` : note) + muteNote;
   if ($('h-voice-quick') && $('voice-quick')) {
@@ -790,7 +836,7 @@ function readChatMessage(text, button) {
     button.setAttribute('aria-pressed', String(playing));
     if (!playing && chatReadButton === button) chatReadButton = null;
   };
-  chatReadSpeaker.configure({ voiceOn: true, muted: false, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
+  chatReadSpeaker.configure({ outputDeviceId: s.hearing.outputDeviceId, voiceOn: true, muted: false, lang: s.lang, voiceLang: v.lang, voiceVol: v.vol, voiceGlitch: v.glitch, voiceLayer: v.layer, voicePitch: v.pitch, voiceSpeed: v.speed, voiceSmooth: v.smooth });
   chatReadSpeaker.say(untag(text), '', { force: true });
 }
 let voiceTestFailed = false;
@@ -806,7 +852,7 @@ async function testVoice() {
     voiceTestSpeaker.stop();
     voiceTestFailed=false;
     const v=s.voice || {};
-    voiceTestSpeaker.configure({voiceOn:true,voiceLang:v.lang,voiceVol:v.vol,voiceGlitch:v.glitch,voiceLayer:v.layer,voicePitch:v.pitch,voiceSpeed:v.speed,voiceSmooth:v.smooth});
+    voiceTestSpeaker.configure({outputDeviceId:s.hearing.outputDeviceId,voiceOn:true,voiceLang:v.lang,voiceVol:v.vol,voiceGlitch:v.glitch,voiceLayer:v.layer,voicePitch:v.pitch,voiceSpeed:v.speed,voiceSmooth:v.smooth});
     voiceTestSpeaker.say(ru ? 'Привет! Это мой голос. Ну как тебе, а?' : 'Hi! This is my voice. So, what do you think?', 'joy', {force:true});
   } catch (err) {
     const why = String(err?.message || err);
@@ -862,11 +908,11 @@ function renderEars() {
   $('h-earsmodel').textContent = t.earsModel;
   if ($('home-ears-badge')) $('home-ears-badge').textContent = h.using ? h.using.toUpperCase() : 'GIGAAM V3';
   if (isCapriTheme()) {
-    const listenSel = choice(['off', 'chat', 'wake', 'live'].map((v) => [v, t.listen[v][0]]), h.listen || 'off', (value) => act('set', { key: 'listen', value }));
+    const listenSel = choice(['off', 'chat', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen || 'off', (value) => act('set', { key: 'listen', value }));
     listenSel.setAttribute('aria-label', t.ears);
     $('listen').replaceChildren(listenSel);
   } else {
-    $('listen').replaceChildren(...['off', 'chat', 'wake', 'live'].map((v) => radio({ on: h.listen === v, name: t.listen[v][0], note: t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
+    $('listen').replaceChildren(...['off', 'chat', 'wake', 'custom', 'live'].map((v) => radio({ on: h.listen === v, name: v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0], note: v === 'custom' ? (ru ? 'Свои слова-активаторы' : 'Your wake phrases') : t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
   }
   $('mic-test').textContent = t.test;
   const anyEars = Object.values(h.models).some(Boolean);
@@ -886,8 +932,10 @@ function renderEars() {
       onClick: () => {},
     }));
   }
+  renderAudioDevices();
   $('ears-tune').replaceChildren(
-    field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'live'].map((v) => [v, t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
+    field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
+    ...(h.listen === 'custom' ? [wakeWordsField(h.wakeWords || [], ru)] : []),
     gateSlider(h),
     // (v89) a quiet mic turned up, and Windows' echo cancellation on/off (off: a headset, better pickup)
     slider(s.lang === 'ru' ? ['Усиление микрофона', 'Тихий микрофон — прибавьте; хрипит или ловит шум — убавьте'] : ['Mic boost', 'A quiet mic: turn it up; distorted or noisy: turn it down'], h.boost ?? 100, 'micBoost', { min: 50, max: 400, step: 25 }),
@@ -902,6 +950,32 @@ function renderEars() {
 
 // (v83) her mic's threshold: a slider over a live level bar (the room's sound right now, her threshold as a line on it),
 // so you set the line where your voice is over it and the noise under it
+function wakeWordsField(saved, ru) {
+  let words = [...saved];
+  const tags = el('div', { className: 'wake-word-tags' });
+  const input = el('input', { id: 'wake-word-input', type: 'text', maxLength: 60, placeholder: ru ? 'Добавить слово…' : 'Add a phrase…' });
+  input.setAttribute('aria-label', ru ? 'Введите активатор и нажмите Enter' : 'Enter a wake phrase and press Enter');
+  const draw = () => tags.replaceChildren(...words.map(word => el('span', { className: 'wake-word-tag' },
+    el('span', { textContent: word }),
+    el('button', { type: 'button', textContent: '×', 'aria-label': `${ru ? 'Удалить' : 'Remove'} ${word}`, onclick: () => {
+      words = words.filter(w => w !== word); draw(); act('set', { key: 'wakeWords', value: words });
+    } }))));
+  input.addEventListener('keydown', async event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    const word = input.value.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!word || words.includes(word) || words.length >= 20) return;
+    words.push(word); input.value = ''; draw();
+    await act('set', { key: 'wakeWords', value: words });
+    document.querySelector('.wake-word-editor input')?.focus();
+  });
+  draw();
+  return el('div', { className: 'wake-words-field' },
+    el('label', { htmlFor: 'wake-word-input', textContent: ru ? 'Слова-активаторы' : 'Wake phrases' }),
+    el('p', { className: 'hint', textContent: ru ? 'Откликается, когда слышит одно из этих слов' : 'Responds when it hears one of these phrases' }),
+    el('div', { className: 'wake-word-editor', onclick: event => { if (!event.target.closest('button')) input.focus(); } }, tags, input));
+}
+
 function gateSlider(h) {
   const value = Number(h.gate) || 0;
   const out = el('output', { textContent: value ? `${value}%` : t.gateAuto });
@@ -964,12 +1038,32 @@ function stopMeter() {
   meter = null;
 }
 
-// the microphones Windows has (their names show once the mic was allowed)
+// One device inventory for the home selector and the settings block.
+let audioDevices = [];
+function renderAudioDevices() {
+  const ru = s.lang === 'ru', h = s.hearing;
+  const row = (label, kind, key, saved) => {
+    const devices = audioDevices.filter(d => d.kind === kind);
+    const options = [['', ru ? 'По умолчанию (Windows)' : 'System default'], ...devices.map((d,i) => [d.deviceId, d.label || `${label} ${i+1}`])];
+    if (saved && !devices.some(d => d.deviceId === saved)) options.push([saved, ru ? 'Выбранное устройство недоступно' : 'Selected device unavailable']);
+    const select = choice(options, saved || '', set(key));
+    select.id = key === 'micId' ? 'settings-mic' : 'settings-output';
+    const refresh = el('button', { className:'audio-device-refresh', type:'button', textContent:'↻', title:ru ? 'Обновить устройства' : 'Refresh devices', onclick:() => mics() });
+    refresh.setAttribute('aria-label', refresh.title);
+    return field(label, el('div', {className:'audio-device-choice'}, select, refresh));
+  };
+  $('audio-devices').replaceChildren(
+    el('h3', { textContent:ru ? 'Микрофон и устройства' : 'Microphone and devices' }),
+    row(ru ? 'Микрофон для распознавания голоса' : 'Speech recognition microphone', 'audioinput', 'micId', h.micId),
+    row(ru ? 'Устройство вывода голоса' : 'Voice output device', 'audiooutput', 'outputDeviceId', h.outputDeviceId));
+}
 async function mics() {
-  let list = [];
-  try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications'); } catch { /* none */ }
+  try { audioDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications'); }
+  catch { audioDevices = []; }
+  const list = audioDevices.filter(d => d.kind === 'audioinput');
   fill($('mic'), [['', `${t.mic}: ${t.micDefault}`], ...list.map((d, i) => [d.deviceId, `${t.mic}: ${d.label || `#${i + 1}`}`])], s.hearing.micId);
-  if ($('mic').value !== s.hearing.micId) $('mic').value = '';
+  renderAudioDevices();
+
 }
 
 // a few seconds of the mic picked, as a level bar
@@ -2578,6 +2672,9 @@ let settingsCategory = 'brain';
 let settingsCategoryTouched = false;
 let settingsSidebarOpen = true;
 let settingsLayout = 'vertical';
+let settingsSelectionToken = 0;
+let settingsSelectionAnimations = [];
+let settingsSelectionFadingOut = false;
 try {
   if (localStorage.getItem('mf-settings-layout') === 'horizontal') settingsLayout = 'horizontal';
 } catch { /* no storage */ }
@@ -2647,8 +2744,7 @@ function toggleSettingsLayout() {
     settingsLayout = 'vertical';
   }
   try { localStorage.setItem('mf-settings-layout', settingsLayout); } catch { /* no storage */ }
-  showSettingsSelection();
-  if (settingsLayout === 'vertical') scrollToSettingsSection();
+  showSettingsSelection().then(() => { if (settingsLayout === 'vertical') scrollToSettingsSection(); });
 }
 
 function scrollToSettingsSection() {
@@ -2658,10 +2754,34 @@ function scrollToSettingsSection() {
 
 function showSettingsSelection() {
   closeDropdown();
-  renderSettingsSections();
-  if (isExtensionsSettingsVisible()) renderExtensions();
-  document.querySelector('main').scrollTop = 0;
-  animateTab(document.querySelector('.settings-content'));
+  const content = document.querySelector('.settings-content');
+  const token = ++settingsSelectionToken;
+  settingsSelectionAnimations.forEach(animation => animation.cancel());
+  settingsSelectionAnimations = [];
+  const render = () => {
+    if (token !== settingsSelectionToken) return;
+    settingsSelectionFadingOut = false;
+    renderSettingsSections();
+    if (isExtensionsSettingsVisible()) renderExtensions();
+    document.querySelector('main').scrollTop = 0;
+    const entering = [...content.querySelectorAll(':scope > section:not([hidden])')];
+    if (!calm() && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      settingsSelectionAnimations = entering.map(section => section.animate(
+        [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' },
+      ));
+    }
+  };
+  const leaving = [...content.querySelectorAll(':scope > section:not([hidden])')];
+  if (!leaving.length || calm() || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    settingsSelectionFadingOut = false;
+    render();
+    return Promise.resolve();
+  }
+  settingsSelectionFadingOut = true;
+  settingsSelectionAnimations = leaving.map(section => section.animate(
+    [{ opacity: 1 }, { opacity: 0 }], { duration: 100, easing: 'ease-in' },
+  ));
+  return Promise.allSettled(settingsSelectionAnimations.map(animation => animation.finished)).then(render);
 }
 function wireVerticalSettingsKeyboard() {
   const nav = $('settings-sections');
@@ -2866,7 +2986,7 @@ function renderSettingsSections() {
     }, true);
   }
   const allowedCats = settingsCategory === 'all' ? null : new Set(SETTINGS_GROUP_CATS[settingsCategory] || []);
-  for (const section of document.querySelectorAll('[data-page="settings"] .settings-content > section')) {
+  if (!settingsSelectionFadingOut) for (const section of document.querySelectorAll('[data-page="settings"] .settings-content > section')) {
     if (section.dataset.cat === 'extras') {
       section.hidden = true;
     } else if (isHoriz) {
@@ -3624,6 +3744,7 @@ async function boot() {
   applyIcons(document);
   render();
   mics();
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => mics());
   onChatPage();
   // (v102) opening: drawn while still folded away, then shown, then it opens on screen (no flash, no half-played animation)
   const shown = () => {++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;glitch(); onChatPage(); };

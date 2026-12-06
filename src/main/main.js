@@ -586,7 +586,7 @@ function rearmOverlay() {
 function raiseOverlay() {
   for (const wait of [0, 400]) {
     setTimeout(() => {
-      if (!overlay || overlay.isDestroyed()) return;
+      if (!overlay || overlay.isDestroyed() || snip.active()) return;
       overlay.setAlwaysOnTop(true, 'screen-saver');
       overlay.moveTop();
     }, wait);
@@ -599,6 +599,7 @@ function raiseOverlay() {
 // it, never taking the focus. Not while a game is in front: she's put away then, and a window forced over a
 // fullscreen game can knock it out of fullscreen.
 function keepUp() {
+  if (snip.active()) return;
   if (farewelling) return;
   if (!overlay || overlay.isDestroyed()) return;
   if (config.load().screenHidden) return;
@@ -903,7 +904,7 @@ function mainframeState() {
       userName: cfg.userName || '',
     },
     hearing: {
-      listen: ['chat', 'wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
+      wakeWords: Array.isArray(cfg.wakeWords) ? cfg.wakeWords : [], listen: ['chat', 'wake', 'custom', 'live'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '', outputDeviceId: cfg.outputDeviceId || '',
       model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
@@ -917,10 +918,11 @@ function mainframeState() {
     },
     // (v59) her voice (Fish Audio): on or off, which language, the model, a voice per language, whether the key is in
     voice: {
-      sample: cfg.voiceSample ? { name: cfg.voiceSample.name, text: cfg.voiceSample.text || '', seconds: cfg.voiceSample.seconds } : null,
+      choice: cfg.fishVoiceChoice === 'custom' ? 'custom' : 'preset', backend: 'cloud',
+      sample: cfg.voiceSample ? { name:cfg.voiceSample.name, text:cfg.voiceSample.text || '', seconds:cfg.voiceSample.seconds } : null,
       on: Boolean(cfg.voiceOn), lang: ['auto', 'ru', 'en'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto',
       model: fishvoice.MODELS.includes(cfg.voiceModel) ? cfg.voiceModel : 's2.1-pro',
-      ru: cfg.voiceRu || '', en: cfg.voiceEn || '', hasKey: Boolean(setup.openKeys(cfg.voiceKeys || {}).fish),
+      ru: cfg.voiceRu || voiceEngine.DEFAULT_VOICE, en: cfg.voiceEn || voiceEngine.DEFAULT_VOICE, hasKey: Boolean(setup.openKeys(cfg.voiceKeys || {}).fish),
       err: lastVoiceError || (cfg.voiceKeys?.fish && !setup.openKeys(cfg.voiceKeys || {}).fish ? 'nokey' : ''),
       smooth: cfg.voiceSmooth !== false, vol: Number.isInteger(cfg.voiceVol) ? cfg.voiceVol : 85, sfx: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol : Math.round((Number(cfg.volume) || 0.7) * 100), glitch: Number.isInteger(cfg.voiceGlitch) ? cfg.voiceGlitch : 25,
       layer: Number.isInteger(cfg.voiceLayer) ? cfg.voiceLayer : 30,
@@ -1028,15 +1030,15 @@ async function mainframeAct(name, arg) {
         source = picked.filePaths[0];
       }
       const sample = await voiceSamples.importSample(source, pcm => ears.hear(resolveLang(config.load().lang), pcm));
-      updateConfig({ voiceSample: sample }); return null;
+      updateConfig({voiceSample:sample,fishVoiceChoice:'custom'}); return null;
     }
     case 'voiceSampleText': {
       if (typeof arg !== 'string' || arg.length > 3000) throw Error('Текст образца — до 3000 символов.');
       const sample = config.load().voiceSample;
-      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() } });
+      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() }, fishVoiceChoice:'custom' });
       return null;
     }
-    case 'voiceSampleClear': return updateConfig({ voiceSample: null });
+    case 'voiceSampleClear': return updateConfig({voiceSample:null,fishVoiceChoice:'preset'});
     case 'voiceTest': return sendCommand('voiceTest');
     case 'fishPage': return shell.openExternal('https://fish.audio/');
     // the AI tab: a service with its key (or address), tried before it's kept; where to get a key; a key forgotten
@@ -1287,8 +1289,10 @@ async function mainframeAct(name, arg) {
 }
 
 function updateConfig(patch) {
+  if ('wakeWords' in patch) patch = { ...patch, wakeWords: [...new Set((Array.isArray(patch.wakeWords) ? patch.wakeWords : []).filter(w => typeof w === 'string').map(w => w.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))].slice(0, 20).map(w => w.slice(0, 60)) };
   if (patch.snipEnabled === false) snip.close();
   if ('earsClean' in patch) patch = { ...patch, micEcho: patch.earsClean !== false };
+  if ('voiceBackend' in patch) patch = { ...patch, voiceBackend: 'cloud' };
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
   config.save(patch);
   if ('memories' in patch) readMemory();
@@ -3216,7 +3220,7 @@ function registerIpc() {
   ipcMain.on('ears:cancel', () => downloads.cancel());
   // (v83) her mic came on: her ears (and, in a live talk, her brain) are loaded now, not when you've finished your
   // first sentence. While she listens all the time they stay loaded.
-  ears.keepWhile(() => ['wake', 'live'].includes(config.load().listen));
+  ears.keepWhile(() => ['wake', 'custom', 'live'].includes(config.load().listen));
   ipcMain.on('ears:warm', () => {
     ears.warm().catch(() => {});
     const cfg = config.load();

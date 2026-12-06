@@ -32,7 +32,6 @@ test('MessagePack preserves integer settings, Unicode and binary reference audio
   assert.equal(request.body.includes(Buffer.from('reference_id')), false);
   assert.throws(() => fish.encodeRequest({}, '', { audio: Buffer.from([1]), text: '' }), /Нужны запись/);
 });
-
 test('audio sample is normalized locally and the source file is preserved', async () => {
   const file = path.join(root, 'source.wav'), rate = 16000, count = rate * 4;
   const wav = Buffer.alloc(44 + count * 2);
@@ -51,13 +50,13 @@ test('audio sample is normalized locally and the source file is preserved', asyn
   assert.throws(() => samples.validate(path.join(root, 'file.exe')), /Выберите/);
 });
 
-test('voice routing uses Fish even when old settings still say local', async () => {
+test('cloud voice routing uses Fish with the selected voice', async () => {
   const engine = require('../src/main/voice-engine');
   const previous = fish.speak;
   let received;
   fish.speak = async args => { received = args; return Buffer.from('fish'); };
   try {
-    const result = await engine.speak({ cfg: { voiceBackend: 'local', voiceSample: false, voiceModel: 's2.1-pro', voiceRu: 'voice-id' }, key: 'fish-key', text: 'Привет', lang: 'ru' });
-    assert.equal(result.toString(), 'fish'); assert.equal(received.voice, 'voice-id'); assert.equal(received.key, 'fish-key');
+    const result = await engine.speak({ cfg: { voiceBackend: 'cloud', voiceSample: {path:'must-not-be-read.mp3',text:'private sample'}, voiceModel: 's2.1-pro', voiceRu: 'voice-id' }, key: 'fish-key', text: 'Привет', lang: 'ru' });
+    assert.equal(result.toString(), 'fish'); assert.equal(received.voice, 'voice-id'); assert.equal(received.key, 'fish-key'); assert.equal(received.reference, undefined);
   } finally { fish.speak = previous; }
 });

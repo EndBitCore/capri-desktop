@@ -13,11 +13,13 @@ app.whenReady().then(async () => {
   const display = screen.getPrimaryDisplay();
   let action = '', size, chatted;
   let enabled = false;
+  let captures = 0;
   snip.init({
     enabled: () => enabled,
     displayAt: () => display,
     windows: () => [{ x: 40, y: 60, w: 220, h: 150 }],
     capture: async () => {
+      captures++;
       const { width, height } = display.bounds;
       return nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 38), { width, height });
     },
@@ -31,6 +33,9 @@ app.whenReady().then(async () => {
   await snip.open(display.bounds);
   const win = BrowserWindow.getAllWindows()[0];
   assert.ok(win?.isVisible());
+  assert.equal(captures, 0, 'opening the live overlay must not wait for screen capture');
+  assert.deepEqual(win.getBounds(), display.bounds);
+  assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.body).backgroundColor"), 'rgba(0, 0, 0, 0)');
   await win.webContents.executeJavaScript(`(() => {
     const el = document.getElementById('snip-overlay');
     el.setPointerCapture = () => {}; el.releasePointerCapture = () => {};
@@ -90,7 +95,7 @@ app.whenReady().then(async () => {
   assert.equal(size.width, 220);
   assert.equal(size.height, 150);
   await win.webContents.executeJavaScript("document.getElementById('ai-to-chat').click()");
-  await new Promise(resolve => setTimeout(resolve, 100));
+  await new Promise(resolve => setTimeout(resolve, 350));
   assert.equal(chatted.width, 220);
   await snip.open(display.bounds);
   const full = BrowserWindow.getAllWindows()[0];
@@ -99,5 +104,11 @@ app.whenReady().then(async () => {
   assert.equal(size.width, display.workArea.width);
   assert.equal(size.height, display.workArea.height);
   console.log('Snip passed: crop, analysis, text copy, move, resize, animation, window, full screen and chat.');
-  full.close(); app.quit();
+  full.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(full.isDestroyed(), false, 'closing must allow the fade to play');
+  assert.equal(await full.webContents.executeJavaScript("document.getElementById('snip-overlay').classList.contains('is-leaving')"), true);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(full.isDestroyed(), true, 'Escape must close the overlay');
+  app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

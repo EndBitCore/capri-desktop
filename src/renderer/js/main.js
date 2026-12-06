@@ -61,7 +61,6 @@ const setup = require('./setup');
 const fishvoice = require('./fishvoice'); // (v59) her voice: Fish Audio
 const voiceEngine = require('./voice-engine');
 const voiceSamples = require('./voice-sample');
-const localvoice = require('./localvoice');
 let lastVoiceError = ''; // (v59) why her voice failed last (shown in her Mainframe), '' once it works
 const apps = require('./apps');
 const system = require('./system');
@@ -603,7 +602,7 @@ function mainframeState() {
     },
     // (v59) her voice (Fish Audio): on or off, which language, the model, a voice per language, whether the key is in
     voice: {
-      backend: cfg.voiceBackend || 'fish', local: localvoice.status(),
+      backend: 'fish', choice: cfg.fishVoiceChoice || 'preset',
       sample: cfg.voiceSample ? { name: cfg.voiceSample.name, text: cfg.voiceSample.text || '', seconds: cfg.voiceSample.seconds } : null,
       on: Boolean(cfg.voiceOn), lang: ['auto', 'ru', 'en'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto',
       model: fishvoice.MODELS.includes(cfg.voiceModel) ? cfg.voiceModel : 's2.1-pro',
@@ -691,20 +690,15 @@ async function mainframeAct(name, arg) {
         source = picked.filePaths[0];
       }
       const sample = await voiceSamples.importSample(source, pcm => ears.hear(resolveLang(config.load().lang), pcm));
-      updateConfig({ voiceSample: sample }); return null;
+      updateConfig({ voiceSample: sample, fishVoiceChoice: 'custom' }); return null;
     }
     case 'voiceSampleText': {
       if (typeof arg !== 'string' || arg.length > 3000) throw Error('Текст образца — до 3000 символов.');
       const sample = config.load().voiceSample;
-      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() } });
+      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() }, fishVoiceChoice: 'custom' });
       return null;
     }
-    case 'voiceSampleClear': return updateConfig({ voiceSample: null });
-    case 'voiceLocalInstall': {
-      const progress = setInterval(() => mainframe.changed(), 2000);
-      try { await localvoice.install(); return null; }
-      finally { clearInterval(progress); mainframe.changed(); }
-    }
+    case 'voiceSampleClear': return updateConfig({ voiceSample: null, fishVoiceChoice: 'preset' });
     case 'voiceTest': return sendCommand('voiceTest');
     case 'fishPage': return shell.openExternal('https://fish.audio/');
     // the AI tab: a service with its key (or address), tried before it's kept; where to get a key; a key forgotten
@@ -821,7 +815,7 @@ async function mainframeAct(name, arg) {
         liveMode: 'bool', answerCheck: 'bool', winErrors: 'bool', // (v82) answers in pieces, the second check, Windows' errors
         commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
         listen: ['off', 'chat', 'wake', 'live'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', hearPc: 'bool', micId: 'id',
-        voiceOn: 'bool', voiceBackend: ['fish', 'local'], voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
+        voiceOn: 'bool', voiceBackend: ['cloud'], fishVoiceChoice: ['preset','custom'], voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
         voiceVol: 'loud', voiceGlitch: 'pct', voiceLayer: 'pct', // (v60) her voice's volume, lags and layer, 0…100
         voicePitch: [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8], // (v61) semitones
         voiceSpeed: Array.from({ length: 31 }, (_, i) => 50 + i * 5), // (v61) 50…200 %
@@ -2857,8 +2851,6 @@ async function migrateStorageOnce() {
     apps.stopPowershell();
     windowWatch?.stop();
     brain.stop();
-    localvoice.stop();
-    localvoice.cancelInstall();
     ears.unload();
   });
   app.on('window-all-closed', (e) => e.preventDefault());

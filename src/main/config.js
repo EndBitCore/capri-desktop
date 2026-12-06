@@ -57,17 +57,21 @@ const DEFAULTS = {
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled
-  voiceSample: null,   // normalized local reference recording and its transcript
+  voiceSample: null,   // Fish Audio reference clip and transcript (uploaded when generating speech)
   seeScreen: 'asked', // her eyes: when you write or talk to her she sees your screen ('off', 'asked': when you point at it, 'always')
   visionModel: '',  // empty: automatic; otherwise the exact local model selected for images
-  listen: 'off',     // her ears (hear.js): 'off', 'chat' (the mic button of her chat), 'wake' (always, "Hey Capri") or 'live' (v82: a conversation out loud, no name needed)
+  listen: 'wake',     // her ears (hear.js): 'off', 'chat' (the mic button of her chat), 'wake' (always, "Hey Capri") or 'live' (v82: a conversation out loud, no name needed)
+  wakeWords: [], // custom wake names/phrases, used when listen === 'custom'
   liveMode: true,    // (v82) her answer comes to her chat and her voice in pieces, as it's written (v83: always, not a setting)
   answerCheck: true, // (v82) a second pass reads over her answer (v83: only an answer after her tools ran; plain talk goes live)
   talkCheck: false,  // optional extra model call; ordinary conversation streams immediately
+  voiceBackend: 'cloud',
+  fishVoiceChoice: 'preset',
   voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
   winErrors: true,   // (v82) she reacts to Windows' own reports of trouble: a crash, a hang, a blue screen (winerrors.js)
   commentary: 'off', // (v82) she watches the screen and comments: 'off', 'games' (while you play) or 'always'
   commentEvery: 45,  // …a look every this many seconds (20, 45, 90 or 180), only when the screen changed
+  outputDeviceId: '', // empty follows the system output
   micId: '',         // the microphone (empty: Windows' default)
   earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
   earsPause: 0.7,    // seconds of quiet that end a sentence (v83: 0.7, was 0.9 — she answers sooner)
@@ -137,6 +141,8 @@ function load(fresh = false) {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
     cache = { ...DEFAULTS, ...raw };
+    cache = { ...cache, voiceBackend: 'cloud', fishVoiceChoice: raw.voiceSample ? 'custom' : (raw.fishVoiceChoice || 'preset') };
+    delete cache.localVoiceChoice; delete cache.localVoiceSample; delete cache.voiceModesV2;
     if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}
     const bindings = readBindings(cache);
     const old = legacyBindings(cache);
@@ -178,7 +184,14 @@ function save(patch) {
     const { shortcuts, quickBinds, ...general } = cache;
     const temporary = `${file()}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify(separated ? general : cache, null, 2));
-    fs.renameSync(temporary, file());
+    for (let attempt = 0; ; attempt++) {
+      try { fs.renameSync(temporary, file()); break; }
+      catch (error) {
+        // Windows scanners can briefly hold the destination after an atomic save.
+        if (process.platform !== 'win32' || !['EPERM','EBUSY'].includes(error.code) || attempt >= 5) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (attempt + 1));
+      }
+    }
   } catch (err) {
     console.error('[capri] could not save config:', err.message);
     cache = previous;

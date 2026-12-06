@@ -56,8 +56,8 @@ const GRAB = {
   face: { x: 830, y: 330, size: 430 }, // the middle of her face, and about how wide it is
   eyes: [{ x: 719.5, y: 382.5 }, { x: 935, y: 297.5 }],
   tilt: -0.38, // her head's tilt (radians), for her lids
-  socket: 48, iris: 34, pupil: 13.5, // the ink inside her green rings, her blue iris, her white pupil
-  irisColor: '#026ffe', pupilColor: '#fdfdfb', inkColor: '#010207', // the picture's own colours
+  socket: 48, eyeCore: 34, pupil: 13.5, // the ink inside her green rings, her blue eye core, her white pupil
+  eyeCoreColor: '#026ffe', pupilColor: '#fdfdfb', inkColor: '#010207', // the picture's own colours
   tag: { x: 1110, y: 175 }, // where "hi" pops, by her face
   // the black lock over her eye on the right ends flat, cut by the top of the frame it comes
   // from: drawn on to its point (grabbed), the top of her head
@@ -157,7 +157,7 @@ const onTwos = (ms) => Math.floor(ms / (FRAME_MS * 2)) * FRAME_MS * 2;
 
 // Her mask, what she is at heart in the show once the mane and the body are gone: a green
 // slab of a face with a hooked spike rising from it, two eyes (ink almonds, green ring, blue
-// iris, white pupil turned toward `look`), and a white fang under it, all over a violet copy.
+// blue eye core, white pupil turned toward `look`), and a white fang under it, all over a violet copy.
 // Drawn around (x, y) = the middle of the face, k = scale (1: about 95 px wide).
 //   eyes   how open each eye is, [left, right]; under 0.15 it's shut (a thick sleepy curve)
 //   spike  draw the hooked spike above it
@@ -299,7 +299,7 @@ export function drawMaskEyes(ctx, x, y, k, { shut = [0, 0], look = null } = {}) 
   ctx.restore();
 }
 
-// One of her eyes: green ring, blue iris, white pupil turned toward `look`, over an ink disk
+// One of her eyes: green ring, blue eye core, white pupil turned toward `look`, over an ink disk
 // with its violet copy. `open` squashes it shut. (The eyes all over a window she possesses.)
 export function drawEye(ctx, x, y, R, open, look = null) {
   let px = 0, py = 0;
@@ -518,7 +518,7 @@ export class FxLayer {
   }
 
   // Her face while she hangs (thinking for a long while): the green mask covered by her black face, two wide white
-  // eyes with blue irises staring, trembling a little. at(): { face, l, r, s } in screen pixels. Handle: end().
+  // eyes with blue centers staring, trembling a little. at(): { face, l, r, s } in screen pixels. Handle: end().
   stare(at) {
     const item = this.add({ type: 'stare', life: 10 * 60e3, at, endAt: 0 });
     return { end: () => { item.endAt ||= performance.now(); } };
@@ -1071,7 +1071,7 @@ export class FxLayer {
     ctx.restore();
   }
 
-  // One of her eyes on the close-up, over the picture's own: the iris and pupil turned `look`,
+  // One of her eyes on the close-up, over the picture's own: the blue center and pupil turned `look`,
   // or her lid half down (0.5) or shut (0): ink, with a green line for its edge.
   grabEye(e, look, open) {
     const { ctx } = this;
@@ -1085,7 +1085,7 @@ export class FxLayer {
     disk(e.x, e.y, GRAB.socket, GRAB.inkColor);
     ctx.clip();
     if (open > 0) {
-      disk(e.x + look.x, e.y + look.y, GRAB.iris, GRAB.irisColor);
+      disk(e.x + look.x, e.y + look.y, GRAB.eyeCore, GRAB.eyeCoreColor);
       disk(e.x + look.x * 1.15, e.y + look.y * 1.15, GRAB.pupil + 1.6, GRAB.inkColor);
       disk(e.x + look.x * 1.15, e.y + look.y * 1.15, GRAB.pupil, GRAB.pupilColor);
     }
@@ -1937,7 +1937,7 @@ export class FxLayer {
         ctx.ellipse(0, 0, 19.5 * s, 12 * s, 0, 0, Math.PI * 2);
         ctx.fillStyle = COLORS.ink;
         ctx.fill();
-        // two wide white eyes, black rims, blue irises looking a little up, a white glint
+        // two wide white eyes, black rims, blue centers looking a little up, a white glint
         for (const side of [-1, 1]) {
           const ex = side * 8.6 * s, ey = 0.3 * s;
           ctx.beginPath();

@@ -139,3 +139,13 @@ test('send button remains a stop control while the voice finishes after generati
   panel.setSpeaking('voice', false);
   assert.equal(panel.chatSend.dataset.stop, '0');
 });
+
+test('voice output changes reach the existing audio context and can return to system default', () => {
+  const outputs = [];
+  const speaker = new Speaker({ host: {}, onError() {} });
+  speaker.ctx = { setSinkId(id) { outputs.push(id); return Promise.resolve(); } };
+  speaker.configure({ voiceOn:true, outputDeviceId:'speakers-2' });
+  speaker.configure({ voiceOn:true, outputDeviceId:'speakers-2' });
+  speaker.configure({ voiceOn:true, outputDeviceId:'' });
+  assert.deepEqual(outputs, ['speakers-2', '']);
+});

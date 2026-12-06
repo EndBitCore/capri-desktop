@@ -400,8 +400,7 @@ function enhanceRange(input) {
   const box=document.createElement('div');box.className='native-range';
   input.replaceWith(box);
   const value=document.createElement('output');value.className='native-range-value';value.setAttribute('aria-hidden','true');
-  const step=direction=>{const button=document.createElement('button');button.type='button';button.className='native-range-step';button.textContent=direction<0?'◁':'▷';button.setAttribute('aria-label',(direction<0?'Уменьшить: ':'Увеличить: ')+label);button.onclick=event=>{event.preventDefault();if(input.disabled)return;direction<0?input.stepDown():input.stepUp();input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};return button;};
-  box.append(step(-1),input,value,step(1));
+  box.append(input,value);
   const level = box.parentElement.querySelector(':scope > #gate-level');
   if (level) {
     const overlay = document.createElement('div');

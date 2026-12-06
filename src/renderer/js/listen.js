@@ -179,11 +179,15 @@ export class Listen {
     this.setPc(false); // ("Hear my PC" is gone: it only ever caught other people's voices from calls)
     // (v82) 'live': a conversation out loud, like a call — she listens all the time, no name needed, answers aloud
     // as her answer is written, and you can talk over her to cut in
-    const mode = ['wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off';
+    this.wakeWords = cfg.listen === 'custom' ? (Array.isArray(cfg.wakeWords) ? cfg.wakeWords : []) : null;
+    const mode = cfg.listen === 'custom' ? 'wake' : ['wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off';
     // Listening mode and spoken replies are independent; voiceOn is authoritative.
+    const wakeSignature = JSON.stringify(this.wakeWords);
     const changed = mode !== this.mode;
+    const namesChanged = wakeSignature !== this.wakeSignature;
+    this.wakeSignature = wakeSignature;
     this.mode = mode;
-    if (changed) { this.wakeChat = false; this.wakePending = false; }
+    if (changed || namesChanged) { this.wakeChat = false; this.wakePending = false; }
     // at launch she only starts listening if her ears are already in: a download is offered when you pick it
     const asked = this.configured;
     this.configured = true;
@@ -389,7 +393,7 @@ export class Listen {
   async heard(text) {
     if (this.dictating) return this.wrote(text);
     if (this.echoOf(text)) return;
-    if (stopRequest(text)) {
+    if (stopRequest(wakeRest(text, this.wakeWords) ?? text)) {
       if (this.chat.pendingAsk) this.chat.answerAsk(false);
       this.stopTalking();
       this.chat.stop();
@@ -400,7 +404,7 @@ export class Listen {
       if (YES.test(said)) return this.chat.answerAsk(true);
       if (NO.test(said)) return this.chat.answerAsk(false);
     }
-    const rest = wakeRest(text);
+    const rest = wakeRest(text, this.wakeWords);
     if (this.mode === 'wake' && !this.wakeChat) {
       if (rest === null && !this.wakePending) return;
       if (rest === '') {
@@ -475,7 +479,7 @@ export class Listen {
       // up to the last finished sentence (its mark, then a space) in what's come in so far
       const rest = all.slice(at);
       let cut = -1;
-      for (const m of rest.matchAll(/[.!?…]+["»”)]*\s/g)) cut = m.index + m[0].length;
+      for (const m of rest.matchAll(/[.!?…]+["»”)]*(?:\s|$)/g)) cut = m.index + m[0].length;
       // (v61) the very start of her answer and its first sentence is a long one: from its first comma, so she
       // starts talking sooner
       if (cut < 0 && at === 0) {

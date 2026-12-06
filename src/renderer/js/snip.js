@@ -42,7 +42,6 @@ function draw(next) {
   frame.classList.toggle('hud-below', y < 36);
   frame.style.left = `${rect.x}px`; frame.style.top = `${rect.y}px`;
   frame.style.width = `${rect.w}px`; frame.style.height = `${rect.h}px`;
-  frame.style.setProperty('--scan-height', `${Math.max(0, rect.h - 7)}px`);
   $('snip-hud-size').textContent = `${Math.round(rect.w)} × ${Math.round(rect.h)} · X:${Math.round(rect.x)} Y:${Math.round(rect.y)}`;
   overlay.classList.add('has-selection');
 }
@@ -63,7 +62,7 @@ function reset() {
   rect = drag = null; lastText = '';
   frame.hidden = panel.hidden = output.hidden = true;
   windowHover.hidden = true; hoveredWindow = null;
-  frame.classList.remove('is-locked', 'is-ai-scanning');
+  frame.classList.remove('is-locked', 'is-analyzing');
   panel.classList.remove('is-visible');
   overlay.classList.remove('has-selection', 'is-locked', 'is-dragging', 'is-resizing');
   tone(420, 0.05);
@@ -92,7 +91,7 @@ function hoverWindow(p) {
 async function analyze(action = 'explain', question = '') {
   if (!rect) return;
   const id = ++request;
-  frame.classList.add('is-ai-scanning');
+  frame.classList.add('is-analyzing');
   $('ai-panel').dataset.state = 'thinking';
   lead.textContent = action === 'search' ? 'Ищу в интернете…' : action === 'translate' ? 'Перевожу текст…' : 'Анализирую область…';
   $('ai-sources').hidden = true;
@@ -103,7 +102,7 @@ async function analyze(action = 'explain', question = '') {
   try { result = await host.analyze({ rect: { ...rect }, action, question }); }
   catch (error) { result = { ok: false, error: error.message }; }
   if (id !== request) return;
-  frame.classList.remove('is-ai-scanning');
+  frame.classList.remove('is-analyzing');
   progress.hidden = true; output.hidden = false;
   $('ai-panel').dataset.state = result.ok ? 'done' : 'error';
   lead.textContent = result.ok ? 'Готово. Что дальше?' : 'Не удалось разобрать область.';
@@ -135,15 +134,24 @@ function lock() {
   analyze();
 }
 
-host.onInit(({ image, motion, volume: savedVolume, windows: availableWindows, workArea: area }) => {
-  desktop.style.backgroundImage = `url("${image}")`;
+host.onInit(({ motion, volume: savedVolume, windows: availableWindows, workArea: area }) => {
   windows = Array.isArray(availableWindows) ? availableWindows : [];
   workArea = area || null;
   volume = Math.max(0, Math.min(1, Number(savedVolume) || 0));
   document.documentElement.dataset.motion = motion === 'reduced' ? 'reduced' : 'full';
-  overlay.classList.add('is-active', 'is-scanning-entry');
-  setTimeout(() => overlay.classList.remove('is-scanning-entry'), 400);
+});
+
+host.onReveal(() => {
+  overlay.classList.add('is-active', 'is-entering');
+  setTimeout(() => overlay.classList.remove('is-entering'), 760);
   tone(620, 0.08, 'sawtooth', 0.03);
+});
+
+host.onLeaving(() => {
+  request++;
+  drag = null;
+  overlay.classList.remove('is-entering');
+  overlay.classList.add('is-leaving');
 });
 
 overlay.addEventListener('pointerdown', event => {
@@ -164,7 +172,7 @@ overlay.addEventListener('pointerdown', event => {
   request++; lastText = '';
   host.cancelAnalysis();
   panel.classList.remove('is-visible'); panel.hidden = true;
-  frame.classList.remove('is-locked', 'is-ai-scanning'); overlay.classList.remove('is-locked');
+  frame.classList.remove('is-locked', 'is-analyzing'); overlay.classList.remove('is-locked');
   overlay.classList.add(drag.type === 'resize' ? 'is-resizing' : 'is-dragging');
   overlay.setPointerCapture(event.pointerId);
 });

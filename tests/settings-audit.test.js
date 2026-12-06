@@ -40,11 +40,12 @@ test('every literal settings control and slider has a backend contract', () => {
 test('all settings accepted by the UI backend survive saving and a fresh load', () => {
   for (const [key, rule] of Object.entries(settingRules())) {
     const candidates = Array.isArray(rule) ? rule : rule === 'bool' ? [false, true]
+      : rule === 'wakeWords' ? [[], ['астра', 'эй помощник']]
       : ['pct', 'loud'].includes(rule) ? [0, 100] : ['', 'A saved setting'];
     for (const value of candidates) {
       assert.ok(acceptsSetting(key, value), `${key}=${value}`);
       config.save({ [key]: value });
-      assert.equal(config.load(true)[key], value, `Saved ${key} was overridden at restart`);
+      assert.deepEqual(config.load(true)[key], value, `Saved ${key} was overridden at restart`);
     }
   }
   assert.equal(acceptsSetting('micBoost', 400), true);

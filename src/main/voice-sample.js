@@ -40,7 +40,8 @@ async function importSample(source, transcribe) {
 }
 function checkedPath(sample) {
   if (!sample?.path) throw Error('Сначала загрузите образец голоса.');
-  const file = fs.realpathSync(sample.path), base = fs.realpathSync(root());
+  const file = fs.realpathSync(sample.path);
+  const base = fs.realpathSync(root());
   if (!file.toLowerCase().startsWith((base + path.sep).toLowerCase()) || path.extname(file).toLowerCase() !== '.wav') throw Error('Недопустимый образец голоса.');
   return file;
 }

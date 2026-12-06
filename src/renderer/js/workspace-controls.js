@@ -84,7 +84,7 @@ export function installWorkspaceGestures(stepPage) {
     }, { passive: false });
   }
   // Resolve arrows again after each save: their rows are rebuilt from the saved state.
-  const arrows = '.native-range-step,.cp-arr,.tabs .key';
+  const arrows = '.cp-arr,.tabs .key';
   const frame = document.querySelector('.frame');
   let delay = 0, repeat = 0, pointer = null;
   const stop = () => {

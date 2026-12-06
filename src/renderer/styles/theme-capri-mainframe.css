@@ -974,7 +974,7 @@ html[data-theme="capri"] .capri-home-deck [aria-pressed="true"] {
 /* --------------------------------------------------------------------------
    4. Frameless Capri Controls (Buttons, Inputs, Switches, Steppers, Sliders)
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] body.native-settings main button:where(:not(.capri-home-cta-chat):not(.capri-home-quick-row button):not(.settings-nav-btn):not(.settings-h-tab):not(.settings-h-sub):not(.persona-subtab):not(.mood-btn):not(.cp-arr):not(.native-range-step):not(.close):not(.topic-rename):not(.foot__btn):not(.msg-actions button):not(.effort-stops button):not(.chat-topic > button:first-child):not(.selected)),
+html[data-theme="capri"] body.native-settings main button:where(:not(.capri-home-cta-chat):not(.capri-home-quick-row button):not(.settings-nav-btn):not(.settings-h-tab):not(.settings-h-sub):not(.persona-subtab):not(.mood-btn):not(.cp-arr):not(.close):not(.topic-rename):not(.foot__btn):not(.msg-actions button):not(.effort-stops button):not(.chat-topic > button:first-child):not(.selected)),
 html[data-theme="capri"] body.native-settings .api-modal button:where(:not(#api-modal-close)),
 html[data-theme="capri"] body.native-settings .cp-search-modal button {
   min-height: 36px;
@@ -995,7 +995,7 @@ html[data-theme="capri"] body.native-settings .cp-search-modal button {
   transition: background-color 150ms var(--ease-snap), color 150ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] body.native-settings main button:where(:not(.capri-home-cta-chat):not(.capri-home-quick-row button):not(.settings-nav-btn):not(.settings-h-tab):not(.settings-h-sub):not(.persona-subtab):not(.mood-btn):not(.cp-arr):not(.native-range-step):not(.close):not(.topic-rename):not(.foot__btn):not(.msg-actions button):not(.effort-stops button):not(.chat-topic > button:first-child):not(.selected)):hover:not(:disabled),
+html[data-theme="capri"] body.native-settings main button:where(:not(.capri-home-cta-chat):not(.capri-home-quick-row button):not(.settings-nav-btn):not(.settings-h-tab):not(.settings-h-sub):not(.persona-subtab):not(.mood-btn):not(.cp-arr):not(.close):not(.topic-rename):not(.foot__btn):not(.msg-actions button):not(.effort-stops button):not(.chat-topic > button:first-child):not(.selected)):hover:not(:disabled),
 html[data-theme="capri"] body.native-settings .api-modal button:where(:not(#api-modal-close)):hover:not(:disabled) {
   background: #31234D !important;
   color: #fff !important;
@@ -1403,7 +1403,7 @@ html[data-theme="capri"] body.native-settings .cp-pips i.on {
 html[data-theme="capri"] body.native-settings .native-range {
   position: relative;
   display: grid !important;
-  grid-template-columns: 32px minmax(50px, 1fr) 54px 32px !important;
+  grid-template-columns: minmax(50px, 1fr) 64px !important;
   gap: 0 !important;
   align-items: center;
   height: 38px !important;
@@ -1416,34 +1416,23 @@ html[data-theme="capri"] body.native-settings .native-range {
   overflow: hidden;
 }
 
-html[data-theme="capri"] body.native-settings .native-range .native-range-step {
-  width: 32px !important;
-  height: 38px !important;
-  background: transparent !important;
-  border: 0 !important;
-  color: var(--c-pink-hot) !important;
-  font-size: 13px !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-}
-
-html[data-theme="capri"] body.native-settings .native-range .native-range-step:hover {
-  background: var(--c-green) !important;
-  color: var(--c-void) !important;
-}
-
 html[data-theme="capri"] body.native-settings .native-range .native-range-value {
+  box-sizing: border-box;
+  padding-right: 10px !important;
   background: transparent !important;
   border: 0 !important;
   color: var(--c-paper) !important;
   font-family: var(--font-mono) !important;
   font-size: 13.5px !important;
   font-weight: 700 !important;
+  text-align: right !important;
   text-shadow: none !important;
   box-shadow: none !important;
 }
 
 html[data-theme="capri"] body.native-settings main input[type="range"] {
+  position: relative;
+  z-index: 1;
   height: 38px !important;
 }
 
@@ -1463,6 +1452,22 @@ html[data-theme="capri"] body.native-settings main input[type="range"]::-webkit-
   background: var(--c-green) !important;
   box-shadow: none !important;
   filter: none !important;
+}
+
+html[data-theme="capri"] body.native-settings main input[type="range"]:focus,
+html[data-theme="capri"] body.native-settings main input[type="range"]:focus-visible {
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="capri"] body.native-settings main .voice-key-save:hover:not(:disabled) {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] body.native-settings main .voice-key-forget:hover:not(:disabled) {
+  background: var(--c-pink) !important;
+  color: #fff !important;
 }
 
 /* Live microphone level continues beyond the threshold without a permanent fill. */

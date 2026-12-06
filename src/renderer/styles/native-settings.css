@@ -429,7 +429,7 @@
 /* Range sliders */
 .native-settings .native-range {
   display: grid;
-  grid-template-columns: 28px minmax(50px, 1fr) 58px 28px;
+  grid-template-columns: minmax(50px, 1fr) 64px;
   gap: 6px;
   align-items: center;
   min-height: 36px;
@@ -437,19 +437,6 @@
   padding: 0 3px;
   background: #14131dc4;
   transition: border-color .15s ease;
-}
-
-.native-settings .native-range .native-range-step {
-  width: 26px;
-  min-width: 0;
-  height: 34px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  clip-path: none !important;
-  background: transparent;
-  color: #69d5df;
-  font-size: 15px;
 }
 
 .native-settings .native-range .native-range-value {
@@ -466,13 +453,13 @@
   font: 600 13px var(--cp-font);
   box-shadow: none;
   text-shadow: none;
-  grid-column: 3 !important;
+  grid-column: 2 !important;
   grid-row: 1 !important;
   white-space: nowrap;
 }
 
 .native-settings .native-range input {
-  grid-column: 2 !important;
+  grid-column: 1 !important;
   grid-row: 1 !important;
 }
 
@@ -1748,12 +1735,12 @@
   }
 
   .native-settings .native-range {
-    grid-template-columns: 22px minmax(30px, 1fr) 46px 22px;
+    grid-template-columns: minmax(30px, 1fr) 56px;
     gap: 3px;
   }
 
   .native-settings .native-range .native-range-value {
-    font-size: 11.5px;
+    font-size: 12px;
   }
 }
 
@@ -1761,4 +1748,58 @@ html[data-motion=reduced] .native-settings main *,
 html[data-motion=reduced] .native-settings .seg::after {
   transition: none !important;
   animation: none !important;
+}
+/* One shared input surface with removable inline tokens. */
+.native-settings .wake-words-field { display:grid; gap:5px; margin:10px 0 16px; }
+.native-settings .wake-words-field > label { font-weight:600; color:var(--c-paper, #f8eef3); }
+.native-settings .wake-words-field > .hint { margin:0 0 3px; color:var(--c-muted, #a48fa2); }
+.native-settings .wake-word-editor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:46px; padding:6px; background:var(--c-slab, #211724); border:0; border-left:3px solid var(--c-pink, #f51657); border-radius:0; clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%); cursor:text; }
+.native-settings .wake-word-editor:focus-within { background:var(--c-slab-hi, #302333); }
+.native-settings .wake-word-tags { display:contents; }
+.native-settings .wake-word-tag { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:3px 8px; background:var(--c-slab-hi, #302333); border:0; border-radius:0; clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%); color:var(--c-paper, #f8eef3); overflow-wrap:anywhere; max-width:100%; font:600 14px/1.4 'Segoe UI',sans-serif; }
+html[data-theme] body.native-settings main .wake-word-tag button { display:grid; place-items:center; width:20px!important; min-width:20px!important; height:24px!important; min-height:24px!important; max-height:24px!important; padding:0!important; margin:0!important; background:transparent!important; border:0!important; color:var(--c-muted, #a48fa2); font:18px/1 'Segoe UI',sans-serif; clip-path:none!important; transform:none!important; box-shadow:none!important; cursor:pointer; }
+html[data-theme] body.native-settings main .wake-word-tag button:hover { color:var(--c-pink, #f51657); }
+html[data-theme] body.native-settings main .wake-words-field input#wake-word-input { flex:1 1 130px; min-width:100px; width:auto; height:30px; min-height:30px; padding:4px 8px!important; margin:0!important; border:0!important; border-radius:0!important; outline:0!important; background:transparent!important; box-shadow:none!important; clip-path:none!important; transform:none!important; color:var(--c-paper, #f8eef3); font:14px/1.4 'Segoe UI',sans-serif; }
+.native-settings #audio-devices { margin:16px 0; border-top:1px solid var(--c-slab-hi, #47212e); padding-top:10px; }
+.native-settings #audio-devices > h3 { text-align:left; margin:0 0 12px; padding-left:12px; border-left:3px solid var(--c-pink, #f51657); }
+.native-settings .audio-device-choice { display:flex; align-items:center; gap:6px; min-width:0; }
+.native-settings .audio-device-choice > select,.native-settings .audio-device-choice > .native-select { flex:1; min-width:0; }
+.native-settings .audio-device-choice > button { flex:0 0 32px; width:32px; padding:4px!important; }
+html[data-theme='capri'] body.native-settings main h3 { color:var(--c-paper)!important; font-family:var(--font-ui)!important; font-weight:700!important; }
+html[data-theme] body.native-settings main .audio-device-choice > .audio-device-refresh { flex:0 0 48px; width:48px; min-width:48px; height:36px; padding:4px 8px!important; color:var(--c-paper,#f8eef3)!important; font-family:var(--font-ui,'Segoe UI',sans-serif)!important; }
+html[data-theme] body.native-settings main .audio-device-choice > .audio-device-refresh:hover { background:var(--c-pink,#f51657)!important; color:white!important; }
+html[data-theme='capri'] body.native-settings main #audio-devices > h3 { font:700 16px/1.35 var(--font-ui)!important; text-transform:none!important; letter-spacing:0!important; }
+.native-settings .voice-cartridges { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0; }
+.native-settings .voice-cartridges > h3 { grid-column:1/-1; margin:0; }
+.native-settings .voice-cartridge { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; background:var(--c-slab,#171024); border-left:3px solid transparent; border-radius:0; clip-path:none; }
+.native-settings .voice-cartridge.is-selected { border-left-color:var(--c-pink,#f51657); background:var(--c-slab-hi,#221836); }
+html[data-theme] body.native-settings main .voice-cartridge-select { display:block; padding:0!important; margin:0 0 7px!important; background:transparent!important; color:var(--c-paper,#f8eef3)!important; font:700 16px/1.4 var(--font-ui,'Segoe UI',sans-serif)!important; text-align:left; clip-path:none!important; border:0!important; }
+.native-settings .voice-cartridge-status { font:12px/1.4 var(--font-ui,'Segoe UI',sans-serif); color:var(--c-muted,#a48fa2); }
+.native-settings .voice-cartridge.is-selected .voice-cartridge-status { color:var(--c-green,#26ff7a); }
+.native-settings .voice-cartridge-play { min-width:36px; }
+@media(max-width:650px){.native-settings .voice-cartridges{grid-template-columns:1fr;}}
+.native-settings .voice-cartridge { cursor:pointer; }
+.native-settings .voice-cartridge:focus-visible { outline:2px solid var(--c-pink,#f51657); outline-offset:2px; }
+.native-settings .voice-advanced { margin:8px 0; border:0; padding:0; background:transparent; clip-path:none; }
+.native-settings .voice-advanced > summary { cursor:pointer; display:block; width:100%; padding:13px 16px; background:var(--c-slab,#171024); border-left:3px solid var(--c-pink,#f51657); color:var(--c-paper,#f8eef3); font:700 15px/1.35 var(--font-ui,'Segoe UI',sans-serif); clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%); }
+.native-settings .voice-advanced > summary:hover { background:var(--c-slab-hi,#221836); }
+.native-settings .voice-mode-fields { margin:8px 0 12px; border:0; background:transparent; padding:0; clip-path:none; }
+.native-settings .voice-mode-fields.is-entering { animation:voice-mode-in .24s ease-out both; }
+.native-settings .voice-mode-fields .field { min-height:52px; }
+.native-settings .voice-mode-fields .voice-cartridges { margin:8px 0; }
+.native-settings .voice-mode-fields .voice-cartridge { padding:9px 13px; }
+.native-settings .voice-mode-fields .voice-sample-box { margin:8px 0; }
+.native-settings .voice-mode-fields .voice-sample-box h3 { margin:0 0 6px; }
+.native-settings .voice-tuning { margin:8px 0; padding:0; }
+@keyframes voice-mode-in { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+.native-settings #voice-box .voice-key-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; width:100%; min-width:0; gap:8px; }
+.native-settings #voice-box .voice-key-field { grid-template-columns:minmax(0,1fr)!important; gap:8px 0!important; }
+.native-settings #voice-box .voice-key-field > span,.native-settings #voice-box .voice-key-field > .voice-key-row { grid-column:1!important; grid-row:auto!important; width:100%; justify-self:stretch; }
+.native-settings #voice-box .voice-key-row > input { grid-column:1; width:100%; min-width:0; }
+.native-settings #voice-box .voice-key-row > button { min-width:104px; }
+.native-settings .voice-tuning-body { display:grid; gap:0; }
+@media (prefers-reduced-motion:reduce) { .native-settings .voice-mode-fields.is-entering { animation:none; } }
+@media (max-width:520px) {
+  .native-settings #voice-box .voice-key-row { grid-template-columns:minmax(0,1fr) auto; }
+  .native-settings #voice-box .voice-key-row > input { grid-column:1/-1; }
 }

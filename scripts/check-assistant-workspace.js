@@ -111,7 +111,7 @@ app.whenReady().then(async()=>{
  await js(`document.querySelector('.settings-content input[data-key=micBoost]').scrollIntoView({block:'center'})`);await wait(100);
  const boost=await rect('input[data-key=micBoost]');
  await drag(boost.x+boost.width*.25,boost.y+boost.height/2,boost.x+boost.width*.65,boost.y+boost.height/2);
- assert(state.hearing.boost>100);const beforeHold=state.hearing.boost;const plus=await rect('input[data-key=micBoost] ~ .native-range-step');const ax=Math.round(plus.x+plus.width/2),ay=Math.round(plus.y+plus.height/2);win.webContents.sendInputEvent({type:'mouseDown',x:ax,y:ay,button:'left',clickCount:1});await wait(680);win.webContents.sendInputEvent({type:'mouseUp',x:ax,y:ay,button:'left',clickCount:1});await wait(100);assert(state.hearing.boost>=beforeHold+50);
+ assert(state.hearing.boost>100);
  // Upper menu supports a held horizontal gesture as well as normal clicks.
  await js(`document.querySelector('main').scrollTop=0`);const contentBefore=await rect('.settings-content'),sectionTitle=await rect('.settings-content section:not([hidden]) h2');await drag(sectionTitle.x+80,sectionTitle.y+12,sectionTitle.x+80,sectionTitle.y-60);assert.deepEqual(await rect('.settings-content'),contentBefore);assert.equal(await js(`getSelection().toString()`),'');
  // Compact single-row topbar with Q/E concave tabs, no top divider, vertical linear gradient, and no search modal.

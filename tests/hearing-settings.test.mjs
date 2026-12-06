@@ -1,6 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Hear, Gate } from '../src/renderer/js/hear.js';
+import { Hear, Gate, wakeRest } from '../src/renderer/js/hear.js';
+
+test('custom wake names replace Capri, preserve the request and match whole names', () => {
+  const words = ['астра', 'мой помощник', 'а+б'];
+  assert.equal(wakeRest('Эй, АСТРА, открой браузер', words), 'открой браузер');
+  assert.equal(wakeRest('мой   помощник! привет', words), 'привет');
+  assert.equal(wakeRest('астра', words), '');
+  assert.equal(wakeRest('астральный', words), null);
+  assert.equal(wakeRest('капри привет', words), null);
+  assert.equal(wakeRest('а+б привет', words), 'привет');
+  assert.equal(wakeRest('аааб привет', words), null);
+  assert.equal(wakeRest('капри привет', []), null);
+  assert.equal(wakeRest('эй капри, привет'), 'привет');
+});
 test('manual threshold and gain change live without reopening the microphone', () => {
   const hear = new Hear({ host: {} });
   hear.stream = {};

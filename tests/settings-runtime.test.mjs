@@ -120,3 +120,22 @@ test('speech illumination follows active speech sources and turns off when the l
   panel.setSpeaking('stream', false);
   assert.equal(classes.has('is-speaking'), false);
 });
+
+test('send button remains a stop control while the voice finishes after generation', () => {
+  globalThis.document = {
+    createElement: () => ({}),
+    createElementNS: () => ({ setAttribute() {}, append() {} }),
+  };
+  const panel = Object.assign(Object.create(Panel.prototype), {
+    current: { chat: { stop: 'Остановить', send: 'Отправить' }, onStop() {} },
+    chatSend: { dataset: {}, classList: { toggle() {} }, replaceChildren() {}, setAttribute() {} },
+    chatInput: { focus() {} }, el: { classList: { toggle() {} } },
+  });
+  panel.setChatBusy(true);
+  panel.setSpeaking('voice', true);
+  panel.setChatBusy(false);
+  assert.equal(panel.chatSend.dataset.stop, '1');
+  assert.equal(panel.chatSend.disabled, false);
+  panel.setSpeaking('voice', false);
+  assert.equal(panel.chatSend.dataset.stop, '0');
+});

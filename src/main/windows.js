@@ -46,7 +46,8 @@ function startWindowWatch({ overlay, onUpdate }) {
     onUpdate({
       fg: last.fg, taskbar: Boolean(last.taskbar), ai: Array.isArray(last.ai) ? last.ai : [],
       pages: Array.isArray(last.pages) ? last.pages : [], dl: Boolean(last.dl),
-      game: last.game || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null, wins,
+      game: last.game || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
+      wins, allWins: last.wins.map((w) => toOverlay(w, bounds)),
     });
   };
 

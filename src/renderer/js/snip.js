@@ -1,0 +1,230 @@
+const host = window.snip;
+const $ = id => document.getElementById(id);
+const desktop = $('desktop'), overlay = $('snip-overlay'), frame = $('snip-frame');
+const panel = $('ai-panel-wrap'), lead = $('ai-panel-lead'), progress = $('ai-progress');
+const output = $('ai-output'), outputText = $('ai-output-text'), outputTitle = $('ai-output-title');
+const guideX = $('snip-guide-x'), guideY = $('snip-guide-y');
+const windowHover = $('snip-window-hover');
+let rect = null, drag = null, request = 0, volume = 0.7, audio = null, toastTimer = 0, lastText = '';
+let mode = 'rect', windows = [], workArea = null, hoveredWindow = null;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+function tone(freq, duration = 0.07, type = 'triangle', gain = 0.04) {
+  if (!volume) return;
+  try {
+    audio ||= new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const oscillator = audio.createOscillator(), level = audio.createGain(), now = audio.currentTime;
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(freq, now);
+    level.gain.setValueAtTime(Math.max(0.001, gain * volume), now);
+    level.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    oscillator.connect(level).connect(audio.destination);
+    oscillator.start(); oscillator.stop(now + duration);
+  } catch { /* sound is optional */ }
+}
+
+function toast(message) {
+  const el = $('capri-toast');
+  el.textContent = message; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+}
+
+function point(event) {
+  return { x: clamp(event.clientX, 0, innerWidth), y: clamp(event.clientY, 0, innerHeight) };
+}
+
+function draw(next) {
+  const x = clamp(next.x, 0, innerWidth - 1), y = clamp(next.y, 0, innerHeight - 1);
+  rect = { x, y, w: clamp(next.w, 1, innerWidth - x), h: clamp(next.h, 1, innerHeight - y) };
+  frame.hidden = false;
+  frame.classList.toggle('hud-below', y < 36);
+  frame.style.left = `${rect.x}px`; frame.style.top = `${rect.y}px`;
+  frame.style.width = `${rect.w}px`; frame.style.height = `${rect.h}px`;
+  frame.style.setProperty('--scan-height', `${Math.max(0, rect.h - 7)}px`);
+  $('snip-hud-size').textContent = `${Math.round(rect.w)} × ${Math.round(rect.h)} · X:${Math.round(rect.x)} Y:${Math.round(rect.y)}`;
+  overlay.classList.add('has-selection');
+}
+
+function positionPanel() {
+  if (!rect || panel.hidden) return;
+  const w = panel.offsetWidth, h = panel.offsetHeight || 180;
+  const left = Math.max(12, Math.min(rect.x, innerWidth - w - 12));
+  const below = rect.y + rect.h + 12;
+  const above = rect.y - h - 12;
+  const top = below + h < innerHeight - 12 ? below : above >= 12 ? above : Math.max(12, innerHeight - h - 12);
+  panel.style.left = `${Math.round(left)}px`; panel.style.top = `${Math.round(Math.max(66, top))}px`;
+}
+
+function reset() {
+  host.cancelAnalysis();
+  request++;
+  rect = drag = null; lastText = '';
+  frame.hidden = panel.hidden = output.hidden = true;
+  windowHover.hidden = true; hoveredWindow = null;
+  frame.classList.remove('is-locked', 'is-ai-scanning');
+  panel.classList.remove('is-visible');
+  overlay.classList.remove('has-selection', 'is-locked', 'is-dragging', 'is-resizing');
+  tone(420, 0.05);
+}
+
+function setMode(next) {
+  mode = next;
+  reset();
+  document.querySelectorAll('[data-snip-mode]').forEach(button => button.classList.toggle('is-active', button.dataset.snipMode === mode));
+  overlay.classList.toggle('is-window-mode', mode === 'window');
+  $('snip-frame').querySelector('.snip-hud__tag').textContent = mode === 'full' ? 'ВЕСЬ ЭКРАН' : mode === 'window' ? 'ОКНО' : 'ОБЛАСТЬ';
+  if (mode === 'window' && !windows.length) toast('Не удалось найти окна для выделения');
+  if (mode === 'full') { draw(workArea || { x: 0, y: 0, w: innerWidth, h: innerHeight }); lock(); }
+}
+
+function hoverWindow(p) {
+  hoveredWindow = windows.find(w => p.x >= w.x && p.x < w.x + w.w && p.y >= w.y && p.y < w.y + w.h) || null;
+  windowHover.hidden = !hoveredWindow;
+  if (!hoveredWindow) return;
+  Object.assign(windowHover.style, {
+    left: `${hoveredWindow.x}px`, top: `${hoveredWindow.y}px`,
+    width: `${hoveredWindow.w}px`, height: `${hoveredWindow.h}px`,
+  });
+}
+
+async function analyze(action = 'explain', question = '') {
+  if (!rect) return;
+  const id = ++request;
+  frame.classList.add('is-ai-scanning');
+  $('ai-panel').dataset.state = 'thinking';
+  lead.textContent = action === 'search' ? 'Ищу в интернете…' : action === 'translate' ? 'Перевожу текст…' : 'Анализирую область…';
+  $('ai-sources').hidden = true;
+  progress.hidden = false; output.hidden = true; lastText = '';
+  document.querySelectorAll('[data-ai-action]').forEach(button => button.classList.toggle('is-active', button.dataset.aiAction === action));
+  positionPanel(); tone(540, 0.08, 'sine', 0.035);
+  let result;
+  try { result = await host.analyze({ rect: { ...rect }, action, question }); }
+  catch (error) { result = { ok: false, error: error.message }; }
+  if (id !== request) return;
+  frame.classList.remove('is-ai-scanning');
+  progress.hidden = true; output.hidden = false;
+  $('ai-panel').dataset.state = result.ok ? 'done' : 'error';
+  lead.textContent = result.ok ? 'Готово. Что дальше?' : 'Не удалось разобрать область.';
+  outputTitle.textContent = action === 'search' ? 'НАЙДЕНО В ИНТЕРНЕТЕ' : action === 'translate' ? 'ПЕРЕВОД' : 'ОБЪЯСНЕНИЕ';
+  lastText = result.ok ? String(result.text || '').trim() : '';
+  if (action === 'explain') lastText = lastText.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '');
+  outputText.textContent = lastText || (result.ok ? 'В этой области ничего не удалось различить.' : (result.error || 'Проверьте модель зрения в настройках.'));
+  const sources = $('ai-sources');
+  sources.replaceChildren();
+  for (const source of result.ok && Array.isArray(result.sources) ? result.sources : []) {
+    if (!/^https?:\/\//i.test(source.url)) continue;
+    const item = document.createElement('div'), link = document.createElement('a'), snippet = document.createElement('p');
+    link.textContent = source.title; link.href = source.url;
+    link.addEventListener('click', event => { event.preventDefault(); host.openUrl(source.url); });
+    snippet.textContent = source.snippet || '';
+    item.append(link, snippet); sources.append(item);
+  }
+  sources.hidden = !sources.childElementCount;
+  $('ai-copy-text').disabled = !lastText;
+  positionPanel(); tone(result.ok ? 980 : 280, 0.09);
+}
+
+function lock() {
+  if (!rect || rect.w < 28 || rect.h < 28) { reset(); return; }
+  overlay.classList.add('is-locked'); frame.classList.add('is-locked');
+  panel.hidden = false;
+  requestAnimationFrame(() => { positionPanel(); panel.classList.add('is-visible'); });
+  tone(880, 0.07);
+  analyze();
+}
+
+host.onInit(({ image, motion, volume: savedVolume, windows: availableWindows, workArea: area }) => {
+  desktop.style.backgroundImage = `url("${image}")`;
+  windows = Array.isArray(availableWindows) ? availableWindows : [];
+  workArea = area || null;
+  volume = Math.max(0, Math.min(1, Number(savedVolume) || 0));
+  document.documentElement.dataset.motion = motion === 'reduced' ? 'reduced' : 'full';
+  overlay.classList.add('is-active', 'is-scanning-entry');
+  setTimeout(() => overlay.classList.remove('is-scanning-entry'), 400);
+  tone(620, 0.08, 'sawtooth', 0.03);
+});
+
+overlay.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || event.target.closest('.snip-top-dock,.ai-panel-wrap')) return;
+  const p = point(event), handle = event.target.closest('.snip-handle');
+  if (handle && rect) drag = { type: 'resize', dir: handle.dataset.dir, start: p, original: { ...rect } };
+  else if (event.target.closest('.snip-frame') && rect) drag = { type: 'move', start: p, original: { ...rect } };
+  else if (mode === 'window') {
+    hoverWindow(p);
+    if (hoveredWindow) { draw(hoveredWindow); windowHover.hidden = true; lock(); }
+    return;
+  }
+  else if (mode === 'full') return;
+  else {
+    drag = { type: 'draw', start: p };
+    draw({ x: p.x, y: p.y, w: 1, h: 1 });
+  }
+  request++; lastText = '';
+  host.cancelAnalysis();
+  panel.classList.remove('is-visible'); panel.hidden = true;
+  frame.classList.remove('is-locked', 'is-ai-scanning'); overlay.classList.remove('is-locked');
+  overlay.classList.add(drag.type === 'resize' ? 'is-resizing' : 'is-dragging');
+  overlay.setPointerCapture(event.pointerId);
+});
+
+overlay.addEventListener('pointermove', event => {
+  const p = point(event);
+  guideX.style.top = `${p.y}px`; guideY.style.left = `${p.x}px`;
+  if (!drag) {
+    if (mode === 'window' && !event.target.closest('.snip-top-dock,.ai-panel-wrap,.snip-frame')) hoverWindow(p);
+    else { windowHover.hidden = true; hoveredWindow = null; }
+    return;
+  }
+  if (drag.type === 'draw') draw({ x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y), w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y) });
+  else if (drag.type === 'move') draw({ ...drag.original,
+    x: clamp(drag.original.x + p.x - drag.start.x, 0, innerWidth - drag.original.w),
+    y: clamp(drag.original.y + p.y - drag.start.y, 0, innerHeight - drag.original.h) });
+  else {
+    const o = drag.original, dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    let left = o.x, right = o.x + o.w, top = o.y, bottom = o.y + o.h;
+    if (drag.dir.includes('w')) left = clamp(o.x + dx, 0, right - 28);
+    if (drag.dir.includes('e')) right = clamp(o.x + o.w + dx, left + 28, innerWidth);
+    if (drag.dir.includes('n')) top = clamp(o.y + dy, 0, bottom - 28);
+    if (drag.dir.includes('s')) bottom = clamp(o.y + o.h + dy, top + 28, innerHeight);
+    draw({ x: left, y: top, w: right - left, h: bottom - top });
+  }
+});
+
+overlay.addEventListener('pointerup', event => {
+  if (!drag) return;
+  overlay.releasePointerCapture(event.pointerId);
+  overlay.classList.remove('is-dragging', 'is-resizing');
+  drag = null;
+  lock();
+});
+overlay.addEventListener('pointercancel', () => {
+  if (!drag) return;
+  drag = null;
+  overlay.classList.remove('is-dragging', 'is-resizing');
+  lock();
+});
+overlay.addEventListener('pointerleave', () => { windowHover.hidden = true; hoveredWindow = null; });
+
+document.querySelectorAll('[data-snip-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.snipMode)));
+$('snip-cancel').addEventListener('click', () => host.close());
+$('ai-clean').addEventListener('click', reset);
+$('ai-to-chat').addEventListener('click', async () => {
+  try {
+    if (rect && await host.toChat(rect)) { toast('Снимок отправлен в чат'); tone(1040); host.close(); }
+    else toast('Не удалось отправить снимок в чат');
+  } catch { toast('Не удалось отправить снимок в чат'); }
+});
+document.querySelectorAll('[data-ai-action]').forEach(button => button.addEventListener('click', () => analyze(button.dataset.aiAction)));
+$('ai-prompt-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const question = $('ai-prompt-input').value.trim();
+  if (question) analyze('ask', question);
+});
+$('ai-copy-text').addEventListener('click', async () => {
+  try {
+    if (lastText && await host.copyText(lastText)) { toast('Ответ скопирован'); tone(1040); }
+  } catch { toast('Не удалось скопировать текст'); }
+});
+document.addEventListener('keydown', event => { if (event.key === 'Escape') host.close(); });

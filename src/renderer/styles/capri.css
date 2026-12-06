@@ -1188,3 +1188,5 @@ html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps
 @media (forced-colors: active) { .panel__task-track { background: Canvas; outline: 1px solid CanvasText; } .panel__task-fill { background: Highlight !important; } .panel__task-fill::after { border-color: Highlight; } }
 
 .panel__thinking>summary{cursor:pointer;user-select:none}.panel__thinking pre.panel__thinking-text{display:block;-webkit-line-clamp:unset;max-height:190px;overflow:auto;white-space:pre-wrap;font:11px/1.45 var(--cp-font, sans-serif);margin:8px 0}
+
+.panel .md-link { color:var(--cp-cyan, #26ff7a); cursor:pointer; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }

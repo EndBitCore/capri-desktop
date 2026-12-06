@@ -1,0 +1,103 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { app, BrowserWindow, nativeImage, protocol, net, screen, clipboard } = require('electron');
+const snip = require('../src/main/snip');
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'capri', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.on('window-all-closed', () => {});
+app.whenReady().then(async () => {
+  const project = path.resolve(__dirname, '..');
+  protocol.handle('capri', request => net.fetch(pathToFileURL(path.join(project, decodeURIComponent(new URL(request.url).pathname))).href));
+  const display = screen.getPrimaryDisplay();
+  let action = '', size, chatted;
+  let enabled = false;
+  snip.init({
+    enabled: () => enabled,
+    displayAt: () => display,
+    windows: () => [{ x: 40, y: 60, w: 220, h: 150 }],
+    capture: async () => {
+      const { width, height } = display.bounds;
+      return nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 38), { width, height });
+    },
+    analyze: async (image, name) => { action = name; size = image.getSize(); return { ok: true, text: 'Область распознана', sources: name === 'search' ? [{ title: 'Результат поиска', url: 'https://example.com', snippet: 'Краткое описание' }] : [] }; },
+    chat: async image => { chatted = image.getSize(); },
+    motion: () => 'full', volume: () => 0,
+  });
+  await snip.open(display.bounds);
+  assert.equal(BrowserWindow.getAllWindows().length, 0);
+  enabled = true;
+  await snip.open(display.bounds);
+  const win = BrowserWindow.getAllWindows()[0];
+  assert.ok(win?.isVisible());
+  await win.webContents.executeJavaScript(`(() => {
+    const el = document.getElementById('snip-overlay');
+    el.setPointerCapture = () => {}; el.releasePointerCapture = () => {};
+    for (const [type,x,y] of [['pointerdown',100,100],['pointermove',400,260],['pointerup',400,260]])
+      el.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:1,clientX:x,clientY:y}));
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(action, 'explain');
+  assert.ok(size.width >= 290 && size.height >= 150);
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('ai-output-text').textContent"), 'Область распознана');
+  assert.equal(await win.webContents.executeJavaScript("document.querySelector('.ai-capri-badge') === null"), true);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelector('.ai-panel-outline') === null && getComputedStyle(document.getElementById('ai-panel')).clipPath === 'none'"), true);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('[data-snip-mode]').length"), 3);
+  assert.match(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('snip-frame')).animationName"), /snip-frame-pulse/);
+  await win.webContents.executeJavaScript("document.getElementById('ai-copy-text').click()");
+  await new Promise(resolve => setTimeout(resolve, 70));
+  assert.equal(await clipboard.readText(), 'Область распознана');
+  if (process.env.CAPRI_SNIP_CAPTURE) require('node:fs').writeFileSync(process.env.CAPRI_SNIP_CAPTURE, (await win.webContents.capturePage()).toPNG());
+  const hiddenDuringMove = await win.webContents.executeJavaScript(`(() => {
+    const el = document.getElementById('snip-overlay'), frame = document.getElementById('snip-frame');
+    frame.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:2,clientX:150,clientY:150}));
+    const hidden = document.getElementById('ai-panel-wrap').hidden;
+    el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,pointerId:2,clientX:innerWidth+100,clientY:250}));
+    el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:2,clientX:innerWidth+100,clientY:250}));
+    return hidden;
+  })()`);
+  assert.equal(hiddenDuringMove, true);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(size.width, 300);
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('ai-panel-wrap').hidden"), false);
+  const resize = await win.webContents.executeJavaScript(`(() => {
+    const el = document.getElementById('snip-overlay'), frame = document.getElementById('snip-frame');
+    const handle = frame.querySelector('[data-dir=e]'), box = frame.getBoundingClientRect();
+    handle.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:3,clientX:box.right,clientY:box.top+box.height/2}));
+    const hidden = document.getElementById('ai-panel-wrap').hidden;
+    el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,pointerId:3,clientX:box.right-50,clientY:box.top+box.height/2}));
+    el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:3,clientX:box.right-50,clientY:box.top+box.height/2}));
+    return { hidden, width: frame.offsetWidth };
+  })()`);
+  assert.equal(resize.hidden, true);
+  assert.equal(resize.width, 250);
+  await win.webContents.executeJavaScript("document.querySelector('[data-ai-action=search]').click()");
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(action, 'search');
+  assert.equal(await win.webContents.executeJavaScript("document.querySelector('#ai-sources a').href"), 'https://example.com/');
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('ai-panel-wrap').offsetWidth"), Math.min(520, display.bounds.width - 24));
+  await win.webContents.executeJavaScript(`(() => {
+    document.querySelector('[data-snip-mode=window]').click();
+    const el = document.getElementById('snip-overlay');
+    el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:90,clientY:100}));
+    if (document.getElementById('snip-window-hover').hidden) throw new Error('window not highlighted');
+    document.querySelector('.snip-top-dock').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:90,clientY:20}));
+    if (!document.getElementById('snip-window-hover').hidden) throw new Error('stale window highlight over toolbar');
+    el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:4,clientX:90,clientY:100}));
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(size.width, 220);
+  assert.equal(size.height, 150);
+  await win.webContents.executeJavaScript("document.getElementById('ai-to-chat').click()");
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(chatted.width, 220);
+  await snip.open(display.bounds);
+  const full = BrowserWindow.getAllWindows()[0];
+  await full.webContents.executeJavaScript("document.querySelector('[data-snip-mode=full]').click()");
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(size.width, display.workArea.width);
+  assert.equal(size.height, display.workArea.height);
+  console.log('Snip passed: crop, analysis, text copy, move, resize, animation, window, full screen and chat.');
+  full.close(); app.quit();
+}).catch(error => { console.error(error); app.exit(1); });

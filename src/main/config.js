@@ -12,6 +12,7 @@ const DEFAULTS = {
   volume: 0.7,
   lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
   translateTo: 'auto', // auto follows Capri's current language
+  snipEnabled: true,
   displayId: null,   // null = primary display
   wander: true,      // random teleports when idle
   possess: true,     // now and then she dives into the window she sits on and takes it over

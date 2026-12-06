@@ -12,7 +12,7 @@ const actions = [
   { id: 'backpack', label: 'ОТКРЫТЬ ЧИП', sub: 'ФАЙЛЫ' },
   { id: 'files', label: 'ПРОВОДНИК', sub: 'ФАЙЛЫ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
-  { id: 'look', label: 'ЭКРАН', sub: 'ВЗГЛЯД' },
+  { id: 'snip', label: 'ВЗГЛЯД', sub: 'ОБЛАСТЬ' },
   { id: 'dictate', label: 'ДИКТОВКА', sub: 'ТЕКСТ' },
   { id: 'settings', label: 'НАСТРОЙКИ', sub: 'CAPRI' },
 ];
@@ -34,7 +34,7 @@ function show(point) {
     y: Math.round(Math.max(area.y, Math.min(point.y - SIZE / 2, area.y + area.height - SIZE))), width: SIZE, height: SIZE });
   win.show(); win.focus();
   const chipOpen = require('./backpack').visible();
-  win.webContents.send('wheel:open', { actions: actions.map(action => action.id === 'backpack'
+  win.webContents.send('wheel:open', { actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false).map(action => action.id === 'backpack'
     ? { ...action, label: chipOpen ? 'ЗАКРЫТЬ ЧИП' : 'ОТКРЫТЬ ЧИП' } : action),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion() });
 }

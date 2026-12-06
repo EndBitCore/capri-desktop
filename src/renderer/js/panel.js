@@ -7,6 +7,7 @@ import { fileGlyph } from './file-icons.js';
 import { taskProgress } from './task-progress.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
+import { renderInline } from './md.js';
 
 const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
@@ -273,6 +274,7 @@ export class Panel {
     this.speakers ||= new Set();
     if (on) this.speakers.add(source); else this.speakers.delete(source);
     this.el.classList.toggle('is-speaking', this.speakers.size > 0);
+    if (source === 'voice' && this.current?.chat) this.updateSendButton();
   }
 
   setSources(sources = []) {
@@ -681,6 +683,8 @@ export class Panel {
     this.chatSend.setAttribute('aria-label', chat.send);
     this.chatSend.dataset.stop = '0';
     this.chatSend.classList.remove('is-stop');
+    this.chatBusy = false;
+    this.updateSendButton();
     this.chatMic.hidden = !chat.mic;
     if (chat.mic) {
       this.chatMic.setAttribute('aria-label', chat.mic);
@@ -795,7 +799,7 @@ export class Panel {
     this.historyEl.replaceChildren(...this.turns.map(({ role, text }) => {
       const p = document.createElement('p');
       p.className = `panel__msg is-${role}`;
-      p.textContent = text;
+      p.append(renderInline(text));
       return p;
     }));
     this.historyEl.hidden = !this.turns.length;
@@ -838,7 +842,7 @@ export class Panel {
     if (caughtUp && this.streamDone) {
       this.stopStream();
       this.setSpeaking('stream', false);
-      this.line.textContent = chars.join('');
+      this.line.replaceChildren(renderInline(chars.join('')));
       this.line.classList.remove('is-streaming');
       if (!INSTANT()) this.glitchLine();
     } else if (INSTANT()) {
@@ -948,8 +952,15 @@ export class Panel {
   }
 
   setChatBusy(busy) {
+    this.chatBusy = busy;
     if (!busy && this.taskProgressTask && ['running','waiting','stopping'].includes(this.taskProgressTask.status)) this.setTaskProgress({ ...this.taskProgressTask, status: 'interrupted' });
     this.chatInput.disabled = busy;
+    this.updateSendButton();
+    if (!busy && this.current?.chat) this.chatInput.focus();
+  }
+
+  updateSendButton() {
+    const busy = Boolean(this.chatBusy || this.speakers?.has('voice'));
     const stop = Boolean(busy && this.current?.onStop);
     this.chatSend.disabled = busy && !stop;
     this.chatSend.dataset.stop = stop ? '1' : '0';
@@ -960,7 +971,6 @@ export class Panel {
     this.chatSend.replaceChildren(glyph);
     this.chatSend.title = label;
     this.chatSend.setAttribute('aria-label', label);
-    if (!busy && this.current?.chat) this.chatInput.focus();
   }
 
   // A button of the message on screen says something else now ("Copied").

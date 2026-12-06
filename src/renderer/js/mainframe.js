@@ -588,6 +588,7 @@ function renderWatch() {
   $('watch').replaceChildren(see(), el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.lookNow, onclick: () => act('look') })),
     field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
+    switchLine(ru ? ['Взгляд', 'Выделение и разбор области экрана. Круговое меню или Ctrl+Shift+S.'] : ['Gaze', 'Select and analyze a screen region. Radial menu or Ctrl+Shift+S.'], s.more.snipEnabled !== false, set('snipEnabled')),
     field(ru ? 'Переводить на' : 'Translate to', choice(ru
       ? [['auto', 'Автоматически (язык Capri)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
       : [['auto', 'Automatically (Capri language)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
@@ -1102,8 +1103,8 @@ function renderKeys() {
   $('h-keys').textContent = t.tabKeys;
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
-    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
     ...(m.backpackRoot ? [
@@ -2994,7 +2995,7 @@ function renderChangedPanels() {
     [renderBrain, provider, providers, s.platform, s.local, s.models, s.model, s.modelsError, s.brain, s.missing, s.downloading, dl?.live, dl?.pull],
     [renderEars, hearing],
     [renderVoice, voice, capri.muted],
-    [renderWatch, watch],
+    [renderWatch, watch, m.snipEnabled],
     [renderCapri, capri, m.adultMode, m.allowSwearing, s.mood?.dominant, m.shortcuts?.visible, s.keys?.hotkey],
     [renderDevice, s.platform, s.device, provider, providers, m.chatEffort],
     [renderDownloads, dl, s.missing],

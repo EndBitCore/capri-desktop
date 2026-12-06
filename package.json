@@ -13,6 +13,7 @@
     "test:backpack:drag": "electron scripts/check-backpack-drag-state.js",
     "test:wheel": "electron scripts/check-quick-wheel.js",
     "test:screen-capture": "electron scripts/check-screen-capture.js",
+    "test:snip": "electron scripts/check-snip.js",
     "start": "electron .",
     "dev": "electron . --dev",
     "hooks:install": "node scripts/install-hooks.js",

@@ -7,7 +7,7 @@
 export function inline(line) {
   const s = String(line ?? '');
   const out = [];
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+?\*\*)|(__[^_\n]+?__)|((?<![\p{L}\p{N}*])\*[^*\s](?:[^*\n]*?[^*\s])?\*(?![\p{L}\p{N}*]))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?»"'])/gu;
+  const re = /(`[^`\n]+`)|(\*\*[^*\n]+?\*\*)|(__[^_\n]+?__)|((?<![\p{L}\p{N}*])\*[^*\s](?:[^*\n]*?[^*\s])?\*(?![\p{L}\p{N}*]))|(?:\[[^\]\n]+\]\(https?:\/\/[^\s<>]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?»"'])/gu;
   let last = 0;
   let m;
   while ((m = re.exec(s))) {
@@ -16,7 +16,10 @@ export function inline(line) {
     if (m[1]) out.push({ t: 'code', v: x.slice(1, -1) });
     else if (m[2] || m[3]) out.push({ t: 'b', v: x.slice(2, -2) });
     else if (m[4]) out.push({ t: 'i', v: x.slice(1, -1) });
-    else out.push({ t: 'link', v: x });
+    else {
+      const markdown = /^\[([^\]]+)\]\((https?:\/\/[^\s<>]+)\)$/.exec(x);
+      out.push(markdown ? { t: 'link', v: markdown[1], url: markdown[2] } : { t: 'link', v: x });
+    }
     last = m.index + x.length;
   }
   if (last < s.length) out.push({ t: 'text', v: s.slice(last) });
@@ -71,8 +74,21 @@ const TAG = { b: 'strong', i: 'em', code: 'code', link: 'span', text: null };
 function words(parts, into) {
   for (const p of parts) {
     if (p.t === 'text') into.append(p.v);
-    else into.append(node(TAG[p.t], p.t === 'link' ? 'md-link' : p.t === 'code' ? 'md-code' : '', p.v));
+    else if (p.t === 'link') {
+      const link = node('a', 'md-link', p.v);
+      link.href = p.url || p.v;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); window.host?.openUrl?.(p.url || p.v); });
+      into.append(link);
+    } else into.append(node(TAG[p.t], p.t === 'code' ? 'md-code' : '', p.v));
   }
+}
+
+export function renderInline(text) {
+  const fragment = document.createDocumentFragment();
+  words(inline(text), fragment);
+  return fragment;
 }
 
 /** Her answer as elements, in a fragment. copyLabel: [what the button says, what it says once copied]. */

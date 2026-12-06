@@ -16,3 +16,12 @@ test('sensitivity affects the automatic threshold; explicit manual threshold rem
   low.tune({ gate: 15, sens: 'low' }); high.tune({ gate: 15, sens: 'high' });
   assert.equal(low.threshold, high.threshold);
 });
+
+test('wake waiting can finish earlier without changing the configured conversation pause', () => {
+  const gate = new Gate({ hang: 0.9, gate: 10 });
+  gate.feed(0.1, 0.128); gate.feed(0.1, 0.128);
+  gate.feed(0.1, 0.128);
+  for (let i = 0; i < 3; i++) assert.equal(gate.feed(0, 0.128, 0.45), null);
+  assert.equal(gate.feed(0, 0.128, 0.45), 'end');
+  assert.equal(gate.hang, 0.9);
+});

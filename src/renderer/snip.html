@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru" data-motion="full">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'">
+  <title>CAPRI // Взгляд</title>
+  <link rel="stylesheet" href="styles/snip.css">
+  <link rel="stylesheet" href="styles/window-controls.css">
+</head>
+<body>
+  <main id="desktop">
+    <div class="snip-overlay" id="snip-overlay">
+      <div class="snip-backdrop"></div>
+      <div class="snip-entry-beam" aria-hidden="true"></div>
+      <div class="snip-guide-x" id="snip-guide-x" aria-hidden="true"></div>
+      <div class="snip-guide-y" id="snip-guide-y" aria-hidden="true"></div>
+      <div class="snip-window-hover" id="snip-window-hover" hidden aria-hidden="true"></div>
+      <div class="snip-top-dock">
+        <span class="snip-dock-label">CAPRI SCREEN SNIPPING UTILITY</span>
+        <button type="button" class="snip-mode-btn is-active" data-snip-mode="rect">ОБЛАСТЬ</button>
+        <button type="button" class="snip-mode-btn" data-snip-mode="window">ОКНО</button>
+        <button type="button" class="snip-mode-btn" data-snip-mode="full">ЭКРАН</button>
+        <button type="button" class="snip-mode-btn is-close" id="snip-cancel">ESC · ВЫХОД</button>
+      </div>
+      <div class="snip-frame" id="snip-frame" hidden>
+        <div class="snip-grid" aria-hidden="true"></div>
+        <div class="snip-frame__scan" aria-hidden="true"></div>
+        <span class="snip-corner tl"></span><span class="snip-corner tr"></span>
+        <span class="snip-corner bl"></span><span class="snip-corner br"></span>
+        <div class="snip-handle" data-dir="nw"></div><div class="snip-handle" data-dir="n"></div>
+        <div class="snip-handle" data-dir="ne"></div><div class="snip-handle" data-dir="e"></div>
+        <div class="snip-handle" data-dir="se"></div><div class="snip-handle" data-dir="s"></div>
+        <div class="snip-handle" data-dir="sw"></div><div class="snip-handle" data-dir="w"></div>
+        <div class="snip-hud"><span class="snip-hud__tag">ОБЛАСТЬ</span><span id="snip-hud-size">0 × 0</span></div>
+      </div>
+      <div class="ai-panel-wrap" id="ai-panel-wrap" hidden>
+        <aside class="ai-panel" id="ai-panel" data-state="thinking">
+          <div class="ai-panel__inner">
+            <div class="ai-panel__lead" id="ai-panel-lead">Анализирую область…</div>
+            <form class="ai-prompt-form" id="ai-prompt-form">
+              <div class="ai-prompt-input-wrap"><input type="text" id="ai-prompt-input" placeholder="Спроси об этой области…" aria-label="Вопрос об области"></div>
+              <button type="submit" class="ai-send-btn" title="Спросить" aria-label="Спросить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3 M4 11L12 3L20 11"/></svg></button>
+            </form>
+            <div class="ai-panel__actions">
+              <button type="button" class="ai-chip" data-ai-action="search"><span>Найти</span></button>
+              <button type="button" class="ai-chip" data-ai-action="translate"><span>Перевод</span></button>
+              <button type="button" class="ai-chip is-active" data-ai-action="explain"><span>Объяснить</span></button>
+              <span class="ai-divider"></span>
+              <button type="button" class="ai-chip" id="ai-to-chat" title="Отправить снимок в чат"><span>В чат</span></button>
+              <button type="button" class="ai-chip" id="ai-clean" title="Сбросить выделение"><span>Очистить</span></button>
+            </div>
+            <div class="ai-drawer" id="ai-drawer">
+              <div class="ai-progress" id="ai-progress"><i></i></div>
+              <div class="ai-output" id="ai-output" hidden>
+                <div class="ai-output__head"><span id="ai-output-title">АНАЛИЗ // ОБЛАСТЬ</span><button type="button" class="ai-chip is-green" id="ai-copy-text" disabled><span>Копировать текст</span></button></div>
+                <pre class="ai-output__text" id="ai-output-text"></pre>
+                <div id="ai-sources" class="ai-sources" hidden></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <div class="capri-toast" id="capri-toast" hidden></div>
+    </div>
+  </main>
+  <script src="js/snip.js"></script>
+</body>
+</html>

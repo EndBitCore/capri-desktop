@@ -91,7 +91,7 @@ export class Gate {
     this.cut = false;
   }
 
-  feed(rms, seconds) {
+  feed(rms, seconds, hang = this.hang) {
     if (this.calibrating > 0 && !(this.manual > 0)) {
       // the first moments: whatever the room sounds like is the room (a fan, a hum)
       this.noise = this.calibrating === CALIBRATE ? rms : Math.max(this.noise * 0.7, rms * 0.6 + this.noise * 0.4);
@@ -119,7 +119,7 @@ export class Gate {
     } else {
       this.quiet += seconds;
     }
-    if (this.quiet >= (this.hang || HANG)) return 'end';
+    if (this.quiet >= (hang || HANG)) return 'end';
     if (this.total >= MAX_SPEECH) {
       // never a pause in all that time: a long speech, or a room that's just loud. A loud room is
       // learned (the sentence is thrown away); a real speech has pauses between its words, so this is rare.
@@ -371,7 +371,8 @@ export class Hear {
     const copy = new Float32Array(input);
     const seconds = n / rate;
     const was = this.gate.talking;
-    const event = this.gate.feed(rms, seconds);
+    const hang = this.fastEndpoint?.() ? Math.min(this.gate.hang, 0.45) : this.gate.hang;
+    const event = this.gate.feed(rms, seconds, hang);
     if (!was && !event) {
       this.preroll.push(copy);
       if (this.preroll.length > PRE_FRAMES) this.preroll.shift();

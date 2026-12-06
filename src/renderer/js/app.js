@@ -486,10 +486,16 @@ async function boot() {
   // loves it, once she's attached to you); twice in a row she's dizzy and fed up; three times in
   // two minutes she zaps your pointer and won't let you pick her up for a bit.
   const throws = [];
+  let lastReactionAt = -Infinity;
+  const reactQuietly = (message) => {
+    const now = performance.now();
+    if (chat.open || vc.speaking || panel.visible || now - lastReactionAt < 45000) return;
+    if (panel.say(message)) lastReactionAt = now;
+  };
   capri.onThrown = ({ how, hard = 0 }) => {
     const t = brain.t.thrown;
     if (how === 'leap') {
-      if (Math.random() < 0.4) panel.say({ kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 3000 });
+      if (Math.random() < 0.2) reactQuietly({ kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 2500 });
       return;
     }
     const now = performance.now();
@@ -525,14 +531,14 @@ async function boot() {
       feel = 'thrown';
     }
     if (feel && bond.feeling !== 'angry') bond.feel(feel);
-    panel.say({ kind: 'info', face, line, hold: 3800 });
+    reactQuietly({ kind: 'info', face, line, hold: 2500 });
   };
   // you said sorry in her chat: she lets it go (and lets you pick her up again)
   bond.onCalm = () => {
     jealousy.forgive();
     capri.refuseUntil = 0;
   };
-  capri.onDodge = () => panel.say({ kind: 'info', face: 'smug', line: pick(brain.t.thrown.dodge), hold: 2500 });
+  capri.onDodge = () => reactQuietly({ kind: 'info', face: 'smug', line: pick(brain.t.thrown.dodge), hold: 2500 });
 
   // Petted (your pointer back and forth over her mane): she purrs, says something now and then
   // (shy before she's attached to you), and it brings you a little closer. Too long and she's had
@@ -548,10 +554,10 @@ async function boot() {
       if (quiet && now - petTalk > 90000) {
         petTalk = now;
         const attached = bond.stage >= 2;
-        panel.say({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(attached ? t.high : t.low), hold: 3000 });
+        reactQuietly({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(attached ? t.high : t.low), hold: 2500 });
       }
     } else if (phase === 'enough') {
-      if (quiet) panel.say({ kind: 'info', face: 'many', line: pick(t.enough), hold: 3000 });
+      if (quiet) reactQuietly({ kind: 'info', face: 'many', line: pick(t.enough), hold: 2500 });
       if (!mouse || !capri.zap(mouse.x, mouse.y)) capri.perform('huff', capri.towardCenter());
     }
   };

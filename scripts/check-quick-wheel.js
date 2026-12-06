@@ -12,8 +12,7 @@ app.whenReady().then(async () => {
   wheel.init({ lang: () => 'ru', theme: () => 'capri', motion: () => 'auto', run: id => { ran = id; } });
   wheel.open();
   const win = BrowserWindow.getAllWindows()[0];
-  await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
-  await new Promise(resolve => setTimeout(resolve, 100));
+  for (let i = 0; i < 30 && !win.isVisible(); i++) await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(win.isVisible(), true);
   assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 7);
   await new Promise(resolve => setTimeout(resolve, 450));

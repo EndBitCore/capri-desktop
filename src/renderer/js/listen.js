@@ -73,6 +73,8 @@ export class Listen {
     // (v91) you started talking: her brain reads her prompt and the conversation now, while you finish your sentence,
     // so when your words land it only has the new ones to read. The single biggest wait in a live talk on this PC.
     this.hear.onVoice = () => this.readAhead();
+    // A short call of her name needs less trailing silence than a dictated sentence.
+    this.hear.fastEndpoint = () => this.mode === 'wake' && !this.wakeChat && !this.wakePending && !this.dictating && !this.chat.open;
     this.hear.onError = (error) => { if (Date.now() - (this.lastHearError || 0) < 15000) return; this.lastHearError = Date.now(); this.say(`${this.brain.lang === 'ru' ? 'Ошибка распознавания речи' : 'Speech recognition failed'}: ${error}`); };
     this.hear.onUnexpectedStop = () => {
       if (this.mode !== 'live' && this.mode !== 'wake') return;
@@ -403,6 +405,7 @@ export class Listen {
       if (rest === null && !this.wakePending) return;
       if (rest === '') {
         this.wakePending = true;
+        this.panel.setMic('listening');
         if (!this.chat.open) await this.chat.start({ quiet: true });
         this.panel.setMic('listening');
         return;

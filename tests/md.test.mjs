@@ -1,7 +1,7 @@
 // (v82) Her answers' marks read into blocks (md.js): code, lists, bold, and nothing that could run
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, inline } from '../src/renderer/js/md.js';
+import { parse, inline, renderInline } from '../src/renderer/js/md.js';
 
 test('a fenced block is code, with its language, and stays code while still being written', () => {
   const b = parse('Вот:\n```python\ndef f(n):\n    return n * 2\n```\nГотово.');
@@ -40,4 +40,24 @@ test('headings and plain paragraphs with line breaks', () => {
   const b = parse('## План\nпервая строка\nвторая строка');
   assert.deepEqual(b.map((x) => x.type), ['h', 'p']);
   assert.equal(b[1].lines.length, 2);
+});
+
+test('markdown and bare links open through the host without navigating the chat', () => {
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  const make = tag => ({ tag, children: [], events: {}, append(...items) { this.children.push(...items); }, addEventListener(name, fn) { this.events[name] = fn; } });
+  let opened;
+  globalThis.document = { createDocumentFragment: () => make('fragment'), createElement: make };
+  globalThis.window = { host: { openUrl(url) { opened = url; } } };
+  try {
+    const fragment = renderInline('[Сайт](https://example.com/help) и https://example.org');
+    const links = fragment.children.filter(child => child.tag === 'a');
+    assert.equal(links.length, 2);
+    assert.equal(links[0].textContent, 'Сайт');
+    let prevented = false;
+    links[0].events.click({ preventDefault() { prevented = true; }, stopPropagation() {} });
+    assert.equal(prevented, true);
+    assert.equal(opened, 'https://example.com/help');
+    links[1].events.click({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(opened, 'https://example.org');
+  } finally { globalThis.document = previousDocument; globalThis.window = previousWindow; }
 });

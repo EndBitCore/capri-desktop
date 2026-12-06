@@ -647,7 +647,33 @@ html[data-theme="capri"] #box.box::after {
 html[data-theme="capri"] #box header.row {
   background: transparent !important;
   border-bottom: 0 !important;
-  padding-top: 10px !important;
+  padding: 9px 6px 6px 10px !important;
+}
+
+html[data-theme="capri"] #box .x {
+  align-self: flex-start;
+  width: 34px !important;
+  height: 28px !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-pink-hot) !important;
+  font-weight: 700 !important;
+  clip-path: polygon(5px 0, 24px 0, 32.5px 8.5px, calc(100% - 5px) 100%, 0 100%) !important;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
+}
+
+html[data-theme="capri"] #box .x:hover {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] #box .x:active {
+  transform: scale(0.96);
 }
 
 html[data-theme="capri"] #box .who b {
@@ -739,8 +765,9 @@ html[data-theme="capri"] .preview-frame header strong span {
 html[data-theme="capri"] .preview-frame #close {
   border: 0 !important;
   border-radius: 0 !important;
-  background: rgba(7, 5, 11, 0.22) !important;
-  color: var(--c-void) !important;
+  background: var(--c-void) !important;
+  color: var(--c-paper) !important;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%) !important;
 }
 
 html[data-theme="capri"] .preview-frame #close:hover {
@@ -781,7 +808,16 @@ html[data-theme="capri"] .dlframe {
   background: var(--c-ink) !important;
   border: 0 !important;
   border-radius: 0 !important;
-  box-shadow: 5px 5px 0 var(--c-violet), inset 0 5px 0 var(--c-pink) !important;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 34px) 0,
+    100% 34px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    34px 100%,
+    0 calc(100% - 34px)
+  ) !important;
+  box-shadow: 5px 5px 0 var(--c-violet) !important;
 }
 
 html[data-theme="capri"] .dlframe .hud,
@@ -792,21 +828,26 @@ html[data-theme="capri"] .dlframe::after {
 }
 
 html[data-theme="capri"] .dlframe .bar-top {
-  background: var(--c-pink) !important;
-  border-bottom: 0 !important;
-  color: var(--c-void) !important;
+  height: 52px !important;
+  min-height: 52px !important;
+  padding: 0 var(--win-close-right-gap, 18px) 0 20px !important;
+  background: var(--c-ink) !important;
+  border-bottom: 2px solid var(--c-pink) !important;
+  color: var(--c-paper) !important;
 }
 
 html[data-theme="capri"] .dlframe .bar-top h1 {
-  color: var(--c-void) !important;
+  color: var(--c-paper) !important;
   font-family: var(--font-display) !important;
 }
 
 html[data-theme="capri"] .dlframe .pill {
   border: 0 !important;
-  background: var(--c-void) !important;
-  color: var(--c-green) !important;
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+  font-weight: 700 !important;
   border-radius: 0 !important;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
 
 html[data-theme="capri"] .dlframe .item {
@@ -827,4 +868,28 @@ html[data-theme="capri"] .dlframe button.primary {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
   font-weight: 700 !important;
+}
+
+html[data-theme="capri"] .dlframe .bar-top #x {
+  margin-left: auto !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  height: 38px !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 0 !important;
+  background: var(--c-slab-hi) !important;
+  color: var(--c-pink-hot) !important;
+  font-weight: 700 !important;
+  clip-path: var(--win-close-poly) !important;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
+}
+
+html[data-theme="capri"] .dlframe .bar-top #x:hover {
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] .dlframe .bar-top #x:active {
+  transform: scale(0.96);
 }

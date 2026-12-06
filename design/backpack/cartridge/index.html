@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru" data-motion="full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Рюкзак Капри — Картриджи</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/frame.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="../shared/mock-data.js" defer></script>
+  <script src="../shared/stage.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bp-demo-bar" aria-label="Размеры окна">
+    <nav class="bp-demo-bar__nav" id="ct-size-presets">
+      <button type="button" class="bp-demo-link" data-w="440" data-h="228">Компакт · 440×228</button>
+      <button type="button" class="bp-demo-link is-active" data-w="560" data-h="256">Стандарт · 560×256</button>
+      <button type="button" class="bp-demo-link" data-w="720" data-h="348">Широкий · 720×348</button>
+    </nav>
+  </header>
+
+  <main class="bp-stage">
+    <div class="bp-stage__workspace">
+      <section class="bp-shell ct-shell" id="ct-shell" aria-label="Рюкзак Капри — Картриджи">
+        <svg class="bp-outline" viewBox="0 0 560 242" preserveAspectRatio="none" aria-hidden="true">
+          <path class="bp-outline__main" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+          <path class="bp-outline__jitter" d="M10 10 L548 4 L556 234 L16 238 L4 210 Z"/>
+        </svg>
+
+        <div class="bp-crown-tag">
+          <span>ЧИП ДАННЫХ</span>
+          <span class="bp-crown-tag__count" id="ct-count">0 ЧИП.</span>
+        </div>
+
+        <div class="bp-body ct-body">
+          <header class="ct-head">
+            <div class="bp-stepper ct-folder-stepper" id="ct-folder-stepper" aria-label="Папки">
+              <button type="button" class="bp-stepper__arr" data-step="prev" aria-label="Предыдущая папка"></button>
+              <button type="button" class="bp-stepper__val" title="Нажми для списка папок · Колесо — переключение" aria-expanded="false"></button>
+              <button type="button" class="bp-stepper__arr" data-step="next" aria-label="Следующая папка"></button>
+              <div class="bp-stepper__pips" aria-hidden="true"></div>
+            </div>
+
+            <div class="ct-head__btns">
+              <button type="button" class="bp-icon-btn" id="ct-add-file" title="Добавить файл в папку" aria-label="Добавить файл"></button>
+              <button type="button" class="bp-icon-btn" id="ct-capture" title="Снять из буфера" aria-label="Снять из буфера"></button>
+              <button type="button" class="bp-icon-btn is-close" id="ct-close" title="Закрыть" aria-label="Закрыть"></button>
+            </div>
+          </header>
+
+          <div class="ct-controls">
+            <div class="bp-search-wrap ct-search-wrap">
+              <div class="bp-search-inner">
+                <span class="bp-search-icon" id="ct-search-icon"></span>
+                <input class="bp-search" id="ct-search" type="search" placeholder="Поиск..." aria-label="Поиск чипов">
+                <button type="button" class="bp-search-clear" id="ct-search-clear" hidden aria-label="Сбросить поиск">×</button>
+              </div>
+            </div>
+            <nav class="ct-types" id="ct-types" aria-label="Фильтр по типу"></nav>
+          </div>
+
+          <div class="ct-deck-wrap">
+            <button type="button" class="ct-deck-arrow" id="ct-scroll-left" title="Влево" aria-label="Влево"></button>
+            <div class="ct-deck" id="ct-deck" role="listbox" aria-label="Картриджи"></div>
+            <button type="button" class="ct-deck-arrow" id="ct-scroll-right" title="Вправо" aria-label="Вправо"></button>
+            <div class="ct-reader" id="ct-reader" hidden aria-label="Просмотр картриджа"></div>
+          </div>
+        </div>
+
+        <!-- Меню папок прямо под кнопкой текущей папки -->
+        <aside class="ct-popover ct-folder-menu" id="ct-folder-menu" hidden aria-label="Папки"></aside>
+
+        <!-- Контекстное меню ПКМ со всеми действиями -->
+        <aside class="ct-popover ct-ctx-menu" id="ct-ctx-menu" hidden aria-label="Действия с чипом"></aside>
+
+        <div class="ct-size-readout" id="ct-size-readout" hidden></div>
+        <button type="button" class="ct-resize-handle" id="ct-resize-handle" title="Потяните, чтобы изменить размер" aria-label="Изменить размер окна"></button>
+
+        <input type="file" id="ct-file-input" multiple hidden>
+      </section>
+
+      <button type="button" class="bp-reopen-btn" id="ct-reopen" hidden>Открыть рюкзак</button>
+    </div>
+  </main>
+</body>
+</html>

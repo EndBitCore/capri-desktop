@@ -149,7 +149,7 @@ html[data-theme="capri"] body.native-settings .bar-top {
   align-items: flex-end !important;
   gap: 10px !important;
   min-height: 76px;
-  padding: 0 18px 0 0 !important;
+  padding: 0 var(--win-close-right-gap, 18px) 0 0 !important;
   border-bottom: 0 !important;
   background: linear-gradient(180deg, rgba(23, 16, 36, 0.45) 0%, transparent 100%) !important;
   -webkit-app-region: drag;
@@ -392,21 +392,29 @@ html[data-theme="capri"] body.native-settings #file-search-open:hover {
 
 html[data-theme="capri"] body.native-settings .bar-tools #x {
   width: 40px !important;
-  height: 36px !important;
+  min-width: 40px !important;
+  height: 38px !important;
+  display: grid !important;
+  place-items: center !important;
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
-  background: var(--c-pink-tint) !important;
+  background: var(--c-slab-hi) !important;
   color: var(--c-pink-hot) !important;
   font-weight: 700 !important;
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%) !important;
+  clip-path: var(--win-close-poly) !important;
   box-shadow: none !important;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
 }
 
 html[data-theme="capri"] body.native-settings .bar-tools #x:hover {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
+}
+
+html[data-theme="capri"] body.native-settings .bar-tools #x:active {
+  transform: scale(0.96);
 }
 
 /* --------------------------------------------------------------------------
@@ -1017,8 +1025,8 @@ html[data-theme="capri"] body.native-settings .api-modal button.hot:hover:not(:d
 }
 
 html[data-theme="capri"] body.native-settings main button.danger {
-  background: var(--c-pink-tint) !important;
-  color: var(--c-danger) !important;
+  background: var(--c-pink-deep) !important;
+  color: var(--c-paper) !important;
 }
 
 html[data-theme="capri"] body.native-settings main button.danger:hover:not(:disabled) {
@@ -1346,8 +1354,8 @@ html[data-theme="capri"] body.native-settings .cp-arr.r::before {
 }
 
 html[data-theme="capri"] body.native-settings .cp-arr:hover {
-  color: var(--c-green) !important;
-  background: rgba(38, 255, 122, 0.12) !important;
+  color: var(--c-void) !important;
+  background: var(--c-green) !important;
   box-shadow: none !important;
   filter: none !important;
 }
@@ -1420,8 +1428,8 @@ html[data-theme="capri"] body.native-settings .native-range .native-range-step {
 }
 
 html[data-theme="capri"] body.native-settings .native-range .native-range-step:hover {
-  background: rgba(38, 255, 122, 0.12) !important;
-  color: var(--c-green) !important;
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings .native-range .native-range-value {
@@ -1483,8 +1491,8 @@ html[data-theme="capri"] body.native-settings main .radio:hover {
 }
 
 html[data-theme="capri"] body.native-settings main .radio.on {
-  background: var(--c-green-tint) !important;
-  box-shadow: inset 4px 0 0 var(--c-green) !important;
+  background: var(--c-green) !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="capri"] body.native-settings main .radio > i {
@@ -1497,7 +1505,7 @@ html[data-theme="capri"] body.native-settings main .radio > i {
 }
 
 html[data-theme="capri"] body.native-settings main .radio.on > i {
-  background: var(--c-green) !important;
+  background: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings main .radio b {
@@ -1508,11 +1516,15 @@ html[data-theme="capri"] body.native-settings main .radio b {
 }
 
 html[data-theme="capri"] body.native-settings main .radio.on b {
-  color: var(--c-green) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings main .radio small {
   color: var(--c-muted) !important;
+}
+
+html[data-theme="capri"] body.native-settings main .radio.on small {
+  color: var(--c-void) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -1805,16 +1817,17 @@ html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover {
 }
 
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active {
-  background: var(--c-green-tint) !important;
+  background: var(--c-pink) !important;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
   box-shadow: inset 4px 0 0 var(--c-green) !important;
 }
 
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active > button:first-child {
-  color: var(--c-paper) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her .bub {
-  background: var(--c-pink-tint) !important;
+  background: #180B16 !important;
   border: 0 !important;
   box-shadow: inset 5px 0 0 var(--c-pink) !important;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%) !important;
@@ -1876,9 +1889,9 @@ html[data-theme="capri"] body.native-settings .composer__group--left { gap: 5px;
 html[data-theme="capri"] body.native-settings .composer-btn:not(#c-web) { width: 42px; }
 
 html[data-theme="capri"] body.native-settings #c-web[aria-pressed="true"] {
-  background: var(--c-green-tint) !important;
-  color: var(--c-green) !important;
-  box-shadow: inset 3px 0 0 var(--c-green) !important;
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="capri"] body.native-settings .composer-btn.send {
@@ -2461,13 +2474,13 @@ html[data-theme="capri"] body.native-settings footer.foot button.foot__btn kbd {
 }
 
 html[data-theme="capri"] body.native-settings footer.foot button.foot__btn.is-active {
-  background: var(--c-pink-tint) !important;
-  color: var(--c-pink-hot) !important;
+  background: var(--c-pink) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings footer.foot button.foot__btn.is-active kbd {
-  background: var(--c-pink) !important;
-  color: var(--c-void) !important;
+  background: var(--c-void) !important;
+  color: var(--c-green) !important;
 }
 
 html[data-theme="capri"] body.native-settings footer.foot #quit {
@@ -2477,8 +2490,8 @@ html[data-theme="capri"] body.native-settings footer.foot #quit {
 }
 
 html[data-theme="capri"] body.native-settings footer.foot #quit:hover {
-  background: var(--c-pink-tint) !important;
-  color: var(--c-danger) !important;
+  background: var(--c-danger) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] body.native-settings .api-modal__scrim,
@@ -2498,7 +2511,7 @@ html[data-theme="capri"] body.native-settings .cp-search-modal__box {
 html[data-theme="capri"] body.native-settings #api-modal-close {
   width: 40px !important;
   height: 36px !important;
-  background: var(--c-pink-tint) !important;
+  background: var(--c-slab-hi) !important;
   border: 0 !important;
   color: var(--c-pink-hot) !important;
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%) !important;
@@ -2647,7 +2660,7 @@ html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button {
   transition: color 150ms ease, background 150ms ease;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover:not(.on) {
-  color: var(--chat-text); background: rgba(255,255,255,.03) !important;
+  color: var(--chat-text); background: var(--c-slab-hi) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on {
   color: #fff !important; background: transparent !important; font-weight: 700;
@@ -2735,11 +2748,11 @@ html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters b
   transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button:hover:not(.is-active) {
-  color: var(--chat-text); background: rgba(255,255,255,.03) !important;
+  color: var(--chat-text); background: var(--c-slab) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active {
-  background: var(--chat-pink-soft) !important; color: var(--chat-text) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,30,86,.35) !important;
+  background: var(--c-pink) !important; color: var(--c-void) !important;
+  box-shadow: none !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-sort {
   border-color: var(--chat-border-subtle); background: var(--chat-bg-surface); color: var(--chat-text-secondary);
@@ -2769,27 +2782,33 @@ html[data-theme="capri"] body.native-settings .chat-topics #c-new:hover {
   filter: brightness(1.09); box-shadow: 0 0 14px rgba(24,224,118,.25);
 }
 html[data-theme="capri"] body.native-settings .chat-topics #c-forget {
-  border-color: rgba(255,30,86,.35); background: rgba(255,30,86,.06); color: var(--chat-pink);
+  border: 0 !important; background: var(--c-slab-hi) !important; color: var(--chat-pink);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
   transition: all 150ms ease;
 }
 html[data-theme="capri"] body.native-settings .chat-topics #c-forget:hover {
-  border-color: var(--chat-pink); background: var(--chat-pink); color: #fff;
+  background: var(--chat-pink) !important; color: var(--c-void) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .topic-date,
 html[data-theme="capri"] body.native-settings .chat-topics .topic-date-group { color: var(--chat-text-muted); }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active {
-  background: rgba(24,224,118,.06) !important; box-shadow: inset 1px 0 var(--chat-green) !important;
+  background: var(--c-pink) !important; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+  box-shadow: inset 4px 0 0 var(--c-green) !important; border-color: transparent !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active > button:first-child,
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active .topic-date {
+  color: var(--c-void) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic {
   border: 1px solid transparent !important;
   transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover {
-  background: linear-gradient(90deg,rgba(24,224,118,.17),rgba(24,224,118,.05)) !important;
-  border-color: rgba(24,224,118,.5) !important; transform: translateX(1px);
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover:not(.is-active) {
+  background: var(--c-slab-hi) !important;
+  border-color: var(--c-pink) !important; transform: translateX(1px);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active:hover {
-  box-shadow: inset 1px 0 var(--chat-green), inset 0 0 0 1px rgba(24,224,118,.25) !important;
+  box-shadow: inset 4px 0 0 var(--c-green) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed .chat-topics {
   padding: 0 !important; border: 0 !important; opacity: 1; transform: none;
@@ -2909,11 +2928,11 @@ html[data-theme="capri"] body.native-settings .chatpage .composer-chip:hover {
   box-shadow: 0 0 14px rgba(255,30,86,.12);
 }
 html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"] {
-  background: var(--chat-green-soft) !important; border-color: rgba(24,224,118,.35) !important;
-  border-left: 2px solid var(--chat-green) !important; color: var(--chat-green) !important;
+  background: var(--c-green) !important; border-color: var(--c-green) !important;
+  border-left: 2px solid var(--c-green) !important; color: var(--c-void) !important;
 }
 html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"]:hover {
-  background: rgba(24,224,118,.2) !important; border-color: var(--chat-green) !important;
+  background: var(--c-green-hot) !important; border-color: var(--c-green-hot) !important;
 }
 html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle { color: var(--chat-text); }
 html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send {
@@ -3059,7 +3078,7 @@ html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::before,
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::after { display: none !important; }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:not(.on):hover {
-  color: #efeaf5 !important; background: rgba(255,255,255,.03) !important;
+  color: #efeaf5 !important; background: var(--c-slab) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-search,
 html[data-theme="capri"] body.native-settings .chat-topics .chat-search:hover,
@@ -3134,8 +3153,8 @@ html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters {
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before {
   content: ''; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px;
-  width: calc((100% - 4px) * .21875); background: rgba(255,30,86,.12);
-  box-shadow: inset 0 0 0 1px rgba(255,30,86,.42);
+  width: calc((100% - 4px) * .21875); background: var(--c-pink);
+  box-shadow: none;
   transition: left 260ms var(--ease-snap), width 260ms var(--ease-snap);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters:has(button:nth-child(2).is-active)::before {
@@ -3149,7 +3168,7 @@ html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters b
   transition: color 220ms var(--ease-snap) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active {
-  background: transparent !important; box-shadow: none !important;
+  background: transparent !important; box-shadow: none !important; color: var(--c-void) !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before,
@@ -3163,8 +3182,9 @@ html[data-theme="capri"] body.native-settings :is(#open-search,#browser-open,#fi
   width: 40px !important; min-width: 40px; height: 38px !important;
 }
 html[data-theme="capri"] body.native-settings .bar-tools #x {
-  width: 44px !important; min-width: 44px; height: 38px !important;
-  margin-right: 0 !important; clip-path: polygon(7px 0,100% 0,100% 100%,0 100%) !important;
+  width: 40px !important; min-width: 40px !important; height: 38px !important;
+  margin-right: 0 !important; padding: 0 !important;
+  clip-path: var(--win-close-poly) !important;
 }
 
 /* Keep the mode switch clean; animate custom settings dropdowns and their rows. */

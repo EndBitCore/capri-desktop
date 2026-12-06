@@ -13,6 +13,17 @@
 }
 
 :root {
+  --win-corner-cut: 34px;
+  --win-control-gap: 6px;
+  --win-close-right-gap: 18px;
+  --win-close-poly: polygon(
+    5px 0,
+    21.5px 0,
+    37.85px 16.35px,
+    calc(100% - 5px) 100%,
+    0 100%
+  );
+  --win-close-poly-flat: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   --win-poly: polygon(
     0 0,
     266px 0,

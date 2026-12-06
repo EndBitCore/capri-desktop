@@ -1,0 +1,284 @@
+/* ==========================================================================
+   ВАРИАНТ 1: «Кибер-кассета / Сплит с инспектором» (536 × 334px)
+   ========================================================================== */
+
+.v1-shell {
+  width: 536px;
+  height: 334px;
+}
+
+.v1-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-left: 162px;
+  min-height: 28px;
+}
+
+.v1-stepper {
+  min-width: 128px;
+  height: 28px;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+}
+
+.v1-head__btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v1-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.v1-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: 10px;
+}
+
+/* Левая кассетная лента */
+.v1-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.v1-empty {
+  padding: 20px 10px;
+  background: var(--c-ink);
+  color: var(--c-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+.v1-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  background: var(--c-ink);
+  color: var(--c-paper);
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  box-shadow: inset 3px 0 0 var(--c-slab-hi);
+  transition: background-color 130ms ease, box-shadow 130ms ease, transform 120ms ease;
+}
+
+.v1-row[data-kind='media'] { box-shadow: inset 3px 0 0 var(--kind-media); }
+.v1-row[data-kind='link'] { box-shadow: inset 3px 0 0 var(--kind-link); }
+.v1-row[data-kind='text'] { box-shadow: inset 3px 0 0 var(--kind-text); }
+.v1-row[data-kind='file'] { box-shadow: inset 3px 0 0 var(--kind-file); }
+
+.v1-row:hover {
+  background: var(--c-slab);
+}
+
+.v1-row.is-active {
+  background: var(--c-slab-hi);
+  box-shadow: inset 4px 0 0 var(--c-green);
+}
+
+.v1-row.is-dragging {
+  opacity: 0.55;
+  transform: skewX(-4deg);
+}
+
+.v1-row__thumb {
+  width: 34px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--c-void);
+  color: var(--c-muted);
+  overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+}
+
+.v1-row__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.v1-row__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.v1-row__name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v1-row__sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--c-muted);
+}
+
+.v1-row__pin {
+  color: var(--c-pink);
+  display: inline-flex;
+}
+
+/* Правый инспектор-монитор */
+.v1-monitor {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px;
+  background: var(--c-ink);
+  clip-path: var(--cut-corner);
+}
+
+.v1-monitor__preview {
+  flex: 1 1 auto;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 10px;
+  background: var(--c-void);
+  overflow: hidden;
+}
+
+.v1-preview-media {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v1-preview-media img {
+  max-width: 100%;
+  max-height: 106px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.v1-preview-text {
+  margin: 0;
+  max-height: 100px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--c-paper);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.v1-preview-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v1-preview-link span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--c-green);
+  word-break: break-all;
+}
+
+.v1-preview-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--c-paper-2);
+}
+
+.v1-preview-file__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: var(--c-slab);
+  color: var(--c-pink-hot);
+  clip-path: var(--cut-corner);
+}
+
+.v1-preview-file__name {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-paper);
+  word-break: break-word;
+}
+
+.v1-monitor__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--c-muted);
+}
+
+.v1-monitor__meta strong {
+  color: var(--c-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v1-monitor__tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.v1-tag-input {
+  flex: 1 1 60px;
+  min-width: 54px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: var(--c-slab);
+  color: var(--c-paper);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.v1-tag-input:focus {
+  box-shadow: inset 2px 0 0 var(--c-green);
+}
+
+.v1-monitor__actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v1-monitor__actions .is-primary {
+  flex: 1 1 auto;
+}

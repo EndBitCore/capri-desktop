@@ -243,8 +243,8 @@ button {
 }
 
 .bp-stepper__arr:hover {
-  color: var(--c-green);
-  background: var(--c-green-wash);
+  color: var(--c-void);
+  background: var(--c-green);
 }
 
 .bp-stepper__val {
@@ -368,7 +368,7 @@ button {
 }
 
 .bp-icon-btn.is-close {
-  background: var(--c-pink-tint);
+  background: var(--c-slab-hi);
   color: var(--c-pink-hot);
 }
 
@@ -378,9 +378,9 @@ button {
 }
 
 .bp-icon-btn.is-pinned {
-  background: var(--c-green-tint);
-  color: var(--c-green);
-  box-shadow: inset 0 -2px 0 var(--c-green);
+  background: var(--c-green);
+  color: var(--c-void);
+  box-shadow: none;
   animation: ct-pin-settle 360ms var(--ease-snap) both;
 }
 
@@ -485,8 +485,8 @@ button {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  background: rgba(12, 36, 24, 0.92);
-  border: 2px dashed var(--c-green);
+  background: var(--c-ink);
+  border: 2px solid var(--c-green);
   color: var(--c-green);
   font-family: var(--font-display);
   font-size: 16px;
@@ -1030,7 +1030,8 @@ input,
 }
 
 .ct-folder-row.is-active {
-  background: var(--c-green-tint);
+  background: var(--c-pink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   box-shadow: inset 3px 0 0 var(--c-green);
 }
 
@@ -1049,8 +1050,10 @@ input,
   font-weight: 600;
 }
 
-.ct-folder-row.is-active .ct-folder-row__pick {
-  color: var(--c-green);
+.ct-folder-row.is-active .ct-folder-row__pick,
+.ct-folder-row.is-active .ct-folder-row__pick small,
+.ct-folder-row.is-active .ct-folder-row__act {
+  color: var(--c-void);
   font-weight: 700;
 }
 
@@ -1191,18 +1194,18 @@ input,
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  background: var(--c-green-tint);
-  color: var(--c-green);
-  box-shadow: inset 3px 0 0 var(--c-green);
+  background: var(--c-green);
+  color: var(--c-void);
+  box-shadow: none;
   clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 }
 
 .ct-ctx-item.is-primary svg {
-  color: var(--c-green);
+  color: var(--c-void);
 }
 
 .ct-ctx-item.is-primary:hover {
-  background: var(--c-green);
+  background: var(--c-green-hot);
   color: var(--c-void);
   box-shadow: none;
 }

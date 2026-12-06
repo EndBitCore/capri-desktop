@@ -2,23 +2,69 @@ import {bytes,mapItems,parentFolder} from './file-workspace.mjs';
 import {treemap} from './program-map.mjs';
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const btn=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.onclick=fn;return b;};
+const svgIcon=(markup,size=17,strokeWidth=2.2,cls='')=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width',String(size));svg.setAttribute('height',String(size));svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width',String(strokeWidth));svg.setAttribute('stroke-linecap','square');svg.setAttribute('stroke-linejoin','miter');svg.setAttribute('aria-hidden','true');if(cls)svg.setAttribute('class',cls);svg.innerHTML=markup;return svg;};
+const iconBtn=(markup,aria,title,fn)=>{const b=btn('',fn);b.setAttribute('aria-label',aria);b.title=title;b.append(svgIcon(markup,18,2));return b;};
+const cmdBtn=(label,markup,fn,cls='')=>{const b=btn('',fn,cls);b.append(svgIcon(markup,16,1.9,'exp-cmd-ico'),node('span',label,'exp-cmd-label'));return b;};
+const ACTION_ICONS={
+ open:'<path d="M14 4h6v6M20 4 10 14M10 6H4v14h14v-6"/>',
+ preview:'<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/>',
+ copy:'<rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/>',
+ cut:'<circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 16 18 5M16 16 6 5"/>',
+ paste:'<rect x="6" y="5" width="12" height="15"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/>',
+ rename:'<path d="M4 20h4l11-11-4-4L4 16v4zM13 7l4 4"/>',
+ 'new-folder':'<path d="M3 6h7l2 2h9v11H3zM12 11v6M9 14h6"/>',
+ 'new-file':'<path d="M6 3h8l4 4v14H6zM12 11v6M9 14h6"/>',
+ zip:'<rect x="4" y="4" width="16" height="16"/><path d="M10 4v4h4v4h-4v4h4v4"/>',
+ '7z':'<rect x="4" y="4" width="16" height="16"/><path d="M10 4v4h4v4h-4v4h4v4"/>',
+ archive:'<rect x="4" y="4" width="16" height="16"/><path d="M10 4v4h4v4h-4v4h4v4"/>',
+ extract:'<path d="M12 15V4M7 9l5-5 5 5M4 17v3h16v-3"/>',
+ properties:'<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h1"/>',
+ reveal:'<path d="M3 6h7l2 2h9v11H3zM14 13h5m-2-2 2 2-2 2"/>',
+ trash:'<path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v7M14 10v7"/>',
+ hidden:'<path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/>',
+ map:'<rect x="3" y="4" width="18" height="16"/><path d="M12 4v16M12 12h9"/>'
+};
+const SCOPE_ICONS={
+ pc:'<rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/>',
+ apps:'<rect x="6" y="6" width="12" height="12"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+ desktop:'<rect x="3" y="4" width="18" height="13"/><path d="M7 20h10"/>',
+ downloads:'<path d="M12 4v11M7 10l5 5 5-5M4 19h16"/>',
+ documents:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h4"/>',
+ drive:'<rect x="3" y="6" width="18" height="12"/><path d="M7 14h2M11 14h6"/>',
+ folder:'<path d="M3 5h7l2 3h9v11H3z"/>'
+};
+function fileKind(row,isApps){
+ if(row.drive)return {kind:'drive',markup:SCOPE_ICONS.drive};
+ if(row.dir)return {kind:'dir',markup:SCOPE_ICONS.folder};
+ if(isApps)return {kind:'app',markup:'<rect x="5" y="5" width="14" height="14"/><rect x="9" y="9" width="6" height="6"/>'};
+ const ext=(row.name||'').split('.').pop().toLowerCase();
+ if(/^(png|jpe?g|webp|gif|svg|bmp|ico)$/.test(ext))return {kind:'image',markup:'<rect x="3" y="4" width="18" height="16"/><path d="M4 17l5-5 4 4 3-3 4 4"/>'};
+ if(/^(mp4|mkv|webm|avi|mov)$/.test(ext))return {kind:'video',markup:'<rect x="3" y="5" width="14" height="14"/><path d="M17 9l4-2v10l-4-2z"/>'};
+ if(/^(mp3|wav|flac|ogg|m4a)$/.test(ext))return {kind:'audio',markup:'<path d="M9 17V6l10-2v11"/><rect x="5" y="15" width="4" height="4"/><rect x="15" y="13" width="4" height="4"/>'};
+ if(/^(zip|7z|rar|tar|tgz|gz|bz2|xz|iso|cab)$/.test(ext))return {kind:'archive',markup:ACTION_ICONS.archive};
+ if(/^(js|mjs|ts|tsx|jsx|json|html|css|py|rs|go|sh|ps1|md)$/.test(ext))return {kind:'code',markup:'<path d="M8 7l-4 5 4 5M16 7l4 5-4 5M14 5l-4 14"/>'};
+ if(/^(pdf|txt|doc|docx|xls|xlsx|csv)$/.test(ext))return {kind:'doc',markup:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h4"/>'};
+ return {kind:'file',markup:'<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>'};
+}
 const date=n=>n?new Intl.DateTimeFormat('ru',{dateStyle:'short',timeStyle:'short'}).format(n):'—';
 export function mountExplorer(root,host,{effect=async()=>{}}={}){
  let rowLimit=500,baseRows=[],pendingRefresh=false;
  let folder='',query='',rows=[],scopes=[],apps=false,history=[''],position=0,sequence=0,busy=false,showHidden=false,sort='name',descending=false,anchorId=null,timer,clipboardReady=false;
  const selected=new Set(),deleted=new Set();let visible=[];const treeCache=new Map();
  root.classList.add('explorer-body');
- const back=btn('←',()=>visit(history[position-1],false,--position)),forward=btn('→',()=>visit(history[position+1],false,++position)),up=btn('↑',()=>visit(parentFolder(folder))),reload=btn('↻',()=>load(true));
- back.title='Назад · Alt+←';forward.title='Вперёд · Alt+→';up.title='На уровень выше · Alt+↑';reload.title='Обновить · F5';
+ const back=iconBtn('<path d="M19 12H6M12 6l-6 6 6 6"/>','Назад','Назад · Alt+←',()=>visit(history[position-1],false,--position));
+ const forward=iconBtn('<path d="M5 12h13M12 6l6 6-6 6"/>','Вперёд','Вперёд · Alt+→',()=>visit(history[position+1],false,++position));
+ const up=iconBtn('<path d="M12 19V6M6 12l6-6 6 6"/>','Вверх','На уровень выше · Alt+↑',()=>visit(parentFolder(folder)));
+ const reload=iconBtn('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>','Обновить','Обновить · F5',()=>load(true));
  const address=node('input');address.setAttribute('aria-label','Адрес папки');address.placeholder='Этот компьютер · введите путь';address.spellcheck=false;
  const search=node('input');search.type='search';search.placeholder='Поиск по индексу';search.setAttribute('aria-label','Быстрый поиск по индексу');
  const nav=node('div',null,'explorer-nav');nav.append(back,forward,up,reload,address,search);
  const commands=node('div',null,'explorer-commands'),actions={};
- const add=(id,label,fn,danger=false)=>{const b=btn(label,()=>perform(fn),danger?'danger':'');actions[id]=b;commands.append(b);};
+ const add=(id,label,fn,cls='')=>{const b=cmdBtn(label,ACTION_ICONS[id]||ACTION_ICONS.open,()=>perform(fn),cls);actions[id]=b;commands.append(b);};
  const sidebar=node('aside',null,'explorer-sidebar');sidebar.setAttribute('aria-label','Дерево папок');
  const table=node('table',null,'explorer-table'),head=node('thead'),headRow=node('tr');
  const selectAll=node('input');selectAll.type='checkbox';selectAll.title='Выбрать всё';selectAll.setAttribute('aria-label','Выбрать все объекты');const checkHead=node('th');checkHead.append(selectAll);headRow.append(checkHead);
- const columns=[['name','Имя'],['time','Дата изменения'],['type','Тип'],['bytes','Размер']];
+ const columns=[['name','Имя'],['time','Изменён'],['type','Тип'],['bytes','Размер']];
  for(const [key,label]of columns){const th=node('th');th.dataset.sort=key;th.append(btn(label,()=>{descending=sort===key?!descending:key==='bytes';sort=key;render();}));headRow.append(th);}head.append(headRow);const body=node('tbody');table.append(head,body);
  const list=node('div',null,'explorer-list');list.tabIndex=0;list.setAttribute('aria-label','Содержимое папки');list.append(table);
  const empty=node('p',null,'explorer-empty'),more=btn('Показать ещё 500',()=>{rowLimit+=500;render();});more.classList.add('explorer-more');list.append(empty,more);
@@ -65,13 +111,13 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   for(const row of chosen)deleted.add(row.path);treeCache.clear();await load(true);status.textContent=apps?'Программа удалена.':'Выбранные объекты перемещены в корзину.';
  }
  async function properties(){const row=selectedRows()[0];if(!row)return;if(apps){await host.programsFolder(row.id);return;}const result=await call({action:'properties',files:[row.path]});if(!result)return;const p=result.properties,dialog=node('dialog',null,'explorer-dialog');dialog.append(node('h3',p.name),node('p',p.path),node('p',(p.dir?'Папка':'Файл')+' · '+bytes(p.bytes)),node('p','Создан: '+date(p.created)),node('p','Изменён: '+date(p.modified)),btn('Закрыть',()=>dialog.close()));dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();}
- add('open','Открыть',openSelected);add('preview','Просмотр · Пробел',previewSelected);add('copy','Копировать',()=>clipboard(false));add('cut','Вырезать',()=>clipboard(true));add('paste','Вставить',paste);add('rename','Переименовать',rename);add('new-folder','＋ Папка',()=>create('folder'));add('new-file','＋ Файл',()=>create('file'));add('trash','В корзину',trash,true);add('properties','Свойства',properties);add('reveal','В проводнике',()=>call({action:'reveal',files:[selectedRows()[0]?.path]}));
- add('archive','Архив',()=>showArchive());add('extract','Распаковать',async()=>{const result=await archiveCall({action:'archive-extract',files:files(),folder});if(result){await load(true);status.textContent='Распаковано: '+result.path;}});add('zip','В ZIP',()=>pack('zip'));add('7z','В 7z',()=>pack('7z'));
- const hidden=btn('Скрытые',()=>{showHidden=!showHidden;hidden.setAttribute('aria-pressed',String(showHidden));load();});hidden.setAttribute('aria-pressed','false');
- const mapToggle=btn('Карта',()=>{mapPane.hidden=!mapPane.hidden;mapToggle.setAttribute('aria-pressed',String(!mapPane.hidden));});mapToggle.setAttribute('aria-pressed','true');commands.append(hidden,mapToggle);
+ add('open','Открыть',openSelected);add('preview','Просмотр',previewSelected);actions.preview.title='Просмотр · Пробел';add('copy','Копировать',()=>clipboard(false));add('cut','Вырезать',()=>clipboard(true));add('paste','Вставить',paste);add('rename','Переименовать',rename);add('new-folder','+ Папка',()=>create('folder'));add('zip','В ZIP',()=>pack('zip'));add('trash','В корзину',trash,'danger');
+ add('new-file','+ Файл',()=>create('file'),'explorer-cmd-secondary');add('7z','В 7z',()=>pack('7z'),'explorer-cmd-secondary');add('archive','Архив',()=>showArchive(),'explorer-cmd-secondary explorer-cmd-archive');add('extract','Распаковать',async()=>{const result=await archiveCall({action:'archive-extract',files:files(),folder});if(result){await load(true);status.textContent='Распаковано: '+result.path;}},'explorer-cmd-secondary explorer-cmd-archive');add('properties','Свойства',properties,'explorer-cmd-secondary');add('reveal','В проводнике',()=>call({action:'reveal',files:[selectedRows()[0]?.path]}),'explorer-cmd-secondary');
+ const hidden=cmdBtn('Скрытые',ACTION_ICONS.hidden,()=>{showHidden=!showHidden;hidden.setAttribute('aria-pressed',String(showHidden));load();},'explorer-cmd-right');hidden.setAttribute('aria-pressed','false');
+ const mapToggle=cmdBtn('Карта места',ACTION_ICONS.map,()=>{mapPane.hidden=!mapPane.hidden;mapToggle.setAttribute('aria-pressed',String(!mapPane.hidden));});mapToggle.setAttribute('aria-pressed','true');commands.append(hidden,mapToggle);
  function updateActions(){
-  const count=selected.size,real=Boolean(folder)&&!apps;actions.trash.textContent=apps?'Удалить программу':'В корзину';
-  actions.open.textContent=apps?'Удалить программу':'Открыть';
+  const count=selected.size,real=Boolean(folder)&&!apps;actions.trash.querySelector('.exp-cmd-label').textContent=apps?'Удалить программу':'В корзину';
+  actions.open.querySelector('.exp-cmd-label').textContent=apps?'Удалить программу':'Открыть';
   for(const [id,b]of Object.entries(actions))b.hidden=apps&&id!=='open';
   for(const id of ['archive','extract','zip','7z'])actions[id].hidden=apps;
   hidden.hidden=apps;mapToggle.hidden=apps;
@@ -102,12 +148,14 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   for(const id of selected)if(!visible.some(row=>row.id===id))selected.delete(id);
   address.value=apps?'Установленные программы':folder;search.placeholder=folder?'Поиск по индексу в этой папке':'Поиск по индексу на компьютере';
   for(const th of headRow.querySelectorAll('[data-sort]'))th.setAttribute('aria-sort',th.dataset.sort===sort?(descending?'descending':'ascending'):'none');
-  headRow.children[2].querySelector('button').textContent=apps?'Версия':'Дата изменения';headRow.children[3].querySelector('button').textContent=apps?'Издатель':'Тип';
+  headRow.children[2].querySelector('button').textContent=apps?'Версия':'Изменён';headRow.children[3].querySelector('button').textContent=apps?'Издатель':'Тип';
   body.replaceChildren();empty.hidden=visible.length>0;empty.textContent=query?'Ничего не найдено.':'Папка пуста.';
   const batch=visible.slice(0,rowLimit);more.hidden=batch.length>=visible.length;for(const [index,row]of batch.entries()){
    const tr=node('tr');tr.dataset.id=row.id;tr.tabIndex=0;tr.draggable=!row.drive&&!apps;tr.setAttribute('aria-selected','false');
    const check=node('input');check.type='checkbox';check.setAttribute('aria-label','Выбрать '+row.name);const checkCell=node('td');checkCell.append(check);check.onclick=event=>{event.stopPropagation();selection(row,{ctrlKey:true},index);};
-   const name=node('td',null,'explorer-name'),icon=node('span',row.drive?'▣':row.dir?'▰':apps?'◈':'▤','explorer-file-icon');name.append(icon,node('span',row.name));name.title=row.path||row.name;
+   const name=node('td',null,'explorer-name'),icon=node('span',null,'explorer-file-icon');
+   const fk=fileKind(row,apps);icon.dataset.kind=fk.kind;icon.append(svgIcon(fk.markup,16,1.9));
+   const cell=node('span',null,'exp-file-cell');cell.append(icon,node('span',row.name,'exp-file-label'));name.append(cell);name.title=row.path||row.name;
    tr.append(checkCell,name,node('td',apps?(row.version||'—'):date(row.time)),node('td',apps?(row.publisher||'—'):(row.type||'Файл')),node('td',(row.partial&&row.bytes?'≥ ':'')+bytes(row.bytes)));
    tr.onclick=e=>selection(row,e,index);tr.ondblclick=()=>{selection(row,{},index);perform(openSelected);};tr.oncontextmenu=e=>{e.preventDefault();if(!selected.has(row.id))selection(row,{},index);showContext(e.clientX,e.clientY);};
    tr.ondragstart=e=>{if(!selected.has(row.id))selection(row,{},index);e.dataTransfer.setData('application/x-capri-files',JSON.stringify(files()));e.dataTransfer.effectAllowed='copyMove';};
@@ -115,7 +163,16 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
    body.append(tr);
   }
   paintSelection();if(visible.length>batch.length)status.textContent+=` · Показано ${batch.length}; ниже доступна следующая часть списка`;
+  paintSidebarActive();
   renderMap();
+ }
+ function paintSidebarActive(){
+  const norm=v=>(v||'').toLowerCase().replace(/[\\\/]+$/,'');
+  const activeKey=apps?'@apps':norm(folder);
+  for(const el of sidebar.querySelectorAll('[data-folder]')){
+   const k=el.dataset.folder==='@apps'?'@apps':norm(el.dataset.folder);
+   el.classList.toggle('active',k===activeKey);
+  }
  }
  function renderMap(){map.replaceChildren();legend.replaceChildren();const items=mapItems(visible);for(const [index,box]of treemap(items,0,0,100,20).entries()){
   const row=box.item,choose=()=>{if(row.group){const dialog=node('dialog',null,'explorer-dialog');dialog.append(node('h3',row.name));if(row.children.length>500)dialog.append(node('p','Первые 500 объектов. Полный список доступен в таблице и через поиск.'));for(const child of row.children.slice(0,500))dialog.append(btn(child.name+' · '+bytes(child.bytes),()=>{selection(child,{},visible.indexOf(child));dialog.close();body.querySelector('tr.selected')?.scrollIntoView({block:'nearest'});}));dialog.append(btn('Закрыть',()=>dialog.close()));dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();}else{selection(row,{},visible.indexOf(row));body.querySelector('tr.selected')?.scrollIntoView({block:'nearest'});}};
@@ -124,16 +181,21 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
   if(!items.length)map.append(node('p',query?'Карта появится для объектов с известным размером.':'Размеры папок загружаются отдельно от списка.'));
  }
  function renderTree(){
-  sidebar.replaceChildren(node('h3','БЫСТРЫЙ ДОСТУП'));sidebar.append(btn('▣ Этот компьютер',()=>visit('')),btn('◈ Программы',()=>visit('@apps')));
+  sidebar.replaceChildren(node('h3','БЫСТРЫЙ ДОСТУП'));
+  const navIco=k=>{const s=node('span',null,'exp-nav-ico');s.append(svgIcon(SCOPE_ICONS[k]||SCOPE_ICONS.folder,16,1.9));return s;};
+  const pc=btn('',()=>visit(''));pc.dataset.folder='';pc.append(node('span','▣ ','explorer-sidebar-glyph'),navIco('pc'),node('span','Этот компьютер','exp-nav-label'));
+  const pr=btn('',()=>visit('@apps'));pr.dataset.folder='@apps';pr.append(node('span','◈ ','explorer-sidebar-glyph'),navIco('apps'),node('span','Программы','exp-nav-label'));
+  sidebar.append(pc,pr);
   for(const scope of scopes.filter(s=>s.id)){
-   const branch=node('details'),summary=node('summary',({desktop:'Рабочий стол',downloads:'Загрузки',documents:'Документы'}[scope.name])||scope.label||scope.id),children=node('div',null,'explorer-tree-children');branch.append(summary,children);
+   const branch=node('details'),summary=node('summary'),children=node('div',null,'explorer-tree-children');summary.dataset.folder=scope.id;summary.append(navIco(scope.name),node('span',({desktop:'Рабочий стол',downloads:'Загрузки',documents:'Документы'}[scope.name])||scope.label||scope.id,'exp-nav-label'));branch.append(summary,children);
    summary.onclick=()=>visit(scope.id);
-   children.append(btn('Открыть',()=>visit(scope.id)));
-   branch.ontoggle=async()=>{if(!branch.open||branch.dataset.loaded)return;branch.dataset.loaded='1';try{const result=treeCache.get(scope.id)||await host.list(scope.id,{hidden:showHidden});treeCache.set(scope.id,result);for(const row of result.rows.filter(r=>r.dir).slice(0,100))children.append(treeBranch(row));}catch(error){children.append(node('small',error.message));}};
+   children.append(btn('Открыть',()=>visit(scope.id),'explorer-tree-open-btn'));
+   branch.ontoggle=async()=>{if(!branch.open||branch.dataset.loaded)return;branch.dataset.loaded='1';try{const result=treeCache.get(scope.id)||await host.list(scope.id,{hidden:showHidden});treeCache.set(scope.id,result);for(const row of result.rows.filter(r=>r.dir).slice(0,100))children.append(treeBranch(row));paintSidebarActive();}catch(error){children.append(node('small',error.message));}};
    sidebar.append(branch);
   }
+  paintSidebarActive();
  }
- function treeBranch(row){const branch=node('details'),summary=node('summary',row.name),children=node('div',null,'explorer-tree-children');branch.append(summary,children);summary.onclick=()=>visit(row.path);branch.ontoggle=async()=>{if(!branch.open||branch.dataset.loaded)return;branch.dataset.loaded='1';try{const result=treeCache.get(row.path)||await host.list(row.path,{hidden:showHidden});treeCache.set(row.path,result);for(const child of result.rows.filter(r=>r.dir).slice(0,100))children.append(treeBranch(child));}catch{}};return branch;}
+ function treeBranch(row){const branch=node('details'),summary=node('summary'),children=node('div',null,'explorer-tree-children'),ico=node('span',null,'exp-nav-ico');ico.append(svgIcon(SCOPE_ICONS.folder,15,1.9));summary.dataset.folder=row.path;summary.append(ico,node('span',row.name,'exp-nav-label'));branch.append(summary,children);summary.onclick=()=>visit(row.path);branch.ontoggle=async()=>{if(!branch.open||branch.dataset.loaded)return;branch.dataset.loaded='1';try{const result=treeCache.get(row.path)||await host.list(row.path,{hidden:showHidden});treeCache.set(row.path,result);for(const child of result.rows.filter(r=>r.dir).slice(0,100))children.append(treeBranch(child));paintSidebarActive();}catch{}};return branch;}
  async function visit(target,record=true,index=position,force=false){
   if(target==null||busy&&!force)return;apps=target==='@apps';folder=apps?'':target;if(!folder)host.window?.('unwatch');baseRows=[];query='';search.value='';selected.clear();anchorId=null;if(record){history.splice(position+1);history.push(target);position=history.length-1;}else position=index;
   await load();
@@ -156,6 +218,7 @@ export function mountExplorer(root,host,{effect=async()=>{}}={}){
  document.addEventListener('pointerdown',e=>{if(!context.contains(e.target))context.hidden=true;});
  async function drop(event,destination){const internal=event.dataTransfer.getData('application/x-capri-files');let files=[];try{files=internal?JSON.parse(internal):[...event.dataTransfer.files].map(file=>host.pathForFile(file)).filter(Boolean);}catch{}if(!files.length)return;await perform(async()=>{await call({action:'transfer',files,folder:destination,move:Boolean(internal&&!event.ctrlKey)});treeCache.clear();await load(true);});}
  list.ondragover=e=>{if(folder&&!apps){e.preventDefault();e.dataTransfer.dropEffect=e.ctrlKey?'copy':'move';}};list.ondrop=e=>{e.preventDefault();if(folder&&!apps)drop(e,folder);};
+ list.oncontextmenu=e=>{if(e.target.closest('tr')||!folder||apps)return;e.preventDefault();selected.clear();anchorId=null;paintSelection();showContext(e.clientX,e.clientY);};
  list.addEventListener('click',event=>{
   if(event.target.closest('tr, button')||event.ctrlKey||event.metaKey||event.shiftKey)return;
   selected.clear();anchorId=null;paintSelection();

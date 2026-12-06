@@ -1,0 +1,316 @@
+/* ==========================================================================
+   CAPRI // BACKPACK DESIGN PROTOTYPES — Shared Design Tokens & Desktop Stage
+   Matches design/capri/styles/tokens.css & src/renderer/styles/theme-capri-tokens.css
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../../../node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-cyrillic-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ~65% Обсидианово-чернильные поверхности */
+  --c-void: #07050B;
+  --c-ink: #0E0916;
+  --c-slab: #171024;
+  --c-slab-hi: #221836;
+  --c-paper: #F8EEF3;
+  --c-paper-2: #D4C2CE;
+  --c-muted: #A48FA2;
+
+  /* ~25% Малиново-розовый Капри */
+  --c-pink: #F51657;
+  --c-pink-hot: #FF3B74;
+  --c-pink-deep: #A60B3B;
+  --c-pink-tint: #280D1B;
+  --c-pink-wash: rgba(245, 22, 87, 0.14);
+
+  /* ~10% Кислотно-зелёный */
+  --c-green: #26FF7A;
+  --c-green-hot: #66FF9F;
+  --c-green-deep: #11B854;
+  --c-green-tint: #0C2418;
+  --c-green-wash: rgba(38, 255, 122, 0.12);
+
+  /* <1% Cel-сдвиг и системная тревога */
+  --c-violet: #6E2BFF;
+  --c-danger: #FF2942;
+
+  /* Типографика */
+  --font-display: 'Chakra Petch', 'Bahnschrift', 'Segoe UI', sans-serif;
+  --font-ui: 'Segoe UI', 'Bahnschrift', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
+
+  /* Косые клинья */
+  --cut-wedge: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  --cut-slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  --cut-corner: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  --cut-asym: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 10px 100%, 0 calc(100% - 10px));
+
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Акценты типов чипов внутри палитры Капри */
+  --kind-media: var(--c-pink);
+  --kind-link: var(--c-green);
+  --kind-text: var(--c-violet);
+  --kind-file: var(--c-paper-2);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--c-void);
+  color: var(--c-paper);
+  font: 500 14px/1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 2px;
+}
+
+/* Тонкий 4px скроллбар в стиле Капри */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--c-pink);
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--c-green);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) *,
+  html:not([data-motion='full']) *::before,
+  html:not([data-motion='full']) *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   Верхняя панель переключения прототипов (4 кнопки вариантов)
+   ========================================================================== */
+.bp-demo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  background: var(--c-void);
+}
+
+.bp-demo-bar__nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bp-demo-link,
+.bp-reopen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  text-decoration: none;
+  background: var(--c-slab);
+  color: var(--c-paper-2);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.bp-demo-link:hover,
+.bp-reopen-btn:hover {
+  background: var(--c-slab-hi);
+  color: var(--c-paper);
+  transform: translateY(-1px);
+}
+
+.bp-demo-link.is-active {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+
+.bp-reopen-btn {
+  background: var(--c-green);
+  color: var(--c-void);
+}
+
+.bp-reopen-btn:hover {
+  background: var(--c-green-hot);
+  color: var(--c-void);
+}
+
+/* ==========================================================================
+   Чистый фон сцены предпросмотра
+   ========================================================================== */
+.bp-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  background: var(--c-void);
+}
+
+.bp-stage__workspace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}

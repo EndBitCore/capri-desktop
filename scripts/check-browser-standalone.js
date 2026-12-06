@@ -13,6 +13,11 @@ app.whenReady().then(async()=>{
   const viewportBefore=await view.webContents.executeJavaScript('[innerWidth,innerHeight]');
   await js(`document.querySelector('#top-reveal').click();document.querySelector('#side-reveal').click()`);await wait(350);
   assert.deepEqual(await view.webContents.executeJavaScript('[innerWidth,innerHeight]'),viewportBefore,'Opening panels must not resize the page');
+  await js(`document.querySelector('#tabs-toggle').click()`);await wait(300);
+  const pinnedWidth=await view.webContents.executeJavaScript('innerWidth');
+  assert(pinnedWidth<viewportBefore[0]-200&&pinnedWidth>viewportBefore[0]-260,`Pinning left sidebar must reflow page content without overlap (before=${viewportBefore[0]}, pinned=${pinnedWidth})`);
+  await js(`document.querySelector('#tabs-toggle').click()`);await wait(300);
+  assert.equal(await view.webContents.executeJavaScript('innerWidth'),viewportBefore[0],'Unpinning left sidebar must restore page width');
   assert.equal(await js(`document.querySelector('#browser-settings-menu').hidden`),true);
   await js(`document.querySelector('#browser-settings-toggle').click()`);await wait(150);assert.equal(await js(`document.querySelector('#browser-settings-menu').hidden`),false);
   await js(`document.querySelector('#browser-only-search').click()`);await wait(100);assert.equal(config.load().browserOnlySearch,true);

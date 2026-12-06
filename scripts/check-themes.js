@@ -402,7 +402,7 @@ async function run() {
   ];
 
   for (const [htmlFile, preloadFile] of checks) {
-    const transparent = ['mini-player.html', 'textfix.html', 'downloads.html', 'wheel.html'].includes(htmlFile);
+    const transparent = ['explorer.html', 'browser.html', 'mini-player.html', 'textfix.html', 'downloads.html', 'wheel.html'].includes(htmlFile);
     const size = htmlFile === 'mini-player.html' ? { width: 520, height: 340 }
       : htmlFile === 'wheel.html' ? { width: 480, height: 480 }
         : { width: 1080, height: 700 };

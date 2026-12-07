@@ -2,6 +2,8 @@
 const {app,BrowserWindow,ipcMain,screen}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes');
 let win=null,backgroundResearch=false,quitting=false,from=null,closeSerial=0,ready=Promise.resolve(),researchQueue=Promise.resolve();
 const owner=()=>win&&!win.isDestroyed()?win:null;
+let navigationQueue=Promise.resolve();
+function navigateInOrder(task){const next=navigationQueue.then(task);navigationQueue=next.catch(()=>{});return next;}
 function register({mainOwner,savePreference}) {
   require('./browser').register({owner,restore:()=>{from=null;open();},controlOwner:mainOwner});
   app.on('before-quit',()=>{quitting=true;});
@@ -24,5 +26,6 @@ function open(initialUrl,managed=false,background=false){
 }
 function changed(){owner()?.webContents.send('browser:changed');}
 function readPage(url,options){const task=researchQueue.then(async()=>{await navigate(url,{background:true});return require('./browser').readCurrent(options);});researchQueue=task.catch(()=>{});return task;}
-async function navigate(url,{background=false}={}){const target=require('./browser').address(url);open(target,true,background);await ready;return require('./browser').navigate(target);}
-module.exports={register,open,owner,changed,navigate,readPage};
+function navigate(url,{background=false,reuse=false,from=null}={}){return navigateInOrder(async()=>{const target=require('./browser').address(url);open(target,true,background||Boolean(from));await ready;const result=await require('./browser').navigate(target,{reuse});if(from){const current=win;require('./window-transition').arrive(current,from,()=>{backgroundResearch=false;current.show();current.focus();current.webContents.send('browser:visible');});}return result;});}
+function searchImage(jpeg){return navigateInOrder(async()=>{open('https://www.google.com/',true,true);await ready;return require('./browser').searchImage(jpeg);});}
+module.exports={register,open,owner,changed,navigate,readPage,searchImage};

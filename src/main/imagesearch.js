@@ -49,15 +49,24 @@ async function yandex(jpeg, { fetchImpl } = {}) {
   const f = fetchImpl || web.fetcher();
   const { body, type } = multipart({}, { name: 'upfile', data: jpeg });
   const req = encodeURIComponent('{"blocks":[{"block":"b-page_type_search-by-image__link"}]}');
-  const up = await f(`https://yandex.ru/images/search?rpt=imageview&format=json&request=${req}`, {
-    method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: AbortSignal.timeout(15000),
-  });
+  let up;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      up = await f(`https://yandex.com/images/search?rpt=imageview&format=json&request=${req}`, {
+        method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: AbortSignal.timeout(30000),
+      });
+      break;
+    } catch (error) { if (attempt) throw error; }
+  }
   if (!up.ok) throw new Error(`Yandex: HTTP ${up.status}`);
-  const params = (await up.json())?.blocks?.[0]?.params?.url;
-  if (!params) throw new Error('Yandex: no answer (a captcha?)');
-  const page = `https://yandex.ru/images/search?${params}`;
-  const html = unescapeHtml(await (await f(page, { headers: { 'User-Agent': UA, 'Accept-Language': 'ru,en;q=0.8' }, signal: AbortSignal.timeout(15000) })).text());
-  return { page, ...parseYandex(html) };
+  const params = (await up.json())?.blocks?.[0]?.params;
+  const query = params?.url || (params?.cbirId && params?.originalImageUrl && new URLSearchParams({ rpt: 'imageview', cbir_id: params.cbirId, url: params.originalImageUrl }).toString());
+  if (!query) throw new Error('Yandex: no answer (a captcha?)');
+  const page = `https://yandex.com/images/search?${query}`;
+  try {
+    const html = unescapeHtml(await (await f(page, { headers: { 'User-Agent': UA, 'Accept-Language': 'ru,en;q=0.8' }, signal: AbortSignal.timeout(30000) })).text());
+    return { page, ...parseYandex(html) };
+  } catch { return { page, tags: [], sites: [], images: [] }; }
 }
 
 function parseYandex(html) {
@@ -74,7 +83,18 @@ function parseYandex(html) {
     sites.push({ title: clean(m[1]), snippet: clean(m[2]).slice(0, 200), url });
     if (sites.length >= 8) break;
   }
-  return { tags: [...tags].filter(Boolean).slice(0, 8), sites };
+  const images = [];
+  for (const m of html.matchAll(/<li class="CbirSites-Item"[\s\S]*?<\/li>/g)) {
+    const thumb = /<img class="Image Thumb-Image"[^>]*src="([^"]+)"[^>]*alt="([^"]*)"/.exec(m[0]);
+    const page = /class="CbirSites-ItemTitle"[^>]*>\s*<a href="([^"]+)"/.exec(m[0]);
+    if (!thumb || !page) continue;
+    const image = new URL(thumb[1], 'https://yandex.com').href;
+    const url = new URL(page[1], 'https://yandex.com').href;
+    if (!/^https:/.test(image) || !/^https:/.test(url)) continue;
+    images.push({ image, url, title: clean(thumb[2]) || url });
+    if (images.length >= 8) break;
+  }
+  return { tags: [...tags].filter(Boolean).slice(0, 8), sites, images };
 }
 
 /** All three at once: { anime, sauce, yandex, errors } */

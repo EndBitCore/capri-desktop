@@ -11,6 +11,26 @@ let opening = null;
 let analysis = null;
 let closing = false;
 let closeTimer = null;
+let detached = false;
+
+async function detach(rect) {
+  if (detached || !win || win.isDestroyed()) return;
+  detached = true;
+  const current = win, area = display.workArea;
+  const bounds = current.getBounds();
+  const from = rect && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) ? require('./window-transition').point({ x: bounds.x + rect.x, y: bounds.y + rect.y, width: rect.w, height: rect.h }) : require('./window-transition').point(bounds);
+  const width = Math.min(560, area.width - 24), height = Math.min(740, area.height - 24);
+  current.hide();
+  current.setMovable(true);
+  current.setResizable(true);
+  current.setAlwaysOnTop(false);
+  current.setSkipTaskbar(false);
+  current.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height });
+  current.webContents.send('snip:detached');
+  require('./window-transition').arrive(current, from, () => {
+    current.show(); current.focus(); current.webContents.send('snip:result-visible');
+  });
+}
 
 function crop(rect) {
   if (!shot || !display || !rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) return null;
@@ -28,10 +48,34 @@ function init(options) {
   deps = options;
   const own = event => win && !win.isDestroyed() && event.sender === win.webContents;
   ipcMain.on('snip:close', event => { if (own(event)) win.close(); });
+  ipcMain.on('snip:closed-ready', event => { if (own(event) && closing) win.destroy(); });
   ipcMain.on('snip:cancel-analysis', event => { if (own(event)) analysis?.abort(); });
+  ipcMain.handle('snip:detach', (event, rect) => { if (own(event) && deps.resultWindow !== false) return detach(rect); });
+  ipcMain.on('snip:restart', event => {
+    if (!own(event)) return;
+    const point = screen.getCursorScreenPoint(), current = win;
+    current.once('closed', () => open(point));
+    current.close();
+  });
+  ipcMain.handle('snip:open-url', async (event, url) => {
+    if (!own(event)) return false;
+    let parsed;
+    try { parsed = new URL(String(url || '')); } catch { return false; }
+    if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+    const current = win;
+    const from = require('./window-transition').point(current.getBounds());
+    try {
+      await new Promise(resolve => { current.once('closed', resolve); current.close(); });
+      await deps.openUrl(parsed.href, from);
+      return true;
+    } catch (error) {
+      if (!current.isDestroyed()) current.show();
+      throw error;
+    }
+  });
   ipcMain.handle('snip:copy', async (event, rect) => {
     if (!own(event)) return false;
-    shot = await deps.capture(display);
+    if (!detached) shot = await deps.capture(display);
     if (!own(event)) return false;
     const image = crop(rect);
     if (!image) return false;
@@ -45,7 +89,7 @@ function init(options) {
   });
   ipcMain.handle('snip:chat', async (event, rect) => {
     if (!own(event)) return false;
-    shot = await deps.capture(display);
+    if (!detached) shot = await deps.capture(display);
     if (!own(event)) return false;
     const image = crop(rect);
     if (!image) return false;
@@ -57,7 +101,7 @@ function init(options) {
     analysis?.abort();
     const controller = analysis = new AbortController();
     try {
-      shot = await deps.capture(display);
+      if (!detached) shot = await deps.capture(display);
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
       const image = crop(rect);
       if (!image) return { ok: false, error: 'Выделите область побольше.' };
@@ -69,9 +113,13 @@ function init(options) {
 
 async function launch(point) {
   if (deps.enabled?.() === false) return;
-  if (win && !win.isDestroyed()) { win.focus(); return; }
+  if (win && !win.isDestroyed()) {
+    if (!detached) { win.focus(); return; }
+    win.destroy();
+  }
   try {
     display = deps.displayAt(point);
+    detached = false;
     const windows = deps.windows(display);
     const area = display.workArea;
     const workArea = { x: area.x - display.bounds.x, y: area.y - display.bounds.y, w: area.width, h: area.height };
@@ -91,8 +139,23 @@ async function launch(point) {
       closing = true;
       const target = win;
       target.setIgnoreMouseEvents(true);
-      target.webContents.send('snip:leaving');
-      closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, 230);
+      if (detached) {
+        const start = require('./window-transition').point(target.getBounds());
+        let started = false;
+        const leave = () => {
+          if (started || target.isDestroyed()) return;
+          started = true;
+          target.webContents.send('snip:leaving');
+        };
+        Promise.resolve().then(() => deps.energyPosition?.()).then(destination => {
+          if (target.isDestroyed()) return;
+          return require('./window-transition').travel(start, destination, leave);
+        }).catch(() => {}).finally(leave);
+        closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, 2500);
+      } else {
+        target.webContents.send('snip:leaving');
+        closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, 230);
+      }
     });
     win.webContents.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); close(); }
@@ -123,6 +186,6 @@ function open(point = screen.getCursorScreenPoint()) {
 
 function close() { analysis?.abort(); if (win && !win.isDestroyed()) win.close(); }
 
-function active() { return Boolean(win && !win.isDestroyed() && win.isVisible()); }
+function active() { return Boolean(!detached && win && !win.isDestroyed() && win.isVisible()); }
 
 module.exports = { init, open, close, active };

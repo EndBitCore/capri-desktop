@@ -13,8 +13,10 @@ app.whenReady().then(async () => {
   const display = screen.getPrimaryDisplay();
   let action = '', size, chatted;
   let enabled = false;
+  let resultWindow = false;
   let captures = 0;
   snip.init({
+    get resultWindow() { return resultWindow; },
     enabled: () => enabled,
     displayAt: () => display,
     windows: () => [{ x: 40, y: 60, w: 220, h: 150 }],
@@ -43,7 +45,7 @@ app.whenReady().then(async () => {
       el.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:1,clientX:x,clientY:y}));
   })()`);
   await new Promise(resolve => setTimeout(resolve, 350));
-  assert.equal(action, 'explain');
+  assert.equal(action, 'search');
   assert.ok(size.width >= 290 && size.height >= 150);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('ai-output-text').textContent"), 'Область распознана');
   assert.equal(await win.webContents.executeJavaScript("document.querySelector('.ai-capri-badge') === null"), true);
@@ -110,5 +112,24 @@ app.whenReady().then(async () => {
   assert.equal(await full.webContents.executeJavaScript("document.getElementById('snip-overlay').classList.contains('is-leaving')"), true);
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(full.isDestroyed(), true, 'Escape must close the overlay');
+  resultWindow = true;
+  await snip.open(display.bounds);
+  const result = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('snip.html'));
+  await result.webContents.executeJavaScript("document.querySelector('[data-snip-mode=full]').click()");
+  await new Promise(resolve => setTimeout(resolve, 1800));
+  assert.equal(await result.webContents.executeJavaScript("document.body.classList.contains('snip-result-mode')"), true);
+  assert.equal(result.isMovable(), true);
+  assert.equal(result.isAlwaysOnTop(), false);
+  assert.equal(await result.webContents.executeJavaScript("getComputedStyle(document.getElementById('snip-frame')).display"), 'none');
+  const before = captures;
+  await result.webContents.executeJavaScript("document.querySelector('[data-ai-action=search]').click()");
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(captures, before, 'follow-up uses the original screenshot');
+  if (process.env.CAPRI_SNIP_RESULT_CAPTURE) require('node:fs').writeFileSync(process.env.CAPRI_SNIP_RESULT_CAPTURE, (await result.webContents.capturePage()).toPNG());
+  await result.webContents.executeJavaScript("document.getElementById('result-close').click()");
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(result.isDestroyed(), false, 'result closing waits for its exit animation');
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.equal(result.isDestroyed(), true, 'result closes after the exit animation');
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

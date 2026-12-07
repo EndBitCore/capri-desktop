@@ -7,6 +7,8 @@ const guideX = $('snip-guide-x'), guideY = $('snip-guide-y');
 const windowHover = $('snip-window-hover');
 let rect = null, drag = null, request = 0, volume = 0.7, audio = null, toastTimer = 0, lastText = '';
 let mode = 'rect', windows = [], workArea = null, hoveredWindow = null;
+let detached = false;
+let cancelResultAnimation = null;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 function tone(freq, duration = 0.07, type = 'triangle', gain = 0.04) {
@@ -31,6 +33,11 @@ function toast(message) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
 }
 
+async function openResult(url) {
+  try { if (!await host.openUrl(url)) toast('Не удалось открыть ссылку.'); }
+  catch { toast('Личный браузер не смог открыть страницу. Попробуйте ещё раз.'); }
+}
+
 function point(event) {
   return { x: clamp(event.clientX, 0, innerWidth), y: clamp(event.clientY, 0, innerHeight) };
 }
@@ -47,13 +54,15 @@ function draw(next) {
 }
 
 function positionPanel() {
+  if (detached) return;
   if (!rect || panel.hidden) return;
   const w = panel.offsetWidth, h = panel.offsetHeight || 180;
   const left = Math.max(12, Math.min(rect.x, innerWidth - w - 12));
   const below = rect.y + rect.h + 12;
   const above = rect.y - h - 12;
   const top = below + h < innerHeight - 12 ? below : above >= 12 ? above : Math.max(12, innerHeight - h - 12);
-  panel.style.left = `${Math.round(left)}px`; panel.style.top = `${Math.round(Math.max(66, top))}px`;
+  const safeTop = clamp(top, 66, Math.max(66, innerHeight - h - 12));
+  panel.style.left = `${Math.round(left)}px`; panel.style.top = `${Math.round(safeTop)}px`;
 }
 
 function reset() {
@@ -88,12 +97,12 @@ function hoverWindow(p) {
   });
 }
 
-async function analyze(action = 'explain', question = '') {
+async function analyze(action = 'search', question = '') {
   if (!rect) return;
   const id = ++request;
   frame.classList.add('is-analyzing');
   $('ai-panel').dataset.state = 'thinking';
-  lead.textContent = action === 'search' ? 'Ищу в интернете…' : action === 'translate' ? 'Перевожу текст…' : 'Анализирую область…';
+  lead.textContent = question ? 'ИИ изучает результаты поиска…' : action === 'search' ? 'Ищу по изображению…' : 'Перевожу текст…';
   $('ai-sources').hidden = true;
   progress.hidden = false; output.hidden = true; lastText = '';
   document.querySelectorAll('[data-ai-action]').forEach(button => button.classList.toggle('is-active', button.dataset.aiAction === action));
@@ -105,24 +114,50 @@ async function analyze(action = 'explain', question = '') {
   frame.classList.remove('is-analyzing');
   progress.hidden = true; output.hidden = false;
   $('ai-panel').dataset.state = result.ok ? 'done' : 'error';
-  lead.textContent = result.ok ? 'Готово. Что дальше?' : 'Не удалось разобрать область.';
-  outputTitle.textContent = action === 'search' ? 'НАЙДЕНО В ИНТЕРНЕТЕ' : action === 'translate' ? 'ПЕРЕВОД' : 'ОБЪЯСНЕНИЕ';
+  lead.textContent = result.ok ? 'Готово. Что дальше?' : action === 'search' ? 'Поиск по изображению не удался.' : 'Не удалось разобрать область.';
+  outputTitle.textContent = question ? 'ОТВЕТ ИИ' : action === 'search' ? 'РЕЗУЛЬТАТЫ ПОИСКА' : 'ПЕРЕВОД';
   lastText = result.ok ? String(result.text || '').trim() : '';
+  if (action === 'search') lastText = lastText.replace(/\\?\*\\?\*/g, '').replace(/^Поиск подтверждает(?: наличие)?\s*/i, '');
   if (action === 'explain') lastText = lastText.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '');
   outputText.textContent = lastText || (result.ok ? 'В этой области ничего не удалось различить.' : (result.error || 'Проверьте модель зрения в настройках.'));
   const sources = $('ai-sources');
   sources.replaceChildren();
+  if (action === 'search' && result.ok && /^data:image\/jpeg;base64,/.test(result.preview || '')) {
+    const label = document.createElement('strong'); label.className = 'ai-result-label'; label.textContent = 'Выделенный фрагмент'; sources.append(label);
+    const selected = document.createElement('img');
+    selected.className = 'ai-selected-image'; selected.src = result.preview; selected.alt = 'Выделенное изображение';
+    sources.append(selected);
+  }
+  if (action === 'search' && result.ok && Array.isArray(result.images)) {
+    const grid = document.createElement('div'); grid.className = 'ai-image-results';
+    for (const match of result.images) {
+      if (!/^https:\/\//i.test(match.url) || !/^(?:https:\/\/|data:image\/(?:jpeg|png|webp);base64,)/i.test(match.image)) continue;
+      const link = document.createElement('a'), thumb = document.createElement('img');
+      link.href = match.url; link.title = match.title || 'Похожее изображение';
+      link.addEventListener('click', event => { event.preventDefault(); openResult(match.url); });
+      thumb.src = match.image; thumb.alt = match.title || 'Похожее изображение'; thumb.loading = 'lazy';
+      thumb.addEventListener('error', () => { link.remove(); if (!grid.childElementCount) grid.previousElementSibling?.remove(); });
+      const caption = document.createElement('span'); caption.textContent = match.title || new URL(match.url).hostname;
+      link.append(thumb, caption); grid.append(link);
+    }
+    if (grid.childElementCount) {
+      const label = document.createElement('strong'); label.className = 'ai-result-label'; label.textContent = 'Похожие изображения';
+      sources.append(label, grid);
+    }
+  }
+  if (result.ok && result.sources?.length) { const label = document.createElement('strong'); label.className = 'ai-result-label'; label.textContent = 'Страницы и источники'; sources.append(label); }
   for (const source of result.ok && Array.isArray(result.sources) ? result.sources : []) {
     if (!/^https?:\/\//i.test(source.url)) continue;
     const item = document.createElement('div'), link = document.createElement('a'), snippet = document.createElement('p');
     link.textContent = source.title; link.href = source.url;
-    link.addEventListener('click', event => { event.preventDefault(); host.openUrl(source.url); });
+    link.addEventListener('click', event => { event.preventDefault(); openResult(source.url); });
     snippet.textContent = source.snippet || '';
     item.append(link, snippet); sources.append(item);
   }
   sources.hidden = !sources.childElementCount;
   $('ai-copy-text').disabled = !lastText;
   positionPanel(); tone(result.ok ? 980 : 280, 0.09);
+  if (!detached && result.ok) await host.detach({ ...rect });
 }
 
 function lock() {
@@ -135,11 +170,29 @@ function lock() {
 }
 
 host.onInit(({ motion, volume: savedVolume, windows: availableWindows, workArea: area }) => {
+  document.documentElement.dataset.theme = 'capri';
   windows = Array.isArray(availableWindows) ? availableWindows : [];
   workArea = area || null;
   volume = Math.max(0, Math.min(1, Number(savedVolume) || 0));
   document.documentElement.dataset.motion = motion === 'reduced' ? 'reduced' : 'full';
 });
+
+host.onDetached(() => {
+  detached = true; drag = null;
+  document.body.classList.add('snip-result-mode');
+  panel.style.left = panel.style.top = '';
+  panel.hidden = false;
+  $('ai-panel').classList.add('cp-pre');
+  $('ai-clean').querySelector('span').textContent = 'Новая область';
+});
+host.onResultVisible(async () => {
+  const effects = await import('./window-effects.mjs');
+  const cp = await import('./cpfx.js');
+  cp.setMotion(document.documentElement.dataset.motion);
+  effects.configureWindowEffects({ volume });
+  cancelResultAnimation = effects.windowArrival($('ai-panel'), { fromCenter: true });
+});
+$('result-close').addEventListener('click', () => host.close());
 
 host.onReveal(() => {
   overlay.classList.add('is-active', 'is-entering');
@@ -147,9 +200,15 @@ host.onReveal(() => {
   tone(620, 0.08, 'sawtooth', 0.03);
 });
 
-host.onLeaving(() => {
+host.onLeaving(async () => {
   request++;
   drag = null;
+  if (detached) {
+    cancelResultAnimation?.();
+    const effects = await import('./window-effects.mjs');
+    cancelResultAnimation = effects.sharpExit($('ai-panel'), () => host.closedReady(), { sound: false });
+    return;
+  }
   overlay.classList.remove('is-entering');
   overlay.classList.add('is-leaving');
 });
@@ -217,7 +276,7 @@ overlay.addEventListener('pointerleave', () => { windowHover.hidden = true; hove
 
 document.querySelectorAll('[data-snip-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.snipMode)));
 $('snip-cancel').addEventListener('click', () => host.close());
-$('ai-clean').addEventListener('click', reset);
+$('ai-clean').addEventListener('click', () => detached ? host.restart() : reset());
 $('ai-to-chat').addEventListener('click', async () => {
   try {
     if (rect && await host.toChat(rect)) { toast('Снимок отправлен в чат'); tone(1040); host.close(); }
@@ -228,7 +287,7 @@ document.querySelectorAll('[data-ai-action]').forEach(button => button.addEventL
 $('ai-prompt-form').addEventListener('submit', event => {
   event.preventDefault();
   const question = $('ai-prompt-input').value.trim();
-  if (question) analyze('ask', question);
+  if (question) analyze('search', question);
 });
 $('ai-copy-text').addEventListener('click', async () => {
   try {

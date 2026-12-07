@@ -2,6 +2,7 @@
 const { View, WebContentsView, ipcMain, app, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const loadPage = require('./browser-load');
 function proxyAddress(value) {
   if (!value) return '';
   const url = new URL(String(value).trim());
@@ -78,7 +79,36 @@ function register({ owner, restore, controlOwner }) {
     const page=await deadline(wc.executeJavaScript(`({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,20000),html:${html?'document.documentElement.outerHTML':"''"},results:[...document.querySelectorAll('a:has(h3)')].map(a=>({url:a.href,title:a.innerText,snippet:a.parentElement?.innerText||''})).filter(a=>/^https?:/.test(a.url)).slice(0,8)})`),5000);
     return {...page,text:page.text.slice(0,max)};
   };
-  module.exports.navigate = async url => { const target=address(url);suspended=false;browserActive=true;let current=ensure();if(current.webContents.getURL()&&current.webContents.getURL()!=='about:blank')current=ensure(true);await proxyReady;await current.webContents.loadURL(target);visible(current,layoutVisible&&owner().isVisible());owner().webContents.send('browser:tabs-changed');return current.webContents.getURL(); };
+  module.exports.navigate = async (url,{reuse=false}={}) => { const target=address(url);suspended=false;browserActive=true;let current=ensure();if(!reuse&&current.webContents.getURL()&&current.webContents.getURL()!=='about:blank')current=ensure(true);await proxyReady;if(current.webContents.getURL()!==target)await loadPage(current.webContents,target);visible(current,layoutVisible&&owner().isVisible());owner().webContents.send('browser:tabs-changed');return current.webContents.getURL(); };
+  module.exports.searchImage = async jpeg => {
+    const wc=ensure().webContents;
+    await proxyReady;
+    let googleReady = false;
+    try { googleReady = new URL(wc.getURL()).origin === 'https://www.google.com' && !wc.isLoadingMainFrame(); } catch {}
+    if (!googleReady) await loadPage(wc,'https://www.google.com/');
+    const b64=Buffer.from(jpeg).toString('base64');
+    const url=await new Promise((resolve,reject)=>{
+      const finish=(error,result)=>{clearTimeout(timer);wc.removeListener('did-navigate',navigated);error?reject(error):resolve(result);};
+      const navigated=(_event,target)=>{try{const u=new URL(target);if(/(^|\.)google\.com$/i.test(u.hostname)&&u.pathname==='/search'&&u.searchParams.get('udm')==='26')finish(null,target);}catch{}};
+      const timer=setTimeout(()=>finish(new Error('Не удалось получить результаты поиска.')),30000);
+      wc.on('did-navigate',navigated);
+      wc.executeJavaScript(`(()=>{const bytes=Uint8Array.from(atob(${JSON.stringify(b64)}),c=>c.charCodeAt(0)),dt=new DataTransfer(),form=document.createElement('form'),file=document.createElement('input'),action=new URL('https://lens.google.com/v3/upload');action.searchParams.set('ep','cntpubb');action.searchParams.set('hl',navigator.language);action.searchParams.set('st',Date.now().toString());action.searchParams.set('cd','');action.searchParams.set('re','df');action.searchParams.set('s','4');action.searchParams.set('vph','');action.searchParams.set('vpw','');form.method='POST';form.action=action.href;form.enctype='multipart/form-data';file.type='file';file.name='encoded_image';dt.items.add(new File([bytes],'capri-selection.jpg',{type:'image/jpeg'}));file.files=dt.files;form.append(file);document.body.append(form);form.submit();})()`).catch(finish);
+    });
+    let page;
+    for(let attempt=0;attempt<25;attempt++) {
+      if (attempt) await new Promise(resolve=>setTimeout(resolve,200));
+      page=await wc.executeJavaScript(`(()=>{const sources=[],images=[],seen=new Set(),seenImages=new Set();for(const a of document.querySelectorAll('a[href]')){try{let u=new URL(a.href);if(/(^|\\.)google\\.com$/.test(u.hostname))u=new URL(u.searchParams.get('imgrefurl')||u.searchParams.get('q')||u.searchParams.get('url')||'');if(!/^https?:$/.test(u.protocol)||/(^|\\.)google\\.com$/.test(u.hostname))continue;const img=[...a.querySelectorAll('img')].find(i=>i.naturalWidth>=80&&i.naturalHeight>=60&&i.getBoundingClientRect().width>=60),title=(a.innerText||img?.alt||u.hostname).trim().slice(0,150);if(!seen.has(u.href)){seen.add(u.href);sources.push({url:u.href,title});}const image=img?.currentSrc||img?.src||'';if(image&&!seenImages.has(image)){seenImages.add(image);img.dataset.capriMatch=String(images.length);images.push({url:u.href,title,image,key:images.length});}}catch{}}return {text:(document.body?.innerText||'').slice(0,6000),sources:sources.slice(0,8),images:images.slice(0,8)};})()`);
+      if(page.images.length||/подозрительн.{0,30}трафик|unusual traffic|captcha/i.test(page.text))break;
+    }
+    for (const match of page.images) {
+      if (/^(?:data:image\/(?:png|jpeg|webp);base64,|https:\/\/(?:[^/]+\.)?(?:gstatic\.com|google\.com|googleusercontent\.com)\/)/i.test(match.image)) continue;
+      try {
+        const rect=await wc.executeJavaScript(`(()=>{const img=document.querySelector('[data-capri-match="${match.key}"]');if(!img)return null;img.scrollIntoView({block:'center'});const r=img.getBoundingClientRect();return {x:Math.max(0,Math.round(r.x)),y:Math.max(0,Math.round(r.y)),width:Math.max(1,Math.round(r.width)),height:Math.max(1,Math.round(r.height))};})()`);
+        if(rect){const capture=await wc.capturePage(rect);if(!capture.isEmpty())match.image=capture.resize({width:240}).toDataURL();}
+      } catch { /* The original thumbnail remains available if capture fails. */ }
+    }
+    return { url, text: page.text, sources: page.sources, images: page.images, blocked: /подозрительн.{0,30}трафик|unusual traffic|captcha/i.test(page.text) || /\/sorry\//.test(wc.getURL()) };
+  };
   ipcMain.handle('browser:action',async(event,action,input={})=>{
     if(event.sender!==owner()?.webContents && !(action==='player'&&event.sender===controlOwner?.()?.webContents)) throw Error('Недоступно');
     if(action==='resume'){suspended=false;if(view&&!view.webContents.isDestroyed())visible(view,layoutVisible&&owner().isVisible());return {ok:true};}

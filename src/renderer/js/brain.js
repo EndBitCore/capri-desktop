@@ -122,9 +122,10 @@ export class Brain {
   onSessionStart(evt, s) {
     if (evt.source === 'clear' || evt.source === 'compact') return;
     const lines = evt.source === 'resume' ? this.t.resume : this.t.hello;
-    this.voice.play('hello');
-    this.capri.perform('curious', this.capri.towardCenter());
-    this.say('info', fmt(pick(lines), { project: s.project }), s, { face: pick(['grin', 'look']), hold: 5000 });
+    if (this.say('info', fmt(pick(lines), { project: s.project }), s, { face: pick(['grin', 'look']), hold: 5000, ambient: true })) {
+      this.voice.play('hello');
+      this.capri.perform('curious', this.capri.towardCenter());
+    }
   }
 
   onPrompt(evt, s) {
@@ -172,11 +173,11 @@ export class Brain {
     }
     if (th.said < 1 && quiet >= THINK_SAY) {
       th.said = 1;
-      this.say('work', pick(t.hmm), s, { face: 'aside', hold: 4000 });
+      this.say('work', pick(t.hmm), s, { face: 'aside', hold: 4000, ambient: true });
     }
     if (th.said < 2 && quiet >= THINK_LONG) {
       th.said = 2;
-      this.say('info', pick(t.long), s, { face: 'smug', quote: t.longHow, hold: 8000 });
+      this.say('info', pick(t.long), s, { face: 'smug', quote: t.longHow, hold: 8000, ambient: true });
     }
   }
 
@@ -201,7 +202,7 @@ export class Brain {
     this.panel.setTicker(action);
     if (this.panel.current?.kind === 'work') this.panel.updateLog(s.log);
     if (s.count % WORKING_EVERY === 0) {
-      this.say('work', fmt(pick(this.t.working), { count: s.count }), s, { log: s.log, hold: 4000 });
+      this.say('work', fmt(pick(this.t.working), { count: s.count }), s, { log: s.log, hold: 4000, ambient: true });
     }
   }
 
@@ -338,7 +339,7 @@ export class Brain {
       this.panel.setTicker(null);
       this.capri.setMode('idle');
     }
-    this.say('info', fmt(pick(this.t.bye), { project: s.project }), s, { face: 'aside', hold: 4000 });
+    this.say('info', fmt(pick(this.t.bye), { project: s.project }), s, { face: 'aside', hold: 4000, ambient: true });
   }
 
   // Something to say with nothing going on: one of your lines half the time, if you wrote some, and

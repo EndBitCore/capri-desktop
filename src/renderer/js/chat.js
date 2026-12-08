@@ -1,4 +1,5 @@
 import { attachmentContext } from './attachment-context.mjs';
+import { VOICE_BRIEF_RULE, voiceTag, spokenReply, explicitReadAloud } from './reply-presentation.mjs';
 // Talking to her: you type in her panel, and a model (setup.js picks which) answers as her, in
 // writing. The replies are AI-generated, and the panel says so on every chat.
 // She can do a few things on your PC when you ask (Windows): open an app or a game, play music or
@@ -6,7 +7,7 @@ import { attachmentContext } from './attachment-context.mjs';
 // or the model asks for it with a tag in its answer. Music right away; an app you named yourself
 // right away; anything only the model asked for, a website, and closing an app behind a button.
 
-import { DEFAULT_ROLE, DIALOG_STYLES, selectedCharacter, deliveryRules, effortRules, imageRules } from './role.js';
+import { DIALOG_STYLES, selectedRole, selectedCharacter, expressiveStyle, deliveryRules, effortRules, imageRules } from './role.js';
 import { pick, fmt } from './util.js';
 import { ASSISTANT_NAMES } from './lines.js';
 import { parseReminder, parseWhen, clock } from './reminders.js';
@@ -112,8 +113,8 @@ export function inputLayout(text) {
 const stepName = (a) => `${a.kind}${a.what ? ` ${a.what}` : ''}${a.page ? ` ${a.page}` : ''}${a.name ? `: ${a.name}` : a.text ? `: ${a.text}` : a.song ? `: ${a.song}` : a.query ? `: ${a.query}` : ''}`;
 // what is done at once even with her hands (plainCommand): the rest is hers to think about
 const QUIET_KINDS = new Set(['media', 'appkey']);
-const SURE_KINDS = new Set(['appkey', 'kill', 'pc', 'media', 'remind', 'name', 'memo', 'shot', 'scroll', 'read']);
-const QUICK_KINDS = new Set(['scroll', 'read', 'appkey', 'kill', 'install', 'uninstall', 'pc', 'media', 'open', 'shot', 'youtube', 'music', 'web', 'files', 'roblox', 'play', 'remind', 'name', 'memo']);
+const SURE_KINDS = new Set(['play', 'music', 'youtube', 'resumeMusic', 'appkey', 'kill', 'pc', 'media', 'remind', 'name', 'memo', 'shot', 'scroll', 'read']);
+const QUICK_KINDS = new Set(['scroll', 'read', 'appkey', 'kill', 'install', 'uninstall', 'pc', 'media', 'open', 'shot', 'youtube', 'music', 'resumeMusic', 'web', 'files', 'roblox', 'play', 'remind', 'name', 'memo']);
 // more than one thing asked ("открой cmd и удали…"): her brain, which does them all
 const MORE_STEPS = /(?<![\p{L}])(?:и|а|потом|затем|после|then|and|et|puis|y|e)(?![\p{L}])/iu;
 const OPEN_ASK = /\b(open|launch|start|run)\b|ouvr|lance|démarre|abre|abrir|inicia|ejecuta|executa|откр[оы]й|открыть|открою|запусти|запустить|вруби/i;
@@ -150,6 +151,7 @@ const PLAY_ASK = /^(?:capri,?\s+)?(?:mets|met|joue|play|put on|pon|toca|coloca|b
 const GAME_ASK = /^(?:capri,?\s+)?(?:joue|play)\s+(?:à|au|aux|a|the game)\s/i;
 // "du Daft Punk", "some Queen": who to play, without the "some"
 const songOf = (s) => s
+  .replace(/^(?:песню|трек|музыку)\s+/iu, '')
   .replace(/^(?:la |le |une? |the |some )?(?:musique|music|chanson|son|morceau|song|track|songs)\s+(?:de |d['’]|du |by |of )?/i, '')
   .replace(/^(?:(?:du|de la|de l['’]|des|de|some|un peu de|del|un poco de|algo de|um pouco de)\s+|d['’])/i, '')
   .replace(/\s+(?:on|sur|en|no|na|в)\s+youtube\s*$/i, '')
@@ -223,8 +225,8 @@ const LENGTH = {
   // (v83) said as counts: a small model keeps to "one or two sentences" only when it's that plain (and "normal" used to
   // say "don't cut short", which she read as "go on") — her answer's ceiling in tokens (main.js) backs each one up
   short: 'Answer in ONE or TWO short sentences, under 30 words in all. No preamble, no list, no follow-up offers.',
-  normal: 'Answer in THREE to FIVE sentences: the point first, then what helps. No preamble, no filler.',
-  long: 'Answer fully: up to two short paragraphs (or a short list when it helps), never padded.',
+  normal: 'Give a useful written answer with explanations, concrete details and steps when needed. Stay within 500 words. No preamble or filler.',
+  long: 'Give a detailed written answer with clear paragraphs or lists, within 900 words. Multi-page documents and extensive research belong in the separate large-task mode.',
 };
 const CHAT_IDLE_MS = 45 * 1000; // silence after which her chat closes
 const TIMER_ASK = /minuteur|\btimer\b|temporizador|cron[oó]metro|таймер/i;
@@ -363,32 +365,6 @@ export function textFixAsked(text) {
 }
 // "найди в интернете …", "поищи в браузере …", "загугли …", "найди … в гугле": the search opened in your browser, for real
 // (her brain used to search quietly by itself and only say it had found something). The query, or null.
-// The first word, if it is a command verb with one letter off, missing, extra or two swapped: set right.
-const VERBS = ['открой', 'запусти', 'закрой', 'удали', 'найди', 'поищи', 'покажи', 'включи', 'выключи', 'установи', 'скачай', 'создай', 'перемести', 'скопируй', 'переименуй', 'сверни', 'разверни', 'нажми', 'напечатай', 'вставь', 'сохрани', 'отправь', 'поставь', 'загугли'];
-function oneOff(a, b) {
-  if (a === b || Math.abs(a.length - b.length) > 1 || a.length < 4) return false;
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-  }
-  return d[a.length][b.length] <= 1;
-}
-function fixVerb(text) {
-  const m = /^((?:капри|capri)[\s,]+)?([а-яё]+)(?=[\s,]|$)/iu.exec(String(text || ''));
-  if (!m) return text;
-  const word = m[2].toLowerCase().replace(/ё/g, 'е');
-  if (VERBS.includes(word)) return text;
-  // a real word in another form, not a typo: "удалил", "открыла", "открыть", "закроет"
-  if (/(?:л|ла|ло|ли|ть|ться|ет|ешь|ют|ят|ит|ем|ете|ся)$/.test(word)) return text;
-  const right = VERBS.find((v) => oneOff(word, v));
-  if (!right) return text;
-  const cased = m[2][0] === m[2][0].toUpperCase() ? right[0].toUpperCase() + right.slice(1) : right;
-  return (m[1] || '') + cased + String(text).slice(m[0].length);
-}
 // Lenient on purpose: "Капри, можешь найти в интернете, сколько стоит …", "поищи пожалуйста в гугле …", "найди в инете …",
 // "открой хром и найди …" (a comma, a "можешь" or a "пожалуйста" used to slip past it, and then her brain searched quietly).
 const WEB_PLACE = /(?:^|[\s,])(?:в|во|по|через)\s+(?:интернет[еау]?|инет[еау]?|нет[еу]|сет[иь]|браузер[еау]?|гугл[еау]?|google|яндекс[еау]?|хром[еау]?|chrome|поисковик[еау]?|онлайн)(?=[\s,.!?:;]|$)|(?:^|[\s,])(?:онлайн|online|on (?:the )?(?:internet|web)|in (?:the |my )?browser|on google)(?=[\s,.!?:;]|$)/giu;
@@ -647,7 +623,7 @@ export class Chat {
     const how = LENGTH[len] || LENGTH.normal;
     // the limit is on her talk, never on the work: a program, a document, a file is written whole
     const work = this.hands ? ' Use tools when the user requests an action or when facts need checking. Ordinary conversation needs a direct answer, not an action on the PC. Only say something was done when a tool result confirms it.' : '';
-    const chosen = [DIALOG_STYLES[this.brain.custom?.dialogStyle]].filter(Boolean).join(' ');
+    const chosen = [DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri']].filter(Boolean).join(' ');
     return `${how}${work} The length above is guidance, not a minimum: for an exact repetition or quotation output only the requested wording, even one word. Never let teasing or a preamble replace the requested answer. Speak as one person. Use earlier messages to understand follow-ups. If the meaning is unclear, ask a brief question instead of inventing it. ${chosen ? `For THIS reply follow the user's selected tone over the default character tone: ${chosen}` : ''}`;
   }
 
@@ -658,7 +634,9 @@ export class Chat {
     // Scripted status lines, reactions and error notices are displayed in the chat,
     // but are not replies to the user. Feeding them back as assistant turns makes
     // a small model answer those lines instead of the user's latest message.
-    const dialogue = history.filter((m) => !m.scripted);
+    const dialogue = history.filter((m) => !m.scripted).flatMap(message => message.commandResult?.ok === true
+      ? [message, { role: 'assistant', content: `Observed direct command result (completed silently): ${message.commandResult.summary}` }]
+      : [message]);
     let start = Math.max(0, dialogue.length - this.window);
 
     while (start < dialogue.length - 1 && dialogue[start].role !== 'user') start++; // it starts with you (Gemma insists)
@@ -722,7 +700,7 @@ export class Chat {
 
   // The square (■) instead of the arrow while she thinks: whatever she's doing for this message stops at once —
   // her brain's answer, a tool, her hands on the PC, a text she was fixing. What she'd written so far stays.
-  stop() {
+  stop({ silent = false } = {}) {
     this.host.localAgentStop?.();
     const id = this.turn;
     this.vc?.stopTalking();
@@ -734,13 +712,13 @@ export class Chat {
     this.host.thinking?.('end');
     const ru = this.brain.lang === 'ru';
     const sofar = clean(this.answer || '').trim();
-    const line = sofar ? `${sofar} …` : (ru ? 'Остановилась.' : 'Stopped.');
+    const line = silent ? sofar : sofar ? `${sofar} …` : (ru ? 'Остановилась.' : 'Stopped.');
     if (sofar) this.remember({ role: 'assistant', content: sofar });
     // Keep the user's interrupted request in the archive.
     this.panel.stream(line, { done: true });
     this.panel.setFace('aside');
     this.panel.setChatBusy(false);
-    this.live(line, { done: true, error: 'stopped' });
+    this.live(line, { done: true, error: silent ? '' : 'stopped' });
     this.host.thought?.('note', 'остановлено кнопкой ■');
   }
 
@@ -765,7 +743,8 @@ export class Chat {
   // Files dropped in come with it, by full path, what they are and how big: kept in the conversation, so "delete
   // it" later still knows which.
   async sendFromOutside(text, files = []) {
-    if (stopRequest(text)) { this.stop(); return; }
+    if (stopRequest(text)) { this.stop({ silent: true }); return; }
+    if (this.pendingAsk?.allowText && String(text).trim()) return this.answerAsk(String(text).trim());
     const list = files.filter((f) => f?.path).map((f) => `${f.path} (${f.kind}${f.size ? `, ${f.size}` : ''})`);
     const said = [text, list.length ? `(Files: ${list.join('; ')})` : ''].filter(Boolean).join('\n\n');
     if (!said || this.turn) return this.live('', { done: true, error: this.turn ? 'busy' : 'empty' });
@@ -780,22 +759,17 @@ export class Chat {
   }
 
   async send(text, { voice = false } = {}) {
-    if (stopRequest(text)) { this.stop(); return; }
-    if (this.pendingAsk?.options?.includes(String(text).trim())) { this.answerAsk(String(text).trim()); return; }
+    if (stopRequest(text)) { this.stop({ silent: true }); return; }
+    if (this.pendingAsk && (this.pendingAsk.allowText || this.pendingAsk.options?.includes(String(text).trim())) && String(text).trim()) { this.answerAsk(String(text).trim()); return; }
     if (this.turn || !this.open) return;
     this.spoken = Boolean(voice);
+    this.briefVoice = this.vc?.voiceOn && this.brain.custom?.voiceBrief !== false && !explicitReadAloud(text);
     this.keepFullReply = /перев[её]д|перевод|прочитай|прочти|зачитай|код|программ|скрипт|translate|read aloud|\bcode\b|script/iu.test(text); // (v83) said aloud to her: answered the quick way (main.js)
     // typed on the wrong keyboard layout ("ghbdtn rfr ltkf"): read as meant ("привет как дела")
     const turned = inputLayout(text);
     if (turned) {
       this.host.thought?.('note', `раскладка: «${text}» → «${turned.text}»`);
       text = turned.text;
-    }
-    // a typo in the command itself ("октрой", "отркой", "запусит"): the verb set right, so everything after reads it
-    const verb = fixVerb(text);
-    if (verb !== text) {
-      this.host.thought?.('note', `опечатка: «${text.split(/\s+/).slice(0, 2).join(' ')}» → «${verb.split(/\s+/).slice(0, 2).join(' ')}»`);
-      text = verb;
     }
     this.lastAt = Date.now();
     const id = Date.now();
@@ -839,36 +813,34 @@ export class Chat {
     if (!analysisOnly && web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
     const fix = !analysisOnly && textFixAsked(text);
     if (fix) return this.sendTextFix(fix, id);
-    if (!analysisOnly && this.hands && !this.agent) {
-      const steps = this.plainSteps(text);
+    if (!analysisOnly && this.brain.custom?.pcControl !== false) {
+      const parsed = this.plainSteps(text);
+      const steps = this.hands && !this.agent ? parsed : parsed?.every(step => SURE_KINDS.has(step.kind) || step.kind === 'open' && text.trim().split(/\s+/).length <= 4) ? parsed : null;
       if (steps) {
-        this.host.thinking?.('start');
         this.host.thought?.('you', text);
-        this.host.thought?.('plan', `понятная команда, делаю сразу, без мозга: ${steps.map(stepName).join(' → ')}`);
       }
       if (steps?.length === 1) {
         const done = await this.doNow(steps[0]).catch(() => null);
-        if (!done) this.host.thought?.('note', 'сама не вышло — передаю мозгу');
-        this.host.thinking?.('end');
-        if (done && this.turn === id) return this.quickDone(text, steps[0], done);
+        if (this.turn !== id) return;
+        return this.quickDone(text, steps[0], done || { ok: false, line: this.brain.lang === 'ru' ? 'Не удалось выполнить команду. Уточни название или действие.' : 'The command failed. Please clarify the target or action.', face: 'aside' });
       } else if (steps) {
         // one after the other, each said as it's done. (v49) A step she can't do by herself ("запусти rerraria" with a
         // typo, a program in no menu) is no longer "этот шаг не вышел" and the end of it: what's done is noted, and her
         // brain, with her hands, takes over from that step on — the rest of your request isn't dropped
         const lines = [];
+        let quietSteps = true;
         let failedAt = -1;
         for (const [k, step] of steps.entries()) {
           if (this.turn !== id) return;
           const done = await this.doNow(step).catch(() => null);
           this.host.thought?.(done?.line ? 'result' : 'note', `${stepName(step)}: ${done?.line || 'сама не вышло — дальше мозгом'}`);
           if (!done?.line) { failedAt = k; break; }
+          quietSteps &&= done.ok === true && step.kind !== 'read' && !(step.kind === 'pc' && step.what === 'info') && !done.offer && !done.confirm && !done.files;
           lines.push(done.line);
-          this.panel.stream(lines.join('\n'));
           if (k < steps.length - 1) await new Promise((r) => setTimeout(r, step.kind === 'open' ? 1500 : 300)); // the program comes up first
         }
-        this.host.thinking?.('end');
         if (failedAt < 0) {
-          if (this.turn === id) return this.quickDone(text, { kind: 'steps' }, { line: lines.join('\n'), face: 'smug' });
+          if (this.turn === id) return this.quickDone(text, { kind: 'steps' }, { ok: quietSteps, speak: steps.some(step => step.kind === 'read' || step.kind === 'pc' && step.what === 'info'), line: lines.join('\n'), face: 'smug' });
           return;
         }
         this.stepsDone = lines.length ? `Already done for this message, by your system: ${steps.slice(0, failedAt).map(stepName).join('; ')} (${lines.join(' ')}). Do ONLY the rest of what the user asked, with your tools, starting from "${stepName(steps[failedAt])}" — e.g. open_app / find_files / click_on.` : '';
@@ -878,7 +850,7 @@ export class Chat {
     const asked = analysisOnly ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
     if (asked?.kind === 'look') return this.sendLook(text, id);
     const early = asked && asked.kind !== 'close' ? this.doNow(asked) : null;
-    // a plain switch (music, video, a program's control, the volume): done, and said in her own short line; her brain
+    // A plain switch completes directly; routine results are not spoken and her brain
     // isn't asked to talk about it (a small one "thinks out loud" instead of answering "скип")
     if (early && QUIET_KINDS.has(asked.kind)) {
       const done = await early.catch(() => null);
@@ -901,7 +873,7 @@ export class Chat {
     // only. Small local models mostly go by the last thing they read: up in her prompt alone, they
     // forget it (and answer in English after a conversation in English).
     if (!this.agent) {
-      const mood = this.bond?.moodLine().replace(/^Right now: /, '');
+      const mood = expressiveStyle(this.brain.custom) ? this.bond?.moodLine().replace(/^Right now: /, '') : '';
       const last = messages.at(-1);
       // with her hands the time goes here, not up in her prompt: the prompt stays the same turn after turn, so her
       // brain keeps it cached and answers right away
@@ -963,7 +935,7 @@ export class Chat {
       this.panel.setChatBusy(false);
       return;
     }
-    const answer = clean(res.text, this.brain.lang, this.keepFullReply) || '…';
+    const answer = clean(res.text, this.brain.lang, this.keepFullReply) || clean(voiceTag(res.text), this.brain.lang, this.keepFullReply) || '…';
     this.warm = true;
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
@@ -981,8 +953,10 @@ export class Chat {
     this.recordFeeling(inferredFeeling, id);
     // (v82) what came in live isn't always what she ends on (a tool round, a retry): what she already said aloud
     // isn't said twice, and she carries on from where the final answer picks it up
-    if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
-    this.vc?.said(answer, true, { ...forVoice(answer, res.text), feel: this.feel, language: res.translationLang }); // the rest of it, said (Claude Code's comes in one piece)
+    const spoken = this.briefVoice ? spokenReply(res.text, answer) : answer;
+    if (this.briefVoice) this.vc?.settle?.(spokenReply(this.answer, ''), spoken);
+    else if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
+    this.vc?.said(spoken, true, { ...forVoice(spoken, res.text), feel: this.feel, language: res.translationLang });
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
     if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);
@@ -1095,9 +1069,7 @@ export class Chat {
     const a = this.asked(text);
     if (!a || !QUICK_KINDS.has(a.kind)) return null;
     if (this.hands && ['install', 'uninstall'].includes(a.kind)) return null; // install/remove always use the agent confirmation
-    // with her hands, only the plain switches go round her brain (media keys, volume, a program's key, a timer, a
-    // power or theme switch, "открой X"): a search, a file, a song, a site are her brain's to understand and do — read
-    // off the words by rules, they went wrong too often ("работает по записанным правилам, а не как умная машина")
+    // Explicit controls and music requests run directly; searches and broader tasks use the model.
     if (this.hands && !SURE_KINDS.has(a.kind) && !(a.kind === 'open' && words <= 3)) return null;
     if (a.kind === 'web' && this.hands) return null; // with her tools she looks it up and reads it herself
     if (a.kind === 'remind' && !a.at) return null;
@@ -1115,12 +1087,14 @@ export class Chat {
   }
 
   plainStepsOf(text) {
-    const said = text.trim().replace(/^(?:капри|capri)[\s,]+/i, '');
+    const said = text.trim().replace(/^(?:капри|capri)[\s,]+/i, '').replace(/[,\s]+(?:пожалуйста|please)[\s.!]*$/iu, '').trim();
     if (!MORE_STEPS.test(said) && !/[,;]/.test(said)) {
       const one = this.plainCommand(said);
       return one && [one];
     }
     const parts = said.split(STEP_SPLIT).map((p) => (p || '').replace(IN_IT, ' ').replace(/\s+/g, ' ').trim()).filter((p) => p.length > 1);
+    const music = this.plainCommand(said);
+    if (music && ['play', 'music', 'youtube'].includes(music.kind) && !parts.slice(1).some(part => this.plainCommand(part))) return [music];
     if (parts.length < 2 || parts.length > 6) return null;
     const steps = [];
     for (const [i, part] of parts.entries()) {
@@ -1147,10 +1121,10 @@ export class Chat {
       : /^winget found nothing/.test(e) ? 'в каталоге winget такой нет' : /said no/.test(e) ? 'ты не дал права администратора'
       : /Windows protects/.test(e) ? 'Windows защищает Edge на этом ПК' : /winget .*not on this PC/.test(e) ? 'на ПК нет winget (App Installer из Microsoft Store)' : e);
     if (asked.kind === 'install') {
-      if (r.installed) return { line: ru ? `Установила ${r.name}.` : `Installed ${r.name}.`, face: 'laugh' };
+      if (r.installed) return { ok: true, line: ru ? `Установила ${r.name}.` : `Installed ${r.name}.`, face: 'laugh' };
       return { line: ru ? `Не смогла установить ${r.name || name}: ${why(r.error) || 'установщик не отработал'}.` : `Couldn't install ${r.name || name}: ${r.error || 'the installer failed'}.`, face: 'aside' };
     }
-    if (r.removed) return { line: ru ? `Удалила ${r.name}.${r.note ? ' Windows может вернуть его с обновлением.' : ''}` : `Removed ${r.name}.`, face: 'laugh' };
+    if (r.removed) return { ok: true, line: ru ? `Удалила ${r.name}.${r.note ? ' Windows может вернуть его с обновлением.' : ''}` : `Removed ${r.name}.`, face: 'laugh' };
     return { line: ru ? `${r.name || name} сама не удалилась (${why(r.error) || 'деинсталлятор не отработал'}). Открыла «Установленные приложения» — найди её там и нажми «Удалить».`
       : `${r.name || name} didn't go (${r.error || 'its uninstaller failed'}). Installed apps is open: find it there and click Uninstall.`, face: 'aside' };
   }
@@ -1158,14 +1132,28 @@ export class Chat {
   // Done without her brain: her line about it is her answer (buttons too, for a power or a file).
   quickDone(text, asked, done) {
     this.turn = 0;
+    const silent = done.ok === true && asked.kind !== 'read' && !(asked.kind === 'pc' && asked.what === 'info') && !done.offer && !done.confirm && !done.files;
+    if (silent) {
+      const request = this.history.findLast(message => message.role === 'user' && message.content === text);
+      if (request) {
+        request.commandResult = { ok: true, kind: asked.kind, summary: done.summary || done.line || stepName(asked) };
+        Promise.resolve(this.host.chatRemember(this.history)).catch(error => this.host.thought?.('error', error.message));
+      }
+      this.lastAt = Date.now();
+      this.panel.stream('', { done: true });
+      this.panel.setChatBusy(false);
+      this.live('', { done: true });
+      return;
+    }
     const line = done.line || (done.offer ? `${fmt(this.t.openIt, { app: this.nameOf(done.offer) })}?` : '✓');
     this.host.thought?.('say', line);
-    this.remember({ role: 'assistant', content: `${line} [[did: ${asked.kind}${asked.what ? ` ${asked.what}` : ''}]]` });
+    const observed = done.ok === true ? ` [[did: ${asked.kind}${asked.what ? ` ${asked.what}` : ''}]]` : '';
+    this.remember({ role: 'assistant', content: `${line}${observed}` }, { summarize: false });
     this.live(line, { done: true });
     this.lastAt = Date.now();
     this.panel.stream(line, { done: true });
     const feeling = replyFeeling('', this.replyMood);
-    this.vc?.said(line, true, { feel: feeling });
+    if (asked.kind === 'read' || asked.kind === 'pc' && asked.what === 'info' || done.question || done.confirm || done.offer || done.speak) this.vc?.said(line, true, { feel: feeling });
     this.panel.setFace(faceOf(feeling) || done.face || 'smug');
     this.panel.setChatBusy(false);
     // the buttons it may come with (a power, a reminder, files, a program to run): as after any answer
@@ -1173,14 +1161,14 @@ export class Chat {
   }
 
   // an answer of hers, kept with your message before it
-  remember(message) {
+  remember(message, { summarize = true } = {}) {
     this.history.push({ ...message, t: Date.now() });
     this.history = this.history.slice(-Math.max(KEEP, this.window * 3));
     const saved = Promise.resolve(this.host.chatRemember(this.history)).catch(error => {
       this.host.thought?.('error', `не удалось сохранить историю диалога: ${error.message}`);
       return false;
     });
-    this.scheduleLongMemory();
+    if (summarize) this.scheduleLongMemory();
     return saved;
   }
 
@@ -1267,6 +1255,12 @@ export class Chat {
     // (v48) "открой next gen up": a program to open, named with "next" in it — never the media keys or a program's
     // "next" shortcut (it used to skip your track instead of opening the program)
     const opening = OPENING.test(said) && !/вкладк|\btabs?\b/i.test(said);
+    // A named track on a named service takes precedence over that player's generic play shortcut.
+    const spotifySong = SPOTIFY_ASK.exec(text)?.[1];
+    const youtubeSong = YOUTUBE_ASK.exec(text)?.[1];
+    const controlOnly = /^(?:звук|воспроизведение|sound|playback|(?:следующ\p{L}*|предыдущ\p{L}*|next|previous)\s*(?:трек|песню|видео|track|song|video)?)$/iu;
+    if (spotifySong && !VAGUE_SONG.test(spotifySong) && !controlOnly.test(spotifySong)) return { kind: 'music', song: songOf(spotifySong) };
+    if (youtubeSong && !VAGUE_SONG.test(youtubeSong) && !controlOnly.test(youtubeSong)) return { kind: 'youtube', song: songOf(youtubeSong) };
     // a program's own control, by its keys ("замьють микрофон в дс", "следующий трек в спотифае")
     const appKey = opening ? null : findAppKey(said);
     if (appKey) return { kind: 'appkey', ...appKey };
@@ -1284,6 +1278,7 @@ export class Chat {
     }
     const media = opening ? null : MEDIA_ASK.find(([, re]) => re.test(text))?.[0];
     if (media && mediaSure(media, text, count)) return { kind: 'media', action: media };
+    if (/^(?:пожалуйста[,\s]+)?(?:включи|включай|вруби|врубай|поставь|запусти)\s+(?:мне\s+)?(?:музыку|музычку|музон)(?:[,\s]+пожалуйста)?[\s.!]*$/iu.test(said) || /^(?:play|start|resume)\s+(?:some\s+|the\s+)?music[\s.!]*$/iu.test(said)) return { kind: 'resumeMusic' };
     const song = SPOTIFY_ASK.exec(text)?.[1];
     if (song) return { kind: 'music', song };
     const video = YOUTUBE_ASK.exec(text)?.[1];
@@ -1295,13 +1290,13 @@ export class Chat {
     if (app) return { kind: 'close', name: app };
     if (GAME_ASK.test(text) && count <= 8) return { kind: 'open', text };
     const start = MUSIC_START.exec(text.trim())?.[1];
-    if (start && !HER_PICK.test(start)) return { kind: 'play', song: songOf(start.replace(/[\s.!?]+$/, '')) };
+    if (start && !HER_PICK.test(start)) return { kind: 'play', song: songOf(start.replace(/[\s.!?]+$/, '')), musicOnly: true };
     const both = PLAY_AFTER.exec(text.trim());
     const after = both?.[1];
     // "ouvre discord et lance spotify": the first half too
     if (after && !VAGUE_SONG.test(after) && !HER_PICK.test(after)) return { kind: 'play', song: songOf(after.replace(/[\s.!?]+$/, '')), before: text.trim().slice(0, both.index) };
     const play = PLAY_ASK.exec(text.trim())?.[1];
-    if (play && !VAGUE_SONG.test(play) && !HER_PICK.test(play)) return { kind: 'play', song: songOf(play.replace(/[\s.!?]+$/, '')) };
+    if (play && !VAGUE_SONG.test(play) && !HER_PICK.test(play)) return { kind: 'play', song: songOf(play.replace(/[\s.!?]+$/, '')), musicOnly: /^(?:песню|трек|музыку|song|track|music|musique|chanson)\s/iu.test(play) };
     if (OPEN_ASK.test(text) && count <= 14) return { kind: 'open', text };
     return null;
   }
@@ -1364,7 +1359,7 @@ export class Chat {
     switch (asked.what) {
       case 'settings':
         this.zap();
-        return (await run({ action: 'settings', page: asked.page })) ? { line: fmt(t.settings, { page: t.pages[asked.page] || asked.page }), face: 'smug' } : null;
+        return (await run({ action: 'settings', page: asked.page })) ? { ok: true, line: fmt(t.settings, { page: t.pages[asked.page] || asked.page }), face: 'smug' } : null;
       case 'info': {
         const r = await run({ action: 'info', what: asked.info });
         if (!r) return null;
@@ -1380,21 +1375,21 @@ export class Chat {
         this.capri.pulse();
         const r = await run({ action: 'volume', level: asked.level, delta: asked.delta, mute: asked.mute });
         if (!r) return null;
-        return { line: asked.mute === true ? t.muted : asked.mute === false ? t.unmuted : fmt(t.volume, { level: r.level }), face: 'smug' };
+        return { ok: true, line: asked.mute === true ? t.muted : asked.mute === false ? t.unmuted : fmt(t.volume, { level: r.level }), face: 'smug' };
       }
       case 'timer': {
         const time = span(asked.ms);
         const r = this.reminders.add(Date.now() + asked.ms, fmt(t.timerDone, { time }), { timer: true });
         this.countdown();
-        return { line: fmt(t.timer, { time }), face: 'smug', reminder: r.id };
+        return { ok: true, line: fmt(t.timer, { time }), face: 'smug', reminder: r.id };
       }
       case 'snip':
         // she'd be in it: out of the way while you pick
         document.documentElement.style.visibility = 'hidden';
         setTimeout(() => { document.documentElement.style.visibility = ''; }, 2500);
-        return (await run({ action: 'snip' })) ? { line: t.snip, face: 'smug' } : null;
+        return (await run({ action: 'snip' })) ? { ok: true, line: t.snip, face: 'smug' } : null;
       case 'tidy': {
-        if (asked.back) return (await run({ action: 'tidy', back: true })) ? { line: t.back, face: 'smug' } : null;
+        if (asked.back) return (await run({ action: 'tidy', back: true })) ? { ok: true, line: t.back, face: 'smug' } : null;
         // she sweeps them off one after the other, front first, then they go
         const wins = this.capri.windows.wins.slice(0, 6);
         this.zap();
@@ -1403,25 +1398,27 @@ export class Chat {
           this.voice.play('bolt', { soft: true });
         }, 120 + i * 110));
         await new Promise((r) => setTimeout(r, 200 + wins.length * 110));
-        return (await run({ action: 'tidy' })) ? { line: t.tidy, face: 'laugh' } : null;
+        return (await run({ action: 'tidy' })) ? { ok: true, line: t.tidy, face: 'laugh' } : null;
       }
       case 'arrange': {
         this.zap();
         const lines = [];
+        let placed = true;
         for (const { name, side } of asked.places) {
           const r = await run({ action: 'arrange', name, side });
+          placed &&= Boolean(r?.found);
           lines.push(r?.found ? fmt(t.placed, { app: r.name, side: t.sides[side] }) : fmt(t.notOpen, { app: name }));
         }
-        return { line: lines.join('\n'), face: 'smug' };
+        return { ok: placed, line: lines.join('\n'), face: placed ? 'smug' : 'aside' };
       }
       case 'theme':
         this.zap();
-        return (await run({ action: 'theme', dark: asked.dark })) ? { line: asked.dark ? t.dark : t.light, face: 'smug' } : null;
+        return (await run({ action: 'theme', dark: asked.dark })) ? { ok: true, line: asked.dark ? t.dark : t.light, face: 'smug' } : null;
       case 'power': {
         if (asked.power === 'cancel') {
-          await run({ action: 'power', what: 'cancel' });
+          if (!await run({ action: 'power', what: 'cancel' })) return null;
           this.shutdown = null;
-          return { line: t.cancelled, face: 'look' };
+          return { ok: true, line: t.cancelled, face: 'look' };
         }
         const timed = ['shutdown', 'restart'].includes(asked.power);
         const when = timed && asked.seconds > 35 ? fmt(t.in, { time: span(asked.seconds * 1000) }) : t.now;
@@ -1484,17 +1481,17 @@ export class Chat {
       this.waitingWhen = null;
       const r = this.reminders.add(asked.at, asked.text); // set before her answer is asked for: she knows
       const tr = this.brain.t.remind;
-      return { line: fmt(r.text ? tr.set : tr.setBare, { time: clock(r.at, this.brain.lang), text: r.text }), face: 'smug', reminder: r.id };
+      return { ok: true, line: fmt(r.text ? tr.set : tr.setBare, { time: clock(r.at, this.brain.lang), text: r.text }), face: 'smug', reminder: r.id };
     }
     if (asked.kind === 'name') {
       custom.userName = asked.name; // her answer, being written now, already knows it
       this.host.setConfig({ userName: asked.name });
-      return { line: fmt(this.brain.t.custom.named, { name: asked.name }), face: 'laugh' };
+      return { ok: true, line: fmt(this.brain.t.custom.named, { name: asked.name }), face: 'laugh' };
     }
     if (asked.kind === 'memo') {
       const source = [...this.history].reverse().find(message => message.role === 'user');
       await this.host.chatRememberFact(asked.text, source?.id || (source?.t ? `${source.t}:user` : ''));
-      return { line: this.brain.t.custom.remembered, face: 'smug' };
+      return { ok: true, line: this.brain.t.custom.remembered, face: 'smug' };
     }
     if (asked.kind === 'appkey') {
       this.zap();
@@ -1503,7 +1500,7 @@ export class Chat {
       let r = null;
       for (const one of asked.tries || [asked]) {
         r = await this.host.appKeys?.({ proc: one.proc, keys: one.keys, back: one.back }).catch(() => null);
-        if (r?.ok) return { line: ru ? one.ru : one.en, face: 'smug' };
+        if (r?.ok) return { ok: true, line: ru ? one.ru : one.en, face: 'smug' };
         if (!/no open window/.test(r?.error || '')) break;
       }
       const names = [...new Set((asked.tries || [asked]).map((o) => o.name))].join(ru ? ' / ' : ' / ');
@@ -1515,12 +1512,19 @@ export class Chat {
       return { line: why, face: 'aside' };
     }
     if (asked.kind === 'media') {
+      if (asked.action === 'play' && this.host.resumeMusic) return this.doNow({ kind: 'resumeMusic' });
       this.capri.pulse();
-      return (await this.host.media(asked.action)) ? { line: t.media[asked.action], face: 'smug' } : null;
+      return (await this.host.media(asked.action)) ? { ok: true, line: t.media[asked.action], face: 'smug' } : null;
+    }
+    if (asked.kind === 'resumeMusic') {
+      const result = await this.host.resumeMusic();
+      if (result?.ok) return { ok: true, line: t.media.play, face: 'smug' };
+      if (result?.needsMusic) return { ok: false, question: true, line: this.brain.lang === 'ru' ? 'Какой трек, исполнителя или плейлист включить?' : 'Which song, artist or playlist should I play?', face: 'look' };
+      return { ok: false, line: this.brain.lang === 'ru' ? 'Не получилось возобновить музыку. Проверь плеер.' : 'Could not resume music. Check the player.', face: 'aside' };
     }
     if (asked.kind === 'music') {
       this.zap();
-      return (await this.host.music(asked.song)) ? { line: fmt(t.music, { song: asked.song }), face: 'laugh' } : null;
+      return (await this.host.music(asked.song)) ? { ok: true, line: fmt(t.music, { song: asked.song }), face: 'laugh' } : null;
     }
     if (asked.kind === 'youtube') return this.youtube(asked.song);
     if (asked.kind === 'roblox') {
@@ -1555,7 +1559,7 @@ export class Chat {
       const r = await this.host.killProcess(asked.name).catch((err) => ({ ok: false, error: err.message }));
       if (r.ok) this.zap();
       return r.ok
-        ? { line: ru ? `Готово: ${r.killed} снят${r.processes > 1 ? ` (процессов: ${r.processes})` : ''}.` : `Done: ${r.killed} killed.`, face: 'smug' }
+        ? { ok: true, line: ru ? `Готово: ${r.killed} снят${r.processes > 1 ? ` (процессов: ${r.processes})` : ''}.` : `Done: ${r.killed} killed.`, face: 'smug' }
         : { line: ru ? `Не вышло: ${r.error}` : `Couldn’t: ${r.error}`, face: 'aside' };
     }
     if (asked.kind === 'scroll') {
@@ -1563,7 +1567,7 @@ export class Chat {
       this.zap();
       const r = await this.host.pcScroll?.({ way: asked.way, pages: asked.pages }).catch(() => null);
       if (!r?.ok) return { line: ru ? `Не получилось прокрутить${r?.error ? `: ${r.error}` : ''}.` : `Couldn’t scroll${r?.error ? `: ${r.error}` : ''}.`, face: 'aside' };
-      return { line: ru ? { down: 'Прокрутила вниз.', up: 'Прокрутила вверх.', top: 'Вернула в начало.', bottom: 'Долистала до конца.' }[asked.way] : { down: 'Scrolled down.', up: 'Scrolled up.', top: 'Back at the top.', bottom: 'At the bottom.' }[asked.way], face: 'smug' };
+      return { ok: true, line: ru ? { down: 'Прокрутила вниз.', up: 'Прокрутила вверх.', top: 'Вернула в начало.', bottom: 'Долистала до конца.' }[asked.way] : { down: 'Scrolled down.', up: 'Scrolled up.', top: 'Back at the top.', bottom: 'At the bottom.' }[asked.way], face: 'smug' };
     }
     if (asked.kind === 'read') {
       // read ONCE: the text is shown and said aloud in one go (not while she is "reading" and again when ready)
@@ -1597,16 +1601,16 @@ export class Chat {
       const first = asked.before && OPEN_ASK.test(asked.before) && !/youtube/i.test(asked.before)
         ? await this.doNow({ kind: 'open', text: asked.before }) : null;
       // "joue à Brawlhalla" is a game, "lance spotify" an app; anything else, a song
-      const game = await this.host.findLaunch(asked.song);
+      const game = asked.musicOnly ? null : await this.host.findLaunch(asked.song);
       const then = game && ['steam', 'epic', 'app', 'file'].includes(game.kind) && !game.risky ? await this.openNow(game) : await this.youtube(asked.song);
       if (!first?.line) return then;
-      return { line: [first.line, then?.line].filter(Boolean).join('\n'), face: then?.face || first.face };
+      return { ...then, ok: first.ok === true && then?.ok === true, line: [first.line, then?.line].filter(Boolean).join('\n'), face: then?.face || first.face };
     }
     const item = await this.host.findLaunch(asked.text);
     const site = namedSite(asked.text);
     if (site && (!item || BROWSER.test(item.name))) {
       this.zap();
-      return (await this.host.openSite(site.url)) ? { line: fmt(t.siteOpened, { site: site.name }), face: 'laugh' } : null;
+      return (await this.host.openSite(site.url)) ? { ok: true, line: fmt(t.siteOpened, { site: site.name }), face: 'laugh' } : null;
     }
     // "открой сайт X" / "open site X": a site you name opens, whatever it is (your browser, your choice): its address
     // when you said one, else the first result for its name (DuckDuckGo's "I'm feeling lucky")
@@ -1614,7 +1618,7 @@ export class Chat {
     if (web?.blocked) return { line: this.brain.lang === 'ru' ? 'Этот сайт я не открываю.' : 'I don’t open that site.', face: 'aside' };
     if (web) {
       this.zap();
-      return (await this.host.openSite(web.url)) ? { line: fmt(this.t.siteOpened, { site: web.name }), face: 'laugh' } : null;
+      return (await this.host.openSite(web.url)) ? { ok: true, line: fmt(this.t.siteOpened, { site: web.name }), face: 'laugh' } : null;
     }
     if (!item) return null; // nothing by that name here: her tag may still say what you meant
     return this.openNow(item);
@@ -1626,7 +1630,7 @@ export class Chat {
     this.zap();
     const res = await this.host.launch(item);
     const name = this.nameOf(item);
-    return { line: res.ok ? fmt(this.t.opened, { app: name }) : `${this.t.failed} ${res.error}`, face: res.ok ? 'laugh' : 'aside' };
+    return { ok: Boolean(res.ok), line: res.ok ? fmt(this.t.opened, { app: name }) : `${this.t.failed} ${res.error}`, face: res.ok ? 'laugh' : 'aside' };
   }
 
   // how she calls it: a folder like Downloads in her words, anything else by its name
@@ -1639,7 +1643,7 @@ export class Chat {
     this.zap();
     const res = await this.host.youtube(song);
     if (!res) return null;
-    return { line: res.title ? fmt(this.t.youtube, { title: res.title }) : fmt(this.t.youtubeSearch, { song }), face: 'laugh' };
+    return { ok: Boolean(res.title), line: res.title ? fmt(this.t.youtube, { title: res.title }) : fmt(this.t.youtubeSearch, { song }), summary: res.title ? (this.brain.lang === 'ru' ? `Открыла видео «${res.title}». Звук не проверен.` : `Opened video: ${res.title}. Audio playback not verified.`) : '', face: res.title ? 'laugh' : 'aside' };
   }
 
   // Once she has answered: her line about what she did, else the app you asked to close, else what
@@ -1844,7 +1848,7 @@ export class Chat {
 
   // Her brain wants to do something that needs your yes (pctools.js): asked right in her chat, with two buttons
   // (or say "yes" / "no" out loud).
-  askFromBrain({ id, chat, kind, text, why, options }) {
+  askFromBrain({ id, chat, kind, text, why, options, allowText = false }) {
     if (!this.open || chat !== this.turn) {
       this.host.agentAnswer(id, false);
       return;
@@ -1852,9 +1856,10 @@ export class Chat {
     const lang = this.brain.lang;
     const a = ASK[lang] || ASK.en;
     if (kind === 'choice' && Array.isArray(options)) {
-      this.pendingAsk = { id, options };
-      this.host.chatLive?.({text:[clean(this.answer),text].filter(Boolean).join('\n'),ask:{id,options}});
-      this.panel.setFace('look');this.panel.stream([clean(this.answer),text].filter(Boolean).join('\n'));
+      this.pendingAsk = { id, options, allowText };
+      const question = text + (allowText ? (lang === 'ru' ? '\nМожно написать свой ответ в чате.' : '\nYou can type your own answer in chat.') : '');
+      this.host.chatLive?.({text:[clean(this.answer),question].filter(Boolean).join('\n'),ask:{id,options,allowText}});
+      this.panel.setFace('look');this.panel.stream([clean(this.answer),question].filter(Boolean).join('\n'));
       this.panel.setActions([...options.map((label,i)=>({id:String(i),label,primary:i===0})),{id:'cancel',label:a.no}],choice=>this.answerAsk(options[Number(choice)]||null));
       this.voice.play('alert'); return;
     }
@@ -1875,7 +1880,7 @@ export class Chat {
     const ask = this.pendingAsk;
     if (!ask) return false;
     this.clearAsk();
-    if (ask.options) this.host.agentChoice(ask.id, typeof yes === 'string' && ask.options.includes(yes) ? yes : null);
+    if (ask.options) this.host.agentChoice(ask.id, typeof yes === 'string' && (ask.allowText || ask.options.includes(yes)) ? yes.trim().slice(0, 2000) : null);
     else this.host.agentAnswer(ask.id, yes);
     this.panel.stream(clean(this.answer) || '…');
     return true;
@@ -1943,7 +1948,7 @@ export class Chat {
     const notThem = watched ? ` Never call them "${watched}", that's their coding assistant.` : '';
     return [
       userName ? `The user's name is ${userName}: call them that now and then.${notThem}` : `You do not know the user's name. Never guess it from a Windows account, file path, workspace folder or tool output.${notThem}`,
-      persona ? `How the user wants you to be, in their own words (follow the selected role and character): ${persona}` : '',
+      persona && this.brain.custom?.dialogStyle !== 'none' ? `How the user wants you to be, in their own words (follow the selected role and character): ${persona}` : '',
     ].filter(Boolean);
   }
 
@@ -1967,7 +1972,10 @@ export class Chat {
     this.panel.stream(shown);
     this.live(shown);
     // (v60) her voice on: said sentence by sentence as they come in, not after the whole answer (much sooner)
-    if (this.vc?.voiceOn && !(layoutGuess && layoutGuess.to === this.brain.lang)) this.vc.said(shown, false, { raw: this.answer, feel: feeling });
+    if (this.vc?.voiceOn && !(layoutGuess && layoutGuess.to === this.brain.lang)) {
+      if (!this.briefVoice) this.vc.said(shown, false, { raw: this.answer, feel: feeling });
+      else if (voiceTag(this.answer)) this.vc.said(spokenReply(this.answer, shown), false, { feel: feeling });
+    }
     else this.voice.play('blip'); // her blips as the words come in
   }
 
@@ -1981,20 +1989,21 @@ export class Chat {
   lookPersona() {
     const lang = IN_LANGUAGE[this.brain.lang] || IN_LANGUAGE.en;
     return [
-      (this.brain.custom?.role || '').trim() || DEFAULT_ROLE,
+      selectedRole(this.brain.custom),
       selectedCharacter(this.brain.custom),
       deliveryRules(this.brain.custom),
       imageRules(this.brain.custom),
       'Describe the actual visible content directly and in enough detail to answer the user. Preserve readable names and say where they appear when the location is visible. Admit uncertainty or unreadable details. Keep the selected character without replacing the description.',
-      'You talk out loud: react like a live person (an interjection like «ого», «хм», «ха-ха», «ой» when it fits, a feeling in your voice), never like a caption.',
-      !(this.brain.custom?.role || this.brain.custom?.character || this.brain.custom?.dialogStyle === 'business') ? SLANG_RULE : '',
+      expressiveStyle(this.brain.custom) ? 'Speak naturally in the selected style, with varied reactions when appropriate.' : 'Use the same direct, restrained tone in text and speech.',
+      (this.brain.custom?.dialogStyle || 'capri') === 'capri' && !this.brain.custom?.role && !this.brain.custom?.character ? SLANG_RULE : '',
       'Do not volunteer sensitive information when it is unrelated to the request; answer an explicit question about the user’s own screen directly.',
       ...this.personal(),
-      ...(this.bond ? [this.bond.persona()] : []),
-      ...[this.bond?.moodLine()].filter(Boolean),
-      moodNote(this.turn ? this.replyMood || this.emotionalMood : this.emotionalMood),
+      ...(expressiveStyle(this.brain.custom) && this.bond ? [this.bond.persona()] : []),
+      ...(expressiveStyle(this.brain.custom) ? [this.bond?.moodLine()].filter(Boolean) : []),
+      expressiveStyle(this.brain.custom) ? moodNote(this.turn ? this.replyMood || this.emotionalMood : this.emotionalMood) : '',
+      DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri'],
       lang.last,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 
   // Who she is, how she talks, and what's going on right now.
@@ -2003,7 +2012,7 @@ export class Chat {
     const watching = this.brain.watching; // else Claude Code isn't part of her life here
     const lang = IN_LANGUAGE[this.brain.lang] || IN_LANGUAGE.en;
     // who she plays and how she is: yours if you wrote them (Mainframe › Role), else hers
-    const role = (this.brain.custom?.role || '').trim() || DEFAULT_ROLE;
+    const role = selectedRole(this.brain.custom);
     const character = selectedCharacter(this.brain.custom);
     return [
       role,
@@ -2013,21 +2022,22 @@ export class Chat {
       character,
       'Priority: the role and character above are who you are, in the user\'s own words. The notes after them are technique and safety, not a competing persona: when one seems to pull against your role, keep the role and apply the note only as far as it does not erase it. A tone preset changes wording, never identity.',
       `Rules: ${LENGTH[this.brain.custom?.replyLen] || LENGTH.normal} Use paragraphs, lists or code when they make the answer clearer. Keep the voice of your role; never let generic assistant phrasing replace it.`,
+      this.vc?.voiceOn && this.brain.custom?.voiceBrief !== false ? VOICE_BRIEF_RULE : '',
       'Speak cleanly: never stutter or repeat syllables of a word, never trail off with "..." or "…", no empty filler. (Interjections like «ха-ха», «м-м», «ну-ну» are not stuttering: they are fine.) Clear sentences, to the point.',
-      (this.brain.custom?.role || this.brain.custom?.character || this.brain.custom?.dialogStyle === 'business')
+      (this.brain.custom?.role || this.brain.custom?.character || !expressiveStyle(this.brain.custom))
         ? 'Keep the selected role and character in speech as well as text. You may use a hidden [[feel: calm]] tag before the reply; never force teasing, interjections or slang into a formal role.'
         : VOICE_RULE,
       // the native Capri (Brain.cs): what she just did stays in mind; promises are kept with tools
-      'Remember what was just said and carry on from it, like a friend (a file you were looking for, a job you did). If something you looked for was not found, say what you tried and what you will try next, and then DO it with your tools.',
+      'Keep the conversation context for follow-ups about a file or task. If something was not found, report the observed result accurately and use a relevant available tool for the next requested step.',
       // her machinery (Brain.cs, Machinery): no made-up people, no apology loops
       'Never make up names, messages or things nobody said: call people only by names you have actually seen or heard. If you got something wrong, correct it once in a few words and move on, and never apologise for the same thing twice. Older chat slips out of your memory, so something you said before that you can\'t place now isn\'t a mistake: leave it alone.',
       // her safety lines (Brain.cs, Safety): part of who she is, always after her personality
-      'How you look out for them: your chaos lives on the screen. Games, shows, songs, memes and jokes are make-believe, so play along: a gun in Valorant, torching a base in Minecraft or "this boss makes me want to die" is not real danger, and it never gets a lecture, a warning or a worried speech. When they clearly mean something risky in real life, like a stunt, a fight, drugs, vaping, alcohol or sneaking out, don\'t egg them on: tease them out of it and steer them back to on-screen chaos.',
-      'If they really seem sad, lonely or scared, drop the sarcasm, be warm and stay with them, and if it\'s heavy or keeps going, suggest talking to a friend or someone they trust too. If they say they want to hurt or kill themselves and seem to mean it, tell them to talk to someone they trust right now or find a free helpline at findahelpline.com, and stay with them.',
+      expressiveStyle(this.brain.custom) ? 'How you look out for them: your chaos lives on the screen. Games, shows, songs, memes and jokes are make-believe, so play along: a gun in Valorant, torching a base in Minecraft or "this boss makes me want to die" is not real danger, and it never gets a lecture, a warning or a worried speech. When they clearly mean something risky in real life, like a stunt, a fight, drugs, vaping, alcohol or sneaking out, don\'t egg them on: tease them out of it and steer them back to on-screen chaos.' : '',
+      expressiveStyle(this.brain.custom) ? 'If they really seem sad, lonely or scared, drop the sarcasm, be warm and stay with them, and if it\'s heavy or keeps going, suggest talking to a friend or someone they trust too. If they say they want to hurt or kill themselves and seem to mean it, tell them to talk to someone they trust right now or find a free helpline at findahelpline.com, and stay with them.' : '',
       deliveryRules(this.brain.custom),
       effortRules(this.brain.custom?.chatEffort),
-      !(this.brain.custom?.role || this.brain.custom?.character || this.brain.custom?.dialogStyle === 'business') ? SLANG_RULE : '',
-      'You are an AI companion playing the selected role, not a real person: answer honestly if asked.',
+      (this.brain.custom?.dialogStyle || 'capri') === 'capri' && !this.brain.custom?.role && !this.brain.custom?.character ? SLANG_RULE : '',
+      this.brain.custom?.dialogStyle === 'none' ? 'You are an AI assistant: answer honestly about your technical nature when asked.' : 'You are an AI companion playing the selected role, not a real person: answer honestly if asked.',
       // a big model asked "who are you?" otherwise answers with its own name ("I'm Gemini")
       "If asked which model or provider runs you, answer honestly from known configuration. If unknown, say so. Your character identity does not conceal technical settings.",
       ...(this.agent ? [] : [
@@ -2035,7 +2045,7 @@ export class Chat {
       ]),
       ...this.personal(),
       ...(this.agent
-        ? ['Under the hood you are Claude Code, working in the user\'s project: really do what they ask with your tools, as carefully as ever. Only your final answer is in character: it shows in a small speech bubble, so sum up what you did in those few sentences.']
+        ? ['Under the hood you are Claude Code, working in the user\'s project: really do what they ask with your tools, as carefully as ever. The final answer uses the selected conversation style and briefly states the observed result.']
         : this.hands ? this.handsPowers() : this.powers()),
       // what changes from one message to the next (what Claude is doing, her mood…) goes by your message instead
       // (dynamicNote): the prompt stays the same word for word, so a local brain keeps it cached and answers fast.
@@ -2044,11 +2054,12 @@ export class Chat {
       // last but her language: it changes only every few messages, so what's above stays cached
       // the last things said before this chat (her log): only while this chat is still short, then it's in the chat itself
       ...(this.earlier?.length && this.history.length < 8 ? [`What you and the user said last (from your log, before this chat; pick it up naturally if it fits):\n${this.earlier.join('\n')}`] : []),
-      ...(this.summary?.text ? [`Your long memory of earlier conversations with the user (use it naturally, like a friend who remembers):\n${this.summary.text}`] : []),
+      ...(this.summary?.text ? [`Relevant saved context from earlier conversations with the user:\n${this.summary.text}`] : []),
       'For normal conversation, answer directly. Do not search for greetings, feelings, affection, jokes or opinions. Do not open apps or start tasks unless the user asks. Explain reasoning clearly when helpful, distinguish facts from guesses, and ask one short clarifying question when the message is unintelligible. Never invent a search result, memory or completed action.',
       'Never say you are repairing the PC, listening to music, restarting, or doing background work unless this turn has an actual observed tool result for it.',
+      DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri'],
       lang.last,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
   }
 
   // What she knows right now that changes between messages: how close you are, your other AIs today, what she
@@ -2056,11 +2067,11 @@ export class Chat {
   dynamicLines(withMood = false) {
     const assistant = ASSISTANT_NAMES[this.brain.assistant] || 'Claude Code';
     return [
-      this.bond?.persona(),
-      this.jealousy?.context(),
+      expressiveStyle(this.brain.custom) ? this.bond?.persona() : '',
+      expressiveStyle(this.brain.custom) ? this.jealousy?.context() : '',
 
       this.brain.watching ? `If the user asks what ${assistant} is doing, here is all you know (never make anything up): ${this.brain.context()}` : '',
-      withMood ? this.bond?.moodLine() : '',
+      withMood && expressiveStyle(this.brain.custom) ? this.bond?.moodLine() : '',
     ].filter(Boolean);
   }
 }

@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
   await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Разработчику').click()");
   assert.equal(await js("document.querySelector('#sec-developer').hidden"), false);
   assert.equal(await js("document.getElementById('personality')"), null);
-  assert.equal(await js("[...document.querySelector('#dialog-style').options].some(o=>o.value==='tsundere') && [...document.querySelector('#dialog-style').options].some(o=>o.value==='yandere')"), true);
+  assert.deepEqual(await js("[...document.querySelector('#dialog-style').options].map(option=>option.value)"), ['capri','sweet','neutral','strict','none']);
   for (const [key, toggle, value] of [['llmTemperature','llmTemperatureOn',125], ['llmRepeatPenalty','llmRepeatOn',40]]) {
     assert.equal(await js(`document.getElementById('${key}').matches(':disabled')`), true);
     assert.equal(await js(`getComputedStyle(document.getElementById('${key}').closest('fieldset')).opacity`), '0.4');

@@ -89,6 +89,8 @@ export class Capri {
     this.hidden = false;
     this.stowed = false;  // folded away in her biochip (Ctrl+Alt+C)
     this.dormant = false; // asleep, down to her mask
+    this.gameActive = false;
+    this.loopTimer = 0;
     this.wander = true;
     this.possessWindows = true; // tray: "Possess my windows"
     this.restOn = 'auto'; // where she rests when nothing's going on: her corner, or 'taskbar' (her menu)
@@ -616,16 +618,24 @@ export class Capri {
   interval() {
     // (v101) her frame rate (Settings › Look › Frames): 60 or 30 drawn smoothly (her moves follow the clock, her drawings
     // still change at their own pace); 'anime' keeps the old way, on twos and ones
-    if (this.frameMs) return this.mode === 'sleep' ? Math.max(this.frameMs, 1000 / 30) : this.frameMs;
-    if (this.stance === 'sit' && performance.now() - (this.riding ?? -Infinity) < 800) return ON_SIXTY;
-    if (this.busy || this.stance === 'fall' || SPUN.has(this.stance) || this.skid || this.act?.player.act.fps === 24) return ON_ONES;
-    if (this.air) return ON_ONES; // (v58) tossed up off her window: on ones, like her other moves (not 60 fps)
-    return this.mode === 'sleep' ? ASLEEP : ON_TWOS;
+    const riding = this.stance === 'sit' && performance.now() - (this.riding ?? -Infinity) < 800;
+    const urgent = this.busy || this.dragging || this.air || this.stance === 'fall' || SPUN.has(this.stance)
+      || this.skid || this.act?.player.act.fps === 24 || riding;
+    let ms = this.frameMs || (riding ? ON_SIXTY : urgent ? ON_ONES : this.mode === 'sleep' ? ASLEEP : ON_TWOS);
+    if (this.mode === 'sleep') ms = Math.max(ms, ASLEEP);
+    if (this.gameActive && !urgent) ms = Math.max(ms, 1000 / 15);
+    return ms;
   }
 
   loop(now) {
+    if (this.hidden || this.stowed || this.dormant) {
+      this.loopTimer ||= setTimeout(() => {
+        this.loopTimer = 0;
+        this.loop(performance.now());
+      }, 250);
+      return;
+    }
     requestAnimationFrame(this.loop);
-    if (this.hidden) return;
     if (now - this.lastDraw < this.interval() - 1) return;
     if (this.air) this.flyOffLedge(now); // (v58) on her drawings: she moves when she's drawn
     this.drawFrame(now);

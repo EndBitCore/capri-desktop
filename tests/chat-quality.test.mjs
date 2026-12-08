@@ -82,7 +82,7 @@ test('conversation prompt permits complete explanations and Russian answers', ()
   assert.match(prompt, /For normal conversation, answer directly/);
   assert.match(prompt, /кириллицей/);
   assert.doesNotMatch(prompt, /Plain text, no markdown, no lists/);
-  assert.match(chat.styleNote(), /THREE to FIVE sentences/); // (v83) lengths said as counts
+  assert.match(chat.styleNote(), /written answer.*500 words/);
   const messages = chat.buildMessages([
     { role: 'user', content: 'Кота зовут Барсик.' },
     { role: 'assistant', content: 'Запомнила.' },
@@ -101,7 +101,7 @@ test('conversation prompt permits complete explanations and Russian answers', ()
 
 test('direct wording and profanity settings reach the actual prompt without sanitizing replies', () => {
   const chat = Object.create(Chat.prototype);
-  Object.assign(chat, { brain: { lang: 'ru', custom: { adultMode: false, allowSwearing: true, personality: 'witty' } }, history: [], apps: [], hands: true });
+  Object.assign(chat, { brain: { lang: 'ru', custom: { adultMode: false, allowSwearing: true, dialogStyle: 'capri' } }, history: [], apps: [], hands: true });
   assert.match(chat.persona(), /скажи блять.*Блять\./);
   assert.match(chat.persona(), /Swearing is enabled independently of 18\+ mode/);
   assert.match(chat.styleNote(), /only the requested wording, even one word/);

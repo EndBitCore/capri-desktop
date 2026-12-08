@@ -16,6 +16,39 @@ test('declined action prevents alternative mutations and never becomes completed
 test('specialists load on demand; choice returns selected value, not consent boolean',async()=>{
  const h=make();assert.ok(!h.tools.some(t=>t.function.name==='read_webpage'));await h.run('enable_tools',{group:'web'});assert.ok(h.tools.some(t=>t.function.name==='read_webpage'));assert.equal((await h.run('ask_choice',{question:'Куда?',options:['Документы','Рабочий стол']})).choice,'Рабочий стол');
 });
+
+test('clarification waits for a real free-text reply and keeps it separate from consent and evidence',async()=>{
+ let answer,executed=0;
+ const h=make({goal:'удали seiren',choose:request=>{assert.equal(request.allowText,true);assert.deepEqual(request.options,[]);return new Promise(resolve=>answer=resolve);},runTool:async()=>{executed++;return {ok:true};}});
+ const pending=h.run('ask_user',{question:'Вы имеете в виду установленную программу или файл?'});
+ assert.equal(h.task.status,'waiting');assert.equal(executed,0);assert.equal(h.task.steps.length,0);
+ answer('программу');const result=await pending;
+ assert.equal(result.answer,'программу');assert.equal(h.task.status,'running');assert.equal(executed,0);assert.deepEqual(h.task.clarifications,[{question:'Вы имеете в виду установленную программу или файл?',answer:'программу'}]);
+ assert.equal((await h.run('finish_task',{success:true,summary:'Удалено',verifiedBy:[]})).ok,false);
+ const cancelled=make({choose:async()=>null});assert.equal((await cancelled.run('ask_user',{question:'Какой файл?'})).declined,true);
+ assert.equal((await cancelled.run('create_file',{path:'a'})).declined,true);
+});
+
+test('deletion discovers installed-program tools immediately and inventory cannot count as a mutation',async()=>{
+ const h=make({goal:'удали seiren'});h.configure(require('../src/main/pctools').TOOLS);
+ for(const name of ['list_installed_apps','uninstall_app','ask_user'])assert.ok(h.tools.some(t=>t.function.name===name),name);
+ const inventory=await h.run('list_installed_apps',{query:'seiren'});
+ assert.equal(h.task.steps.at(-1).observation,true);
+ assert.equal((await h.run('finish_task',{success:true,summary:'Удалено',verifiedBy:[inventory.agentStep]})).ok,false);
+ const bin=make({goal:'удали файл'});bin.configure(require('../src/main/pctools').TOOLS);await bin.run('enable_tools',{group:'files'});
+ const read=await bin.run('recycle_bin',{action:'list'});assert.equal(bin.task.steps.at(-1).observation,true);
+ assert.equal((await bin.run('finish_task',{success:true,summary:'Удалено',verifiedBy:[read.agentStep]})).ok,false);
+});
+
+test('screen, keyboard, clipboard, download and program requests all enter the action loop',()=>{
+ const {taskIntent}=require('../src/main/task-intent');
+ for(const goal of ['нажми кнопку Пуск','напечатай привет в блокноте','прокрути страницу','вставь текст в окно','скачай файл по ссылке','uninstall Serein','remove Example','запомни мой любимый цвет']){
+  const intent=taskIntent(goal);assert.equal(intent.actionRequired,true,goal);assert.equal(intent.mutationRequired,true,goal);
+ }
+ for(const goal of ['прочитай файл Desktop/note.txt','можешь проверить интернет','read the selected file']){
+  const intent=taskIntent(goal);assert.equal(intent.actionRequired,true,goal);assert.equal(intent.mutationRequired,false,goal);
+ }
+});
 test('successful plugin execution reports its result without claiming independent verification',async()=>{
  const ext={tools:x=>[...x,{type:'function',function:{name:'ext_game_open',parameters:{type:'object',properties:{}}}}],list:()=>({skills:[],plugins:[{id:'game',name:'Game',enabled:true,builtin:false}]}),enabled:()=>true,run:async()=>({ok:true,message:'Игра открывается'})};
  const h=make({goal:'открой Game',extensions:ext});

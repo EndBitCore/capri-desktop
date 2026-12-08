@@ -49,7 +49,8 @@ const TOOLS = [
   fn('set_volume', 'Set Windows volume to 0-100, adjust it by a relative delta, or mute/unmute. For short commands like louder/quieter, act immediately.', { level: { type: 'number' }, delta: { type: 'number' }, mute: { type: 'boolean' } }),
   fn('set_mic', 'Mute or unmute the user\'s microphone (the default recording device), e.g. "turn off my mic", "mute myself", "unmute the microphone". This really does it, right away — no need to say you can\'t.', { mute: { type: 'boolean', description: 'true: mute it. false: unmute it.' } }, ['mute']),
   fn('install_app', 'Download and install a program (winget: Chrome, Discord, Steam, Telegram, VLC, 7-Zip, OBS, Python… any name). Shows a console window; checks it is really installed afterwards.', { name: str('program name, as the user said it') }, ['name']),
-  fn('uninstall_app', 'Remove an installed program by its name, including Chromium, Microsoft Edge and Store apps. ALWAYS use this tool for requests to uninstall/remove a program. Windows supplies the real install path: never guess Program Files or delete a program folder instead. Closes related processes, runs the registered uninstaller, checks removal, and opens Installed apps if it fails.', { name: str('program name, as the user said it') }, ['name']),
+  fn('list_installed_apps', 'Inspect installed Windows programs and Store packages. Returns exact IDs, names, versions and publishers, never guessed paths. Use before uninstalling or resolving an uncertain app name. Empty query lists all (use offset for more results).', { query: str('optional name or ID substring'), offset: { type: 'integer', minimum: 0 } }),
+  fn('uninstall_app', 'Remove one installed program or Store package. This tool itself asks for confirmation of the exact app, then runs its registered uninstaller and verifies removal. Call it instead of saying you lack permission or asking the user to repeat their delete request. Use an ID from list_installed_apps when names are ambiguous. Never delete program folders or user data as a substitute.', { name: str('program name, as the user said it'), id: str('optional exact ID from list_installed_apps') }),
   fn('open_installed_apps', 'Open Windows Settings › Installed apps (where the user removes programs by hand).'),
   fn('recall_conversation', 'Remember what you and the user said before (earlier today, other days, up to two weeks), from your log: when they refer to something you don\'t see in this chat ("как я говорил", "тот файл", "вчера").', { query: str('words of what to remember (empty: the last things said)'), days: { type: 'number', description: 'how many days back, default 7' } }),
   fn('open_settings', 'Open Windows Settings, on one of its pages (home = the main page).', { page: { type: 'string', enum: Object.keys(system.SETTINGS || {}), description: 'default home' } }),
@@ -576,6 +577,7 @@ async function findFiles(args = {}) {
   }
   if (!query && !exts.length) return { ok: false, error: 'say what to look for (words of the name or of the text), or a folder to list' };
   const q = query || '';
+  if (kind !== 'folder') await idx.start(require('./pcfacts').facts()?.folders || {}).catch(() => {});
   const [folders, names, texts] = await Promise.all([
     kind !== 'file' && q ? all.search(q, { limit: 8, dirs: true, under }).catch(() => []) : [],
     kind !== 'folder' && q ? all.search(q, { limit: 12, exts, under }).catch(() => []) : [],
@@ -699,10 +701,25 @@ async function act(name, args = {}, ctx = {}) {
       if (res.installed) did(`installed ${res.name}`);
       return res;
     }
+    case 'list_installed_apps': {
+      const matches = software.matchingPrograms(await software.programs(true), String(args.query || ''));
+      const offset = Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
+      const apps = matches.slice(offset, offset + 5).map(({ id, name, version, publisher, kind }) => ({ id, name, version, publisher, kind }));
+      return { ok: true, apps, total: matches.length, ...(offset + apps.length < matches.length ? { nextOffset: offset + apps.length } : {}) };
+    }
     case 'uninstall_app': {
-      if (!(await ctx.confirm?.({ kind: 'uninstall', text: String(args.name) }))) return { ok: false, error: 'the user said no' };
-      const res = await software.uninstall(String(args.name || ''));
-      did(res.removed ? `removed ${res.name}` : `opened Installed apps for ${res.name || args.name}`);
+      const name = String(args.name || '').trim(), id = String(args.id || '').trim();
+      if (!id && !software.cleanName(name)) return { ok: false, needsClarification: true, error: 'Ask for the actual installed program name or an observed exact ID.' };
+      const installed = await software.programs(true);
+      const matches = id ? installed.filter(app => app.id === id) : software.matchingPrograms(installed, name);
+      if (matches.length !== 1) return { ok: false, needsClarification: true,
+        error: matches.length ? 'Several installed entries match. Ask the user which exact program, then pass its id.' : 'No installed entry matches. Check the spelling with list_installed_apps; ask the user before choosing a different name.',
+        candidates: matches.slice(0, 20).map(({ id, name, publisher, version }) => ({ id, name, publisher, version })) };
+      const app = matches[0];
+      if (!(await ctx.confirm?.({ kind: 'uninstall', text: `${app.name}${app.version ? ' · ' + app.version : ''}\n${app.publisher || ''}\n${app.id}`, why: 'Удалить только выбранную установленную запись. Дополнительная очистка пользовательских данных не запрашивается.' }))) return { ok: false, declined: true, error: 'the user said no' };
+      ctx.signal?.throwIfAborted();
+      const res = await software.uninstallExact(app.id);
+      if (res.removed) did(`removed ${res.name}`);
       return res;
     }
     case 'open_installed_apps':

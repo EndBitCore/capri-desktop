@@ -28,6 +28,8 @@ function responseProfile(cfg = {}, model = cfg.chatModel) {
   const base = { short: 640, normal: 1024, long: 2048 }[cfg.replyLen] || 1024;
   const control = nativeEffort(cfg.provider, model, mode);
   const reasoningBudget = control.native === 'openai' ? { fast: 4096, basic: 4096, heavy: 8192, extra: 16384, max: 24576 }[mode] : 0;
-  return { ...profile, ...control, mode, maxTokens: Math.max(reasoningBudget, Math.round(base * profile.scale)) };
+  const saver = cfg.provider === 'capri' && cfg.brainSpeed === 'saver';
+  const maxTokens = Math.max(reasoningBudget, Math.min(4096, Math.round(base * profile.scale)));
+  return { ...profile, ...control, mode, context: saver ? Math.min(profile.context, 6000) : profile.context, maxTokens: saver ? Math.min(maxTokens, 2048) : maxTokens };
 }
 module.exports = { responseProfile, nativeEffort };

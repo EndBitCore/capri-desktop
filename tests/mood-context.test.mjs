@@ -22,13 +22,18 @@ test('style contributes exactly a quarter and switching style does not accumulat
   state.add('sad', 'user', 10000);
   state.configure('neutral');
   const baseline = state.snapshot(10000);
-  for (const style of Object.keys(STYLE_MIX)) {
+  for (const style of ['capri', 'sweet', 'neutral', 'strict']) {
     state.configure(style);
     const current = state.snapshot(10000);
     assert.equal(current.styleWeight, .25);
     assert.ok(Math.abs(current.mix.reduce((sum, p) => sum + p.weight, 0) - 1) < 1e-10);
     assert.equal(current.dominant, 'sad', 'Current sadness must override a cheerful style');
   }
+  state.configure('none');
+  const none = state.snapshot(10000);
+  assert.equal(none.dominant, 'calm');
+  assert.deepEqual(none.mix, [{ kind: 'calm', weight: 1 }]);
+  assert.equal(none.styleWeight, 0);
   state.configure('neutral');
   assert.deepEqual(state.snapshot(10000), baseline);
 });
@@ -47,7 +52,7 @@ test('observed screen mood is weaker than direct dialogue and manual preview is 
   state.add('sad', 'user', 10000);
   state.add('excited', 'screen', 10000);
   assert.equal(state.snapshot(10000).dominant, 'sad');
-  state.configure('lively');
+  state.configure('sweet');
   state.test('angry');
   assert.equal(state.add('shy', 'screen', 10001), null);
   assert.deepEqual(state.snapshot(10001).mix, [{kind:'angry', weight:1}]);
@@ -57,10 +62,10 @@ test('observed screen mood is weaker than direct dialogue and manual preview is 
 
 test('automatic prompts carry the mix and permit a change instead of demanding repetition', () => {
   const state = createMoodState();
-  state.configure('tsundere');
+  state.configure('sweet');
   const prompt = moodNote(state.snapshot(10000));
   assert.match(prompt, /25%/);
   assert.match(prompt, /Previous mood is context, not a target to repeat/);
   assert.match(prompt, /calm/);
-  assert.match(prompt, /tease/);
+  assert.match(prompt, /joy/);
 });

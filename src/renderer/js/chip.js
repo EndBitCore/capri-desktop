@@ -22,6 +22,8 @@ class Small {
     this.h = h;
     this.visible = false;
     this.pointer = null; // set while the pointer is over it
+    this.gameActive = false;
+    this.loopTimer = 0;
     this.shownAt = 0;
     this.last = 0;
     this.x = 0;
@@ -48,6 +50,8 @@ class Small {
 
   show() {
     if (this.visible) return;
+    clearTimeout(this.loopTimer);
+    this.loopTimer = 0;
     this.visible = true;
     this.canvas.hidden = false;
     this.shownAt = performance.now();
@@ -55,6 +59,8 @@ class Small {
   }
 
   hide() {
+    clearTimeout(this.loopTimer);
+    this.loopTimer = 0;
     this.visible = false;
     this.canvas.hidden = true;
     this.pointer = null;
@@ -62,9 +68,16 @@ class Small {
 
   loop(now) {
     if (!this.visible) return;
-    requestAnimationFrame(this.loop);
+    const morphing = this.morphing?.(now);
+    const gameIdle = this.gameActive && !this.dragging && !morphing;
+    if (gameIdle) {
+      this.loopTimer ||= setTimeout(() => {
+        this.loopTimer = 0;
+        this.loop(performance.now());
+      }, STEP);
+    } else requestAnimationFrame(this.loop);
     this.updateDrag?.(now);
-    const drawStep = this.morphing?.(now) ? 1000 / 24 : STEP;
+    const drawStep = morphing ? 1000 / 24 : STEP;
     if (now - this.last < drawStep - 1) return;
     this.last = now;
     const dpr = window.devicePixelRatio || 1;

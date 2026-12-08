@@ -270,6 +270,7 @@
         <section data-cat="llm" id="llm-replies">
           <h2 id="h-reply"></h2>
           <div class="radios" id="reply"></div>
+          <div id="reply-advanced"></div>
         </section>
         <!-- 2. Голос и слух -->
         <section data-cat="hear">
@@ -434,7 +435,8 @@
             <section class="role-dialog role-box">
               <span class="c-kicker capri-only" id="kicker-role-tone">ТОН И ДОСТУП</span>
               <h2 id="h-dialog"></h2>
-              <div class="field"><span id="l-dialog-style"></span><select id="dialog-style"></select></div>
+              <label class="field"><span id="l-dialog-style">Стиль общения</span><select id="dialog-style" aria-describedby="dialog-style-description"></select></label>
+              <p class="hint" id="dialog-style-description"></p>
               <div id="role-access-toggles" class="capri-only"></div>
               <p class="hint" id="personality-hint"></p>
             </section>

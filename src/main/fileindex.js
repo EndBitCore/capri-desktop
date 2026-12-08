@@ -43,6 +43,7 @@ let saveTimer = null;
 const watchers = [];
 const pending = new Set();
 let pendingTimer = null;
+let startPromise = null;
 
 // portable (on a stick that goes from PC to PC): a list for each PC, or another PC's files would be found here
 const store = () => path.join(app.getPath('userData'), process.env.CAPRI_PORTABLE
@@ -171,16 +172,16 @@ const hasText = (file) => TEXT_EXT.has(ext(file)) || Boolean(ZIP_DOCS[ext(file)]
 function roots(folders = {}) {
   const home = os.homedir();
   const explicit = Array.isArray(folders.roots);
-  const list = (explicit ? folders.roots : [home, folders.Desktop, folders.Documents, folders.Downloads, folders.Pictures, folders.Music, folders.Videos, process.env.OneDrive])
-    .filter(Boolean);
-  if (WIN && !explicit) {
-    // the other drives (D:, E:…), whole, but not C: (Windows and programs: your files there are in your home)
-    for (const letter of 'DEFGHIJKLMNOPQRSTUVWXYZ') {
-      const root = `${letter}:\\`;
-      try { if (fs.statSync(root).isDirectory()) list.push(root); } catch { /* no such drive */ }
-    }
-  }
-  // no folder twice (Desktop is in home)
+  const knownFolder = (name, envPath = '') => {
+    const preferred = folders[name] || envPath;
+    try { if (preferred && fs.statSync(preferred).isDirectory()) return preferred; } catch { /* use the OS default */ }
+    return path.join(home, name);
+  };
+  const list = explicit ? folders.roots : [
+    knownFolder('Desktop'), knownFolder('Documents'), knownFolder('Downloads'),
+    knownFolder('Pictures'), knownFolder('Music'), knownFolder('Videos'), knownFolder('OneDrive', process.env.OneDrive),
+  ];
+  // Keep the search to known user folders; callers can opt into other roots explicitly.
   const uniq = [...new Set(list.map((p) => path.resolve(p)))];
   return uniq.filter((p) => !uniq.some((q) => q !== p && p.toLowerCase().startsWith(`${q.toLowerCase()}${path.sep}`)));
 }
@@ -272,11 +273,16 @@ async function build(folders = {}) {
 // changes, as Windows reports them: indexed again a few seconds later
 function watch() {
   if (!WIN || watchers.length) return;
+  const indexFile = store().toLowerCase();
+  const tempFile = `${indexFile}.new`;
   for (const root of state.roots) {
     try {
       watchers.push(fs.watch(root, { recursive: true, persistent: false }, (_type, name) => {
         if (!name || name.split(/[\\/]/).some((part) => SKIP_DIR.test(part))) return;
-        pending.add(path.join(root, name));
+        const file = path.join(root, name);
+        const lower = file.toLowerCase();
+        if (lower === indexFile || lower === tempFile) return;
+        pending.add(file);
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(flush, 4000);
       }));
@@ -387,15 +393,33 @@ function status() {
 
 /** Loaded from her folder at once (found right away), then brought up to date in the background. */
 function start(folders) {
-  load();
-  if (files.size) state.ready = true;
-  // walked less than six hours ago: Windows tells her of each change since she's up, no need to walk it all again
-  if (files.size && Date.now() - state.builtAt < 6 * 3600e3) {
-    state.roots = roots(folders);
-    watch();
-    return Promise.resolve(state);
-  }
-  return build(folders).catch((err) => console.error('[capri] file index:', err.message));
+  if (startPromise) return startPromise;
+  startPromise = (async () => {
+    load();
+    const selected = roots(folders);
+    let pruned = false;
+    for (const file of files.keys()) {
+      const lower = file.toLowerCase();
+      if (!selected.some((root) => lower === root.toLowerCase() || lower.startsWith(`${root.toLowerCase()}${path.sep}`))) {
+        files.delete(file);
+        pruned = true;
+      }
+    }
+    if (pruned) { recount(); save(true); }
+    if (files.size) state.ready = true;
+    // walked less than six hours ago: Windows tells her of each change since she's up, no need to walk it all again
+    if (files.size && Date.now() - state.builtAt < 6 * 3600e3) {
+      state.roots = selected;
+      watch();
+      return state;
+    }
+    return build(folders);
+  })().catch((err) => {
+    console.error('[capri] file index:', err.message);
+    startPromise = null;
+    return state;
+  });
+  return startPromise;
 }
 
 module.exports = { excerpt, fold, has: (file) => files.has(file), start, build, refresh, search, status, unzip, textOf, roots };

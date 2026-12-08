@@ -408,6 +408,7 @@ function wrongLanguage(messages, answer) {
 // a tool that didn't help: failed, or found nothing (not one the user said no to: that's their answer)
 function missed({ result }) {
   if (!result || typeof result !== 'object') return false;
+  if (result.declined || result.cancelled || result.needsClarification) return false;
   if (result.ok === false) return !/said no|user (?:said|declined|refused)|blocked by the user|stopped/i.test(String(result.error || ''));
   return ['files', 'results', 'found', 'items'].some((k) => Array.isArray(result[k]) && result[k].length === 0);
 }

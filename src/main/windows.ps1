@@ -142,6 +142,11 @@ public static class CapriWindows {
   static IntPtr problemHwnd = IntPtr.Zero;
   static string problemTitle = "";
   static bool problemValue = false;
+  static bool slowForeground = false;
+  static bool windowDragActive = false;
+  static IntPtr trackedForeground = IntPtr.Zero;
+  static RECT trackedForegroundBounds;
+  static DateTime foregroundMovedAt = DateTime.MinValue;
   static bool Problem(IntPtr hwnd) {
     var title = new StringBuilder(512);
     GetWindowText(hwnd, title, 512);
@@ -162,6 +167,10 @@ public static class CapriWindows {
         || Regex.IsMatch(t, @"(?i)\u043e\u0448\u0438\u0431\u043a|\u0441\u0431\u043e\u0439|\u043f\u0440\u0435\u043a\u0440\u0430\u0449\u0435\u043d\u0430 \u0440\u0430\u0431\u043e\u0442\u0430|\u043f\u0440\u0435\u043a\u0440\u0430\u0442\u0438\u043b\u0430? \u0440\u0430\u0431\u043e\u0442\u0443")));
     return problemValue;
   }
+
+  // Only game/fullscreen foregrounds need slow window-position refreshes: Capri is put away there.
+  public static bool SlowForeground() { return slowForeground; }
+  public static bool WindowDragActive() { return windowDragActive; }
 
   // USB sticks (and SD cards) plugged in, by drive letter, looked at every couple of seconds.
   static string usb = "[]";
@@ -319,6 +328,19 @@ public static class CapriWindows {
       .Append(",\"ai\":").Append(Ai(fg))
       .Append(",\"game\":").Append(game == "" ? "null" : Json(game))
       .Append(",\"usb\":").Append(Usb());
+    RECT fgBounds;
+    bool hasFgBounds = DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, out fgBounds, 16) == 0;
+    slowForeground = game != "" || (hasFgBounds && Fullscreen(fg, fgBounds));
+    if (fg != trackedForeground) foregroundMovedAt = DateTime.MinValue;
+    if (fg == trackedForeground && hasFgBounds
+        && (fgBounds.Left != trackedForegroundBounds.Left || fgBounds.Top != trackedForegroundBounds.Top
+          || fgBounds.Right != trackedForegroundBounds.Right || fgBounds.Bottom != trackedForegroundBounds.Bottom)) {
+      foregroundMovedAt = DateTime.UtcNow;
+    }
+    trackedForeground = fg;
+    if (hasFgBounds) trackedForegroundBounds = fgBounds;
+    windowDragActive = (GetAsyncKeyState(1) & 0x8000) != 0 && foregroundMovedAt != DateTime.MinValue
+      && (DateTime.UtcNow - foregroundMovedAt).TotalMilliseconds < 500;
     lock (gate) sb.Append(",\"plug\":").Append(plug);
     sb.Append(",\"wins\":[");
     int count = 0;
@@ -353,23 +375,21 @@ public static class CapriWindows {
 
 [CapriWindows]::Init()
 [CapriWindows]::Listen()
-# a 1 ms timer while this runs: Windows' usual 15.6 ms one turns a 15 ms sleep into 31, and her ride into 30 fps
-try { Add-Type -Namespace Capri -Name Timer -MemberDefinition '[DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint p);' -ErrorAction Stop; [void][Capri.Timer]::timeBeginPeriod(1) } catch { }
 $last = ''
 $tick = 0
-$still = 0
 while ($true) {
   $snap = [CapriWindows]::Snapshot($Self)
   if ($snap -ne $last) {
     [Console]::Out.WriteLine($snap)
     [Console]::Out.Flush()
     $last = $snap
-    $still = 0
-  } else { $still++ }
+  }
   # stop with Capri, even if she crashed without telling us
   $tick++
   if ($ParentPid -and ($tick % 20 -eq 0) -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
-  # quick while windows move (60 times a second, so she rides a dragged window at 60 fps instead of jumping after
-  # it), easy on the processor once they've been still for a couple of seconds
-  if ($still -gt 150) { Start-Sleep -Milliseconds 120 } elseif ($still -gt 60) { Start-Sleep -Milliseconds 50 } else { Start-Sleep -Milliseconds 15 }
+  # Window drags stay smooth; stable desktops need only a quarter-second refresh, and games/fullscreen
+  # need less because Capri is put away there. Foreground changes still arrive within 250 ms.
+  $delay = if ([CapriWindows]::SlowForeground()) { 500 } else { 250 }
+  if ([CapriWindows]::WindowDragActive()) { $delay = 30 }
+  Start-Sleep -Milliseconds $delay
 }

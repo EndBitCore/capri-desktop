@@ -290,9 +290,12 @@ html[data-theme="capri"] body.native-settings .tabs button.key {
   transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] body.native-settings .tabs button.key:hover {
-  background: var(--c-green) !important;
-  color: var(--c-void) !important;
+html[data-theme="capri"] body.native-settings .tabs button.key:hover,
+html[data-theme="capri"] body.native-settings .tabs button.key:active {
+  background: var(--c-slab) !important;
+  color: var(--c-paper-2) !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 html[data-theme="capri"] body.native-settings .tabs__pill {
@@ -1358,6 +1361,16 @@ html[data-theme="capri"] body.native-settings .cp-arr:hover {
   background: var(--c-green) !important;
   box-shadow: none !important;
   filter: none !important;
+}
+
+html[data-theme="capri"] body.native-settings .cp-sel:has(#dialog-style) .cp-arr:hover {
+  color: var(--c-pink-hot) !important;
+  background: transparent !important;
+}
+
+html[data-theme="capri"] body.native-settings .cp-sel:has(#dialog-style) .cp-arr.pointer-hover {
+  color: var(--c-void) !important;
+  background: var(--c-green) !important;
 }
 
 html[data-theme="capri"] body.native-settings .cp-arr.l:hover::before {

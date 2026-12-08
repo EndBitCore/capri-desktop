@@ -4,11 +4,13 @@ const { spawn } = require('node:child_process');
 const WATCH = `if (-not ('CapriDrag' -as [type])) { Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
 using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Automation;
 public static class CapriDrag {
+  enum GetAncestorFlags : uint { Root = 2 }
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out P p);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint processId);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int capacity);
   [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
@@ -31,6 +33,11 @@ public static class CapriDrag {
   }
   static bool IsFile(P p) {
     try {
+      var root = GetAncestor(WindowFromPoint(p), (uint)GetAncestorFlags.Root);
+      uint processId;
+      if (root == IntPtr.Zero || GetWindowThreadProcessId(root, out processId) == 0 || processId == 0) return false;
+      using (var process = Process.GetProcessById((int)processId))
+        if (!process.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return false;
       var item = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
       for (var e = item; e != null; e = TreeWalker.ControlViewWalker.GetParent(e)) {
         var type = e.Current.ControlType;
@@ -42,7 +49,7 @@ public static class CapriDrag {
     return false;
   }
   public static void Run() {
-    bool down = false, armed = false, file = false, tabDown = false; int sx = 0, sy = 0;
+    bool down = false, armed = false, file = false, fileChecked = false, tabDown = false; int sx = 0, sy = 0;
     int[] mouseKeys = new int[] { 1, 2, 4, 5, 6 };
     string[] mouseNames = new string[] { "MouseLeft", "MouseRight", "MouseMiddle", "Mouse4", "Mouse5" };
     bool[] mouseWasDown = new bool[5];
@@ -70,14 +77,17 @@ public static class CapriDrag {
         mouseWasDown[i] = held;
       }
       if (lb && !down) {
-        down = true; armed = false; file = IsFile(p); sx = p.X; sy = p.Y;
+        down = true; armed = false; file = false; fileChecked = false; sx = p.X; sy = p.Y;
         Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush();
       }
-      else if (lb && down && file && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
+      else if (lb && down && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) {
+        if (!fileChecked) { fileChecked = true; file = IsFile(new P { X = sx, Y = sy }); }
+        if (file) { armed = true; Console.Out.WriteLine("drag " + p.X + " " + p.Y + " " + (sp ? "space" : "ctrl")); Console.Out.Flush(); }
+      }
       else if (!lb && down) {
         down = false;
         if (armed) { Console.Out.WriteLine("up " + p.X + " " + p.Y); Console.Out.Flush(); }
-        armed = false;
+        armed = false; fileChecked = false; file = false;
       }
       if (lb && !desktopDown) {
         desktopDown = true; desktopX = p.X; desktopY = p.Y; desktopPressedAt = clock.ElapsedMilliseconds;

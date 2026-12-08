@@ -12,7 +12,7 @@ const { speechRole, imageRules } = await import('../src/renderer/js/role.js');
 function chatFor(custom = {}) {
   return Object.assign(Object.create(Chat.prototype), { brain: { lang: 'ru', custom }, history: [], apps: [], hands: true });
 }
-test('the memory selector changes the actual context on the next message', () => {
+test('the saved conversation window still bounds model context without a visible memory control', () => {
   const chat = chatFor();
   const history = Array.from({ length: 121 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `Message ${i}` }));
   for (const count of [10,20,30,40,60,80,100]) {
@@ -27,12 +27,11 @@ test('the memory selector changes the actual context on the next message', () =>
 });
 
 test('custom roles and character changes reach chat, screen answers and review instructions', () => {
-  const chat = chatFor({ role: 'You are Mira, a history teacher.', character: 'Use a formal tone. No teasing.', personality: 'calm', dialogStyle: 'business' });
+  const chat = chatFor({ role: 'You are Mira, a history teacher.', character: 'Use a formal tone. No teasing.', dialogStyle: 'strict' });
   for (const prompt of [chat.persona(), chat.lookPersona(), roleInstructions(chat.brain.custom)]) {
     assert.match(prompt, /You are Mira, a history teacher/);
     assert.match(prompt, /Use a formal tone\. No teasing/);
-    assert.doesNotMatch(prompt, /Personality: calm/); // Retired preset must not override the selected style.
-    assert.match(prompt, /professional/);
+    assert.match(prompt, /Active conversation style: strict/);
     assert.doesNotMatch(prompt, /Play Capri, a warm cyberpunk/);
   }
   assert.doesNotMatch(chat.persona(), /Let your feelings show: react first/);

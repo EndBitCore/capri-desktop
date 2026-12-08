@@ -24,6 +24,10 @@ const DEFAULTS = {
   chatModel: null,   // the model she talks with (null: the provider's first one)
   provider: 'capri', // her local model and built-in agent
   browserOnlySearch: false,
+  ambientChatter: 'off',
+  voiceBrief: true,
+  quietDialogueV1: true,
+  gameQuietV1: true,
   browserZoom: 100,
   shortcuts: {},      // custom global shortcuts, by action
   backpackRoot: null,
@@ -34,8 +38,7 @@ const DEFAULTS = {
   claudeCwd: null,   // the folder Claude Code works in (null: your home folder)
   userName: '',      // what she calls you
   persona: '',       // how you want her, in your words (her chat)
-  dialogStyle: 'neutral', // conversational style selected on the Role page
-  personality: 'capri',   // personality preset; custom character text remains editable
+  dialogStyle: 'capri', // conversational style selected on the Role page
   myLines: [],       // lines of yours she says now and then, with hers
   memories: [],      // things you asked her to remember (her chat)
   claudeMode: 'default', // Claude Code's permission mode in her chat: 'default' only reads, 'acceptEdits' edits without asking
@@ -43,7 +46,7 @@ const DEFAULTS = {
   rest: 'auto',    // where she rests when nothing's going on: 'corner', or 'taskbar' (sitting on it)
   theme: DEFAULT_THEME, // 'capri' (default) or 'nightcity'
   uiThemeV1: true,
-  fps: '60',         // (v101) how often she's drawn: '60' (smooth), '30', or 'anime' (on twos and ones, 12/24 fps)
+  fps: '30',         // 30 fps saves rendering work; smooth 60 fps remains selectable
   motion: 'auto',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
   motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
   render: 'auto',   // how her window is drawn: 'auto', 'gl' (OpenGL) or 'software' (no graphics card), for PCs that show it black
@@ -70,7 +73,7 @@ const DEFAULTS = {
   voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
   winErrors: true,   // (v82) she reacts to Windows' own reports of trouble: a crash, a hang, a blue screen (winerrors.js)
   commentary: 'off', // (v82) she watches the screen and comments: 'off', 'games' (while you play) or 'always'
-  commentEvery: 45,  // …a look every this many seconds (20, 45, 90 or 180), only when the screen changed
+  commentEvery: 300, // background screen comments are deliberately rare
   outputDeviceId: '', // empty follows the system output
   micId: '',         // the microphone (empty: Windows' default)
   earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
@@ -79,14 +82,14 @@ const DEFAULTS = {
   bargeIn: 'clear',  // (v83) your voice cuts her off: 'any' sound of speech, 'clear' (a clear phrase, not noise or her echo), 'off'
   stowedTalk: 'talk', // (v83) folded into her biochip (Ctrl+Alt+C): 'talk' as usual, or 'quiet' (no voice, no remarks)
   voiceFast: true,   // (v83) kept for old settings files; plain talk always goes live now
-  brainSpeed: 'fast', // (v83) her own brain: 'fast' (big batches, stays loaded) or 'saver' (gentle on a weak PC / in a game)
+  brainSpeed: 'saver', // low-priority batches and no active CPU polling by default
   earsClean: true,   // Windows' echo cancelling, noise suppression and auto gain on the mic
   hearPc: false,     // she also listens to the PC's own sound (videos, calls) and remembers what was said   // …every this many seconds (5, 10, 20, 30, 60 or 120)
   replyLen: 'normal', // how much she says: short | normal | long (Mainframe › Settings)
   pcControl: true,   // her brain may use her hands on your PC (pctools.js); risky steps always ask first
   fullAccess: true, // skip routine edit/overwrite/close confirmations; risky actions still ask
   brainModel: null,  // the model of her own brain (null: the biggest in her sibling's folder)
-  brainContext: 16384, // her own brain's window, in tokens (her tools alone take ~4.5k of it): follows chatMemory
+  brainContext: 8192, // local model context window; saver mode caps it at 8192
   chatIdle: 60,
   chatMemory: 20,     // how many of the last messages she has in mind (Mainframe › Settings › Her memory)
   adultMode: true,    // adult topics, controlled separately from swearing
@@ -98,6 +101,14 @@ const DEFAULTS = {
 };
 
 let cache = null;
+
+const DIALOG_STYLES = {
+  capri: 'capri', sweet: 'sweet', neutral: 'neutral', strict: 'strict', none: 'none',
+  calm: 'neutral', business: 'strict', caring: 'sweet', romantic: 'sweet', yandere: 'sweet',
+  witty: 'capri', lively: 'capri', tsundere: 'capri', hypocrisy: 'capri',
+};
+const LEGACY_PERSONALITIES = { capri: 'capri', calm: 'neutral', caring: 'sweet', witty: 'capri', custom: 'capri' };
+const dialogStyle = raw => Object.hasOwn(raw, 'dialogStyle') ? (DIALOG_STYLES[raw.dialogStyle] || 'capri') : (LEGACY_PERSONALITIES[raw.personality] || 'capri');
 
 function file() {
   return path.join(app.getPath('userData'), 'config.json');
@@ -141,6 +152,17 @@ function load(fresh = false) {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
     cache = { ...DEFAULTS, ...raw };
+    cache.dialogStyle = dialogStyle(raw);
+    delete cache.personality;
+    delete cache.searchProvider; delete cache.searchFallback; delete cache.searxngUrl;
+    delete cache.deepMode; delete cache.deepProvider; delete cache.deepModel; delete cache.taskRoute;
+    if (cache.ambientChatter === 'normal') cache.ambientChatter = 'rare';
+    if (!raw.quietDialogueV1) {
+      Object.assign(cache, { ambientChatter: 'rare', commentEvery: Math.max(300, Number(cache.commentEvery) || 300), voiceBrief: true, replyLen: 'normal', brainSpeed: 'saver', fps: '30', quietDialogueV1: true });
+    }
+    if (!raw.gameQuietV1) {
+      Object.assign(cache, { ambientChatter: 'off', commentary: 'off', brainSpeed: 'saver', gameQuietV1: true });
+    }
     cache = { ...cache, voiceBackend: 'cloud', fishVoiceChoice: raw.voiceSample ? 'custom' : (raw.fishVoiceChoice || 'preset') };
     delete cache.localVoiceChoice; delete cache.localVoiceSample; delete cache.voiceModesV2;
     if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}
@@ -167,7 +189,7 @@ function load(fresh = false) {
     // v0.6.5: DeepSeek and Mistral left her list (slower, no eyes): back to her own brain
     if (cache.provider === 'mistral') cache = { ...cache, provider: 'capri', chatModel: null };
     // Preserve saved false as well as true; migration must not change permissions.
-    if (!cache.ctx16) cache = { ...cache, brainContext: Math.max(16384, Number(cache.brainContext) || 0), ctx16: true };
+    if (!cache.ctx16) cache = { ...cache, brainContext: cache.brainSpeed === 'saver' ? Math.min(Number(cache.brainContext) || 8192, 8192) : Math.max(16384, Number(cache.brainContext) || 0), ctx16: true };
   } catch {
     cache = { ...DEFAULTS };
   }
@@ -177,6 +199,8 @@ function load(fresh = false) {
 function save(patch) {
   const previous = load();
   cache = { ...previous, ...patch };
+  cache.dialogStyle = dialogStyle(cache);
+  delete cache.personality;
   try {
     let separated = Boolean(readBindings(cache));
     if ('shortcuts' in patch || 'quickBinds' in patch || 'capriData' in patch) { writeBindings(cache); separated = true; }

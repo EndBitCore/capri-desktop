@@ -135,6 +135,7 @@ contextBridge.exposeInMainWorld('host', {
   findLaunch: (text) => ipcRenderer.invoke('apps:findLaunch', text),
   launch: (item) => ipcRenderer.invoke('apps:launch', item),
   media: (action) => ipcRenderer.invoke('apps:media', action),
+  resumeMusic: () => ipcRenderer.invoke('apps:resumeMusic'),
   appKeys: (req) => ipcRenderer.invoke('apps:keys', req), // a program's own control (appkeys.js): its keys, pressed in it
   music: (query) => ipcRenderer.invoke('apps:music', query),
   youtube: (query) => ipcRenderer.invoke('apps:youtube', query),

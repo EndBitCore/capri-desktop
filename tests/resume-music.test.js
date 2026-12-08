@@ -1,0 +1,66 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+
+const mediaKeys = [];
+const music = { now: async () => null };
+let runPowerShell = async (script) => { mediaKeys.push(script); return ''; };
+const fakeApps = { powershell: (...args) => runPowerShell(...args) };
+const originalLoad = Module._load;
+Module._load = function (request, ...rest) {
+  if (request === 'electron') return { app: {}, shell: {} };
+  if (request === './apps') return fakeApps;
+  if (request === './music') return music;
+  return originalLoad.call(this, request, ...rest);
+};
+const launch = require('../src/main/launch');
+Module._load = originalLoad;
+
+async function withMockMusic(run) {
+  const previous = Module._load;
+  Module._load = function (request, ...rest) {
+    return request === './music' ? music : previous.call(this, request, ...rest);
+  };
+  try { return await run(); }
+  finally { Module._load = previous; }
+}
+
+test('a playing session is reported without sending a play/pause toggle', async () => {
+  mediaKeys.length = 0;
+  music.now = async () => ({ playing: true, title: 'Track' });
+  assert.deepEqual(await withMockMusic(() => launch.resumeMusic()), { ok: true, alreadyPlaying: true });
+  assert.equal(mediaKeys.length, 0);
+});
+
+test('a paused session sends exactly one play toggle', async () => {
+  mediaKeys.length = 0;
+  music.now = async () => ({ playing: false, title: 'Track' });
+  const result = await withMockMusic(() => launch.resumeMusic());
+  if (process.platform === 'win32') {
+    assert.deepEqual(result, { ok: true });
+    assert.equal(mediaKeys.length, 1);
+    assert.match(mediaKeys[0], /keybd_event\(179,/);
+  } else {
+    assert.deepEqual(result, { ok: false });
+    assert.equal(mediaKeys.length, 0);
+  }
+});
+
+test('no media session requests a track without toggling playback', async () => {
+  mediaKeys.length = 0;
+  music.now = async () => null;
+  assert.deepEqual(await withMockMusic(() => launch.resumeMusic()), { ok: false, needsMusic: true });
+  assert.equal(mediaKeys.length, 0);
+});
+
+test('media key failures return false and unexpected state failures surface', async () => {
+  mediaKeys.length = 0;
+  music.now = async () => ({ playing: false });
+  runPowerShell = async () => { throw new Error('key delivery failed'); };
+  assert.deepEqual(await withMockMusic(() => launch.resumeMusic()), { ok: false });
+
+  music.now = async () => { throw new Error('state query failed'); };
+  await assert.rejects(withMockMusic(() => launch.resumeMusic()), /state query failed/);
+});

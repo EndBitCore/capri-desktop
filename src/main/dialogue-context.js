@@ -17,6 +17,23 @@ function requestText(value){return String(value||'').replace(/^\s*(?:(?:капр
 module.exports.requestText=requestText;
 
 const plain = message => (typeof message?.content === 'string' ? message.content : Array.isArray(message?.content) ? message.content.filter(p=>p.type==='text').map(p=>p.text).join(' ') : '').split('\n\n(Note for you')[0].replace(/\s*\[\[[^\]]*\]\]/g,'').trim();
+// Only the immediately preceding unanswered clarification can bind a fragment
+// to an older request. An unrelated topic or a completed task breaks that link.
+function clarificationReply(text, messages = []) {
+ const answer=String(text||'').trim();
+ if(/^(?:поговор|обсуд|давай\s+(?:поговор|обсуд)|кстати|теперь|другая тема|я передум|let['’]?s talk|new topic)/iu.test(answer))return null;
+ if(!answer||answer.length>1000||/[?？]/u.test(answer)||/^(?:нет|не надо|не нужно|отмен|стоп|забудь|передумал|привет|спасибо|как|почему|объясни|расскажи|no\b|cancel\b|stop\b|forget\b|hello\b)/iu.test(answer))return null;
+ const before=messages.at(-1)?.role==='user'&&plain(messages.at(-1))===answer?messages.slice(0,-1):messages;
+ const last=before.at(-1);
+ if(last?.role!=='assistant'||last.scripted)return null;
+ const question=plain(last);
+ if(!/[?？]/u.test(question)||/(?:готово|выполнено|успешно|удалила|открыла|создала|сохранила|completed|done)[.!\s]/iu.test(question))return null;
+ if(!/уточн|име(?:ете|ешь) в виду|что именно|како[йеяу]|какую|какие|куда|в какую|каком|путь|названи|which|what (?:do you mean|file|app|program|name)|where|specify|clarify/iu.test(question))return null;
+ const at=before.findLastIndex(m=>m.role==='user'&&!m.scripted);
+ if(at<0)return null;
+ return {goal:plain(before[at]),answer,context:before.slice(0,at)};
+}
+module.exports.clarificationReply=clarificationReply;
 function recentExchange(messages=[]) {
  const at=messages.findLastIndex(m=>m.role==='user');
  const previous=messages.slice(0,at).filter(m=>!m.scripted&&['user','assistant'].includes(m.role));

@@ -38,6 +38,7 @@ process.on('unhandledRejection', (err) => {
 });
 
 const config = require('./config');
+const REPLY_CHAR_LIMIT = 8000;
 const { THEMES, resolveTheme } = require('./themes');
 const { TRAY, LANGS } = require('./labels');
 const LANG_EN = { fr: 'French', en: 'English', es: 'Spanish', pt: 'Portuguese (Brazil)', ru: 'Russian' };
@@ -105,6 +106,7 @@ let trayMenu = null; // also what she opens when you right-click her
 let windowWatch = null;
 // the watcher only speaks when something changes: the overlay asks for this when it (re)loads
 let lastWindows = null;
+let gameWindowId = null;
 let chatModels = null; // the provider's models, as last seen (null: not reached)
 let chatError = null;  // why not, when the provider said
 let chatErrorCode = null; // 'nokey' or 'nourl': what her setup should ask for
@@ -302,10 +304,10 @@ function syncProfile(state) {
     '> Автоматическая копия настроек личности и закреплённых заметок. Источник настроек — config.json; история — memory.sqlite.', '',
     '## Пользователь',
     value(cfg.userName) ? `Имя: ${value(cfg.userName)}` : 'Имя пока не задано.',
-    value(cfg.persona) ? `Пожелание пользователя: ${value(cfg.persona)}` : '', '',
+    cfg.dialogStyle !== 'none' && value(cfg.persona) ? `Пожелание пользователя: ${value(cfg.persona)}` : '', '',
     '## Роль и характер Capri',
-    value(cfg.role) || 'Используется стандартная роль Capri.',
-    value(cfg.character),
+    cfg.dialogStyle === 'none' ? 'Практичный ИИ-помощник без вымышленного характера и ролевого отыгрыша.' : value(cfg.role) || 'Используется стандартная роль Capri.',
+    cfg.dialogStyle === 'none' ? '' : value(cfg.character),
     value(cfg.dialogStyle) ? `Стиль общения: ${value(cfg.dialogStyle)}` : '', '',
     '## Закреплённые заметки', ...(notes.length ? notes : ['Пока нет заметок.']), '',
     '## Долгая память', value(active?.summary?.text || state.summary?.text) || 'Резюме разговора пока не создано.', '',
@@ -431,7 +433,7 @@ function saveMemory(patch) {
     const lastUser = [...(incoming || [])].reverse().find(message => message.role === 'user');
     const day = lastUser && localDate(lastUser.t);
     const previousDay = current?.day || (current?.updated ? localDate(current.updated) : current?.created ? localDate(current.created) : null);
-    if (day && previousDay && day > previousDay) {
+    if (current?.daily && day && previousDay && day > previousDay) {
       activeThread = `day-${day}`;
       let daily = threads.find(thread => thread.id === activeThread);
       if (!daily) {
@@ -480,10 +482,8 @@ function newConversation() {
   summaryAbort?.abort();
   llm.resetClaude();
   const state = readMemory();
-  const day = localDate(Date.now()), id = `day-${day}`;
-  const existing = conversationThreads(state).find(thread => thread.id === id);
-  if (existing) return switchConversation(id);
-  const threads = [{ id, day, daily: true, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }), created: Date.now(), updated: Date.now(), history: [], summary: null }, ...conversationThreads(state)];
+  const id = `chat-${require('node:crypto').randomUUID()}`;
+  const threads = [{ id, daily: false, remember: true, title: `Новый диалог · ${new Date().toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, created: Date.now(), updated: Date.now(), history: [], summary: null }, ...conversationThreads(state)];
   syncProfile(memory.save({ activeThread: id, threads, history: [], summary: null }));
   sendCommand('chatThread');
   mainframe.chat({ history: [] });
@@ -602,7 +602,7 @@ function keepUp() {
   if (snip.active()) return;
   if (farewelling) return;
   if (!overlay || overlay.isDestroyed()) return;
-  if (config.load().screenHidden) return;
+  if (config.load().screenHidden || lastWindows?.gameActive) return;
   if (overlay.isMinimized()) overlay.restore();
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -610,7 +610,7 @@ function keepUp() {
 }
 function stayOnTop() {
   if (!overlay) return;
-  setInterval(() => { if (!lastWindows?.game) keepUp(); }, 1000).unref?.();
+  setInterval(() => { if (!lastWindows?.gameActive) keepUp(); }, 1000).unref?.();
   // Win+D and "minimize all" (Win+M) hide or minimize it: shown again right away
   const back = () => setTimeout(() => { if (overlay && !overlay.isDestroyed() && !quitting()) keepUp(); }, 60);
   overlay.on('minimize', back);
@@ -787,6 +787,7 @@ function toggleScreenHidden(force) {
   const hidden = typeof force === 'boolean' ? force : !config.load().screenHidden;
   let loaded = null;
   config.save({ screenHidden: hidden });
+  syncFileWatch();
   if (hidden) {
     localAgent?.stop();
     for (const ctl of chats.values()) ctl.abort?.();
@@ -889,12 +890,13 @@ function mainframeState() {
     memoryDir: memory.dir(),
     mood: currentMood().snapshot(),
     more: {
+      ambientChatter: cfg.ambientChatter || 'off', voiceBrief: cfg.voiceBrief !== false,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: require('./backpack').root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
-      assistant: cfg.claude ? activeAssistant().id : '', replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'neutral', personality: cfg.personality || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
+      assistant: cfg.claude ? activeAssistant().id : '', replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
       uncensoredModel: localModels.some((m) => m.provider === 'ollama' && m.model.toLowerCase().startsWith('r4c3r/gemma-3-4b-it-heretic')),
       assistants: Object.entries(ASSISTANTS).map(([id, a]) => ({ id, name: a.name })),
       lang: cfg.lang || 'auto', langs: LANGS.map((id) => ({ id, name: TRAY[id].name, english: LANG_EN[id] || TRAY[id].name })),
@@ -914,7 +916,7 @@ function mainframeState() {
     watch: {
       see: ['off', 'asked', 'always'].includes(cfg.seeScreen) ? cfg.seeScreen : 'asked', hands: cfg.pcControl !== false,
       visionModel: cfg.visionModel || '', visionModels: (sibling.brain()?.models || sibling.ggufs().map(name=>({name}))).map(model=>({name:model.name,ready:Boolean(model.eyes)})),
-      commentary: ['games', 'always'].includes(cfg.commentary) ? cfg.commentary : 'off', commentEvery: [20, 45, 90, 180].includes(cfg.commentEvery) ? cfg.commentEvery : 45,
+      commentary: ['games', 'always'].includes(cfg.commentary) ? cfg.commentary : 'off', commentEvery: [20, 45, 90, 180, 300, 600].includes(cfg.commentEvery) ? cfg.commentEvery : 300,
     },
     // (v59) her voice (Fish Audio): on or off, which language, the model, a voice per language, whether the key is in
     voice: {
@@ -1189,10 +1191,9 @@ async function mainframeAct(name, arg) {
         return updateConfig({ chatMemory: value, brainContext: window });
       }
       if (key === 'brainSpeed') {
-        // (v83) her brain's speed: restarted with it now (in the background), so her next answer already has it
+        // Apply at the next actual request instead of loading a model just to change settings.
         const out = updateConfig({ brainSpeed: value });
         if (brain.running()) brain.stop();
-        if (config.load().provider === 'capri' && sibling.brain()) brain.ensure().catch(() => {}).finally(() => mainframe.changed());
         return out;
       }
       if (key === 'brainDevice') {
@@ -1288,6 +1289,16 @@ async function mainframeAct(name, arg) {
   }
 }
 
+function syncFileWatch() {
+  const cfg = config.load();
+  watch.stop();
+  if (!app.isReady() || cfg.screenHidden || cfg.pcReact === false || cfg.fileReact !== true) return;
+  watch.start({ downloads: app.getPath('downloads'), desktop: app.getPath('desktop') }, (ev) => {
+    thoughts.add('note', watch.describe(ev));
+    overlay?.webContents.send('files:changed', { ...ev, event: watch.describe(ev) });
+  });
+}
+
 function updateConfig(patch) {
   if ('wakeWords' in patch) patch = { ...patch, wakeWords: [...new Set((Array.isArray(patch.wakeWords) ? patch.wakeWords : []).filter(w => typeof w === 'string').map(w => w.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))].slice(0, 20).map(w => w.slice(0, 60)) };
   if (patch.snipEnabled === false) snip.close();
@@ -1295,6 +1306,7 @@ function updateConfig(patch) {
   if ('voiceBackend' in patch) patch = { ...patch, voiceBackend: 'cloud' };
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
   config.save(patch);
+  if (['fileReact', 'pcReact', 'screenHidden'].some(key => key in patch)) syncFileWatch();
   if ('memories' in patch) readMemory();
   if (['userName', 'persona', 'role', 'character', 'dialogStyle'].some(key => key in patch)) syncProfile(memory.read());
   if ('rest' in patch) {
@@ -1813,11 +1825,14 @@ function askUser(chatId, ask, signal) {
       asks.delete(askId);
       clearTimeout(timer);
       overlay?.webContents.send('agent:asked', { id: askId, over: true });
-      resolve(ask.kind === 'choice' ? (ask.options?.includes(yes) ? yes : null) : Boolean(yes));
+      signal?.removeEventListener('abort', cancelled);
+      resolve(ask.kind === 'choice' ? require('./clarification').questionAnswer(ask, yes) : yes === true);
     };
-    const timer = setTimeout(() => done(false), 90000);
+    const cancelled = () => done(false);
+    const timer = setTimeout(cancelled, ask.kind === 'choice' ? 600000 : 90000);
     asks.set(askId, done);
-    signal?.addEventListener('abort', () => done(false), { once: true });
+    signal?.addEventListener('abort', cancelled, { once: true });
+    if(signal?.aborted)return cancelled();
     overlay.webContents.send('agent:ask', { id: askId, chat: chatId, ...ask });
   });
 }
@@ -1955,11 +1970,13 @@ async function chatWithFallback(cfg, messages, send, signal, streamed, hands = n
       if (!signal.aborted && !streamed() && !toolsRan && shrunk < 3 && OVERFLOW.test(String(err.message || ''))) {
         shrunk++;
         messages = shrinkMessages(shrunk >= 2 ? withoutPictures(messages) : messages, shrunk);
-        if (shrunk >= 3 && hands?.requireFinish) throw Error('Задача не поместилась в контекст модели. Инструменты не отключались; увеличьте контекст или сократите историю диалога.');
-        if (shrunk >= 3 && hands) hands = hands.maxTokens ? { maxTokens: hands.maxTokens } : null;
+        if (shrunk >= 3 && hands?.requireFinish) hands = { ...hands, maxTokens: Math.min(hands.maxTokens || 1024, 512) };
+        if (shrunk >= 3 && hands && !hands.requireFinish) hands = hands.maxTokens ? { maxTokens: hands.maxTokens } : null;
         thoughts.add('note', `не влезло в память мозга — сокращаю запрос (шаг ${shrunk}) и пробую ещё раз`);
         continue;
       }
+      if (!signal.aborted && !streamed() && !toolsRan && shrunk >= 3 && hands?.requireFinish && OVERFLOW.test(String(err.message || '')))
+        throw Error('Задача не поместилась в контекст модели. Инструменты не отключались; увеличьте контекст или сократите историю диалога.');
       if (!signal.aborted && !streamed() && !tried.has('nopic') && messages.some((m) => Array.isArray(m.content) || m.images)
         && /image|vision|multimodal|modalit|mmproj|content.*(?:part|type|array)/i.test(err.message || '')) {
         const latest = [...messages].reverse().find(m => m.role === 'user');
@@ -2781,30 +2798,8 @@ function registerIpc() {
     } catch (error) { return { ok: false, error: error.message }; }
   });
   ipcMain.handle('local-agent:stop', () => { for(const ctl of chats.values())ctl.abort();computer.stop();localAgent?.stop();return agentLedger().snapshot(); });
-  // a live reaction to what happens on the PC (CPU maxed out, a USB stick...): written by her own brain, in her voice,
-  // so it fits what is going on. Only with a brain that's already running (never wakes one up for this) and never
-  // while she's answering you; null: the renderer uses a line from its list.
-  ipcMain.handle('react:line', async (_e, { event, lang, name } = {}) => {
-    if (localAgent?.running) return null;
-    try {
-      const cfg = config.load();
-      if (!event || chats.size || cfg.provider === 'claude' || (cfg.provider === 'capri' && !brain.running())) return null;
-      const model = pickModel(cfg);
-      if (!model && cfg.provider !== 'capri') return null;
-      const names = { ru: 'Russian', en: 'English', fr: 'French', es: 'Spanish', pt: 'Brazilian Portuguese' };
-      const messages = [
-        { role: 'system', content: `You are Capri, a playful, a little mischievous cyberpunk assistant who lives inside the user's PC${name ? ` (the user is ${name})` : ''}. React to what just happened with ONE short spoken line: at most 14 words, in ${names[lang] || 'English'}, in your own voice (teasing, warm; Night City slang rarely, never "preem"/"преем"). Say it like you really react out loud: start with a live interjection when it fits (${lang === 'ru' ? '«ого», «ой», «хм», «ух», «эй», «ха»' : '"whoa", "oh", "hmm", "hey", "ha"'}), feeling in it. No quotes, no emoji, no explanations, no numbers you were not given.` },
-        { role: 'user', content: String(event).slice(0, 300) },
-      ];
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 4000);
-      const text = await llm.chat(cfg.provider, llmConfig(cfg), { model, messages, maxTokens: 60 }, () => {}, ctl.signal).finally(() => clearTimeout(timer));
-      const line = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').split('\n').map((l) => l.trim()).find(Boolean)?.replace(/^["«“'\s]+|["»”'\s]+$/g, '') || '';
-      return line.length >= 3 && line.length <= 160 ? line : null;
-    } catch {
-      return null;
-    }
-  });
+  // Ambient notices never start a model request. Retained for older renderer clients.
+  ipcMain.handle('react:line', async () => null);
   // Draft -> independent tool-free review -> one final answer for the chat and voice.
   ipcMain.handle('chat:send', async (_e, { id, messages: sent, tools, handled = false, voice = false }) => {
     if (localAgent?.running) return { ok: false, code: 'busy', error: 'Капри выполняет локальную задачу. Дождитесь результата или остановите агента.' };
@@ -2819,6 +2814,7 @@ function registerIpc() {
     try {
       let streamed = false;
       const cfg = config.load();
+      if (!llm.PROVIDERS[cfg.provider]) throw Error('Выбранный провайдер недоступен. Проверьте настройки модели.');
       const profile = require('./response-profile').responseProfile(cfg);
       thoughts.add('note', `Режим: ${profile.mode}; ответ: до ${profile.maxTokens} токенов; контекст: до ${profile.context}; 18+: ${cfg.adultMode === true ? 'вкл' : 'выкл'}; мат: ${cfg.allowSwearing !== false ? 'вкл' : 'выкл'}.`);
       const identity = await rolePrompt;
@@ -2855,7 +2851,7 @@ function registerIpc() {
         ? { limit: 16, excludeThreads: [...hiddenIds] }
         : { query: userContent, limit: 8, excludeThreads: [...hiddenIds] });
       const persistent = require('./personal-notes').notesPrompt(facts);
-      const role = String(cfg.role || '').trim() || identity.DEFAULT_ROLE;
+      const role = identity.selectedRole(cfg);
       if (messages[0]?.role === 'system') {
         const roleNote = String(messages[0].content).includes(role) ? '' : `Current role (presets only change tone):\n${role}`;
         const runtime = `Known runtime configuration (answer honestly if asked): provider=${cfg.provider}; model=${pickModel(cfg) || 'not selected'}; response mode=${profile.mode}.`;
@@ -2876,8 +2872,12 @@ function registerIpc() {
       const reviewEvidence = [];
       const emit = (piece) => { if (piece && overlay && !overlay.isDestroyed()) overlay.webContents.send('chat:delta', { id, text: piece, mood: turnMood }); };
       // Text goes out immediately. The voice player alone buffers complete spoken phrases.
+      let displayedChars = 0;
       const send = (text) => {
-        if (liveOn && (!talkCheck || agentRun) && (!checkOn || agentRun || !reviewEvidence.length)) { streamed = true; emit(text); }
+        if (liveOn && (!talkCheck || agentRun) && (!checkOn || agentRun || !reviewEvidence.length)) {
+          const visible = String(text || '').slice(0, Math.max(0, REPLY_CHAR_LIMIT - displayedChars));
+          if (visible) { displayedChars += visible.length; streamed = true; emit(visible); }
+        }
       };
       let handsOn = false;
       thoughts.liveStart();
@@ -2901,14 +2901,14 @@ function registerIpc() {
       const {taskIntent,shouldUseAgent}=require('./task-intent');const intent = taskIntent(youSaid,messages);
       if (intent.followUp && messages.at(-1)?.role === 'user') {
         const last = messages.at(-1);
-        messages = [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n(You just offered to check this. The user's short reply accepts that offer: ${intent.request}.)` }];
+        messages = [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n(Continuation of the user's task, resolved from the recent exchange: ${intent.request}. Preserve the action and use the latest reply to fill the missing detail. This is not a new unrelated request.)` }];
       }
       if(!analysisOnly&&intent.actionRequired&&!handled&&cfg.pcControl===false)throw Error('Выполнение команд отключено: включите управление ПК в настройках Capri.');
       const hands = !analysisOnly && shouldUseAgent(intent,{tools,handled,enabled:cfg.pcControl!==false,capable:llm.toolsFor(cfg.provider),chatty}) ? {
         tools: pctools.TOOLS,
         runTool: (name, args) => (console.log('[capri] tool', name, JSON.stringify(args).slice(0, 300)), watch.quiet(20000), thoughts.add('tool', `${name} ${JSON.stringify(args)}`), pctools.run(name, args, {
           display: targetDisplay(),
-          userRequest: youSaid,
+          userRequest: intent.request,
           messages,
           // Routine edit/overwrite/close confirmations follow the selected policy.
           // Deletion, installation, arbitrary commands and screen control still ask.
@@ -3125,9 +3125,9 @@ function registerIpc() {
       // answers (or writes a tool call first) used up all of it unseen, and "Кратко"/"Обычно" came back empty — she
       // seemed not to answer at all, in a live talk too. The length itself is set by her prompt and the sentence cap.
       const ceiling = profile.maxTokens;
-      if (turnMood.preview && messages[0]?.role === 'system') {
+      if (identity.expressiveStyle(cfg) && turnMood.preview && messages[0]?.role === 'system') {
         messages = [{ ...messages[0], content: `${messages[0].content}\n\n${emotion.moodNote(turnMood)}` }, ...messages.slice(1)];
-      } else messages = emotion.withMood(messages, turnMood);
+      } else if (identity.expressiveStyle(cfg)) messages = emotion.withMood(messages, turnMood);
       const taskCeiling=agentRun?.intent.maxTokens||ceiling+400;
       let draft = await chatWithFallback(cfg, messages, send, abort.signal, () => streamed, hands ? { ...hands, maxTokens: taskCeiling } : { ...(dialogueTools || {}), maxTokens: ceiling });
       // A thinking model may consume the first allowance without producing text. Retry once,
@@ -3140,13 +3140,13 @@ function registerIpc() {
       if(agentRun) draft=agentRun.complete(draft);
       const reviewProvider = cfg.provider === 'claude' ? 'capri' : cfg.provider;
       const reviewModel = reviewProvider === cfg.provider ? pickModel(cfg) : (cfg.brainModel || sibling.ggufs()[0]);
-      const toneForReview = [identity.roleInstructions(cfg), persistent, emotion.moodNote(turnMood)].filter(Boolean).join('\n\n');
+      const toneForReview = [identity.roleInstructions(cfg), persistent, identity.expressiveStyle(cfg) ? emotion.moodNote(turnMood) : ''].filter(Boolean).join('\n\n');
       // the second pass: only when it's on and there is something to check (a few plain words go as they are);
       // with Claude Code as her brain, only if her own brain is on this PC to do it
       const talkFast = !reviewEvidence.length; // plain talk: the full second pass is for answers after her tools (plain talk gets the quick check)
       const canReview = !agentRun && !(dialogueTools&&reviewEvidence.length) && checkOn && (!talkFast || (profile.review && talkCheck)) && worthReview(draft, reviewEvidence) && (reviewProvider === cfg.provider || Boolean(reviewModel));
       if (checkOn && talkFast && !talkCheck) thoughts.add('note', 'обычный разговор — отвечаю сразу, вживую, без второй проверки');
-      else if (checkOn && !canReview) thoughts.add('note', 'короткий ответ — без второй проверки');
+      else if (checkOn && !canReview) thoughts.add('note', 'ответ отправлен без дополнительной проверки');
       // (v107) plain talk, held back while it was written: checked quickly, then it goes out
       if (!agentRun && !canReview && talkCheck && !streamed && !reviewEvidence.length && String(draft || '').trim()) {
         draft = await quickCheck({ draft, messages, signal: abort.signal, adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false, onNote: (n) => thoughts.add('note', n),
@@ -3172,6 +3172,8 @@ function registerIpc() {
       });
       abort.signal.throwIfAborted();
       takeFocusBack();
+      text = String(text || '');
+      if (text.length > REPLY_CHAR_LIMIT) text = text.slice(0, REPLY_CHAR_LIMIT).trimEnd() + '\n\n[Достигнут предел одного ответа. Продолжение можно запросить отдельно.]';
       if (cfg.provider === 'claude') saveMemory({ claude: llm.claudeMemory() });
       thoughts.add('say', text);
       job?.end(text);
@@ -3468,6 +3470,7 @@ function registerIpc() {
   ipcMain.handle('chat:summary', () => { const state = readMemory(); const thread = conversationThreads(state).find(item => item.id === (state.activeThread || 'original')); return thread ? thread.remember === false ? null : thread.summary || null : state.summary || null; });
   ipcMain.handle('chat:summarize', async (_e, { summary, messages, until } = {}) => {
     if (localAgent?.running) return null;
+    if (lastWindows?.gameActive || config.load().brainSpeed === 'saver') return null; // durable facts and archive retrieval do not require another model pass
     if (!Array.isArray(messages) || !messages.length) return null;
     summaryAbort?.abort();
     summaryAbort = new AbortController();
@@ -3515,6 +3518,7 @@ function registerIpc() {
     if (localAgent?.running) return;
     lastChatAt = Date.now();
     const cfg = config.load();
+    if (lastWindows?.gameActive || cfg.brainSpeed === 'saver') return;
     if (!Array.isArray(messages) || !llm.PROVIDERS[cfg.provider]?.local || chats.size || prewarmAbort) return;
     const model = pickModel(cfg);
     if (!model) return;
@@ -3848,6 +3852,7 @@ function registerIpc() {
       for (const h of hits) browsed.add(h.path);
       if (browsed.size > 20000) browsed.clear();
     } else {
+      if (q && !searchOptions.dirs) await idx.start(pcfacts.facts()?.folders || {}).catch(() => {});
       const [names, texts, folders] = q ? await Promise.all([all.search(q, searchOptions), Promise.resolve(idx.search(q, { limit: 200, exts:searchOptions.exts }).filter((h) => inScope(h.path)).slice(0, 12)), options?.includeDirs && !searchOptions.dirs ? all.search(q,{...searchOptions,dirs:true,exts:[],limit:40}) : Promise.resolve([])]) : [[], [], []];
       const seen = new Set(names.map((h) => h.path.toLowerCase()));
       // a document found by its text, after the names (a name match from her own index too, if the big list hasn't got it yet)
@@ -3887,6 +3892,10 @@ function registerIpc() {
   });
   ipcMain.handle('apps:launch', (_e, item) => launch.launch(item).then(() => ({ ok: true }), (err) => ({ ok: false, error: err.message })));
   ipcMain.handle('apps:media', (_e, action) => launch.media(action));
+  ipcMain.handle('apps:resumeMusic', async () => {
+    try { return await launch.resumeMusic(); }
+    catch (err) { return { ok: false, error: err?.message || String(err) }; }
+  });
   ipcMain.handle('apps:keys', async (_e, req) => {
     const proc = String(req?.proc || '');
     // (v48) no program named ("закрой вкладку"): the keys go to the window you were in — her own chat has the keyboard
@@ -4159,9 +4168,13 @@ function main() {
       overlay,
       onUpdate: (data) => {
         // a click on the taskbar brings it up over her: sitting on it, her legs would vanish behind it
-        if (data.taskbar && !lastWindows?.taskbar && config.load().rest !== 'corner') raiseOverlay();
+        gameWindowId = require('./resource-policy').gameWindow(gameWindowId, data);
+        data.gameActive = gameWindowId !== null;
+        if (data.gameActive && !lastWindows?.gameActive) { prewarmAbort?.abort(); summaryAbort?.abort(); }
+        brain.setGameMode(data.gameActive);
+        if (!data.gameActive && data.taskbar && !lastWindows?.taskbar && config.load().rest !== 'corner') raiseOverlay();
         // another window came to the front (or Win+D showed the desktop): she goes back over it at once
-        if (data.fg !== lastWindows?.fg && !data.game) keepUp();
+        if (data.fg !== lastWindows?.fg && !data.gameActive) keepUp();
         lastWindows = data;
         if (data.fg && !isOwnHwnd(data.fg)) lastUserWindow = data.fg; // where your typing goes back to (none of her windows)
         overlay?.webContents.send('windows:update', data);
@@ -4172,7 +4185,7 @@ function main() {
     // she's answering you.
     winerrors.start({
       ps: apps.powershell,
-      enabled: () => { const c = config.load(); return !c.screenHidden && c.pcReact !== false && c.winErrors !== false && !chats.size; },
+      enabled: () => { const c = config.load(); return !lastWindows?.gameActive && !c.screenHidden && c.pcReact !== false && c.winErrors !== false && !chats.size; },
       onError: (e) => { thoughts.add('note', `Windows: ${e.event}`); sendCommand('winError', e); },
     });
     createBridge({
@@ -4226,25 +4239,15 @@ async function migrateStorageOnce() {
     // no questions; how far along it is shows over her head. Cut off (no internet): it goes on at the next launch.
     // Downloads start only from an explicit setup/download action.
     migrateStorageOnce().catch(() => {});
-    // her PC's drives and folders, read once she's up; then her index of your files (names and text inside),
-    // a little later so it doesn't slow her start
-    require('./everything').begin(); // every file of the PC by name (the magnifier, find_files)
+    // The file-name index starts only when a search is requested.
+    require('./everything').begin(); // configure lazy search; no startup scan
     // your Downloads and Desktop: a download finished, a file deleted; she reacts like to the rest of your PC (watch.js)
-    watch.start({ downloads: app.getPath('downloads'), desktop: app.getPath('desktop') }, (ev) => {
-      const c = config.load();
-      if (c.screenHidden || c.pcReact === false || c.fileReact !== true) return;
-      thoughts.add('note', watch.describe(ev));
-      overlay?.webContents.send('files:changed', { ...ev, event: watch.describe(ev) });
-    });
-    pcfacts.refresh().catch(() => null).then((f) => setTimeout(() => {
-      if (config.load().screenHidden) return;
-      require('./fileindex').start(f?.folders || {}).then(() => thoughts.add('note', `индекс файлов готов: ${require('./fileindex').status().files} файлов`)).catch(() => {});
-    }, 60000)); // a minute after launch: her start, and yours, come first
+    syncFileWatch();
+    pcfacts.refresh().catch(() => null); // lightweight environment facts, without scanning file contents
     // her thinking right now: in her Mainframe's Log tab and under her line in her chat
     thoughts.onLive((now) => overlay?.webContents.send('chat:thinking', now));
     thoughts.tidy();
     try { heardLog.prune(); } catch { /* no folder yet */ }
-    setTimeout(() => apps.warmPowershell(), 6000); // her hands ready before you ask
     computer.recover().catch(() => {}); // a pointer of hers left on by a crash: yours back
     readMemory();
     llm.restoreClaude(readMemory().claude);
@@ -4263,8 +4266,7 @@ async function migrateStorageOnce() {
     }, 60_000).unref();
     // Load the model only for a real request; an idle desktop companion should
     // not allocate gigabytes of VRAM or start inference after launch.
-    setTimeout(() => launch.launchables().catch(() => {}), 20000); // what she can open, before you ask
-    music.watch((state) => sendCommand('music', state)); // green notes over her head while music plays
+    music.watch((state) => sendCommand('music', state), () => !lastWindows?.gameActive && !config.load().screenHidden && config.load().pcReact !== false); // green notes over her head while music plays
     if (config.load().screenHidden) toggleScreenHidden(true);
     // a screen plugged in, unplugged, or rearranged: her window fitted again, and she learns of it
     const screensChanged = () => {
@@ -4290,6 +4292,8 @@ app.on('will-quit', () => { cleanupOnQuit(); memory.close(); });
       () => { computer.off().catch(() => {}); },
       () => controlFrame(false),
       () => watch.stop(),
+      () => music.stop(),
+      () => require('./everything').stop(),
       () => textfix.stop(),
       () => prewarmAbort?.abort(),
       () => globalShortcut.unregisterAll(),

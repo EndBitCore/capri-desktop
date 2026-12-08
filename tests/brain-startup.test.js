@@ -38,6 +38,12 @@ test('a chat requesting another model waits for that model instead of reusing wa
     assert.equal(sameUrl, warmUrl);
     assert.notEqual(chatUrl, warmUrl);
     assert.deepEqual(startedModels, ['model-a.gguf', 'model-b.gguf']);
+    brain.setGameMode(true);
+    assert.equal(startedModels.length, 2, 'entering a game must not stop or launch the model');
+    assert.equal(brain.running(), true, 'the current answer can finish');
+    const gameUrl = await brain.ensure('model-b');
+    assert.notEqual(gameUrl, chatUrl, 'the next requested answer picks up the game budget');
+    assert.deepEqual(startedModels, ['model-a.gguf', 'model-b.gguf', 'model-b.gguf']);
   } finally {
     brain?.stop();
     global.fetch = originalFetch;

@@ -31,7 +31,7 @@ const T = {
     aiKeyPage: 'Get a key', aiSave: 'Check and use', aiForget: 'Forget the key', aiChecking: 'Checking…', aiOk: 'Works: she thinks with it now.', aiModel: 'Model', aiRefresh: 'Refresh', aiNoModels: 'No models yet: pick a service above, or refresh.',
     tabHear: 'Hearing', hearTitle: 'Hear my PC', hearHint: 'Light: now and then she catches a phrase of what your PC plays (one every ~20 s at most, never a queue), on this PC. Kept two days, older files deleted by themselves.',
     heardTitle: 'What she heard today', heardNone: 'Nothing yet. Turn on “Hear my PC” and play something with voices.', heardOpen: 'Open the log', heardFolder: 'All logs', heardClear: 'Clear', heardSure: 'Sure?',
-    tabKeys: 'Keys', keysHint: 'Choose the shortcuts used anywhere in Windows. A key already used by another app cannot be assigned.', searchPlaceholder: 'Search settings', searchEmpty: 'Nothing found', tabRole: 'Role', role: 'Her role', roleHint: 'Who she is and plays, what she does for you. Her brain reads it first.', character: 'Her character', characterHint: 'How she talks and behaves: her mood, humour, manners.', dialogTitle: 'Dialogue and personality', dialogStyle: 'Conversation style', personalityLabel: 'Personality', personalityHint: 'The selected tone is applied to the next reply. Your character text remains editable.', dialogOptions: [['neutral', 'Neutral'], ['romantic', 'Romantic'], ['business', 'Business'], ['lively', 'Lively']], personalityOptions: [['capri', 'Capri'], ['calm', 'Calm'], ['witty', 'Witty'], ['caring', 'Caring'], ['custom', 'Custom text']], roleSave: 'Save', roleReset: 'Back to hers', roleSaved: 'Saved: her next answer follows it.',
+    tabKeys: 'Keys', keysHint: 'Choose the shortcuts used anywhere in Windows. A key already used by another app cannot be assigned.', searchPlaceholder: 'Search settings', searchEmpty: 'Nothing found', tabRole: 'Role', role: 'Her role', roleHint: 'Who she is and plays, what she does for you. Her brain reads it first.', character: 'Her character', characterHint: 'How she talks and behaves: her mood, humour, manners.', dialogTitle: 'Dialogue and personality', roleSave: 'Save', roleReset: 'Back to hers', roleSaved: 'Saved: her next answer follows it.',
     tabChat: 'Chat', chatPlaceholder: 'Write to her…', chatSend: 'Send', you: 'You',
     chatEmpty: 'No messages yet. Write to her: she answers here, and next to her on your desktop.',
     kinds: { image: 'picture', video: 'video', audio: 'audio', pdf: 'PDF', document: 'document', spreadsheet: 'spreadsheet', slides: 'slides', text: 'text', code: 'code', archive: 'archive', program: 'program', shortcut: 'shortcut', '3d / project': 'project', folder: 'folder', file: 'file' },
@@ -90,7 +90,7 @@ const T = {
     aiKeyPage: 'Где взять ключ', aiSave: 'Проверить и включить', aiForget: 'Забыть ключ', aiChecking: 'Проверяю…', aiOk: 'Работает: теперь она думает им.', aiModel: 'Модель', aiRefresh: 'Обновить', aiNoModels: 'Моделей пока нет: выберите сервис выше или обновите.',
     tabHear: 'Слух', hearTitle: 'Слышать звук ПК', hearHint: 'Облегчённо: время от времени она ловит фразу из того, что играет ПК (не чаще раза в ~20 с, без очереди), прямо на этом ПК. Хранится два дня, старые файлы удаляются сами.',
     heardTitle: 'Что она услышала сегодня', heardNone: 'Пока ничего. Включите «Слышать звук ПК» и запустите что-нибудь с голосом.', heardOpen: 'Открыть журнал', heardFolder: 'Все журналы', heardClear: 'Очистить', heardSure: 'Точно?',
-    tabKeys: 'Клавиши', keysHint: 'Выберите сочетания, которые работают в любой программе. Занятое другой программой сочетание назначить нельзя.', searchPlaceholder: 'Поиск настроек', searchEmpty: 'Ничего не найдено', tabRole: 'Роль', role: 'Её роль', roleHint: 'Кто она и кого отыгрывает, что делает для вас. Её мозг читает это первым.', character: 'Её характер', characterHint: 'Как она говорит и ведёт себя: настроение, юмор, манеры.', dialogTitle: 'Диалог и личность', dialogStyle: 'Стиль общения', personalityLabel: 'Личность', personalityHint: 'Выбранный стиль действует со следующего ответа. Текст характера можно менять отдельно.', dialogOptions: [['neutral', 'Нейтральный'], ['romantic', 'Романтический'], ['business', 'Деловой'], ['lively', 'Безумный']], personalityOptions: [['capri', 'Капри'], ['calm', 'Спокойная'], ['witty', 'Остроумная'], ['caring', 'Заботливая'], ['custom', 'Свой характер']], roleSave: 'Сохранить', roleReset: 'Вернуть её', roleSaved: 'Сохранено: следующий ответ уже по-новому.',
+    tabKeys: 'Клавиши', keysHint: 'Выберите сочетания, которые работают в любой программе. Занятое другой программой сочетание назначить нельзя.', searchPlaceholder: 'Поиск настроек', searchEmpty: 'Ничего не найдено', tabRole: 'Роль', role: 'Её роль', roleHint: 'Кто она и кого отыгрывает, что делает для вас. Её мозг читает это первым.', character: 'Её характер', characterHint: 'Как она говорит и ведёт себя: настроение, юмор, манеры.', dialogTitle: 'Диалог и личность', roleSave: 'Сохранить', roleReset: 'Вернуть её', roleSaved: 'Сохранено: следующий ответ уже по-новому.',
     tabChat: 'Чат', chatPlaceholder: 'Напишите ей…', chatSend: 'Отправить', you: 'Вы',
     chatEmpty: 'Сообщений пока нет. Напишите ей: она ответит здесь и рядом с собой на рабочем столе.',
     kinds: { image: 'картинка', video: 'видео', audio: 'аудио', pdf: 'PDF', document: 'документ', spreadsheet: 'таблица', slides: 'презентация', text: 'текст', code: 'код', archive: 'архив', program: 'программа', shortcut: 'ярлык', '3d / project': 'проект', folder: 'папка', file: 'файл' },
@@ -334,7 +334,8 @@ function showChatEffort(value) {
   const profile = s.more.responseProfiles?.[mode];
   const ru = s.lang === 'ru';
   const effect = profile?.effort ? `${ru ? 'Рассуждение' : 'Reasoning'}: ${profile.effort}` : (ru ? 'Без управления раздумьем · контекст и ответ' : 'No reasoning control · context and answer');
-  $('c-effort-model').textContent = `${s.model || (ru ? 'Модель не выбрана' : 'No model selected')} · ${effect}`;
+  const activeModel = s.model || (ru ? 'Модель не выбрана' : 'No model selected');
+  $('c-effort-model').textContent = `${activeModel} · ${effect}`;
   $('c-effort-model').title = profile ? `${ru ? 'Контекст' : 'Context'}: ${profile.context}; ${ru ? 'лимит генерации' : 'generation limit'}: ${profile.maxTokens}` : '';
   for (const [i, segment] of [...document.querySelectorAll('.effort-segments i')].entries()) { segment.style.setProperty('--segment-fill', `${Math.max(0, Math.min(1, Number(value) + 1 - i)) * 100}%`); segment.classList.toggle('current', i === index); }
   $('c-effort-range').setAttribute('aria-valuetext', t.speeds[mode][0]);
@@ -596,8 +597,8 @@ function renderWatch() {
       ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
       : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
     ...(how === 'off' ? [] : [field(ru ? 'Смотрит каждые' : 'Looks every', choice(ru
-      ? [[20, '20 секунд'], [45, '45 секунд'], [90, '1,5 минуты'], [180, '3 минуты']]
-      : [[20, '20 seconds'], [45, '45 seconds'], [90, '1.5 minutes'], [180, '3 minutes']], s.watch.commentEvery || 45, set('commentEvery')))]),
+      ? [[20, '20 секунд'], [45, '45 секунд'], [90, '1,5 минуты'], [180, '3 минуты'], [300,'5 минут'], [600,'10 минут']]
+      : [[20, '20 seconds'], [45, '45 seconds'], [90, '1.5 minutes'], [180, '3 minutes'], [300,'5 minutes'], [600,'10 minutes']], s.watch.commentEvery || 300, set('commentEvery')))]),
     el('p', { className: 'hint note', textContent: ru
       ? 'Она сама поглядывает на экран и коротко реагирует на то, что там происходит: вслух (если включён голос) и в своём окошке. Смотрит только когда картинка изменилась и когда вы с ней не разговариваете. Каждый взгляд — картинка для её мозга: локальный мозг занимает видеокарту (в тяжёлой игре может просесть FPS), облачный с ключом платит за картинку. Нужен мозг с глазами (Gemma 4).'
       : 'She glances at the screen on her own and reacts in a sentence to what is happening: aloud (when her voice is on) and in her bubble. Only when the picture has changed and you are not talking with her. Each glance is a picture for her brain: a local brain uses the graphics card (a heavy game may lose some FPS), a cloud key pays per picture. Needs a brain with eyes (Gemma 4).' }));
@@ -1149,17 +1150,11 @@ function renderLook() {
   const ru = s.lang === 'ru';
   $('h-look').textContent = t.look;
   const nearest = t.sizes.reduce((best, [, v]) => (Math.abs(v - m.scale) < Math.abs(best - m.scale) ? v : best), 0.6);
-  const styleChoices = [...t.dialogOptions, ...[['calm','Спокойный','Calm'],['witty','Остроумный','Witty'],['caring','Заботливый','Caring'],['tsundere','Цундере','Tsundere'],['yandere','Яндере','Yandere'],['hypocrisy','Лицемерие','Hypocrisy']].map(([value,rLabel,eLabel]) => [value, ru ? rLabel : eLabel])];
   $('m-look').replaceChildren(
     field(t.theme, choice(t.themes, m.theme || 'capri', set('theme'))),
     field(t.size, choice(t.sizes.map(([l, v]) => [v, l]), nearest, set('scale'))),
     field(t.fps || 'FPS', choice(t.fpsList || [['60', '60'], ['30', '30'], ['anime', 'anime']], m.fps || '60', set('fps'))),
     field(t.motion, choice(t.motions, m.motion, set('motion'))),
-    fieldWithHint(
-      t.dialogStyle,
-      ru ? 'Основная роль и характер настраиваются во вкладке «Личность».' : 'Role & character can be edited in the Persona tab.',
-      choice(styleChoices, m.dialogStyle || 'neutral', set('dialogStyle')),
-    ),
     el('div', { className: 'row' },
       el('button', { type: 'button', textContent: t.introAgain, onclick: () => act('intro') }),
       el('button', { type: 'button', textContent: ru ? 'Роль и характер →' : 'Role & character →', onclick: () => { personaTab = 'role'; setPage('notes'); } }),
@@ -1721,7 +1716,19 @@ function wireSearch() {
   });
 }
 
+function renderAdvancedReply() {
+  const root = $('reply-advanced'); if (!root) return;
+  const ru = s.lang === 'ru';
+  root.replaceChildren(
+    fieldWithHint(ru ? 'Фоновые фразы' : 'Ambient remarks',ru ? 'Во время диалога фоновые реплики не вмешиваются. Редко — не чаще раза в пять минут, без повторов.' : 'Background remarks stay out of conversations. Rare means at most once in five minutes.',choice([['rare',ru?'Редко':'Rare'],['off',ru?'Только диалог':'Dialogue only']],s.more.ambientChatter || 'off',set('ambientChatter'))),
+    fieldWithHint(ru?'Нагрузка на ПК':'PC workload',ru?'Бережно: 30 FPS, меньший контекст и низкий приоритет локальной модели; без фонового прогрева и генерации реакций. Частоту кадров можно настроить отдельно.':'Saver uses a smaller local context and low-priority inference without background warm-up.',choice([['saver',ru?'Бережно — для слабого ПК':'Saver'],['fast',ru?'Быстрее — больше ресурсов':'Fast']],s.device?.speed || 'saver',set('brainSpeed'))),
+    el('p',{className:'hint',textContent:ru?'Один ответ ограничен 8000 знаками. Архив переписок не ограничен окном контекста модели.':'Replies are limited to 8000 characters. Saved conversations outlive the model context window.'}),
+  );
+  renderChatEffort();
+}
+
 function renderReply() {
+  renderAdvancedReply();
   const ru = s.lang === 'ru';
   const now = s.more.replyLen || 'short';
   let how = $('reply-how');
@@ -1735,13 +1742,9 @@ function renderReply() {
         ru ? 'Кратко — 1–2 предложения; Подробно — с шагами и пояснениями.' : 'Short — 1–2 sentences; Detailed — with steps and explanations.',
         choice(['short', 'normal', 'long'].map((v) => [v, t.replies[v][0]]), now, set('replyLen')),
       ),
-      fieldWithHint(
-        ru ? 'Окно памяти в диалоге' : 'Conversation memory window',
-        ru ? 'Сколько последних сообщений удерживается в оперативном контексте.' : 'How many recent messages stay in working context.',
-        choice((s.more.memorySteps || [10, 20, 30, 40, 60, 80, 100]).map((n) => [n, t.memoryN(n)]), s.more.chatMemory || 20, set('chatMemory')),
-      ),
     );
     how.replaceChildren(
+      switchLine(ru ? ['Краткая озвучка','В чате — подробный ответ, вслух — суть в 1–3 предложениях. Просьба «прочитай вслух» сохраняет полный текст.'] : ['Brief voice replies','Detailed text in chat; a short spoken summary. Explicit read-aloud keeps the full text.'],s.more.voiceBrief !== false,set('voiceBrief')),
       switchLine(ru ? ['Доп. проверка диалога', 'Повторная проверка смысла ответа (тратит время и токены).'] : ['Extra reply check', 'Re-checks reply wording (adds latency and tokens).'], s.more.talkCheck === true, set('talkCheck')),
       switchLine(ru ? ['Проверка после действий', 'Сверяет отчёт Капри с реальными итогами инструментов ПК.'] : ['Verify after actions', 'Cross-checks replies against real PC tool results.'], s.more.answerCheck, set('answerCheck')),
     );
@@ -1751,6 +1754,7 @@ function renderReply() {
   $('h-reply').textContent = t.reply;
   $('reply').replaceChildren(...['short', 'normal', 'long'].map((v) => radio({ on: now === v, name: t.replies[v][0], note: t.replies[v][1], onClick: () => act('set', { key: 'replyLen', value: v }) })));
   how.replaceChildren(
+    switchLine(ru ? ['Краткая озвучка','В чате — подробный ответ, вслух — суть в 1–3 предложениях. Просьба «прочитай вслух» сохраняет полный текст.'] : ['Brief voice replies','Detailed text in chat; a short spoken summary. Explicit read-aloud keeps the full text.'],s.more.voiceBrief !== false,set('voiceBrief')),
     switchLine(ru ? ['Дополнительная проверка диалога', 'Ещё один запрос к модели: медленнее и расходует токены API. Обычно не нужен'] : ['Check her replies', 'each reply is checked for sense and natural speech before it shows (a second longer); off: written live, unchecked'], s.more.talkCheck === true, set('talkCheck')),
     switchLine(ru ? ['Проверка после действий', 'Ещё один запрос к модели для сверки ответа с инструментами. В локальном агенте отключён; результат действий проверяется отдельно'] : ['Check after actions', 'an answer about what she did on the PC is checked against her tools’ results'], s.more.answerCheck, set('answerCheck')),
     el('p', { className: 'hint', textContent: ru
@@ -2165,9 +2169,9 @@ function renderChat(toBottom = false) {
   }
   if (toBottom || atBottom) log.scrollTop = log.scrollHeight;
   const ru = s?.lang === 'ru';
-  if (!$('c-dictate')?.classList.contains('on')) $('c-input').placeholder = t.chatPlaceholder;
+  if (!$('c-dictate')?.classList.contains('on')) $('c-input').placeholder = chat.ask?.allowText ? (ru ? 'Ответьте на уточнение…' : 'Answer the question…') : t.chatPlaceholder;
   // while she answers the button stops her (what she wrote so far stays)
-  setSendBusy(chat.busy, ru);
+  setSendBusy(chat.busy && !chat.ask?.allowText, ru);
   $('c-send').disabled = false;
 }
 // several pieces of her answer in one frame: drawn once
@@ -2191,6 +2195,10 @@ async function sendChat(e, asked = null, only = null) {
   e?.preventDefault();
   const files = only || chat.files;
   let text = asked ?? $('c-input').value.trim();
+  if(chat.ask?.allowText && text && !files.length){
+    mf.choose(chat.ask.id,text.slice(0,2000));chat.ask=null;
+    $('c-input').value='';growInput();renderChat();return;
+  }
   if (!text && files.length) text = s?.lang === 'ru'
     ? 'Изучи прикреплённые файлы: прочитай документы, опиши изображения и видео и ответь по их содержимому.'
     : 'Inspect the attached files: read documents, describe images and videos, and answer from their contents.';
@@ -2308,32 +2316,45 @@ function renderRole() {
   );
   rules.open = open;
   $('h-dialog').textContent = t.dialogTitle;
-  $('l-dialog-style').textContent = t.dialogStyle;
   if ($('role-access-toggles')) {
     $('role-access-toggles').replaceChildren(
       switchLine(ru ? ['Мат и крепкие выражения', ''] : ['Swearing & strong language', ''], s.more.allowSwearing !== false, set('allowSwearing')),
       switchLine(ru ? ['Режим 18+', ''] : ['18+ mode', ''], s.more.adultMode, set('adultMode')),
     );
   }
-  $('personality-hint').textContent = ru ? 'Стиль задаёт манеру речи. Роль — кто она и чем помогает; характер и предпочтения задаются текстом ниже. Текущий стиль применяется и в существующем диалоге.' : 'Style controls delivery. Role defines who she is and how she helps; describe character and preferences below. The current style also applies to existing conversations.';
+  const noPersona = (s.more.dialogStyle || 'capri') === 'none';
+  $('personality-hint').textContent = noPersona
+    ? (ru ? 'В режиме «Без личности» роль и характер не применяются.' : 'Role and character text are ignored in No personality mode.')
+    : (ru ? 'Выберите манеру общения. Роль, характер и предпочтения можно менять в текстовых полях справа.' : 'Choose how she communicates. Edit her role, character and preferences in the text fields.');
   let speechState = $('speech-role-state');
   if (!speechState) { speechState = el('p', { id: 'speech-role-state', className: 'hint protocol-note' }); $('personality-hint').after(speechState); }
   speechState.hidden = isCapriTheme();
   speechState.textContent = ru
     ? `Активный речевой режим: ${s.more.allowSwearing !== false ? 'Мат и крепкие выражения' : 'Нейтральная речь'}. Включается переключателем мата, независимо от 18+.`
     : `Active speech role: ${s.more.allowSwearing !== false ? 'Swearing and strong language' : 'Neutral language'}. Controlled by the swearing toggle, independently of 18+.`;
-  for (const [id, choices, current] of [['dialog-style', [...t.dialogOptions, ...[['calm','Спокойный','Calm'],['witty','Остроумный','Witty'],['caring','Заботливый','Caring'],['tsundere','Цундере','Tsundere'],['yandere','Яндере','Yandere'],['hypocrisy','Лицемерие','Hypocrisy']].map(([value,ruL,enL]) => [value, ru ? ruL : enL])], s.more.dialogStyle]]) {
-    const select = $(id);
-    select.replaceChildren(...choices.map(([value, label]) => el('option', { value, textContent: label })));
-    select.value = current;
-  }
+  const styles = [
+    ['capri', 'Основная', 'Остроумная, прямая, со своим мнением. Подбирает тон под ситуацию: может пошутить, поддержать или помочь серьёзно.', 'Default', 'Witty, direct, and opinionated. Adapts her tone to the moment: she can joke, support you, or help seriously.'],
+    ['sweet', 'Милая', 'Тёплая, внимательная и заботливая. Общается по-дружески, с мягким юмором и без резкого сарказма.', 'Sweet', 'Warm, attentive, and caring. Friendly, with gentle humour and no sharp sarcasm.'],
+    ['neutral', 'Нейтральная', 'Спокойная, дружелюбная и уравновешенная. Ясные ответы без лишних эмоций, флирта и сарказма.', 'Neutral', 'Calm, friendly, and balanced. Clear answers without extra emotion, flirting, or sarcasm.'],
+    ['strict', 'Строгая', 'Сдержанная, прямая и точная. Замечает ошибки и предлагает конкретные действия, без заигрывания и пустых похвал.', 'Strict', 'Reserved, direct, and precise. Spots mistakes and suggests clear actions, without flirting or empty praise.'],
+    ['none', 'Без личности', 'Прямые ответы по делу, без отыгрыша характера, сленга и эмоциональных комментариев. Полезность и точность сохраняются.', 'No personality', 'Direct, practical answers without roleplay, slang, or emotional commentary. Stays useful and accurate.'],
+  ];
+  $('l-dialog-style').textContent = ru ? 'Стиль общения' : 'Conversation style';
+  const selectedStyle = s.more.dialogStyle || 'capri';
+  const select = $('dialog-style');
+  select.replaceChildren(...styles.map(([value, ruTitle, , enTitle]) => el('option', { value, textContent: ru ? ruTitle : enTitle })));
+  select.value = selectedStyle;
+  const active = styles.find(([value]) => value === selectedStyle) || styles[0];
+  $('dialog-style-description').textContent = ru ? active[2] : active[4];
   $('h-role').textContent = t.role;
   $('role-hint').textContent = t.roleHint;
   $('h-character').textContent = t.character;
   $('character-hint').textContent = t.characterHint;
   $('role-save').textContent = t.roleSave;
   $('role-reset').textContent = t.roleReset;
+  $('role-save').disabled = noPersona;
   for (const [id, mine, theirs] of [['role', s.more.role, DEFAULT_ROLE], ['character', s.more.character, DEFAULT_CHARACTER]]) {
+    $(id).disabled = noPersona;
     if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = mine || theirs;
   }
 }
@@ -3120,13 +3141,13 @@ function renderChangedPanels() {
     [renderDevice, s.platform, s.device, provider, providers, m.chatEffort],
     [renderDownloads, dl, s.missing],
     [renderYou, m.userName, m.lang, m.langs],
-    [renderReply, m.answerCheck, m.talkCheck, m.chatMemory, m.memorySteps, m.replyLen],
+    [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, m.ambientChatter, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
     [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
     [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
     [renderExtras],
-    [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort, m.personality],
+    [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort],
     [renderReminders, s.reminders, m.speakReminders],
     [renderNotes, s.notes],
     [renderMood, s.mood, m.motion],
@@ -3654,9 +3675,9 @@ function wire() {
   $('c-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
   });
+  $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
   $('role-save').onclick = () => saveRole();
   $('role-reset').onclick = () => saveRole(true);
-  $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
 
   for (const id of ['role', 'character']) $(id).oninput = () => { $(id).dataset.dirty = '1'; };
   // The plus opens persistent chips; files may still be dropped into the chat.

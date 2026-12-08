@@ -23,9 +23,12 @@ test('every file by name: programs, deep folders, any language', async () => {
   put('Program Files/Discord/resources/discord_update.dll');
   put('Games/Steam/steamapps/common/Хорошая Игра/Game.exe');
   put('Users/me/Documents/Отчёт квартал.DOCX');
-  all.begin({ delay: 0, roots: [root] });
+  all.begin({ roots: [root] });
   try {
-  for (let i = 0; i < 50 && !all.status().count; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(all.status().count, 0, 'begin only remembers roots; startup does not enumerate them');
+  assert.equal(all.status().building, false);
+  const firstSearch = await all.search('discord');
+  assert.equal(firstSearch[0]?.name, 'Discord.exe', 'the first actual search builds and returns useful results');
   assert.equal(all.status().count, 4);
   const names = async (q, o) => (await all.search(q, o)).map((h) => h.name);
   assert.deepEqual((await names('discord'))[0], 'Discord.exe');
@@ -39,6 +42,11 @@ test('every file by name: programs, deep folders, any language', async () => {
   assert.deepEqual((await all.search('хорошая', { dirs: true })).map((h) => h.name), ['Хорошая Игра']);
   assert.ok(all.gave(path.join(root, 'Program Files/Discord/Discord.exe')));
   assert.ok(fs.existsSync(path.join(data, 'allfiles.txt')));
+  const interrupted = all.search('discord');
+  all.stop();
+  assert.deepEqual(await interrupted, [], 'stop releases and cancels an in-flight lazy search');
+  assert.deepEqual(all.status(), { count: 0, builtAt: 0, building: false });
+  assert.equal((await all.search('discord'))[0]?.name, 'Discord.exe', 'a later search can reload the saved list after stop');
   } finally {
     all.stop();
   }

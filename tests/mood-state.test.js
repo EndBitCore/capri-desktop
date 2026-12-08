@@ -44,3 +44,14 @@ test('manual preview replaces or blends colours and restores the live state with
   assert.ok(mood.snapshot(20000).mix.some(part => part.kind === 'curious'));
   assert.ok(mood.snapshot(20000).mix.some(part => part.kind === 'sad'));
 });
+
+test('none style always reports a calm mix, including during preview', () => {
+  const mood = createMoodState();
+  mood.add('sad', 'user', 10000);
+  mood.configure('none');
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'calm', weight: 1 }]);
+  mood.test('tease');
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'calm', weight: 1 }]);
+  assert.equal(mood.snapshot(10000).dominant, 'calm');
+  assert.equal(mood.snapshot(10000).styleWeight, 0);
+});

@@ -7,7 +7,7 @@
 const apps = require('./apps');
 
 const WIN = process.platform === 'win32';
-const EVERY_MS = 6000;
+const EVERY_MS = 15000;
 
 const NOW = `Add-Type -AssemblyName System.Runtime.WindowsRuntime
 if (-not $global:CapriAsTask) { $global:CapriAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0] }
@@ -47,22 +47,32 @@ async function now() {
 }
 
 let timer = null;
+let firstTimer = null;
 let last = '';
 /** Calls onChange({ playing, title, artist, app }) whenever that changes. */
-function watch(onChange) {
+function watch(onChange, enabled = () => true) {
   if (!WIN || timer) return;
+  let busy = false;
   const look = async () => {
-    const m = await now();
-    const state = { playing: Boolean(m?.playing), title: m?.title || '', artist: m?.artist || '', app: m?.app || '' };
-    const key = JSON.stringify(state);
-    if (key !== last) {
-      last = key;
-      onChange(state);
+    if (busy || !enabled()) return;
+    busy = true;
+    try {
+      const m = await now();
+      if (!enabled()) return;
+      const state = { playing: Boolean(m?.playing), title: m?.title || '', artist: m?.artist || '', app: m?.app || '' };
+      const key = JSON.stringify(state);
+      if (key !== last) {
+        last = key;
+        onChange(state);
+      }
+    } finally {
+      busy = false;
     }
   };
   timer = setInterval(look, EVERY_MS);
   timer.unref?.();
-  setTimeout(look, 8000).unref?.();
+  firstTimer = setTimeout(look, 8000);
+  firstTimer.unref?.();
 }
 
-module.exports = { now, watch, parse, stop: () => { clearInterval(timer); timer = null; } };
+module.exports = { now, watch, parse, stop: () => { clearInterval(timer); clearTimeout(firstTimer); timer = null; firstTimer = null; } };

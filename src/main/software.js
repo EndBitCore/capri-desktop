@@ -160,6 +160,18 @@ function pick(list, text) {
   return ranked[0]?.p || null;
 }
 
+/** Safe inventory matches: aliases are expanded, but only exact names/IDs or substrings match. */
+function matchingPrograms(list, query) {
+  const said = cleanName(query).toLocaleLowerCase();
+  if (!said) return list;
+  const alias = known(query);
+  const terms = [...new Set([said, alias?.name.toLocaleLowerCase(), alias?.id.toLocaleLowerCase()].filter(Boolean))];
+  return list.filter(p => {
+    const values = [String(p.name || '').toLocaleLowerCase(), String(p.id || '').toLocaleLowerCase()];
+    return terms.some(term => values.some(value => value === term || value.includes(term)));
+  });
+}
+
 // --- installing ------------------------------------------------------------------------------------------
 
 /** winget's search, read: [{ name, id }] (its table, whatever the language of its headers). */
@@ -315,17 +327,20 @@ function uninstallLaunch(command) {
 }
 
 async function uninstallNow(text, selected = null) {
+  if (!selected && !cleanName(text)) return { ok: false, removed: false, error: 'Укажите конкретную установленную программу.' };
   if (!selected && isEdge(text)) {
     const job = await consoleJob('удаление Microsoft Edge', EDGE, { asAdmin: true });
     if (job.declined) return { ok: false, error: job.output };
     const gone = !(await ps("Test-Path \"${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\msedge.exe\"", 20000)).output.includes('True');
     return { ok: gone, removed: gone, name: 'Microsoft Edge', output: job.output, ...(gone ? { note: 'Windows Update may bring Edge back; WebView2 (used by other apps) stays' } : { error: 'Edge is still here: Windows protects it on this PC' }) };
   }
-  const list = await programs(Boolean(selected));
-  const app = selected ? list.find(p => p.id === selected) : pick(list, text);
+  const list = await programs(true);
+  const matches = selected ? list.filter(p => p.id === selected) : matchingPrograms(list, text);
+  if (!matches.length) return { ok: false, removed: false, error: `nothing installed called "${cleanName(text)}"` };
+  if (matches.length > 1) return { ok: false, removed: false, error: `More than one installed entry matches "${cleanName(text)}". Choose the exact program from Installed apps.` };
+  const app = matches[0];
   const k = selected ? null : known(text);
-  if (!app && !k) return { ok: false, error: `nothing installed called "${cleanName(text)}"` };
-  const name = app?.name || k.name;
+  const name = app.name;
   const q = (s) => String(s).replace(/'/g, "''");
   const unlock = require('./unlock');
   const dir = folderOf(app);
@@ -333,13 +348,13 @@ async function uninstallNow(text, selected = null) {
   if (app?.kind === 'store') {
     remove = selected ? `Remove-AppxPackage -Package '${q(app.id)}'; $global:CapriCode = [int](-not $?)` : `Get-AppxPackage -Name '${q(app.name)}' | Remove-AppxPackage; $global:CapriCode = [int](-not $?)`;
   } else {
-    // winget first (quiet), else the program's own uninstaller (quiet if it has a quiet one)
+    // Exact selection must use that registration's own uninstaller; winget name matching may hit a sibling.
     const own = app?.quiet || (app?.uninstall && /msiexec/i.test(app.uninstall) ? `${app.uninstall.replace(/\/I(?=\s*\{)/i, '/X')} /passive /norestart` : app?.uninstall) || '';
+    if (selected && !own) return { ok: false, removed: false, name, error: `${name} has no registered uninstaller; remove this exact entry from Installed apps.` };
     remove = [
-      `$w = Get-Command winget -ErrorAction SilentlyContinue`,
-      `$global:CapriCode = 1`,
-      k ? `if ($w) { winget uninstall --id '${q(k.id)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }` : '',
-      `if ($global:CapriCode -ne 0 -and $w) { winget uninstall --name '${q(name)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }`,
+      selected ? '$global:CapriCode = 1' : `$w = Get-Command winget -ErrorAction SilentlyContinue\n$global:CapriCode = 1`,
+      !selected && k ? `if ($w) { winget uninstall --id '${q(k.id)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }` : '',
+      !selected ? `if ($global:CapriCode -ne 0 -and $w) { winget uninstall --name '${q(name)}' -e --accept-source-agreements --disable-interactivity --silent; $global:CapriCode = $LASTEXITCODE }` : '',
       own ? `if ($global:CapriCode -ne 0) { Write-Host 'Запускаю его собственный деинсталлятор…'; ${uninstallLaunch(own)} }` : '',
     ].filter(Boolean).join('\n');
   }
@@ -355,7 +370,7 @@ async function uninstallNow(text, selected = null) {
   ].join('\n') : remove;
   const job = await consoleJob(`удаление ${name}`, script);
   const freed = unlock.read(job.full);
-  const after = await programs(Boolean(selected));
+  const after = await programs(true);
   const still = selected ? after.find(p => p.id === selected) : pick(after, name);
   const removed = selected ? !still : !still || still.name !== name;
   // its folder left behind with files still in use: closed and deleted, when it's clearly the program's own
@@ -378,4 +393,4 @@ async function uninstallNow(text, selected = null) {
   };
 }
 
-module.exports = { uninstallLaunch, uninstallExact: id => uninstallNow('', id), install, uninstall, openAppsPage, known, cleanName, pick, search, programs, isEdge, folderOf, safeDir, folderMatches };
+module.exports = { uninstallLaunch, uninstallExact: id => uninstallNow('', id), install, uninstall, openAppsPage, known, cleanName, pick, matchingPrograms, search, programs, isEdge, folderOf, safeDir, folderMatches };

@@ -10,6 +10,9 @@ const { checkConversation } = require('../src/main/request-budget');
 const { quickCheck, reviewAnswer } = require('../src/main/answer-review');
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-modes-'));
+process.env.LOCALAPPDATA = path.join(data, 'Local');
+process.env.APPDATA = path.join(data, 'Roaming');
+process.env.CAPRI_PORTABLE = path.join(data, 'CapriData');
 const load = Module._load;
 Module._load = function (request, ...args) {
   return request === 'electron' ? { app: { getPath: () => data, isPackaged: false } } : load.call(this, request, ...args);

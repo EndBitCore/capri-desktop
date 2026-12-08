@@ -48,7 +48,7 @@ export function wakeRest(text, words = null) {
 
 export function stopRequest(text) {
   const said = wakeRest(text) ?? String(text || '').trim();
-  return /^(?:(?:пожалуйста|please)[\s,]+)?(?:стоп|стой|остановись|замолчи|хватит говорить|не говори|stop|be quiet)(?:[\s,.!?:;—–-]+(?:пожалуйста|please))?[\s,.!?:;—–-]*$/iu.test(said);
+  return /^(?:(?:пожалуйста|please)[\s,]+)?(?:стоп|стой|останови|остановись|замолчи|хватит говорить|не говори|stop|be quiet)(?:[\s,.!?:;—–-]+(?:пожалуйста|please))?[\s,.!?:;—–-]*$/iu.test(said);
 }
 
 // what the model makes of a click or a breath

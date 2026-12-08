@@ -1,9 +1,8 @@
 'use strict';
 
-// Her own brain, on this PC: llama.cpp's llama-server with the model her sibling downloaded (Gemma 4 E4B by
-// default), on the graphics card through Vulkan. Started once and kept warm, so an answer starts in a
-// moment; it lets go of the card's memory by itself after 15 idle minutes (--sleep-idle-seconds) and wakes on
-// the next message. A crash while loading on the graphics card gets one more try on the processor.
+// Local llama.cpp server, loaded on request. Saver releases idle model memory after a minute;
+// the game budget uses smaller batches and a 30-second idle timeout on the next launch.
+// A GPU loading failure can fall back to the CPU.
 
 const net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
@@ -12,6 +11,7 @@ const sibling = require('./sibling');
 
 let server = null; // { child, port, model, eyes, cpu }
 let starting = null;
+let gameMode = false;
 // how far down she had to go for each model: 0 the graphics card, 1 its experts on the processor (a mixture of
 // experts like Gemma 4 26B A4B on a smaller card), 2 the processor alone
 const fallback = new Map();
@@ -45,24 +45,22 @@ function pick(found = sibling.brain(), want = '') {
 function args(model, port, level) {
   const cpu = level === true || level >= 2;
   const cfg = config.load();
-  const window = Number(cfg.brainContext) || 8192;
-  const n = threads();
-  // (v83) her Settings › Brain › Speed. 'fast' (the default): her prompt is read in big batches (on the graphics card
-  // that's several times quicker: her first word comes sooner), at normal priority, and she stays loaded half an hour
-  // between talks (waking up from disk was the long pause after a break). 'saver': the old, gentle way — small
-  // batches, low priority, let go after five quiet minutes — for a weak PC or a heavy game alongside.
-  const fast = speed(cfg) === 'fast';
+  const requestedWindow = Number(cfg.brainContext) || 8192;
+  const window = speed(cfg) === 'saver' ? Math.min(requestedWindow, 8192) : requestedWindow;
+  const n = gameMode ? Math.min(2, threads()) : threads();
+  // Fast mode favors response latency; saver/game mode leaves more resources for other apps.
+  const fast = !gameMode && speed(cfg) === 'fast';
   return [
     '-m', model.file,
     ...(model.eyes ? ['--mmproj', model.eyes] : []),
     '--host', '127.0.0.1', '--port', String(port),
     '-c', String(window), '-np', '1', '-a', 'capri',
-    '--jinja', '--reasoning', 'off', '--no-webui', '--sleep-idle-seconds', fast ? '1800' : '300', '--log-disable',
+    '--jinja', '--reasoning', 'off', '--no-webui', '--sleep-idle-seconds', gameMode ? '30' : fast ? '1800' : '60', '--log-disable',
     '-t', String(n), '-tb', String(n), '--prio', fast ? '0' : '-1',
     // (v88) no polling only in 'saver' (gentler on the processor); 'fast' keeps llama.cpp's own polling: no wake-up
     // delay between her words
     ...(fast ? [] : ['--poll', '0', '--poll-batch', '0']),
-    ...(fast && !cpu ? ['-b', '2048', '-ub', '512'] : ['-b', '512', '-ub', '128']),
+    ...(gameMode ? ['-b', '128', '-ub', '64'] : fast && !cpu ? ['-b', '2048', '-ub', '512'] : ['-b', '512', '-ub', '128']),
     '--cache-reuse', '256',
     // (no 8-bit K cache and no --no-mmap any more: with them, on Vulkan, she thought much longer and saw the screen worse,
     // and every wake-up read the whole model from disk again; the stable build's settings are back)
@@ -71,7 +69,7 @@ function args(model, port, level) {
   ];
 }
 
-/** Her brain's speed setting: 'fast' unless 'saver' was picked. */
+/** The saved speed setting; game mode temporarily limits either choice. */
 const speed = (cfg = config.load()) => (cfg.brainSpeed === 'saver' ? 'saver' : 'fast');
 
 // how many layers of a model that isn't a mixture of experts go on the graphics card in "hybrid" (about half of a Gemma 4 E4B/E2B)
@@ -113,7 +111,7 @@ async function launch(model, level = 0) {
   const cpuDir = cpu ? sibling.cpuEngine?.() : null;
   const exe = cpuDir ? require('node:path').join(cpuDir, 'llama-server.exe') : found.server;
   const child = spawn(exe, args(model, port, level), { cwd: cpuDir || found.engine, windowsHide: true, stdio: 'ignore' });
-  server = { child, port, model: model.name, eyes: Boolean(model.eyes), cpu, level, device, speed: speed() };
+  server = { child, port, model: model.name, eyes: Boolean(model.eyes), cpu, level, device, speed: speed(), gameMode };
   const mine = server;
   child.on('exit', () => {
     if (server === mine) server = null;
@@ -147,7 +145,7 @@ async function ensure(want = '') {
   if (!model) throw Object.assign(new Error('her brain isn’t on this PC (no %LOCALAPPDATA%\\Capri\\brain)'), { code: 'nobrain' });
   const device = config.load().brainDevice || 'auto';
   // the same model, but you picked another place for it to think (Settings): restarted there
-  if (server && server.model === model.name && server.child.exitCode === null && (server.device !== device || server.speed !== speed())) stop();
+  if (server && server.model === model.name && server.child.exitCode === null && (server.device !== device || server.speed !== speed() || server.gameMode !== gameMode)) stop();
   if (starting) {
     const pending = starting;
     const url = await pending.catch(() => null);
@@ -169,4 +167,7 @@ const onCpu = () => Boolean(server?.cpu);
 const where = () => (!server ? '' : server.cpu ? 'cpu' : server.level === 1 ? 'hybrid' : 'gpu');
 const canSee = () => Boolean(pick()?.eyes);
 
-module.exports = { ensure, stop, models, pick, running, onCpu, where, canSee, args, wantedLevel, speed };
+// Apply at the next requested answer; entering a game never aborts an answer in progress.
+const setGameMode = (active) => { gameMode = active === true; };
+
+module.exports = { ensure, stop, models, pick, running, onCpu, where, canSee, args, wantedLevel, speed, setGameMode };

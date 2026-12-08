@@ -21,12 +21,88 @@ const load = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? fakeElectron : load.call(this, request, ...rest); };
 const pc = require('../src/main/pctools');
 const docs = require('../src/main/docs');
-require('../src/main/fileindex'); // (find_files reaches them later, after the fake Electron is gone)
-require('../src/main/everything');
+const idx = require('../src/main/fileindex'); // (find_files reaches them later, after the fake Electron is gone)
+const all = require('../src/main/everything');
 Module._load = load;
+
+test.before(async () => {
+  fs.mkdirSync(path.join(home, 'userData'), { recursive: true });
+  for (const folder of ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos']) fs.mkdirSync(path.join(home, folder), { recursive: true });
+  all.begin({ roots: [home] });
+  await idx.start({ roots: ['Desktop', 'Documents', 'Downloads'].map((folder) => path.join(home, folder)) });
+});
+
+test.after(() => all.stop());
 
 const yes = { confirm: async () => true };
 const no = { confirm: async () => false };
+
+test('default file-index roots stay within known user folders; explicit roots remain supported', () => {
+  const wasHome = os.homedir;
+  const wasOneDrive = process.env.OneDrive;
+  const oneDrive = path.join(home, 'OneDrive');
+  os.homedir = () => home;
+  process.env.OneDrive = oneDrive;
+  try {
+    assert.deepEqual(idx.roots(), ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive'].map((name) => path.join(home, name)));
+    assert.deepEqual(idx.roots({ roots: [path.join(home, 'custom')] }), [path.join(home, 'custom')]);
+  } finally {
+    os.homedir = wasHome;
+    if (wasOneDrive === undefined) delete process.env.OneDrive;
+    else process.env.OneDrive = wasOneDrive;
+  }
+});
+
+test('a fresh cached index drops entries outside the newly selected roots', async () => {
+  const modulePath = require.resolve('../src/main/fileindex');
+  const original = require.cache[modulePath];
+  const indexData = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-index-migration-'));
+  fs.mkdirSync(indexData, { recursive: true });
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-index-source-'));
+  const selected = path.join(source, 'Documents');
+  const outside = path.join(source, 'Private');
+  fs.mkdirSync(selected); fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(selected, 'keep.txt'), 'keep this');
+  fs.writeFileSync(path.join(outside, 'old-scope.txt'), 'remove this from the reused cache');
+  const freshIndex = () => {
+    delete require.cache[modulePath];
+    const previousLoad = Module._load;
+    Module._load = function (request, ...rest) {
+      return request === 'electron' ? { app: { getPath: () => indexData } } : previousLoad.call(this, request, ...rest);
+    };
+    try { return require(modulePath); }
+    finally { Module._load = previousLoad; require.cache[modulePath] = original; }
+  };
+  try {
+    await freshIndex().build({ roots: [source] });
+    const reused = freshIndex();
+    const status = await reused.start({ roots: [selected] });
+    assert.equal(reused.status().files, 1);
+    assert.equal(reused.search('keep')[0]?.name, 'keep.txt');
+    assert.equal(reused.search('old-scope').length, 0);
+  } finally {
+    require.cache[modulePath] = original;
+  }
+});
+
+test('program tools inspect real IDs, clarify ambiguity, confirm once, then uninstall that exact entry',async()=>{
+ const software=require('../src/main/software');const saved={programs:software.programs,uninstallExact:software.uninstallExact};
+ const one={id:'package-one',name:'Serein',publisher:'Publisher',version:'1.0',kind:'store'};
+ let inventory=[one],confirmations=0,removed=[];
+ try{
+  software.programs=async strict=>{assert.equal(strict,true);return inventory;};
+  software.uninstallExact=async id=>{removed.push(id);return {ok:true,removed:true,name:'Serein'};};
+  const consent={confirm:async request=>{confirmations++;assert.equal(request.kind,'uninstall');assert.match(request.text,/Serein/);assert.match(request.text,/package-one/);return true;}};
+  assert.equal((await pc.run('list_installed_apps',{query:'serein'})).apps[0].id,'package-one');
+  assert.equal((await pc.run('uninstall_app',{name:'seiren'},consent)).needsClarification,true);assert.equal(confirmations,0);
+  inventory=[one,{...one,id:'package-two'}];
+  assert.equal((await pc.run('uninstall_app',{name:'Serein'},consent)).candidates.length,2);assert.equal(confirmations,0);
+  assert.equal((await pc.run('uninstall_app',{id:'package-one'},no)).declined,true);assert.deepEqual(removed,[]);
+  assert.equal((await pc.run('uninstall_app',{id:'package-one'},consent)).removed,true);assert.equal(confirmations,1);assert.deepEqual(removed,['package-one']);
+  inventory=Array.from({length:7},(_,i)=>({...one,id:'id-'+i}));
+  const first=await pc.run('list_installed_apps',{}),next=await pc.run('list_installed_apps',{offset:first.nextOffset});assert.equal(first.apps.length,5);assert.equal(next.apps.length,2);assert.equal(next.nextOffset,undefined);
+ }finally{Object.assign(software,saved);}
+});
 
 test('a Word document is written, opened, and reads back', async () => {
   const r = await pc.run('create_document', { name: 'План', text: '# План\nКупить **молоко**\n- хлеб' }, yes);

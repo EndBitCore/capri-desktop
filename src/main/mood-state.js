@@ -3,17 +3,17 @@ const KINDS = new Set(['joy', 'laugh', 'tease', 'curious', 'surprise', 'excited'
 const ALIASES = { thrown: 'surprise', fun: 'excited', dizzy: 'sad', jealous: 'angry', sulk: 'sad', happy: 'joy', petted: 'joy', forgiven: 'calm' };
 // Style contributes a stable 25%; recent real exchanges and recovery contribute 75%.
 const STYLE_MIX = {
-  neutral: { calm: 1 }, business: { calm: .8, curious: .2 },
-  romantic: { joy: .65, shy: .35 }, lively: { joy: .45, excited: .35, tease: .2 },
-  calm: { calm: 1 }, witty: { tease: .6, curious: .4 }, caring: { calm: .6, joy: .4 },
-  tsundere: { tease: .65, shy: .35 }, yandere: { joy: .6, curious: .4 },
-  hypocrisy: { tease: .5, calm: .3, curious: .2 },
+  capri: { calm: .45, curious: .35, joy: .2 },
+  sweet: { joy: .6, shy: .2, calm: .2 },
+  neutral: { calm: 1 },
+  strict: { calm: .8, curious: .2 },
+  none: { calm: 1 },
 };
 function createMoodState(saved = []) {
   let events = Array.isArray(saved) ? saved.filter(e => KINDS.has(e.kind) && Number.isFinite(e.at)).slice(-12) : [];
   let preview = null;
-  let style = 'neutral';
-  function configure(value) { style = Object.hasOwn(STYLE_MIX, value) ? value : 'neutral'; }
+  let style = 'capri';
+  function configure(value) { style = Object.hasOwn(STYLE_MIX, value) ? value : 'capri'; }
   function test(kind, blend = false) {
     if (kind === null) { preview = null; return true; }
     if (!KINDS.has(kind)) return false;
@@ -30,6 +30,7 @@ function createMoodState(saved = []) {
     return events;
   }
   function snapshot(now = Date.now()) {
+    if (style === 'none') return { mix: [{ kind: 'calm', weight: 1 }], dominant: 'calm', updated: null, preview: false, style, styleWeight: 0 };
     if (preview) {
       const total = Object.values(preview).reduce((sum, weight) => sum + weight, 0);
       const mix = Object.entries(preview).map(([kind, weight]) => ({ kind, weight: weight / total })).sort((a, b) => b.weight - a.weight);

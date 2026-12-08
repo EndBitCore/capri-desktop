@@ -5,10 +5,137 @@ import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
 globalThis.window = globalThis;
 const { Chat, imagesAsked } = await import('../src/renderer/js/chat.js');
+const { LINES } = await import('../src/renderer/js/lines.js');
+
+function quietFixture(extraHost={}) {
+ const events={speech:[],live:[],stream:[],thinking:[],actions:[],model:0,memoryPasses:0,stopped:[]};
+ const instance=Object.create(Chat.prototype);
+ Object.assign(instance,{open:true,turn:0,history:[],hands:true,agent:false,apps:[],look:null,reminders:null,answer:'',
+  brain:{custom:{},lang:'ru',t:LINES.ru},capri:{pulse(){}},
+  vc:{asked(){},said:text=>events.speech.push(text),stopTalking(){}},
+  panel:{setChatBusy(){},setSources(){},setActions(){},chatTurn(){},stream:text=>events.stream.push(text),setFace(){}},
+  host:{chatRemember:async history=>({history}),chatLive:result=>events.live.push(result),thinking:state=>events.thinking.push(state),
+   chatSend:()=>{events.model++;throw Error('Short command reached a model');},chatStop:id=>events.stopped.push(id),
+   media:async action=>{events.actions.push(action);return true;},pcDo:async action=>{events.actions.push(action);return {level:30};},
+   resumeMusic:async()=>{events.actions.push('resumeMusic');return {ok:true};},
+   youtube:async query=>{events.actions.push({youtube:query});return {title:query};},
+   music:async query=>{events.actions.push({spotify:query});return true;},
+   findLaunch:async()=>({kind:'app',name:'Notepad'}),launch:async()=>({ok:true}),...extraHost},
+  zap(){},scheduleLongMemory(){events.memoryPasses++;},askedToClose:()=>null,
+ });
+ return {instance,events};
+}
+
+test('short commands execute without a model, thinking, speech or an assistant bubble',async()=>{
+ for(const route of [{hands:true,agent:false},{hands:false,agent:false},{hands:false,agent:true},{hands:true,agent:false,voice:true}]){
+ for(const command of ['пауза','громкость 30','открой блокнот','останови музыку','продолжи','продолжи.','включи музыку','Капри, включи музыку, пожалуйста','включи Queen Bohemian Rhapsody','включи Queen в Spotify','включи Queen в YouTube']){
+  const {instance,events}=quietFixture();Object.assign(instance,route);await instance.send(command,{voice:route.voice});
+  assert.equal(instance.turn,0);assert.equal(events.model,0,JSON.stringify({command,route}));assert.deepEqual(events.thinking,[]);assert.deepEqual(events.speech,[]);
+  assert.deepEqual(events.stream,['']);assert.equal(events.live.at(-1).text,'');assert.equal(events.live.at(-1).done,true);
+  assert.equal(instance.history.length,1);assert.equal(instance.history[0].content,command);assert.equal(instance.history[0].commandResult.ok,true);
+  assert.equal(events.memoryPasses,0);
+ }
+ }
+});
+
+test('Mainframe commands use the same silent music path',async()=>{
+ const {instance,events}=quietFixture();
+ await instance.sendFromOutside('включи музыку');
+ assert.deepEqual(events.actions,['resumeMusic']);
+ assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
+ assert.equal(instance.history[0].commandResult.ok,true);
+});
+
+test('the practical voice-command shortlist is parsed without a model',()=>{
+ const {instance}=quietFixture();
+ const commands=[
+  ['Включи музыку','resumeMusic'],
+  ['Включи песню Bohemian Rhapsody от Queen','play'],
+  ['Пауза','media'],['Следующий трек','media'],
+  ['Громкость 30','pc'],['Выключи звук','pc'],
+  ['Открой Steam','open'],['Открой Discord','open'],['Открой папку Загрузки','open'],
+  ['Поставь таймер на 10 минут','pc'],['Сделай скриншот','shot'],['Снимок области экрана','pc'],
+  ['Закрой вкладку','appkey'],['Прокрути вниз','scroll'],['Прочитай выделенный текст вслух','read'],
+ ];
+ assert.equal(commands.length,15);
+ for(const [command,kind] of commands)assert.equal(instance.plainCommand(command)?.kind,kind,command);
+});
+
+test('a failed short command reports the failure without a model retry, while reading aloud keeps its output',async()=>{
+ const failed=quietFixture({media:async()=>false});await failed.instance.send('пауза');
+ assert.equal(failed.events.model,0);assert.match(failed.events.live.at(-1).text,/Не удалось/);assert.equal(failed.instance.history[0].commandResult,undefined);
+ assert.deepEqual(failed.events.speech,[],'command errors are visible without being spoken');
+ assert.equal(failed.events.memoryPasses,0,'command failures do not schedule a background model pass');
+ const read=quietFixture();await read.instance.send('прочитай вслух: «привет мир»');
+ assert.equal(read.events.model,0);assert.equal(read.events.speech.at(-1),'привет мир');assert.equal(read.events.live.at(-1).text,'привет мир');
+});
+
+test('named music keeps the exact title and artist and never falls through to a model',async()=>{
+ const {instance,events}=quietFixture({findLaunch:async()=>{throw Error('An explicit song must not be resolved as a program');}});
+ await instance.send('включи песню Bohemian Rhapsody от Queen');
+ assert.deepEqual(events.actions,[{youtube:'Bohemian Rhapsody от Queen'}]);
+ assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
+ assert.equal(instance.history[0].commandResult.ok,true);
+ assert.match(instance.history[0].commandResult.summary,/Звук не проверен/);
+ for(const song of ['Ночь и тишина','Earth Wind and Fire','Hello, Goodbye']){
+  const next=quietFixture({findLaunch:async()=>null});
+  await next.instance.send(`включи песню ${song}`);
+  assert.deepEqual(next.events.actions,[{youtube:song}]);
+  assert.equal(next.events.model,0);assert.deepEqual(next.events.speech,[]);
+ }
+ const spotify=quietFixture();
+ await spotify.instance.send('включи Next Episode в Spotify');
+ assert.deepEqual(spotify.events.actions,[{spotify:'Next Episode'}]);
+});
+
+test('music lookup failures stay text-only and are not recorded as playback success',async()=>{
+ const {instance,events}=quietFixture({youtube:async()=>({title:null,searchOpened:true})});
+ await instance.send('включи Queen в YouTube');
+ assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
+ assert.equal(instance.history[0].commandResult,undefined);
+ assert.ok(events.live.at(-1).text.length>0);
+ const failed=quietFixture({resumeMusic:async()=>({ok:false,error:'player failed'})});
+ await failed.instance.send('включи музыку');
+ assert.equal(failed.events.model,0);assert.deepEqual(failed.events.speech,[]);
+ assert.match(failed.events.live.at(-1).text,/Проверь плеер/);
+});
+
+test('no music session asks one concrete question without generating a model answer',async()=>{
+ const {instance,events}=quietFixture({resumeMusic:async()=>({ok:false,needsMusic:true})});
+ await instance.send('включи музыку');
+ assert.equal(events.model,0);assert.deepEqual(events.thinking,[]);
+ assert.match(events.live.at(-1).text,/Какой трек/);
+ assert.equal(events.speech.length,1);
+ assert.equal(instance.history[0].commandResult,undefined);
+});
+
+test('a short sequence of completed controls stays silent',async()=>{
+ const {instance,events}=quietFixture();
+ await instance.send('поставь громкость 30 и пауза');
+ assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
+ assert.equal(instance.history[0].commandResult.ok,true);
+ assert.deepEqual(events.stream,['']);
+});
+
+test('stop stays stop and never becomes installation',async()=>{
+ const {instance,events}=quietFixture();instance.turn=7;
+ await instance.send('останови');
+ assert.deepEqual(events.stopped,[7]);assert.equal(events.model,0);assert.deepEqual(events.actions,[]);assert.equal(events.live.at(-1).text,'');assert.deepEqual(events.speech,[]);
+ const original=quietFixture();await original.instance.send('Капри, останови музыку');
+ assert.equal(original.instance.history[0].content,'Капри, останови музыку');assert.deepEqual(original.events.actions,['pause']);
+});
+
+test('a silent result remains available to future dialogue without adding a visible assistant reply',async()=>{
+ const {instance}=quietFixture();await instance.send('пауза');instance.persona=()=> 'Fixture';
+ const messages=instance.buildMessages([...instance.history,{role:'user',content:'что ты сделала?'}]);
+ assert.equal(instance.history.length,1);assert.equal(messages[1].content,'пауза');
+ assert.equal(messages[2].role,'assistant');assert.match(messages[2].content,/completed silently/);
+ assert.equal(messages.at(-1).content,'что ты сделала?');
+});
 
 // asked() and plainCommand() only read the message: a Chat without its window is enough for them
 const chat = Object.create(Chat.prototype);
-Object.assign(chat, { reminders: null, look: null, apps: [], brain: { custom: {}, lang: 'ru' } });
+Object.assign(chat, { reminders: null, look: null, apps: [], history: [], brain: { custom: {}, lang: 'ru' } });
 chat.askedToClose = () => null;
 const kind = (s) => {
   const a = chat.plainCommand(s);

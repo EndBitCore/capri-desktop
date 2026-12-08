@@ -2,7 +2,22 @@ const controls = new WeakMap();
 const enabled = option => option && !option.disabled && !option.closest('optgroup')?.disabled;
 let nextId = 0;
 let openControl;
+let hoveredArrow;
 const CLOSE_MS = 160;
+
+const clearArrowHover = () => {
+  hoveredArrow?.classList.remove('pointer-hover');
+  hoveredArrow = undefined;
+};
+document.addEventListener('pointermove', event => {
+  const arrow = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cp-arr');
+  if (arrow === hoveredArrow) return;
+  clearArrowHover();
+  hoveredArrow = arrow;
+  hoveredArrow?.classList.add('pointer-hover');
+}, true);
+document.addEventListener('pointerout', event => { if (!event.relatedTarget) clearArrowHover(); }, true);
+window.addEventListener('blur', clearArrowHover);
 
 export function closeDropdown() {
   openControl?.close();

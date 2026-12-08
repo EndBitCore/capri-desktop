@@ -415,6 +415,13 @@ async function media(action) {
   ).then(() => true, () => false);
 }
 
+async function resumeMusic() {
+  const current = await require('./music').now();
+  if (current?.playing) return { ok: true, alreadyPlaying: true };
+  if (!current) return { ok: false, needsMusic: true };
+  return { ok: Boolean(await media('play')) };
+}
+
 // A Spotify search for it: in the app if it's installed, else on the web.
 async function music(query) {
   const q = String(query || '').trim().slice(0, 200);
@@ -502,4 +509,4 @@ async function site(address) {
   return true;
 }
 
-module.exports = { blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, music, youtube, roblox, site, siteUrl, risky };
+module.exports = { blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, resumeMusic, music, youtube, roblox, site, siteUrl, risky };

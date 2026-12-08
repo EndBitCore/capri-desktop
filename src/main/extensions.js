@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const GROUPS = {
   files: { name: 'Файлы и документы', tools: ['find_files','open_path','read_file','list_folder','create_file','edit_file','append_to_file','create_document','make_folder','move_file','copy_file','delete_file','recycle_bin','check_code','inspect_file'] },
   desktop: { name: 'Приложения и окна', tools: ['open_app','close_app','kill_process','list_open_apps','desktop_context','window','open_settings','type_text','press_keys','click_on','mouse','use_pc','scroll_page','read_screen','look_at_screen','look_at_image','look_at_clipboard_image','get_selected_text','replace_selected_text','read_clipboard','set_clipboard','screenshot','play_game'] },
-  system: { name: 'Диагностика и ремонт', tools: ['system_info','diagnose_pc','fix_pc','run_command','install_app','uninstall_app','open_installed_apps','dark_mode','power','radio','local_network'] },
+  system: { name: 'Диагностика и ремонт', tools: ['system_info','diagnose_pc','fix_pc','run_command','install_app','list_installed_apps','uninstall_app','open_installed_apps','dark_mode','power','radio','local_network'] },
   web: { name: 'Интернет', tools: ['open_website','search_internet','read_webpage','web_search','find_image_online','identify_anime'] },
   media: { name: 'Звук и музыка', tools: ['play_music','media_control','set_volume','set_mic','recall_heard','meeting_context'] },
   memory: { name: 'Память и напоминания', tools: ['remind','remember','call_me','recall_conversation'] },

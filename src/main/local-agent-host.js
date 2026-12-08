@@ -1,5 +1,7 @@
 'use strict';
-const { LocalAgent, selectedTools, PROMPT } = require('./local-agent');
+const { LocalAgent, selectedTools, PROMPT, ALLOWED } = require('./local-agent');
+const { GROUPS } = require('./extensions');
+const { questionRequest, questionAnswer, EXECUTION_RULES } = require('./clarification');
 
 function createLocalAgentHost({ llm, brain, pctools, computer, nativeImage, file, onChange, effect, confirm, snapImage, snapScreen, display, frame, prepareScreen = async () => {} }) {
   return new LocalAgent({ file, onChange, execute: async session => {
@@ -25,20 +27,31 @@ function createLocalAgentHost({ llm, brain, pctools, computer, nativeImage, file
       return { ok: true, text, model: session.model.name };
     };
     const messages = [
-      { role: 'system', content: PROMPT + (cfg.browserOnlySearch ? '\nSearch and read websites ONLY through Capri built-in browser tools. Do not launch another browser or use commands to bypass this preference. Browser pages may require cookie consent or CAPTCHA; report the actual blocker.' : '') + (cfg.lang && cfg.lang !== 'auto' ? `\nSelected response language: ${cfg.lang}. Use this language for the final answer unless explicitly asked otherwise.` : '') },
-      ...session.context.slice(-2).map(message => ({ role: message.role === 'assistant' ? 'assistant' : 'user', content: String(message.content || '').slice(0, 1000) })),
+      { role: 'system', content: PROMPT + '\n' + EXECUTION_RULES + (cfg.browserOnlySearch ? '\nSearch and read websites ONLY through Capri built-in browser tools. Do not launch another browser or use commands to bypass this preference. Browser pages may require cookie consent or CAPTCHA; report the actual blocker.' : '') + (cfg.lang && cfg.lang !== 'auto' ? `\nSelected response language: ${cfg.lang}. Use this language for the final answer unless explicitly asked otherwise.` : '') },
+      ...session.context.slice(-6).map(message => ({ role: message.role === 'assistant' ? 'assistant' : 'user', content: String(message.content || '').slice(0, 1500) })),
       { role: 'user', content: session.goal },
     ];
     return llm.chat('capri', cfg, {
       model: session.model.name, messages, tools, singleTask: true, requireFinish: true, maxSteps: 12, maxTokens: 2048, toolResultLimit: 2600,
       onRound: session.onRound, finish: session.finish,
-      runTool: (name, args) => session.runTool(name, args, async () => {
+      runTool: (name, args) => !tools.some(t => t.function.name === name) ? Promise.resolve({ ok: false, error: 'Инструмент не загружен. Сначала вызовите enable_tools для нужной группы.' }) : session.runTool(name, args, async () => {
+        if (name === 'enable_tools') {
+          const group = GROUPS[args.group];
+          if (!group || !['files','desktop','system','web','media'].includes(args.group)) return { ok: false, error: 'Неизвестная группа инструментов.' };
+          const names = new Set(tools.map(t => t.function.name));
+          const added = pctools.TOOLS.filter(t => ALLOWED.has(t.function.name) && group.tools.includes(t.function.name) && !names.has(t.function.name));
+          tools.push(...added);
+          return { ok: true, tools: added.map(t => t.function.name), instruction: 'New schemas are available on the next turn.' };
+        }
         if (['open_website', 'web_search', 'use_pc', 'mouse', 'click_on', 'type_text', 'press_keys', 'scroll_page', 'read_screen', 'look_at_screen'].includes(name)) await prepareScreen();
         session.signal.throwIfAborted();
         if (name === 'ask_user') {
-          const yes = await ask({ kind: 'question', text: args.question, why: args.reason || '' });
+          let request;
+          try { request = questionRequest(args); } catch(error) { return { ok: false, error: error.message }; }
+          const answer = questionAnswer(request, await ask(request));
           session.signal.throwIfAborted();
-          return { ok: true, answer: yes ? 'yes' : 'no', instruction: yes ? 'Continue with the proposed choice; action approvals still apply.' : 'The proposal was not approved. Do not perform it; choose another approach or explain the blocker.' };
+          return answer ? { ok: true, answer, instruction: 'Use the actual reply to continue the original task. Action-specific approvals still apply.' }
+            : { ok: false, declined: true, error: 'Пользователь отменил уточнение.' };
         }
         return pctools.run(name, args, {
         display: display(), userRequest: session.goal, signal: session.signal,

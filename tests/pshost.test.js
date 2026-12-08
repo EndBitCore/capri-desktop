@@ -16,7 +16,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
   if (src === 'HANG') return; // stuck
   if (src === 'BYE') process.exit(0);
   const fail = src.startsWith('FAIL');
-  const out = Buffer.from('ran:' + src + ':' + process.pid, 'utf8').toString('base64');
+  const out = /^(?:FAIL )?EMPTY$/.test(src) ? '' : Buffer.from('ran:' + src + ':' + process.pid, 'utf8').toString('base64');
   setTimeout(() => process.stdout.write('noise\\n@@capri ' + id + ' ' + (fail ? 0 : 1) + ' ' + out + '\\n'), src === 'SLOW' ? 150 : 5);
 });`);
 const realSpawn = cp.spawn;
@@ -37,6 +37,12 @@ test('two at a time, the rest wait their turn', async () => {
   const outs = await Promise.all(['SLOW', 'a', 'b', 'c'].map((s) => apps.powershell(s)));
   assert.deepEqual(outs.map((o) => o.split(':')[1]), ['SLOW', 'a', 'b', 'c']);
   assert.ok(spawned <= 2);
+});
+
+test('commands with no stdout complete instead of timing out after already performing the action', async () => {
+  assert.equal(await apps.powershell('EMPTY', 1000), '');
+  await assert.rejects(apps.powershell('FAIL EMPTY', 1000), error => error.message === 'PowerShell error');
+  assert.match(await apps.powershell('after-empty'), /^ran:after-empty:/);
 });
 
 test('an error rejects; a stuck script is killed and the next one still runs', async () => {

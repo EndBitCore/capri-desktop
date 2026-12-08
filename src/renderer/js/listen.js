@@ -396,7 +396,7 @@ export class Listen {
     if (stopRequest(wakeRest(text, this.wakeWords) ?? text)) {
       if (this.chat.pendingAsk) this.chat.answerAsk(false);
       this.stopTalking();
-      this.chat.stop();
+      this.chat.stop({ silent: true });
       return;
     }
     if (this.chat.pendingAsk) {

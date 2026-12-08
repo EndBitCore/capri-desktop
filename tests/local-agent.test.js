@@ -13,7 +13,7 @@ test('agent forces local backend, rejects missing model and excludes remote AI t
   assert.equal(cfg.provider, 'capri'); assert.deepEqual(cfg.apiKeys, {}); assert.equal(cfg.fullAccess, false);
   assert.throws(() => localConfig({}, null), /Локальная модель/);
   const tools = ['search_internet', 'inspect_file', 'read_file', 'run_command'].map(name => ({ function: { name } }));
-  assert.deepEqual(selectedTools(tools, 'Прочитай файл').map(t => t.function.name), ['search_internet', 'read_file', 'ask_user', 'finish_task']);
+  assert.deepEqual(selectedTools(tools, 'Прочитай файл').map(t => t.function.name), ['search_internet', 'read_file', 'ask_user', 'enable_tools', 'finish_task']);
 });
 
 test('requires verification AFTER the last change and finishes without extra generation', async () => {
@@ -69,7 +69,7 @@ test('host sends every reasoning request to local capri even with cloud settings
       return request.finish([{ name: 'finish_task', result }]);
     } }, pctools: { TOOLS: [{ function: { name: 'read_file' } }, FINISH_TOOL], run: async () => ({ ok: true, text: 'content' }) }, display: () => ({}), onChange: () => {},
   });
-  start(agent); await agent.wait(); assert.deepEqual(calls, ['capri']); assert.equal(agent.snapshot().tasks[0].status, 'completed');
+  agent.start({ goal: 'Прочитай файл a', model, config: {} }); await agent.wait(); assert.deepEqual(calls, ['capri']); assert.equal(agent.snapshot().tasks[0].status, 'completed');
 });
 
 
@@ -84,14 +84,14 @@ test('question waits for the user and does not count as verification', async () 
   const questions = [], waiting = [];
   const agent = createLocalAgentHost({
     llm: { chat: async (_provider, _cfg, request) => {
-      const answer = await request.runTool('ask_user', { question: 'Использовать браузер?', reason: 'Страница требует входа.' });
-      assert.equal(answer.answer, 'no');
+      const answer = await request.runTool('ask_user', { question: 'Использовать браузер?', options: ['Да', 'Нет'], reason: 'Страница требует входа.' });
+      assert.equal(answer.answer, 'Нет');
       assert.equal((await request.runTool('finish_task', { success: true, summary: 'Готово', verifiedBy: [] })).ok, false);
       const result = await request.runTool('finish_task', { success: false, summary: 'Нужен доступ к странице', verifiedBy: [] });
       return request.finish([{ name: 'finish_task', result }]);
     } },
     pctools: { TOOLS: [], run: () => { throw Error('question must not invoke PC tools'); } },
-    confirm: async request => { questions.push(request); return false; },
+    confirm: async request => { questions.push(request); return 'Нет'; },
     onChange: state => waiting.push(state.tasks[0]?.status), display: () => ({}),
   });
   start(agent); await agent.wait();
@@ -109,10 +109,26 @@ test('an observed successful change is preserved when the model omits finish_tas
  assert.equal(task.status,'unverified');assert.match(task.message,/Изменения внесены/);
 });
 
+test('local discovery loads command tools on demand; denial blocks alternative mutations',async()=>{
+ const {createLocalAgentHost}=require('../src/main/local-agent-host');let executed=0;
+ const agent=createLocalAgentHost({llm:{chat:async(_provider,_cfg,request)=>{
+   assert.ok(!request.tools.some(t=>t.function.name==='run_command'));
+   await request.runTool('enable_tools',{group:'system'});
+   assert.ok(request.tools.some(t=>t.function.name==='run_command'));
+   const reply=await request.runTool('ask_user',{question:'Какую программу?',options:['A','B']});assert.equal(reply.answer,'Serein');
+   assert.equal((await request.runTool('uninstall_app',{name:'Serein'})).declined,true);
+   assert.equal((await request.runTool('run_command',{command:'anything'})).declined,true);
+   await request.runTool('list_installed_apps',{});
+   assert.equal((await request.runTool('finish_task',{success:true,summary:'Удалено',verifiedBy:[2]})).ok,false);
+   return '';
+ }},pctools:{TOOLS:['run_command','uninstall_app','list_installed_apps'].map(name=>({function:{name}})),run:async name=>{executed++;return name==='uninstall_app'?{ok:false,declined:true,error:'the user said no'}:{ok:true};}},confirm:async()=> 'Serein',display:()=>({})});
+ agent.start({goal:'удали seiren',model,config:{}});await agent.wait();assert.equal(executed,2);assert.equal(agent.snapshot().tasks[0].status,'failed');
+});
+
  test('product lookup uses web tools without invented local paths', () => {
   const tools = ['search_internet', 'read_webpage', 'find_files', 'list_folder', 'read_file', 'open_path'].map(name => ({ function: { name } }));
   const names = goal => selectedTools(tools, goal).map(t => t.function.name);
-  assert.deepEqual(names('найди meta ray ban'), ['search_internet', 'read_webpage', 'ask_user', 'finish_task']);
+  assert.deepEqual(names('найди meta ray ban'), ['search_internet', 'read_webpage', 'ask_user', 'enable_tools', 'finish_task']);
   assert(names('найди файл на D:').includes('find_files'));
   assert(names('найди папку Downloads').includes('list_folder'));
  });

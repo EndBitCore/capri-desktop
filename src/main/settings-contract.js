@@ -6,16 +6,17 @@ const { THEME_IDS } = require('./themes');
 // no longer have an effect (liveMode, voiceFast, hearPc) are intentionally rejected.
 function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [10,20,30,40,60,80,100], fishvoice = require('./fishvoice') } = {}) {
   return {
+        ambientChatter: ['off','rare'], voiceBrief: 'bool',
         scale: [0.45, 0.6, 0.8], theme: THEME_IDS, fps: ['60', '30', 'anime'], motion: ['auto', 'full', 'reduced'], rest: ['auto', 'corner', 'taskbar'],
         lang: ['auto', ...LANGS], translateTo: ['auto','ru','en','fr','de','es','ja','zh'], follow: 'bool', closePages: 'bool', pcReact: 'bool', fileReact: 'bool', browserMiniPlayer: 'bool', browserOnlySearch: 'bool', chatWeb: 'bool', chatEffort: ['fast','basic','heavy','extra','max'], webAlways: 'bool', speakReminders: 'bool', allowSwearing: 'bool', adultMode: 'bool',
         snipEnabled: 'bool', wakeWords: 'wakeWords',
-        seeScreen: ['off', 'asked', 'always'], visionModel: 'id', stowedTalk: ['talk', 'quiet'], userName: 'text', replyLen: ['short', 'normal', 'long'], chatMemory: MEMORY_STEPS, chatIdle: [30, 60, 120, 300, 0], role: 'long', character: 'long', dialogStyle: ['neutral', 'romantic', 'business', 'lively', 'calm', 'witty', 'caring', 'tsundere', 'yandere', 'hypocrisy'], personality: ['capri', 'calm', 'witty', 'caring', 'custom'],
+        seeScreen: ['off', 'asked', 'always'], visionModel: 'id', stowedTalk: ['talk', 'quiet'], userName: 'text', replyLen: ['short', 'normal', 'long'], chatMemory: MEMORY_STEPS, chatIdle: [30, 60, 120, 300, 0], role: 'long', character: 'long', dialogStyle: ['capri', 'sweet', 'neutral', 'strict', 'none'],
         llmRoleOn: 'bool', llmRole: 'long', llmTemperatureOn: 'bool', llmTemperature: Array.from({length:201}, (_,i)=>i), llmRepeatOn: 'bool', llmRepeatPenalty: Array.from({length:201}, (_,i)=>i),
         brainDevice: ['auto', 'gpu', 'hybrid', 'cpu'], brainSpeed: ['fast', 'saver'], // (v83) speed
         micGate: 'pct', bargeIn: ['off', 'clear', 'any'],
         micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
         answerCheck: 'bool', talkCheck: 'bool', voiceSmooth: 'bool', winErrors: 'bool', backpackDesktopDoubleClick: 'bool',
-        commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
+        commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180, 300, 600],
         listen: ['off', 'chat', 'wake', 'custom', 'live'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', micId: 'id', outputDeviceId: 'id',
         fishVoiceChoice: ['preset', 'custom'], voiceBackend: ['cloud'], voiceOn: 'bool', voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
         voiceVol: 'loud', voiceGlitch: 'pct', voiceLayer: 'pct', // (v60) her voice's volume, lags and layer, 0…100

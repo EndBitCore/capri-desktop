@@ -8,6 +8,7 @@ import { taskProgress } from './task-progress.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
 import { renderInline } from './md.js';
+import { ambientAllowed, rememberAmbient } from './ambient-policy.mjs';
 
 const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
@@ -85,6 +86,10 @@ export class Panel {
     this.tickerVerb = ticker.querySelector('.ticker__verb');
     this.tickerTarget = ticker.querySelector('.ticker__target');
     this.current = null;
+    this.ambientMode = 'off';
+    this.ambientLastAt = 0;
+    this.ambientHistory = [];
+    this.lastUserAt = 0;
     this.hideTimer = null;
     this.decodeTimer = null;
     this.anchor = { x: 0, y: 0, side: 1 };
@@ -188,6 +193,7 @@ export class Panel {
       if (this.chatSend.dataset.stop === '1') { this.current?.onStop?.(); return; }
       const text = this.chatInput.value.trim();
       if ((!text && !this.attachments.length) || this.chatInput.disabled) return;
+      this.lastUserAt = performance.now();
       this.chatInput.value = '';
       if (this.attachments.length) {
         const files = this.attachments;
@@ -377,6 +383,7 @@ export class Panel {
   }
 
   say(msg) {
+    if (msg?.ambient && !this.allowAmbient(msg)) return false;
     this.shownAt = performance.now(); // (v98) her new line: she keeps still a while so it can be read (capri.calm)
     const cur = this.current;
     // while you're in her chat window nothing else replaces it (not a reminder, not an alert): it waits until you've
@@ -436,6 +443,21 @@ export class Panel {
     this.decode(msg.line || '', msg.kind);
 
     if (msg.hold) this.hideTimer = setTimeout(() => this.hide(), msg.hold);
+    return true;
+  }
+
+  setAmbientMode(mode) {
+    this.ambientMode = mode === 'rare' ? 'rare' : 'off';
+  }
+
+  allowAmbient(msg) {
+    const now = performance.now();
+    if (!ambientAllowed(msg, {
+      mode: this.ambientMode, now, lastAt: this.ambientLastAt, history: this.ambientHistory,
+      lastUserAt: this.lastUserAt, dialogueOpen: Boolean(this.current?.chat),
+    })) return false;
+    this.ambientLastAt = now;
+    this.ambientHistory = rememberAmbient(this.ambientHistory, msg.line, now);
     return true;
   }
 

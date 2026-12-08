@@ -40,7 +40,7 @@ test('not a program control', () => {
 
 test('the chat takes it at once', () => {
   const chat = Object.create(Chat.prototype);
-  Object.assign(chat, { reminders: null, look: null, apps: [], brain: { custom: {}, lang: 'ru' } });
+  Object.assign(chat, { reminders: null, look: null, apps: [], history: [], brain: { custom: {}, lang: 'ru' } });
   chat.askedToClose = () => null;
   assert.equal(chat.plainCommand('замьють микрофон в дс')?.kind, 'appkey');
   assert.match(cheatSheet(), /Discord .*mute ctrl\+shift\+m/);
@@ -76,7 +76,7 @@ test('questions and other things stay with her brain', () => {
 
 test('music and video, in loose words: media keys', () => {
   const chat = Object.create(Chat.prototype);
-  Object.assign(chat, { reminders: null, look: null, apps: [], brain: { custom: {}, lang: 'ru' } });
+  Object.assign(chat, { reminders: null, look: null, apps: [], history: [], brain: { custom: {}, lang: 'ru' } });
   chat.askedToClose = () => null;
   const m = (s) => { const a = chat.asked(s); return a && (a.kind === 'media' ? `media:${a.action}` : a.kind); };
   assert.equal(m('переключи видео'), 'media:next');

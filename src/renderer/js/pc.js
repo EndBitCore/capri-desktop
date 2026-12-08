@@ -59,19 +59,9 @@ export class Pc {
     return this.enabled && this.capri.mode !== 'alert' && !this.chat.open && !this.guide.running;
   }
 
-  // `event`: what happened, in English, for her brain to react to in her own words (main.js react:line); the
-  // fixed line is only for when her brain isn't there or is slow: the reaction fits what is going on
+  // Background notices use fixed lines and never wake the model.
   async say(line, face = 'smug', hold = 4500, event = '', extra = {}) {
-    if (!this.quiet) return;
-    let text = line;
-    if (event && this.host.reactLine) {
-      const live = await Promise.race([
-        this.host.reactLine({ event, lang: this.brain.lang, name: this.brain.custom?.userName }).catch(() => null),
-        new Promise((r) => setTimeout(r, 4200, null)),
-      ]);
-      if (live) text = live;
-    }
-    if (this.quiet) this.panel.say({ kind: 'info', face, line: text, hold, ...extra });
+    if (this.quiet) this.panel.say({ kind: 'info', face, line, hold, ambient: true, ...extra });
   }
 
   onMusic(state) {
@@ -110,7 +100,7 @@ export class Pc {
   }
 
   async checkCpu() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.capri.gameActive) { this.hotSince = 0; return; }
     const cpu = await this.host.cpu().catch(() => null);
     if (cpu == null) return;
     const now = Date.now();
@@ -162,7 +152,7 @@ export class Pc {
     if (at >= this.warned) return;
     this.warned = at;
     this.capri.wake();
-    this.say(fmt(pick(at === 0.05 ? this.t.critical : this.t.low), { level: Math.round(level * 100) }), 'aside', 6000, `The battery is at ${Math.round(level * 100)}% and not charging${at === 0.05 ? ', almost dead' : ''}.`);
+    this.say(fmt(pick(at === 0.05 ? this.t.critical : this.t.low), { level: Math.round(level * 100) }), 'aside', 6000, `The battery is at ${Math.round(level * 100)}% and not charging${at === 0.05 ? ', almost dead' : ''}.`, { kind: 'alert', ambient: false });
     if (await this.whenFree()) this.capri.drain();
   }
 

@@ -50,8 +50,8 @@ const SNOOZE_MS = 10 * 60 * 1000;
 // what you made her, from the config (custom.js)
 // (v89) her sounds (blips, lightning, steps): Settings › Voice › Sounds, 0…100 %
 const sounds = (cfg) => ({ ...cfg, volume: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : cfg.volume });
-const CAPS = { short: 2, normal: 5, long: 0 };
-const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'neutral', personality: cfg.personality || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
+const CAPS = { short: 2, normal: 0, long: 0 };
+const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { voiceBrief: cfg.voiceBrief !== false, userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
 
 // (v55) her splash's drawings (22 of them, 3840x2880, lossless): kept compressed (≈20 MB), each one decoded only a
 // few drawings ahead of being shown, straight to the size it's drawn at on your screen (its device pixels, so no
@@ -154,6 +154,7 @@ async function boot() {
     ticker: document.getElementById('ticker'),
     labels: linesFor(config.lang, config.assistant),
   });
+  panel.setAmbientMode(config.ambientChatter || 'off');
   panel.setWebSearch(config.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), config.lang === 'ru' ? 'ru' : 'en');
   panel.setEffort(config.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), config.lang === 'ru' ? 'ru' : 'en');
 
@@ -418,7 +419,7 @@ async function boot() {
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
     const shown = sayShown(msg);
-    if (shown && msg?.line && msg.kind !== 'chat' && !msg.chat && !msg.aside) { // (v82) aside: said by whoever shows it, kept out of the conversation
+    if (shown && msg?.line && msg.kind !== 'chat' && !msg.chat && !msg.aside) { // scripted() speaks accepted lines without adding conversation history
       if (msg.kind !== 'remind') try { chat.scripted(msg.line, msg.face || ''); } catch { /* never in the way of the panel */ }
     }
     return shown;
@@ -486,11 +487,9 @@ async function boot() {
   // loves it, once she's attached to you); twice in a row she's dizzy and fed up; three times in
   // two minutes she zaps your pointer and won't let you pick her up for a bit.
   const throws = [];
-  let lastReactionAt = -Infinity;
   const reactQuietly = (message) => {
-    const now = performance.now();
-    if (chat.open || vc.speaking || panel.visible || now - lastReactionAt < 45000) return;
-    if (panel.say(message)) lastReactionAt = now;
+    if (chat.open || vc.speaking || panel.visible) return;
+    panel.say({ ...message, ambient: true });
   };
   capri.onThrown = ({ how, hard = 0 }) => {
     const t = brain.t.thrown;
@@ -582,7 +581,7 @@ async function boot() {
     capri.perform('hop');
     panel.say({
       kind: 'done', badge: `${brain.t.state.info} ${bond.percent}%`, face: stage >= 3 ? 'laugh' : 'look',
-      line: fmt(up.line, { percent: bond.percent }), quote: up.quote, progress: bond.percent / 100, hold: 9000,
+      line: fmt(up.line, { percent: bond.percent }), quote: up.quote, progress: bond.percent / 100, hold: 9000, ambient: true,
     });
   }, 3000);
   // time spent together: a little sync for every ten minutes you're at your PC with her out
@@ -596,7 +595,7 @@ async function boot() {
     setTimeout(() => {
       if (!quiet()) return;
       capri.perform('hop');
-      panel.say({ kind: 'idle', face: 'look', line: pick(brain.t.bond.back), hold: 3500 });
+      panel.say({ kind: 'idle', face: 'look', line: pick(brain.t.bond.back), hold: 3500, ambient: true });
     }, 700);
   };
 
@@ -679,16 +678,20 @@ async function boot() {
   window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, commentary, vc, host, screens: () => screens };
 
   host.onClaudeEvent((evt) => brain.handle(evt));
-  host.onWindows((data) => {
+  const updateWindows = (data) => {
+    if (!data) return;
+    capri.gameActive = data.gameActive === true;
+    chip.gameActive = fx.gameActive = capri.gameActive;
     capri.setWindows(data);
     brain.onWindows(data);
     jealousy.onWindows(data);
     pc.onWindows(data);
     commentary.onWindows(data);
-  });
+  };
+  host.onWindows(updateWindows);
   host.onFilesChanged?.((ev) => pc.onFiles(ev));
   // the windows as they are now: the watcher only speaks again when something changes
-  host.windowsNow().then((data) => data && capri.setWindows(data));
+  host.windowsNow().then(updateWindows);
 
   // her window resized, or moved to another screen (whose pixels may be another size)
   let dpr = window.devicePixelRatio;
@@ -804,6 +807,7 @@ async function boot() {
   host.onConfig((cfg) => {
     const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
     liveCfg = cfg;
+    panel.setAmbientMode(cfg.ambientChatter || 'off');
     chip.dvd = Boolean(cfg.miniDvd);
     chip.uyu = Boolean(cfg.miniUyu);
     panel.setWebSearch(cfg.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), cfg.lang);

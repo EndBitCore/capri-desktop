@@ -1195,7 +1195,10 @@ export class FxLayer {
   // Whole frames at 24 fps, or every screen refresh while something that moves smoothly is on
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
-    const interval = this.maxFps ? 1000 / this.maxFps : this.items.some((it) => it.smooth) ? 1000 / 60 : (this.frameMs || FRAME_MS); // (v101) 60/30 fps when picked
+    const smooth = this.items.some((it) => it.smooth);
+    const interval = this.gameActive && !smooth
+      ? Math.max(this.maxFps ? 1000 / this.maxFps : this.frameMs || FRAME_MS, 1000 / 15)
+      : this.maxFps ? 1000 / this.maxFps : smooth ? 1000 / 60 : (this.frameMs || FRAME_MS); // (v101) 60/30 fps when picked
     if (now - this.last < interval - 2) {
       requestAnimationFrame((t) => this.frame(t));
       return;

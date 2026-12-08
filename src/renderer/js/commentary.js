@@ -31,7 +31,7 @@ export class Commentary {
   constructor({ host, capri, panel, brain, chat, pc, vc, guide }) {
     Object.assign(this, { host, capri, panel, brain, chat, pc, vc, guide });
     this.mode = 'off';
-    this.every = 45;
+    this.every = 300;
     this.lastAt = 0;
     this.busy = false;
     this.said = [];
@@ -41,13 +41,13 @@ export class Commentary {
   }
 
   configure(cfg) {
-    const mode = ['games', 'always'].includes(cfg.commentary) ? cfg.commentary : 'off';
-    const every = [20, 45, 90, 180].includes(cfg.commentEvery) ? cfg.commentEvery : 45;
-    const key = `${mode}|${cfg.provider}|${cfg.chatModel}|${cfg.brainModel}`;
+    const mode = cfg.ambientChatter !== 'rare' ? 'off' : ['games', 'always'].includes(cfg.commentary) ? cfg.commentary : 'off';
+    const every = [20, 45, 90, 180, 300, 600].includes(cfg.commentEvery) ? cfg.commentEvery : 300;
+    const key = `${mode}|${cfg.ambientChatter}|${cfg.provider}|${cfg.chatModel}|${cfg.brainModel}`;
     if (key !== this.key) { this.blind = false; this.fails = 0; }
     this.key = key;
     this.mode = mode;
-    this.every = every;
+    this.every = Math.max(300, every);
     this.lastWhy = null;
     if (mode === 'off') { clearInterval(this.timer); this.timer = null; return; }
     this.timer ||= setInterval(() => this.tick(), TICK_MS);
@@ -69,6 +69,8 @@ export class Commentary {
   // (v91) `document.hidden` is gone from here: with a game in front of her window Windows reports her window hidden,
   // so she fell silent in exactly the case "Comments: in games" is for.
   busyWhy() {
+    if (this.panel.lastUserAt && performance.now() - this.panel.lastUserAt < 300000) return 'недавно говорили';
+    if (this.panel.ambientMode === 'rare' && performance.now() - this.panel.ambientLastAt < 300000) return 'пауза между репликами';
     if (this.busy) return 'уже смотрю';
     if (this.blind) return 'мозг без зрения';
     if (this.chat.open || this.chat.turn) return 'разговор с тобой';
@@ -134,6 +136,10 @@ export class Commentary {
   }
 
   say(text, feel = '') {
+    const message = { kind: 'info', badge: 'LIVE', face: mood(text, feel), line: text, hold: Math.min(9000, Math.max(3500, 1800 + text.length * 55)), aside: true, ambient: true };
+    if (this.capri.stowed || this.capri.hidden) {
+      if (!this.panel.allowAmbient(message)) return;
+    } else if (!this.panel.say(message)) return;
     this.said.push(text);
     if (this.said.length > KEEP) this.said.shift();
     this.chat.seen = { text, at: Date.now() };
@@ -141,9 +147,8 @@ export class Commentary {
     this.vc?.comment?.(text, feel);
     if (this.capri.stowed || this.capri.hidden) return; // put away for your game: her voice only
     this.mine = true;
-    const hold = Math.min(9000, Math.max(3500, 1800 + text.length * 55));
     // aside: not a line of the conversation (a comment every minute would push your real talk out of her memory)
-    this.panel.say({ kind: 'info', badge: 'LIVE', face: mood(text, feel), line: text, hold, aside: true });
+    const hold = message.hold;
     clearTimeout(this.mineTimer);
     this.mineTimer = setTimeout(() => { this.mine = false; }, hold + 600);
   }

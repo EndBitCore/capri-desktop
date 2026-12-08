@@ -52,13 +52,14 @@ function startHost() {
     while ((nl = host.buffer.indexOf('\n')) >= 0) {
       const line = host.buffer.slice(0, nl).trim();
       host.buffer = host.buffer.slice(nl + 1);
-      const m = /^@@capri (\d+) ([01]) (\S*)$/.exec(line);
+      // trim() removes the final separator when a successful command has no stdout.
+      const m = /^@@capri (\d+) ([01])(?: (\S*))?$/.exec(line);
       if (!m || !host.waiting || Number(m[1]) !== host.waiting.id) continue;
       const w = host.waiting;
       host.waiting = null;
       host.busy = false;
       clearTimeout(w.timer);
-      const out = Buffer.from(m[3], 'base64').toString('utf8').trim();
+      const out = Buffer.from(m[3] || '', 'base64').toString('utf8').trim();
       if (m[2] === '1') w.resolve(out); else w.reject(Object.assign(new Error(out || 'PowerShell error'), { output: out }));
       pump();
     }

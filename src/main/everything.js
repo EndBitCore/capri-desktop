@@ -2,8 +2,7 @@
 
 // Every file on the PC by name, like the Everything program: all the drives, programs (.exe) and Windows too.
 // Windows lists them (dir /s /b, quick, at low priority) in a worker thread that keeps the list and searches it,
-// so she stays quick. Read at launch from the last list (found at once), listed again a little after, then every
-// half hour. Names only: the text inside your documents is fileindex.js.
+// so she stays quick. It loads a saved list, or builds one, on the first actual search. Names only: fileindex.js.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,15 +10,22 @@ const { Worker } = require('node:worker_threads');
 const { app } = require('electron');
 
 const WIN = process.platform === 'win32';
-const EVERY_MS = 2 * 60 * 60 * 1000; // every two hours (listing all the drives is disk work)
+const BUILD_WAIT_MS = 15000;
+const LOAD_WAIT_MS = 20000;
 
 let worker = null;
 let seq = 0;
 const waiting = new Map();
 let state = { count: 0, builtAt: 0, building: false };
-let timer = null;
 let rootsNow = [];
 const given = new Set(); // paths it gave out: the only ones the magnifier may open
+let loaded = false;
+let loadPromise = null;
+let resolveLoad = null;
+let loadTimer = null;
+let buildPromise = null;
+let resolveBuild = null;
+let generation = 0;
 
 // portable (on a stick that goes from PC to PC): a list for each PC, or another PC's files would be found here
 const store = () => path.join(app.getPath('userData'), process.env.CAPRI_PORTABLE
@@ -29,17 +35,29 @@ function start() {
   if (worker) return;
   // (unpacked from the app's archive: a worker thread is started from a real file)
   const file = path.join(__dirname, 'everything-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
-  worker = new Worker(file);
-  worker.unref();
-  worker.on('message', (msg) => {
+  const instance = new Worker(file);
+  worker = instance;
+  instance.unref();
+  instance.on('message', (msg) => {
+    if (worker !== instance) return;
     if (msg.type === 'built' || msg.type === 'loaded') {
       state = { ...state, count: msg.count, builtAt: msg.builtAt, building: msg.type === 'built' ? false : state.building };
+      loaded = true;
+      clearTimeout(loadTimer); loadTimer = null;
+      resolveLoad?.(); resolveLoad = null;
+      if (msg.type === 'built') { resolveBuild?.(); resolveBuild = null; buildPromise = null; }
       return;
     }
     const done = waiting.get(msg.id);
     if (done) { waiting.delete(msg.id); done(msg); }
   });
-  worker.on('error', (err) => { console.error('[capri] everything:', err.message); worker = null; });
+  instance.on('error', (err) => {
+    console.error('[capri] everything:', err.message);
+    if (worker !== instance) return;
+    worker = null; state.building = false; loaded = false; loadPromise = null; buildPromise = null;
+    clearTimeout(loadTimer); loadTimer = null;
+    resolveLoad?.(); resolveLoad = null; resolveBuild?.(); resolveBuild = null;
+  });
 }
 
 function ask(msg, timeout = 5000) {
@@ -64,29 +82,53 @@ function drives() {
   driveCache=list;driveCacheAt=Date.now();return [...list];
 }
 
-/** Lists them all again (in the background). */
-function rebuild(roots = drives()) {
+/** Lists them all again (in the background); used explicitly or by an empty first search. */
+function rebuild(roots = rootsNow.length ? rootsNow : drives()) {
   start();
   if (!worker || state.building) return;
   state.building = true;
+  buildPromise = new Promise((resolve) => { resolveBuild = resolve; });
   worker.postMessage({ type: 'build', roots, save: store() });
 }
 
-/** At launch: the last list at once, a fresh one after `delay`, then every half hour. */
-function begin({ delay = 45000, roots } = {}) {
+/** Remembers explicit roots without starting a worker or walking them. */
+function begin({ roots } = {}) {
   if (roots) rootsNow = roots;
+}
+
+async function loadIndex() {
   start();
-  worker?.postMessage({ type: 'load', file: store() });
-  clearInterval(timer);
-  // the last list still fresh (under two hours old): no listing at launch, the next one comes on time
-  setTimeout(() => { if (!state.count || Date.now() - state.builtAt > EVERY_MS) rebuild(roots || drives()); }, delay).unref?.();
-  timer = setInterval(() => rebuild(roots || drives()), EVERY_MS);
-  timer.unref?.();
+  if (loaded) return;
+  if (!loadPromise) {
+    loadPromise = new Promise((resolve) => { resolveLoad = resolve; });
+    worker?.postMessage({ type: 'load', file: store() });
+    loadTimer = setTimeout(() => { loadTimer = null; resolveLoad?.(); resolveLoad = null; }, LOAD_WAIT_MS);
+    loadTimer.unref?.();
+  }
+  await loadPromise;
+}
+
+async function waitForBuild() {
+  if (!state.building || !buildPromise) return;
+  const building = buildPromise;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, BUILD_WAIT_MS);
+    timer.unref?.();
+    building.then(() => { clearTimeout(timer); resolve(); });
+  });
 }
 
 /** Every file whose name has the words of `query` (a "\" in it: the path): [{ path, name, folder }] */
 async function search(query, { limit = 30, exts = [], under = '', dirs = false } = {}) {
+  if (!String(query || '').trim()) return [];
+  const currentGeneration = generation;
+  await loadIndex();
+  if (currentGeneration !== generation) return [];
+  if (!state.count && !state.building) rebuild();
+  await waitForBuild();
+  if (currentGeneration !== generation) return [];
   const res = await ask({ type: 'search', query: String(query || ''), limit, exts, under, dirs }, 20000); // (v82) the list may be read back in first
+  if (currentGeneration !== generation) return [];
   const paths = res?.paths || [];
   for (const p of paths) given.add(p);
   if (given.size > 5000) given.clear();
@@ -96,4 +138,19 @@ async function search(query, { limit = 30, exts = [], under = '', dirs = false }
 const status = () => ({ ...state });
 const gave = (file) => given.has(file);
 
-module.exports = { drives, begin, rebuild, search, status, gave, stop: () => { worker?.terminate(); worker = null; } };
+function stop() {
+  generation++;
+  const old = worker;
+  worker = null;
+  old?.terminate();
+  clearTimeout(loadTimer); loadTimer = null;
+  resolveLoad?.(); resolveLoad = null;
+  resolveBuild?.(); resolveBuild = null;
+  for (const done of waiting.values()) done(null);
+  waiting.clear();
+  loaded = false; loadPromise = null; buildPromise = null;
+  state = { count: 0, builtAt: 0, building: false };
+  given.clear();
+}
+
+module.exports = { drives, begin, rebuild, search, status, gave, stop };

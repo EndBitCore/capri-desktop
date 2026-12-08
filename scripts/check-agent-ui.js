@@ -35,6 +35,28 @@ app.whenReady().then(async () => {
       ({cards:document.querySelectorAll('.agent-task').length,button:$('c-send').textContent,sidebar:getComputedStyle($('c-sidebar')).display});
     `);
     console.log(JSON.stringify(result));
+    const sendPrefix = source.slice(source.indexOf('async function sendChat('), source.indexOf("  if (chatMode === 'agent')", source.indexOf('async function sendChat('))) + '\n}';
+    const clarification = await win.webContents.executeJavaScript(`(async()=>{
+      const {Chat}=await import('./js/chat.js');
+      const replies=[];
+      const overlay=Object.create(Chat.prototype);
+      Object.assign(overlay,{open:true,turn:9,answer:'',brain:{lang:'ru'},host:{chatLive:()=>{},agentChoice:(id,text)=>replies.push({id,text}),agentAnswer:(id,yes)=>replies.push({id,yes})},panel:{setFace:()=>{},stream:()=>{},setActions:()=>{}},voice:{play:()=>{}}});
+      overlay.askFromBrain({id:9,chat:9,kind:'choice',text:'Какую программу?',options:[],allowText:true});
+      await overlay.send('Serein');
+      if(replies[0]?.text!=='Serein'||overlay.pendingAsk)throw Error('Overlay text reply did not reach the pending question');
+      overlay.askFromBrain({id:10,chat:9,kind:'uninstall',text:'Serein'});
+      await overlay.send('Serein');
+      if(replies.length!==1||!overlay.pendingAsk)throw Error('Text was confused with uninstall consent');
+      overlay.answerAsk(false);
+      const chat={files:[],busy:true,ask:{id:11,options:['A','B'],allowText:true}};
+      const mf={choose:(id,text)=>replies.push({id,text})};
+      const $=id=>document.getElementById(id);const growInput=()=>{};const renderChat=()=>{};
+      ${sendPrefix}
+      $('c-input').value='программу';await sendChat();
+      if(replies.at(-1)?.id!==11||replies.at(-1)?.text!=='программу'||chat.ask||$('c-input').value)throw Error('Mainframe text reply was treated as stop');
+      return {overlay:'free text accepted',consent:'kept separate',mainframe:'continued pending task'};
+    })()`);
+    console.log(JSON.stringify(clarification));
     await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const image = await win.webContents.capturePage();
     const output = path.join(os.tmpdir(), 'capri-agent-ui.png'); fs.writeFileSync(output, image.toPNG()); console.log(output);

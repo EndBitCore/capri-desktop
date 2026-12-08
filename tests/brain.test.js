@@ -76,17 +76,17 @@ test('the brain server starts like her sibling’s, with her eyes, room for tool
   assert.ok(at('--mmproj').includes('mmproj'));
   assert.equal(at('--port'), '4321');
   assert.equal(at('--host'), '127.0.0.1');
-  assert.equal(at('-c'), '16384');
+  assert.equal(at('-c'), '8192');
   assert.ok(a.includes('--jinja'));
   assert.equal(at('--reasoning'), 'off');
   assert.ok(Number(at('-t')) <= 4, 'leave CPU threads for the desktop');
   // (v88) fast: llama.cpp's own polling (no wake-up delay between her words); the polling is switched off in 'saver'
-  assert.ok(!a.includes('--poll'));
+  assert.ok(a.includes('--poll'));
   // (v83) fast by default: big batches on the card, normal priority, loaded half an hour
-  assert.equal(at('--prio'), '0');
-  assert.equal(at('-ub'), '512');
-  assert.equal(at('-b'), '2048');
-  assert.equal(at('--sleep-idle-seconds'), '1800');
+  assert.equal(at('--prio'), '-1');
+  assert.equal(at('-ub'), '128');
+  assert.equal(at('-b'), '512');
+  assert.equal(at('--sleep-idle-seconds'), '60');
   assert.equal(at('-ngl'), '999', 'explicitly offload all available layers to the GPU');
   const cpu = brain.args(brain.pick(), 1, true);
   assert.ok(cpu.includes('--no-mmproj-offload'), 'the processor when the card fails');
@@ -98,11 +98,35 @@ test('the brain server starts like her sibling’s, with her eyes, room for tool
   const gat = (flag) => g[g.indexOf(flag) + 1];
   assert.equal(gat('--prio'), '-1');
   assert.equal(gat('-ub'), '128');
-  assert.equal(gat('--sleep-idle-seconds'), '300');
+  assert.equal(gat('--sleep-idle-seconds'), '60');
   assert.equal(gat('--poll'), '0');
   assert.equal(brain.speed(), 'saver');
   config.save({ brainSpeed: 'fast' });
   assert.equal(brain.speed(), 'fast');
+});
+
+test('gaming bounds inference work even when fast mode is selected, and restores normal settings afterwards', () => {
+  const config = require('../src/main/config');
+  const previous = { ...config.load() };
+  try {
+    config.save({ brainSpeed: 'fast' });
+    brain.setGameMode(true);
+    const args = brain.args(brain.pick(), 4321, false);
+    const at = flag => args[args.indexOf(flag) + 1];
+    assert.ok(Number(at('-t')) <= 2);
+    assert.ok(Number(at('-tb')) <= 2);
+    assert.equal(at('--prio'), '-1');
+    assert.equal(at('--poll'), '0');
+    assert.equal(at('-b'), '128');
+    assert.equal(at('-ub'), '64');
+    assert.equal(at('--sleep-idle-seconds'), '30');
+    brain.setGameMode(false);
+    const normal = brain.args(brain.pick(), 4321, false);
+    assert.equal(normal[normal.indexOf('-b') + 1], '2048');
+  } finally {
+    brain.setGameMode(false);
+    config.save(previous);
+  }
 });
 
 test('her brain is offered as a provider, with her hands', async () => {
@@ -111,6 +135,18 @@ test('her brain is offered as a provider, with her hands', async () => {
   assert.equal(llm.toolsFor('ollama'), true);
   assert.equal(llm.toolsFor('claude'), false);
   assert.deepEqual(await llm.models('capri', {}), ['gemma-4-E4B-it-Q4_0']);
+});
+
+test('legacy deep-mode config is ignored and saver keeps local context bounded',()=>{
+ const cfg=require('../src/main/config');const previous={...cfg.load()};
+ try{
+  fs.mkdirSync(path.dirname(cfg.file()),{recursive:true});
+  fs.writeFileSync(cfg.file(),JSON.stringify({...previous,deepMode:true,deepProvider:'openai',deepModel:'strong',brainContext:24000,brainSpeed:'saver'}));
+  const loaded=cfg.load(true);
+  for(const key of ['deepMode','deepProvider','deepModel'])assert.equal(Object.hasOwn(loaded,key),false);
+  assert.equal(require('../src/main/settings-contract').acceptsSetting('deepMode',true),false);
+  const args=brain.args(brain.pick(),4321,false);assert.equal(args[args.indexOf('-c')+1],'8192');
+ }finally{cfg.save(previous);}
 });
 
 // A fake OpenAI-style server: the first answer asks for a tool (in streamed pieces), the second talks.
@@ -146,7 +182,7 @@ test('the tool loop: she calls a tool, reads its result, then answers', async ()
       tools: pctools.TOOLS, runTool: async (name, args) => { ran.push([name, args]); return { ok: true, level: 30 }; },
     }, (p) => pieces.push(p), new AbortController().signal);
     assert.deepEqual(ran, [['set_volume', { level: 30 }]]);
-    assert.equal(text, 'Секунду. Громкость 30, choom.');
+    assert.equal(text, 'Громкость 30, choom.');
     assert.equal(seen[0].tools.length, pctools.TOOLS.length);
     const second = seen[1].messages;
     assert.equal(second.at(-2).tool_calls[0].function.name, 'set_volume');

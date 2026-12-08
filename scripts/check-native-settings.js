@@ -9,6 +9,10 @@ const assert = require('node:assert/strict');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-ui-'));
 app.setPath('userData', temp);
 app.disableHardwareAcceleration();
+async function capture(win, name) {
+  if (process.argv.includes('--no-screenshots')) return;
+  await fs.promises.writeFile(path.join(temp, name), (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG());
+}
 const errors = [];
 const state = {
   lang: 'ru', version: '0.9.33', provider: 'capri', platform: 'win32', customUrl: '',
@@ -19,7 +23,7 @@ const state = {
   more: { motion: 'full', chatEffort: 'basic', theme: process.env.CAPRI_UI_THEME || 'nightcity', scale: .6, fps: '60', rest: 'corner',
     replyLen: 'normal', chatMemory: 20, memorySteps: [10,20,40], chatIdle: 60, lang: 'ru',
     langs: [{ id: 'ru', name: 'Русский', english: 'Russian' }], assistants: [], shortcuts: {}, quickBinds: [],
-    role: '', character: '', personality: 'capri', dialogStyle: 'neutral', adultMode: true, allowSwearing: true,
+    role: '', character: '', dialogStyle: 'capri', adultMode: true, allowSwearing: true,
     answerCheck: true, talkCheck: false, screens: 1 },
   hearing: { listen: 'off', micId: '', model: 'gigaam3', using: '', models: { gigaam3: false }, sens: 'normal', pause: .7, gate: 0, boost: 100, clean: true, barge: 'clear' },
   watch: { see: 'asked', hands: true, commentary: 'off', commentEvery: 45, visionModel:'', visionModels:[{name:'Heretic',ready:true},{name:'No-projector',ready:false}] }, voice: { on: false, model: 's2.1-pro', lang: 'auto', smooth: true },
@@ -96,8 +100,15 @@ async function checkCapriControls(win, js, wait) {
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- const win=new BrowserWindow({width:1120,height:880,show:true,webPreferences:{offscreen:true,preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true}});
+ const win=new BrowserWindow({width:1120,height:880,show:false,webPreferences:{offscreen:true,preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true}});
  win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));const js=code=>win.webContents.executeJavaScript(code),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await wait(850);
+ const pageTab=async name=>{
+  for(let attempt=0;attempt<8;attempt++){
+   if(await js(`Boolean(document.querySelector('#tabs button[data-page="${name}"]'))`)){await js(`document.querySelector('#tabs button[data-page="${name}"]').click()`);await wait(100);return;}
+   await js(`document.querySelector('#tabs .next').click()`);await wait(120);
+  }
+  throw Error('Missing page tab: '+name);
+ };
  if (process.argv.includes('--capri-controls')) {
   await checkCapriControls(win, js, wait);
   assert.deepEqual(errors, []);
@@ -110,9 +121,31 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`Boolean(document.querySelector('.chat-thoughts'))`),true);
  await js(`document.querySelector('.chat-thoughts summary').click()`);await wait(250);assert.equal(await js(`document.querySelector('.chat-thoughts').open`),true);assert(await js(`document.querySelector('.chat-thoughts pre').getBoundingClientRect().height>0`));
  assert.match(await js(`document.querySelector('.chat-thoughts').textContent`),/Черновик модели/);
- await fs.promises.writeFile(path.join(temp,'thoughts.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await capture(win,'thoughts.png');
  for(let attempt=0;attempt<5;attempt++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="settings"]'))`)){await js(`document.querySelector('#tabs button[data-page="settings"]').click()`);break;}await js(`document.querySelector('#tabs .next').click()`);await wait(220);}await wait(450);
  assert.equal(await js(`document.querySelector('[data-page="settings"]').hidden`),false);
+ await pageTab(state.more.theme==='capri'?'notes':'role');
+ if(state.more.theme==='capri'){await js(`document.querySelector('#persona-subnav button[data-personatab="role"]').click()`);await wait(80);}
+ assert.equal(await js(`document.querySelector('[data-page="role"]').hidden`),false);
+ assert.equal(await js(`Boolean(document.querySelector('.dialog-style-cards,.dialog-style-card'))`),false);
+ assert.deepEqual(await js(`Array.from(document.querySelector('#dialog-style').options).map(e=>[e.value,e.textContent])`),[['capri','Основная'],['sweet','Милая'],['neutral','Нейтральная'],['strict','Строгая'],['none','Без личности']]);
+ await js(`(() => {const select=document.querySelector('#dialog-style');select.value='strict';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.dialogStyle,'strict');
+ assert.equal(await js(`document.querySelector('#dialog-style').value`),'strict');
+ assert.equal(await js(`document.querySelector('#dialog-style-description').textContent.includes('Сдержанная')`),true);
+ await capture(win,'dialog-styles.png');
+ await js(`(() => {const select=document.querySelector('#dialog-style');select.value='none';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.dialogStyle,'none');
+ assert.equal(await js(`document.querySelector('#role').disabled && document.querySelector('#character').disabled && document.querySelector('#role-save').disabled`),true);
+ assert.equal(await js(`document.querySelector('#personality-hint').textContent.includes('не применяются')`),true);
+ await js(`(() => {const select=document.querySelector('#dialog-style');select.value='strict';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);
+ assert.equal(await js(`document.querySelector('#role').disabled`),false);
+ assert.equal(await js(`document.querySelector('#reply').textContent.includes('Окно памяти')`),false);
+ assert.equal(await js(`document.querySelector('#reply-how .switch').textContent.includes('Краткая озвучка')`),true);
+ await pageTab('settings');
+ assert.equal(await js(`Boolean(document.querySelector('#c-deep-mode'))`),false);
+ assert.equal(await js(`/Большая задача|Large task|deepMode|deepProvider|deepModel/i.test(document.querySelector('#reply-advanced').textContent)`),false);
+ assert.equal(await js(`Boolean(document.querySelector('[data-cat="archive"],#conversation-storage,#archive-storage,[data-key="searchProvider"],[data-key="searxngUrl"],[data-key="searchFallback"]'))`),false);
+ assert.deepEqual(await js(`Array.from(document.querySelector('#reply-advanced select').options,o=>o.value)`),['rare','off']);
+ await js(`(() => {const select=document.querySelector('#reply-advanced select');select.value='off';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.ambientChatter,'off');
  const categories=await js(`Array.from(document.querySelectorAll('#settings-sections button')).map(b=>b.querySelector('b').textContent)`);
  for(const name of categories){await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent===${JSON.stringify(name)}).click()`);await wait(40);assert(await js(`document.documentElement.scrollWidth<=innerWidth`),name);const missing=await js(`Array.from(document.querySelectorAll('.settings-content section:not([hidden]) input[type=range]')).filter(e=>!e.closest('.native-range')).length`);assert.equal(missing,0,name);}
  const pick=async name=>{await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent.includes(${JSON.stringify(name)})).click()`);await wait(80);};
@@ -122,14 +155,14 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelectorAll('.quick-bind').length`),7);
  await js(`window.row=document.querySelector('.quick-bind');window.kind=row.querySelector('select');kind.value='action';kind.dispatchEvent(new Event('change'))`);await wait(80);assert.equal(state.more.quickBinds[0].value,'browser');
  await js(`document.querySelector('.quick-bind button[title="Удалить бинд"]').click()`);await wait(80);assert.equal(state.more.quickBinds.length,6);
- await fs.promises.writeFile(path.join(temp,'bindings.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
- await pick('Капри и облик');await fs.promises.writeFile(path.join(temp,'behaviour.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await capture(win,'bindings.png');
+ await pick('Капри и облик');await capture(win,'behaviour.png');
  const before=await js(`Array.from(document.querySelectorAll('#m-habits .switch')).find(e=>e.textContent.includes('Музыкальный мини-плеер')).querySelector('input').checked`);
  await js(`Array.from(document.querySelectorAll('#m-habits .switch')).find(e=>e.textContent.includes('Музыкальный мини-плеер')).click()`);await wait(80);assert.equal(state.more.browserMiniPlayer,!before);
  await pick('Голос и слух');const disabled=await js(`document.querySelector('.settings-content input[data-key=micBoost]')===null`);
- if(!disabled){await js(`window.range=document.querySelector('.settings-content input[data-key=micBoost]');window.valueBefore=Number(range.value);range.closest('.native-range').querySelector('button:last-child').click()`);await wait(80);assert(await js(`Number(document.querySelector('.settings-content input[data-key=micBoost]').value)>valueBefore`));}
+ if(!disabled){await js(`window.range=document.querySelector('.settings-content input[data-key=micBoost]');window.valueBefore=Number(range.value);(() => {const button=range.closest('.native-range').querySelector('button:last-child');if(button)button.click();else{range.stepUp();range.dispatchEvent(new Event('input',{bubbles:true}));range.dispatchEvent(new Event('change',{bubbles:true}));}})()`);await wait(80);assert(await js(`Number(document.querySelector('.settings-content input[data-key=micBoost]').value)>valueBefore`));}
  await js(`document.querySelector('.voice-cartridges').scrollIntoView({block:'center'})`);await wait(100);
- await fs.promises.writeFile(path.join(temp,'voice-cartridges.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await capture(win,'voice-cartridges.png');
  await js(`document.querySelector('[data-voice-choice=custom]').closest('.voice-cartridge').click()`);await wait(100);
  assert.equal(state.voice.choice,'custom');
  assert.equal(await js(`document.querySelectorAll('#voice-box .voice-sample-box').length`),1);
@@ -138,7 +171,7 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelectorAll('#voice-box input[type=password]').length`),1);
  assert.equal(await js(`document.querySelector('#voice-box input[data-key=voiceBackend]')===null`),true);
  await js(`document.querySelector('.voice-cartridges').scrollIntoView({block:'center'})`);await wait(100);
- await fs.promises.writeFile(path.join(temp,'voice-auto.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await capture(win,'voice-auto.png');
  assert.equal(await js(`document.getElementById('audio-devices').previousElementSibling.id`),'ears-models');
  await js(`navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audiooutput',deviceId:'test-output',label:'Test speakers'}];document.querySelector('#audio-devices .audio-device-refresh').click()`);await wait(100);
  await js(`(() => {const out=document.getElementById('settings-output');out.value='test-output';out.dispatchEvent(new Event('change'));})()`);await wait(100);
@@ -154,9 +187,9 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelector('.wake-word-tag span').textContent`),'астра');
  await js(`document.querySelector('.wake-word-editor').scrollIntoView({block:'center'})`);await wait(100);
  assert.equal(await js(`getComputedStyle(document.querySelector('.wake-word-editor input')).backgroundColor`),'rgba(0, 0, 0, 0)');
- await fs.promises.writeFile(path.join(temp,'wake-words.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+ await capture(win,'wake-words.png');
  await js(`document.querySelector('.wake-word-tag button').click()`);await wait(150);
  assert.deepEqual(state.hearing.wakeWords,[]);
- await fs.promises.writeFile(path.join(temp,'hearing.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());win.setSize(720,850);await wait(150);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));await fs.promises.writeFile(path.join(temp,'narrow.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
- assert.deepEqual(errors,[]);win.destroy();console.log('Native settings passed: all categories, shared ranges, switches, saved values and narrow layout. Screenshots: '+temp);app.quit();
+ await capture(win,'hearing.png');win.setSize(720,850);await wait(150);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));await capture(win,'narrow.png');
+ assert.deepEqual(errors,[]);win.destroy();console.log('Native settings passed: all categories, shared ranges, switches, saved values and narrow layout. '+(process.argv.includes('--no-screenshots')?'Screenshots skipped.':'Screenshots: '+temp));app.quit();
 }).catch(error=>{console.error(error);app.exit(1)});

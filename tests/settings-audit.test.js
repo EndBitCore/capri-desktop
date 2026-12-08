@@ -9,6 +9,9 @@ const Module = require('node:module');
 const { settingRules, acceptsSetting } = require('../src/main/settings-contract');
 const { autoConfirm } = require('../src/main/confirmation-policy');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-settings-audit-'));
+process.env.LOCALAPPDATA = path.join(temp, 'Local');
+process.env.APPDATA = path.join(temp, 'Roaming');
+process.env.CAPRI_PORTABLE = path.join(temp, 'CapriData');
 const load = Module._load;
 Module._load = function (request, ...args) {
   return request === 'electron' ? { app: { getPath: () => temp } } : load.call(this, request, ...args);
@@ -19,6 +22,59 @@ test.after(() => fs.rmSync(temp, { recursive: true, force: true }));
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const main = read('src/main/main.js');
 const renderer = read('src/renderer/js/mainframe.js');
+
+test('old search settings are discarded and the quiet migration runs only once', () => {
+  const previous = { ...config.load() };
+  try {
+    config.save({ gameQuietV1: false, searchProvider: 'searxng', searchFallback: 'none', searxngUrl: 'http://localhost:8080', ambientChatter: 'normal', commentary: 'always', brainSpeed: 'fast' });
+    const migrated = config.load(true);
+    for (const key of ['searchProvider', 'searchFallback', 'searxngUrl']) assert.equal(key in migrated, false);
+    assert.equal(migrated.ambientChatter, 'off');
+    assert.equal(migrated.commentary, 'off');
+    assert.equal(migrated.brainSpeed, 'saver');
+    config.save({ ambientChatter: 'rare' });
+    assert.equal(config.load(true).ambientChatter, 'rare');
+    assert.equal(acceptsSetting('ambientChatter', 'normal'), false);
+    assert.equal(acceptsSetting('searchProvider', 'searxng'), false);
+  } finally {
+    config.save(previous);
+  }
+});
+
+test('dialogue styles migrate old saves and personality is retired', () => {
+  const previous = { ...config.load() };
+  const oldStyles = {
+    neutral: 'neutral', capri: 'capri', sweet: 'sweet', strict: 'strict', none: 'none',
+    calm: 'neutral', business: 'strict', caring: 'sweet', romantic: 'sweet', yandere: 'sweet',
+    witty: 'capri', lively: 'capri', tsundere: 'capri', hypocrisy: 'capri',
+  };
+  try {
+    for (const [oldStyle, expected] of Object.entries(oldStyles)) {
+      fs.writeFileSync(config.file(), JSON.stringify({ dialogStyle: oldStyle, personality: 'caring' }));
+      const migrated = config.load(true);
+      assert.equal(migrated.dialogStyle, expected, oldStyle);
+      assert.equal(Object.hasOwn(migrated, 'personality'), false);
+    }
+    for (const [personality, expected] of Object.entries({ capri: 'capri', calm: 'neutral', caring: 'sweet', witty: 'capri', custom: 'capri' })) {
+      fs.writeFileSync(config.file(), JSON.stringify({ personality }));
+      assert.equal(config.load(true).dialogStyle, expected, personality);
+    }
+    fs.writeFileSync(config.file(), JSON.stringify({ personality: 'caring', dialogStyle: 'neutral' }));
+    assert.equal(config.load(true).dialogStyle, 'neutral', 'an explicit saved style beats the old personality property');
+    fs.writeFileSync(config.file(), JSON.stringify({}));
+    assert.equal(config.load(true).dialogStyle, 'capri', 'a new config defaults to Capri style');
+    config.save({ dialogStyle: 'business', personality: 'caring' });
+    assert.equal(config.load().dialogStyle, 'strict');
+    assert.equal(Object.hasOwn(config.load(), 'personality'), false);
+    assert.deepEqual(settingRules().dialogStyle, ['capri', 'sweet', 'neutral', 'strict', 'none']);
+    for (const style of settingRules().dialogStyle) assert.equal(acceptsSetting('dialogStyle', style), true);
+    for (const style of ['romantic', 'business', 'lively', 'calm', 'witty', 'caring', 'tsundere', 'yandere', 'hypocrisy']) assert.equal(acceptsSetting('dialogStyle', style), false, style);
+    assert.equal(acceptsSetting('personality', 'capri'), false);
+  } finally {
+    config.save(previous);
+  }
+});
+
 function declaration(source, name) {
   const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
   assert.ok(start >= 0, name);

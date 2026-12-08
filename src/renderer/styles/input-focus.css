@@ -1,0 +1,14 @@
+/* Important rules in this layer override focus rings from every theme. */
+@layer text-input-focus {
+  :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]),
+    textarea,
+    select,
+    [contenteditable="true"]
+  ):focus,
+  :is(.composer, .panel__chat, .chat-search, .top-search, .ai-prompt-input-wrap):focus-within {
+    outline: none !important;
+    box-shadow: none !important;
+    transition-property: background-color, color, border-color, caret-color, opacity, transform !important;
+  }
+}

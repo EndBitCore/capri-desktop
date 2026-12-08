@@ -18,6 +18,28 @@ const llm = require('../src/main/llm');
 
 const names = ['open_app', 'remind'];
 
+test('delete request survives a clarification and unknown spelling prompts the user instead of a shell retry',async()=>{
+ const {TaskHarness,TaskLedger}=require('../src/main/task-harness');const {taskIntent}=require('../src/main/task-intent');
+ const messages=[{role:'system',content:'Fixture'},{role:'user',content:'удали seiren'},{role:'assistant',content:'Что вы имеете в виду: игру, файл или программу?'},{role:'user',content:'программу'}];
+ const intent=taskIntent('программу',messages),bodies=[],executed=[];let round=0,consents=0;
+ const calls=[['uninstall_app',{name:'seiren'}],['ask_user',{question:'В системе найдена Serein. Вы имели в виду её?',options:['Serein','Другое приложение']}],['list_installed_apps',{query:'Serein'}],['uninstall_app',{id:'cz.viceverse.serein_fixture'}],['finish_task',{success:true,summary:'Удаление проверено',verifiedBy:[3]}]];
+ const server=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{bodies.push(JSON.parse(body));const [name,args]=calls[round++];res.setHeader('content-type','text/event-stream');res.end(`data: ${JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'uninstall-'+round,type:'function',function:{name,arguments:JSON.stringify(args)}}]}}]})}\n\ndata: [DONE]\n\n`);});});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));llm.PROVIDERS.uninstallfixture={url:`http://127.0.0.1:${server.address().port}/v1`};
+ const ctl=new AbortController();const harness=new TaskHarness({goal:intent.request,intent,model:'fixture',provider:'uninstallfixture',signal:ctl.signal,abort:()=>ctl.abort(),extensions:{tools:x=>x,list:()=>({skills:[],plugins:[]})},ledger:new TaskLedger(null),choose:async()=> 'Serein',runTool:async(name,args)=>{
+   executed.push({name,args});
+   if(name==='list_installed_apps')return {ok:true,apps:[{id:'cz.viceverse.serein_fixture',name:'Serein'}]};
+   if(name==='uninstall_app'&&args.name==='seiren')return {ok:false,needsClarification:true,error:'No exact match; clarify spelling.'};
+   assert.equal(name,'uninstall_app');assert.equal(args.id,'cz.viceverse.serein_fixture');consents++;return {ok:true,removed:true,name:'Serein'};
+ }});
+ const tools=harness.configure(['list_installed_apps','uninstall_app','run_command'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{}}}})));
+ try{
+  const text=await llm.chat('uninstallfixture',{}, {model:'fixture',messages:[{role:'system',content:harness.prompt()},...messages.slice(1)],tools,singleTask:true,requireFinish:true,maxSteps:8,runTool:(n,a)=>harness.run(n,a),finish:r=>harness.finish(r),onRound:()=>harness.round()},()=>{},ctl.signal);
+  assert.equal(harness.complete(text),'Удаление проверено');assert.equal(harness.task.status,'completed');assert.equal(consents,1);assert.equal(bodies.length,5);
+  assert.ok(bodies[1].messages.every(m=>!String(m.content||'').includes('SYSTEM: that did not work or found nothing')));
+  assert.ok(!executed.some(call=>call.name==='run_command'));assert.equal(harness.task.clarifications[0].answer,'Serein');
+ }finally{server.close();delete llm.PROVIDERS.uninstallfixture;}
+});
+
 test('a desktop-app request cannot stream a fictional completion before creating and checking a real file',async()=>{
  const {TaskHarness,TaskLedger}=require('../src/main/task-harness');const fixture=path.join(process.env.LOCALAPPDATA,'snake.html');
  const html='<canvas id="game"></canvas><script>document.getElementById("game").getContext("2d").fillRect(0,0,10,10);</script>';

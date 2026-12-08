@@ -2,8 +2,7 @@
 export function dragSurface(node, { axis = 'x', scroll = node } = {}) {
   let gesture = null, suppressClick = false;
   node.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.target.closest('input,textarea,select,a,[contenteditable=true],.native-range,.cp-sel,.switch')) return;
-    if (scroll !== node && event.target.closest('button')) return;
+    if (event.button !== 0 || event.target.closest('input,textarea,select,a,button,[contenteditable=true],.native-range,.cp-sel,.switch')) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left: scroll.scrollLeft, top: scroll.scrollTop, moved: false };
   });
   node.addEventListener('pointermove', event => {
@@ -84,7 +83,7 @@ export function installWorkspaceGestures(stepPage) {
     }, { passive: false });
   }
   // Resolve arrows again after each save: their rows are rebuilt from the saved state.
-  const arrows = '.cp-arr,.tabs .key';
+  const arrows = '.cp-arr';
   const frame = document.querySelector('.frame');
   let delay = 0, repeat = 0, pointer = null;
   const stop = () => {

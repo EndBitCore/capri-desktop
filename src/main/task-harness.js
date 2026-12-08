@@ -3,11 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { GROUPS } = require('./extensions');
-const { FINISH_TOOL, READ, LABELS } = require('./local-agent');
+const { FINISH_TOOL, isObservation, LABELS } = require('./local-agent');
 const {taskIntent,artifactPrompt}=require('./task-intent');
+const { ASK_USER, questionRequest, questionAnswer, EXECUTION_RULES } = require('./clarification');
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const str = { type: 'string' };
 const META = [
+  ASK_USER,
   fn('delegate_task','Give a bounded subtask to a specialist using the SAME selected model. Specialists run on demand, sequentially, share approvals and the task budget. Use only when expertise/context separation helps; direct tools are faster for simple actions.',{group:{type:'string',enum:Object.keys(GROUPS)},task:str},['group','task']),
   fn('plan_task','For work with multiple dependent steps, maintain a short checklist. Update it after each completed stage; do not plan trivial requests.', { steps: { type:'array', maxItems:8, items:{type:'object',properties:{text:str,status:{type:'string',enum:['pending','running','done','blocked']}},required:['text','status']} } },['steps']),
   fn('ask_choice','Ask one necessary question with 2–4 concrete choices shown as interactive buttons. Wait for the answer before dependent actions.',{question:str,options:{type:'array',items:str,minItems:2,maxItems:4}},['question','options']),
@@ -40,12 +42,15 @@ class TaskHarness {
   configure(all) {
     this.all=this.extensions.tools(all);
     if (this.intent.extension && !/(?:и|затем|потом|and|then)\s+(?:открой|запусти|удали|open|run|delete)/iu.test(this.goal)) {
-      const names = /скилл|навык|skill/iu.test(this.goal) ? ['create_skill','finish_task','ask_choice'] : ['create_plugin','finish_task','ask_choice'];
+      const names = /скилл|навык|skill/iu.test(this.goal) ? ['create_skill','finish_task','ask_choice','ask_user'] : ['create_plugin','finish_task','ask_choice','ask_user'];
       this.tools = META.filter(tool => names.includes(tool.function.name));
       this.ensureTask(); this.publish();
       return this.tools;
     }
     const picked=new Set([...CORE]);
+    if(/удали|удалить|программ|uninstall|remove|delete|program|software/iu.test(this.goal)){
+      this.loaded.add('system'); GROUPS.system.tools.forEach(name=>picked.add(name));
+    }
     if(this.intent.navigationOnly){this.loaded.add('web');GROUPS.web.tools.forEach(name=>picked.add(name));}
     if(this.intent.artifact||this.intent.directory){this.loaded.add('files');GROUPS.files.tools.forEach(name=>picked.add(name));}
     if(this.intent.actionRequired){this.ensureTask();this.publish();}
@@ -110,16 +115,27 @@ class TaskHarness {
       } catch(error) { return {ok:false,error:error.message}; }
     }
     if(name==='plan_task') { if(!Array.isArray(args.steps)||!args.steps.length||args.steps.length>8||args.steps.some(s=>!s.text||!['pending','running','done','blocked'].includes(s.status))) return {ok:false,error:'От 1 до 8 шагов с text и status.'};const t=this.ensureTask();t.plan=args.steps.map(s=>({text:String(s.text).slice(0,250),status:s.status}));this.publish();return {ok:true,plan:t.plan}; }
-    if(name==='ask_choice') {
-      if(!String(args.question||'').trim()||!Array.isArray(args.options)||args.options.length<2||args.options.length>4||args.options.some(o=>typeof o!=='string'||!o.trim()||o.length>150))return {ok:false,error:'Нужен вопрос и 2–4 коротких варианта.'};
-      this.waiting(true);try {const choice=await this.choose({kind:'choice',text:String(args.question).slice(0,600),options:args.options},this.signal); if(!args.options.includes(choice)) {this.denied=true;return {ok:false,declined:true,error:'Пользователь отменил выбор.'};}return {ok:true,choice};}finally{this.waiting(false);}
+    if(name==='ask_choice'||name==='ask_user') {
+      let request;
+      try { request=questionRequest(args,name==='ask_choice'); } catch(error) { return {ok:false,error:error.message}; }
+      if(this.denied)return {ok:false,declined:true,error:'Пользователь отменил задачу.'};
+      const task=this.ensureTask();
+      if((task.clarifications?.length||0)>=4)return {ok:false,error:'Лимит уточнений исчерпан. Объясните конкретное препятствие.'};
+      this.waiting(true);
+      try {
+        const answer=questionAnswer(request,await this.choose(request,this.signal));
+        this.signal.throwIfAborted();
+        if(!answer){this.denied=true;return {ok:false,declined:true,error:'Пользователь отменил уточнение.'};}
+        task.clarifications=[...(task.clarifications||[]),{question:request.text,answer}];
+        return {ok:true,choice:answer,answer,instruction:'This is the actual user reply. Resolve the missing detail and continue the original task. Do not ask them to repeat the action. Action-specific confirmations still apply.'};
+      }finally{if(!this.signal.aborted)this.waiting(false);}
     }
     if(name==='finish_task') return this.finishTask(args);
     if(!this.tools.some(t=>t.function.name===name)) return {ok:false,error:'Инструмент не загружен. Вызовите enable_tools для нужного специалиста.'};
-    if(this.denied && !READ.has(name) && !['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name)) return {ok:false,declined:true,error:'После отказа пользователя изменения запрещены в этой задаче. Объясните итог; не обходите отказ.'};
+    if(this.denied && !isObservation(name,args) && !['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name)) return {ok:false,declined:true,error:'После отказа пользователя изменения запрещены в этой задаче. Объясните итог; не обходите отказ.'};
     if(['web_search','open_website'].includes(name)){const signature=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/\/$/,'');const previous=this.results.find(r=>r.name===name&&r.result?.ok===true&&signature(r.args.query||r.args.url)===signature(args.query||args.url));if(previous)return {...previous.result,agentStep:previous.step,reused:true};}
     const task=this.ensureTask();task.calls=this.calls;
-    const observation=READ.has(name)||['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name);
+    const observation=isObservation(name,args)||['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name);
     const key=name+JSON.stringify(args)+(observation?'@'+this.lastChange:''); const n=(this.seen.get(key)||0)+1;this.seen.set(key,n);
     if(n>2||task.steps.length>=24) {this.limitReason='Остановлено повторение действий или достигнут лимит 24 инструментов.';this.abort();throw Error(this.limitReason);}
     const step={id:task.steps.length+1,tool:name,label:this.label(name),target:String(args.path||args.file||args.name||args.query||args.area||'').slice(0,200),status:'running',observation,at:Date.now()};task.steps.push(step);task.phase=step.label;this.onAction(name,step.label);this.publish();
@@ -265,6 +281,6 @@ class TaskHarness {
     this.publish();
     return final||reply||t.message;
   }
-  prompt() { const list=this.extensions.list();const hearing=/не слыш|микрофон|распознав|voice|hearing/i.test(this.goal)&&list.skills.some(s=>s.id==='hearing-setup'&&s.enabled)?'\nApplicable built-in hearing guidance: '+this.extensions.skill('hearing-setup').text:'';return `${INSTRUCTIONS}\n${artifactPrompt(this.intent)}${hearing}\nEnabled skills (load_skill by id when useful): ${list.skills.filter(s=>s.enabled).map(s=>`${s.id}: ${s.description}`).join('; ')}\nEnabled specialists: ${list.plugins.filter(p=>p.enabled).map(p=>p.id+': '+p.name).join('; ')}`; }
+  prompt() { const list=this.extensions.list();const hearing=/не слыш|микрофон|распознав|voice|hearing/i.test(this.goal)&&list.skills.some(s=>s.id==='hearing-setup'&&s.enabled)?'\nApplicable built-in hearing guidance: '+this.extensions.skill('hearing-setup').text:'';const catalog=Object.entries(GROUPS).map(([id,group])=>`${id}: ${group.tools.filter(name=>this.all.some(t=>t.function.name===name)).join(', ')}`).join('\n');return `${INSTRUCTIONS}\n${EXECUTION_RULES}\nTool catalog (load group schemas with enable_tools):\n${catalog}\n${artifactPrompt(this.intent)}${hearing}\nEnabled skills (load_skill by id when useful): ${list.skills.filter(s=>s.enabled).map(s=>`${s.id}: ${s.description}`).join('; ')}\nEnabled specialists: ${list.plugins.filter(p=>p.enabled).map(p=>p.id+': '+p.name).join('; ')}`; }
 }
 module.exports={TaskHarness,TaskLedger,META,INSTRUCTIONS};

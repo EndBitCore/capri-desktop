@@ -8,7 +8,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const Module = require('node:module');
 
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-idx-'));
+let data = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-idx-'));
 const load = Module._load;
 Module._load = function (req, ...rest) {
   if (req === 'electron') return { app: { getPath: () => data } };
@@ -39,6 +39,28 @@ function zip(entries) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(entries).length, 8); end.writeUInt16LE(Object.keys(entries).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(at, 16);
   return Buffer.concat([...locals, cd, end]);
 }
+
+test('start shares one lazy index build across repeated searches', async () => {
+  const previousData = data;
+  data = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-idx-lazy-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-home-lazy-'));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-other-lazy-'));
+  fs.writeFileSync(path.join(home, 'first-query.txt'), 'searchable text');
+  fs.writeFileSync(path.join(other, 'second-query.txt'), 'other text');
+  const was = os.homedir;
+  os.homedir = () => home;
+  try {
+    const first = idx.start({ roots: [home] });
+    const repeated = idx.start({ roots: [other] });
+    assert.strictEqual(repeated, first, 'repeated starts reuse the same promise and do not reload or rebuild');
+    await first;
+    assert.equal(idx.search('first-query')[0]?.name, 'first-query.txt');
+    assert.equal(idx.search('second-query').length, 0, 'later folder settings do not start a second scan');
+  } finally {
+    os.homedir = was;
+    data = previousData;
+  }
+});
 
 test('files are found by name and by the text inside', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-home-'));

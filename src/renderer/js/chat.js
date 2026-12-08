@@ -137,7 +137,8 @@ const MUSIC_WORD = /musi|chanson|song|track|titre|morceau|spotify|canci|faixa|п
 // "put X on Spotify", "mets X sur Spotify", "pon X en Spotify", "coloca X no Spotify", "включи X в Spotify"
 const SPOTIFY_ASK = /(?:play|put on|put|mets|joue|lance|écoute|pon|toca|reproduce|coloca|toque|включи|поставь)\s+(?:moi\s+|me\s+)?(.+?)\s+(?:on|sur|en|no|na|в)\s+spotify/i;
 // a message that starts by opening something: what follows is a name, whatever words are in it
-const OPENING = /^(?:капри[,\s]+)?(?:(?:пожалуйста|please|можешь|давай)[,\s]+)?(?:открой|открыть|откроешь|запусти|запустить|запустишь|зайди в|включи программу|включи приложение|ouvre|lance|abre|open|launch|start|run)\s+\S/iu;
+const OPENING = /^(?:(?:капри|capri|пожалуйста|please|можешь|можете|давай|can you|could you)[,\s]+)*(?:открой|открыть|откроешь|запусти|запустить|запустишь|зайди в|включи программу|включи приложение|ouvre|lance|abre|open|launch|start|run)\s+(\S.*)$/iu;
+const PLAY_PREAMBLE = /^(?:давай\s+(?:поиграем|сыграем)|let['’]s\s+play)(?:[,.!?]+\s*|\s+)/iu;
 // "next"/"previous" skip the track only when it's about music or video, or is all you said ("скипни", "дальше"):
 // "давай проверим следующее обновление" is not a skip (it was)
 const VIDEO_WORD = /видео|видос|ролик|клип|ютуб|youtube|спотиф|spotify|плейлист|альбом|video|playlist/i;
@@ -819,20 +820,25 @@ export class Chat {
     if (fix) return this.sendTextFix(fix, id, text);
     if (!analysisOnly && !browserCommand && this.brain.custom?.pcControl !== false) {
       const parsed = this.plainSteps(text);
-      const steps = this.hands && !this.agent ? parsed : parsed?.every(step => SURE_KINDS.has(step.kind) || step.kind === 'open' && text.trim().split(/\s+/).length <= 4) ? parsed : null;
+      const steps = this.hands && !this.agent ? parsed : parsed?.every(step => SURE_KINDS.has(step.kind) || step.kind === 'open') ? parsed : null;
       if (steps) {
         this.host.thought?.('you', text);
       }
       if (steps?.length === 1) {
-        const done = await this.doNow(steps[0]).catch(() => null);
+        const [step] = steps;
+        const done = await this.doNow(step).catch(error => ({ ok: false, line: `${this.t.failed} ${error.message}`, face: 'aside' }));
         if (this.turn !== id) return;
-        return this.quickDone(text, steps[0], done || { ok: false, line: this.brain.lang === 'ru' ? 'Не удалось выполнить команду. Уточни название или действие.' : 'The command failed. Please clarify the target or action.', face: 'aside' });
+        const target = step.kind === 'open' ? OPENING.exec(step.text)?.[1]?.replace(/[.!?\s]+$/, '') : null;
+        const failure = target ? fmt(this.t.notInstalled, { app: target })
+          : this.brain.lang === 'ru' ? 'Не удалось выполнить команду. Уточни название или действие.' : 'The command failed. Please clarify the target or action.';
+        return this.quickDone(text, step, done || { ok: false, line: failure, face: 'aside' });
       } else if (steps) {
         // one after the other, each said as it's done. (v49) A step she can't do by herself ("запусти rerraria" with a
         // typo, a program in no menu) is no longer "этот шаг не вышел" and the end of it: what's done is noted, and her
         // brain, with her hands, takes over from that step on — the rest of your request isn't dropped
         const lines = [];
         let quietSteps = true;
+        let speakSteps = false;
         let failedAt = -1;
         for (const [k, step] of steps.entries()) {
           if (this.turn !== id) return;
@@ -840,11 +846,12 @@ export class Chat {
           this.host.thought?.(done?.line ? 'result' : 'note', `${stepName(step)}: ${done?.line || 'сама не вышло — дальше мозгом'}`);
           if (!done?.line) { failedAt = k; break; }
           quietSteps &&= done.ok === true && step.kind !== 'read' && !(step.kind === 'pc' && step.what === 'info') && !done.offer && !done.confirm && !done.files;
+          speakSteps ||= Boolean(done.speak);
           lines.push(done.line);
           if (k < steps.length - 1) await new Promise((r) => setTimeout(r, step.kind === 'open' ? 1500 : 300)); // the program comes up first
         }
         if (failedAt < 0) {
-          if (this.turn === id) return this.quickDone(text, { kind: 'steps' }, { ok: quietSteps, speak: steps.some(step => step.kind === 'read' || step.kind === 'pc' && step.what === 'info'), line: lines.join('\n'), face: 'smug' });
+          if (this.turn === id) return this.quickDone(text, { kind: 'steps' }, { ok: quietSteps, speak: speakSteps || steps.some(step => step.kind === 'read' || step.kind === 'pc' && step.what === 'info'), line: lines.join('\n'), face: 'smug' });
           return;
         }
         this.stepsDone = lines.length ? `Already done for this message, by your system: ${steps.slice(0, failedAt).map(stepName).join('; ')} (${lines.join(' ')}). Do ONLY the rest of what the user asked, with your tools, starting from "${stepName(steps[failedAt])}" — e.g. open_app / find_files / click_on.` : '';
@@ -961,7 +968,7 @@ export class Chat {
     // isn't said twice, and she carries on from where the final answer picks it up
     const question = /[?？][»”"\s]*$/u.test(answer);
     const spoken = this.briefVoice && !question ? spokenReply(res.text, answer) : answer;
-    if (this.briefVoice) this.vc?.settle?.(spokenReply(this.answer, ''), spoken);
+    if (this.briefVoice) this.vc?.settle?.(spokenReply('', clean(this.answer, this.brain.lang, this.keepFullReply)), spoken);
     else if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
     this.vc?.said(spoken, true, { ...forVoice(spoken, res.text), feel: this.feel, language: res.translationLang, question });
     this.panel.setFace(mood(answer, this.feel));
@@ -1076,9 +1083,10 @@ export class Chat {
     if (words > 12) return null;
     const a = this.asked(text);
     if (!a || !QUICK_KINDS.has(a.kind)) return null;
+    if (a.kind === 'open' && !OPENING.test(text) && !GAME_ASK.test(text)) return null;
     if (this.hands && ['install', 'uninstall'].includes(a.kind)) return null; // install/remove always use the agent confirmation
     // Explicit controls and music requests run directly; searches and broader tasks use the model.
-    if (this.hands && !SURE_KINDS.has(a.kind) && !(a.kind === 'open' && words <= 3)) return null;
+    if (this.hands && !SURE_KINDS.has(a.kind) && a.kind !== 'open') return null;
     if (a.kind === 'web' && this.hands) return null; // with her tools she looks it up and reads it herself
     if (a.kind === 'remind' && !a.at) return null;
     if (a.kind === 'uninstall' && !this.brain.custom?.fullAccess) return null; // without full access her brain asks you first
@@ -1095,7 +1103,9 @@ export class Chat {
   }
 
   plainStepsOf(text) {
-    const said = text.trim().replace(/^(?:капри|capri)[\s,]+/i, '').replace(/[,\s]+(?:пожалуйста|please)[\s.!]*$/iu, '').trim();
+    let said = text.trim().replace(/^(?:капри|capri)[\s,]+/i, '').replace(/[,\s]+(?:пожалуйста|please)[\s.!]*$/iu, '').trim();
+    const afterPreamble = said.replace(PLAY_PREAMBLE, '');
+    if (OPENING.test(afterPreamble)) said = afterPreamble;
     if (!MORE_STEPS.test(said) && !/[,;]/.test(said)) {
       const one = this.plainCommand(said);
       return one && [one];
@@ -1140,7 +1150,7 @@ export class Chat {
   // Done without her brain: her line about it is her answer (buttons too, for a power or a file).
   quickDone(text, asked, done) {
     this.turn = 0;
-    const silent = done.ok === true && asked.kind !== 'read' && !(asked.kind === 'pc' && asked.what === 'info') && !done.offer && !done.confirm && !done.files;
+    const silent = done.ok === true && !done.speak && asked.kind !== 'open' && asked.kind !== 'read' && !(asked.kind === 'pc' && asked.what === 'info') && !done.offer && !done.confirm && !done.files;
     if (silent) {
       const request = this.history.findLast(message => message.role === 'user' && message.content === text);
       if (request) {
@@ -1161,7 +1171,7 @@ export class Chat {
     this.lastAt = Date.now();
     this.panel.stream(line, { done: true });
     const feeling = replyFeeling('', this.replyMood);
-    if (asked.kind === 'read' || asked.kind === 'pc' && asked.what === 'info' || done.question || done.confirm || done.offer || done.speak) this.vc?.said(line, true, { feel: feeling });
+    if (asked.kind === 'open' || asked.kind === 'read' || asked.kind === 'pc' && asked.what === 'info' || done.question || done.confirm || done.offer || done.speak) this.vc?.said(line, true, { feel: feeling });
     this.panel.setFace(faceOf(feeling) || done.face || 'smug');
     this.panel.setChatBusy(false);
     // the buttons it may come with (a power, a reminder, files, a program to run): as after any answer
@@ -1643,7 +1653,15 @@ export class Chat {
     this.zap();
     const res = await this.host.launch(item);
     const name = this.nameOf(item);
-    return { ok: Boolean(res.ok), line: res.ok ? fmt(this.t.opened, { app: name }) : `${this.t.failed} ${res.error}`, face: res.ok ? 'laugh' : 'aside' };
+    const ru = this.brain.lang === 'ru';
+    const launcher = item.kind === 'epic' ? 'Epic Games' : item.kind === 'steam' ? 'Steam' : '';
+    const line = !res.ok ? `${this.t.failed} ${res.error}`
+      : res.status === 'alreadyRunning' ? (ru ? `${name} уже запущена.` : `${name} is already running.`)
+      : res.status === 'running' ? (ru ? `${name} запущена, процесс проверен.` : `${name} is running; the process was checked.`)
+      : ['known','folder'].includes(item.kind) || ['path','file'].includes(item.kind) && !/\.(?:exe|lnk)$/i.test(item.id || '')
+        ? fmt(this.t.opened, { app: name })
+        : (ru ? `Передала команду запуска ${name}${launcher ? ` в ${launcher}` : ''}. Запуск ещё не подтверждён.` : `Sent the launch request for ${name}${launcher ? ` to ${launcher}` : ''}. Startup has not been confirmed yet.`);
+    return { ok: Boolean(res.ok), line, speak: true, face: res.ok ? 'laugh' : 'aside' };
   }
 
   // how she calls it: a folder like Downloads in her words, anything else by its name
@@ -1760,8 +1778,8 @@ export class Chat {
     }
     this.panel.setActions([]);
     this.zap();
-    const res = await this.host.launch(item);
-    this.addLine(answer, res.ok ? fmt(t.opened, { app: this.nameOf(item) }) : `${t.failed} ${res.error}`, res.ok ? 'laugh' : 'aside');
+    const done = await this.openNow({ ...item, risky: false });
+    this.addLine(answer, done.line, done.face);
   }
 
   async playOn(song, answer) {
@@ -2002,7 +2020,7 @@ export class Chat {
     // (v60) her voice on: said sentence by sentence as they come in, not after the whole answer (much sooner)
     if (this.vc?.voiceOn && !(layoutGuess && layoutGuess.to === this.brain.lang)) {
       if (!this.briefVoice) this.vc.said(shown, false, { raw: this.answer, feel: feeling });
-      else if (voiceTag(this.answer)) this.vc.said(spokenReply(this.answer, shown), false, { feel: feeling });
+      else if (shown) this.vc.said(spokenReply('', shown), false, { feel: feeling });
     }
     else this.voice.play('blip'); // her blips as the words come in
   }

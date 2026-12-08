@@ -9,6 +9,14 @@ const assert = require('node:assert/strict');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-ui-'));
 app.setPath('userData', temp);
 app.disableHardwareAcceleration();
+const workflowRegistry = new (require('../src/main/extensions').Extensions)(path.join(temp, 'extensions'));
+const workflowPlugins = workflowRegistry.list().plugins.filter(plugin => plugin.workflow);
+ipcMain.handle('extensions:toggle', (_event, {kind,id,enabled}) => {
+  const result = workflowRegistry.toggle(kind,id,enabled);
+  const entry = workflowPlugins.find(plugin => plugin.id === id);
+  if (entry) entry.enabled = enabled;
+  return result;
+});
 async function capture(win, name) {
   if (process.argv.includes('--no-screenshots')) return;
   await fs.promises.writeFile(path.join(temp, name), (await win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG());
@@ -20,7 +28,7 @@ const state = {
   local: [], brain: 'off', missing: [], downloading: null,
   capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false, jealous: false },
   device: { pick: 'auto', now: '', own: true, speed: 'fast' }, dl: { items: [] }, reminders: [], notes: [],
-  more: { motion: 'full', chatEffort: 'basic', theme: process.env.CAPRI_UI_THEME || 'nightcity', scale: .6, fps: '60', rest: 'corner',
+  more: { motion: process.argv.includes('--workflows') ? 'reduced' : 'full', chatEffort: 'basic', theme: process.env.CAPRI_UI_THEME || 'nightcity', scale: .6, fps: '60', rest: 'corner',
     replyLen: 'normal', chatMemory: 20, memorySteps: [10,20,40], chatIdle: 60, lang: 'ru',
     langs: [{ id: 'ru', name: 'Русский', english: 'Russian' }], assistants: [], shortcuts: {}, quickBinds: [],
     role: '', character: '', dialogStyle: 'capri', adultMode: true, allowSwearing: true,
@@ -49,7 +57,7 @@ for (const [channel, value] of Object.entries({
   'local-agent:state': { running: false, tasks: [] }, 'mf:chatHistory': history,
   'mf:threads': { active: 'preview', threads: [{ id: 'preview', title: 'Проверка Capri', count: 2, updated: Date.now() }] },
   'mf:thoughts': [{kind:'you',text:history[0].content,t:1},{kind:'tool',text:'search_internet: проверочный запрос',t:2},{kind:'result',text:'Получен ответ инструмента',t:3},{kind:'think',text:'Проверочный черновик модели',t:4}], 'mf:thinking': null, 'mf:heardLog': [], 'extensions:list': { skills: [{ id: 'sample', name: 'Проверка скилла', description: 'Инструкция для задачи', builtin: true, enabled: true }], plugins: [{ id: 'system', name: 'Система', description: 'Встроенные инструменты', builtin: true, enabled: true },{id:'capri-checkers-plugin',name:'Шашки с Capri',enabled:true,builtin:false,view:true,tools:[],viewSize:{width:600,height:620}}] },
-})) ipcMain.handle(channel, () => value);
+})) ipcMain.handle(channel, () => channel === 'extensions:list' ? {...value,plugins:[...value.plugins,...workflowPlugins]} : value);
 ipcMain.handle('code:generate', (_event, request) => ({code:'console.log("hello");',model:request.model}));
 ipcMain.on('mf:ready', event => event.sender.send('mf:visible'));
 
@@ -101,7 +109,7 @@ ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  const win=new BrowserWindow({width:1120,height:880,show:false,webPreferences:{offscreen:true,preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true}});
- win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));const js=code=>win.webContents.executeJavaScript(code),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await wait(850);
+ win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));const js=async code=>{try{return await win.webContents.executeJavaScript(code);}catch(error){console.error('Failed UI expression:',code);throw error;}},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));await wait(850);
  const pageTab=async name=>{
   for(let attempt=0;attempt<8;attempt++){
    if(await js(`Boolean(document.querySelector('#tabs button[data-page="${name}"]'))`)){await js(`document.querySelector('#tabs button[data-page="${name}"]').click()`);await wait(100);return;}
@@ -109,6 +117,33 @@ app.whenReady().then(async()=>{
   }
   throw Error('Missing page tab: '+name);
  };
+ if(process.argv.includes('--workflows')){
+  await pageTab('settings');
+  await js(`(() => {const button=document.querySelector('[data-page="settings"] button[data-group="ext"]');if(!button)throw Error('Missing extension settings navigation');button.click();})()`);
+  await wait(250);
+  assert.equal(await js(`document.querySelector('[data-cat="builtin-plugins"]').hidden`),false);
+  assert.equal(await js(`document.querySelectorAll('#builtin-plugin-list .extension-item').length`),6);
+  await js(`document.querySelector('#builtin-plugin-list .extension-item button').click()`);
+  await wait(250);
+  assert.equal(workflowRegistry.enabled('plugin','builtin-research'),false);
+  assert.equal(await js(`document.querySelector('#builtin-plugin-list .extension-item button').textContent`),'Выключен');
+  await js(`document.querySelector('#settings-layout-toggle').click()`);
+  await wait(700);
+  for(let attempt=0;attempt<5;attempt++){
+   if(await js(`Boolean(document.querySelector('#settings-h-secondary button[data-sub="builtin-plugins"]'))`))break;
+   await js(`document.querySelector('#settings-h-secondary .next').click()`);
+   await wait(100);
+  }
+  await js(`document.querySelector('#settings-h-secondary button[data-sub="builtin-plugins"]').click()`);
+  await wait(150);
+  assert.equal(await js(`document.querySelector('[data-cat="builtin-plugins"]').hidden`),false);
+  assert.equal(await js(`document.querySelector('[data-cat="plugins"]').hidden`),true);
+  await js(`document.querySelector('#builtin-plugin-list .extension-item button').click()`);
+  await wait(250);
+  assert.equal(workflowRegistry.enabled('plugin','builtin-research'),true);
+  assert.deepEqual(errors,[]);
+  win.destroy();console.log('Built-in plugin settings passed in both layouts, including persisted switches.');app.quit();return;
+ }
  if (process.argv.includes('--capri-controls')) {
   await checkCapriControls(win, js, wait);
   assert.deepEqual(errors, []);

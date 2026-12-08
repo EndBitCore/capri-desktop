@@ -35,3 +35,44 @@ test('a tiny context budget does not erase the immediately preceding exchange',(
  assert.ok(result.messages.includes(history[1]));assert.ok(result.messages.includes(history[2]));assert.equal(result.messages.at(-1),history[3]);
  assert.equal(JSON.stringify(history),before);
 });
+
+test('natural requests activate PC tools while local questions use observation',()=>{
+ for(const goal of ['Мне нужно открыть блокнот','Помоги найти файл на диске D:','Тогда покажи мой рабочий стол']){
+  const intent=taskIntent(goal);
+  assert.equal(intent.actionRequired,true,goal);
+  assert.equal(shouldUseAgent(intent,{tools:true}),true,goal);
+ }
+ for(const goal of ['Что грузит процессор?','Скажи, сколько свободного места на диске?']){
+  const intent=taskIntent(goal);
+  assert.equal(intent.localDiagnostics,true,goal);
+  assert.equal(intent.actionRequired,false,goal);
+  assert.equal(shouldUseAgent(intent,{tools:true,chatty:true}),true,goal);
+  assert.equal(shouldUseAgent(intent,{tools:true,enabled:false}),false,goal);
+ }
+ for(const goal of ['Что такое процессор?','Какой процессор купить?','Давай поговорим о дисках','Не открывай блокнот']){
+  assert.equal(shouldUseAgent(taskIntent(goal),{tools:true}),false,goal);
+ }
+});
+
+test('tool rounds retain the prior assistant answer that resolves a short request',()=>{
+ const {compact}=require('../src/main/agent-context');
+ const dialogue=[
+  {role:'system',content:'Rules'},
+  {role:'user',content:'Old topic'},
+  {role:'assistant',content:'x'.repeat(10000)},
+  {role:'user',content:'Какой файл сохранить?'},
+  {role:'assistant',content:'Итоговый файл — report.md.'},
+  {role:'user',content:'Тогда сохрани его.'},
+ ];
+ const messages=[...dialogue];
+ for(let i=0;i<6;i++){
+  messages.push({role:'assistant',content:'',tool_calls:[{id:String(i)}]});
+  messages.push({role:'tool',tool_call_id:String(i),content:'x'.repeat(2500)});
+ }
+ const result=compact(messages,[],2500,dialogue.length);
+ assert.deepEqual(result.slice(0,4),[dialogue[0],...dialogue.slice(-3)]);
+ assert.equal(result.at(-1),messages.at(-1));
+ for(const message of result.filter(item=>item.role==='tool')){
+  assert.ok(result.some(item=>item.tool_calls?.some(call=>call.id===message.tool_call_id)));
+ }
+});

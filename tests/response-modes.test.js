@@ -23,6 +23,29 @@ const ollama = require('../src/main/ollama');
 Module._load = load;
 test.after(() => fs.rmSync(data, { recursive: true, force: true }));
 
+test('a configured output allowance does not consume an invented task token quota', async () => {
+  const originalFetch=global.fetch;
+  let rounds=0, executed=0;
+  global.fetch=async()=>{
+    rounds++;
+    const delta=rounds<4
+      ? {tool_calls:[{index:0,id:`observe-${rounds}`,type:'function',function:{name:'system_info',arguments:'{}'}}]}
+      : {content:'Проверка завершена.'};
+    return new Response(`data: ${JSON.stringify({choices:[{delta}]})}\n\ndata: [DONE]\n\n`);
+  };
+  try {
+    const result=await llm.chat('custom',{customUrl:'http://local-test/v1',llmMaxTokens:32768},{
+      model:'budget-fixture',maxTokens:32768,maxSteps:5,
+      messages:[{role:'user',content:'Проверь компьютер'}],
+      tools:[{type:'function',function:{name:'system_info',parameters:{type:'object',properties:{}}}}],
+      runTool:async()=>{executed++;return {ok:true};},
+    },()=>{});
+    assert.equal(result,'Проверка завершена.');
+    assert.equal(executed,3);
+    assert.equal(rounds,4);
+  } finally {global.fetch=originalFetch;}
+});
+
 test('low effort keeps the full normal context and review remains an explicit choice', () => {
   const modes = ['fast', 'basic', 'heavy', 'extra', 'max'].map(chatEffort => responseProfile({ chatEffort }));
   assert.equal(modes[0].context, modes[1].context);
@@ -138,6 +161,56 @@ test('explicit model token limit and reasoning reach the request independently o
  assert.equal(body.max_completion_tokens,2048);assert.equal(body.reasoning_effort,'low');
  await llm.chat('custom',{customUrl:'http://fixture/v1',llmMaxTokens:4096,llmTemperatureOn:true,llmTemperature:70},{model:'fixture',messages:[{role:'user',content:'Hello'}],maxTokens:1000},()=>{});
  assert.equal(body.max_tokens,1000);assert.equal(body.temperature,.7);
+});
+
+test('every selectable token cap persists and bounds plain and tool requests for each backend', async t => {
+ const {acceptsSetting}=require('../src/main/settings-contract');
+ const brain=require('../src/main/brain');
+ t.mock.method(brain,'ensure',async()=> 'http://fixture/v1');
+ t.mock.method(ollama,'ensure',async()=>true);
+ let body;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  body=JSON.parse(options.body);
+  if(String(url).endsWith('/api/show'))return Response.json({});
+  return new Response(String(url).endsWith('/api/chat')
+   ? '{"message":{"content":"Done."},"done":true}\n'
+   : 'data: {"choices":[{"delta":{"content":"Done."}}]}\n\ndata: [DONE]\n\n');
+ });
+ const tools=[{type:'function',function:{name:'system_info',parameters:{type:'object',properties:{}}}}];
+ for(const limit of [1024,2048,4096,8192,16384,32768]){
+  assert.equal(acceptsSetting('llmMaxTokens',limit),true);
+  config.save({llmMaxTokens:limit});
+  assert.equal(config.load(true).llmMaxTokens,limit);
+  for(const provider of ['capri','ollama','custom','openai','deepseek'])for(const useTools of [false,true]){
+   await llm.chat(provider,{llmMaxTokens:limit,customUrl:'http://fixture/v1',apiKeys:{openai:'test',deepseek:'test'}},{
+    model:provider==='openai'?'gpt-6.2-sol':'fixture',messages:[{role:'user',content:'Hello'}],
+    ...(useTools?{tools,runTool:async()=>({ok:true})}:{}),
+   },()=>{});
+   const actual=provider==='openai'?body.max_completion_tokens:provider==='ollama'&&!useTools?body.options.num_predict:body.max_tokens;
+   assert.equal(actual,limit,`${provider} tools=${useTools}`);
+  }
+ }
+ assert.equal(acceptsSetting('llmMaxTokens',0),true);
+ assert.equal(responseProfile({llmMaxTokens:0}).maxTokens,responseProfile({}).maxTokens);
+});
+
+test('native web search observes the chosen response token ceiling',async t=>{
+ const requests=[];
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  const delta=requests.length===1
+   ? {tool_calls:[{index:0,id:'search',type:'function',function:{name:'search_internet',arguments:'{"query":"test"}'}}]}
+   : {content:'Evidence returned.'};
+  return new Response(`data: ${JSON.stringify({choices:[{delta}]})}\n\ndata: [DONE]\n\n`);
+ });
+ await llm.chat('deepseek',{llmMaxTokens:1024,apiKeys:{deepseek:'test'}},{
+  model:'deepseek-flash',messages:[{role:'user',content:'Search for test'}],
+  tools:[{type:'function',function:{name:'search_internet',parameters:{type:'object',properties:{query:{type:'string'}}}}}],
+  runTool:async()=>{throw Error('Native search should run inside the provider');},
+ },()=>{});
+ assert.equal(requests.length,3);
+ assert.equal(requests[1].tools[0].type,'deepseek_web_search');
+ for(const body of requests)assert.equal(body.max_tokens,1024);
 });
 
 test('provider reasoning is separate from the final answer and reaches the live callback', async t => {

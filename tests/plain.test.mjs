@@ -29,8 +29,8 @@ function quietFixture(extraHost={}) {
 
 test('short commands execute without a model, thinking, speech or an assistant bubble',async()=>{
  for(const route of [{hands:true,agent:false},{hands:false,agent:false},{hands:false,agent:true},{hands:true,agent:false,voice:true}]){
- for(const command of ['пауза','громкость 30','открой блокнот','останови музыку','продолжи','продолжи.','включи музыку','Капри, включи музыку, пожалуйста','включи Queen Bohemian Rhapsody','включи Queen в Spotify','включи Queen в YouTube']){
-  const {instance,events}=quietFixture();Object.assign(instance,route);await instance.send(command,{voice:route.voice});
+ for(const command of ['пауза','громкость 30','останови музыку','продолжи','продолжи.','включи музыку','Капри, включи музыку, пожалуйста','включи Queen Bohemian Rhapsody','включи Queen в Spotify','включи Queen в YouTube']){
+  const {instance,events}=quietFixture({findLaunch:async()=>null});Object.assign(instance,route);await instance.send(command,{voice:route.voice});
   assert.equal(instance.turn,0);assert.equal(events.model,0,JSON.stringify({command,route}));assert.deepEqual(events.thinking,[]);assert.deepEqual(events.speech,[]);
   assert.deepEqual(events.stream,['']);assert.equal(events.live.at(-1).text,'');assert.equal(events.live.at(-1).done,true);
   assert.equal(instance.history.length,1);assert.equal(instance.history[0].content,command);assert.equal(instance.history[0].commandResult.ok,true);
@@ -45,6 +45,64 @@ test('Mainframe commands use the same silent music path',async()=>{
  assert.deepEqual(events.actions,['resumeMusic']);
  assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
  assert.equal(instance.history[0].commandResult.ok,true);
+});
+
+test('Fortnite launches directly with or without a conversational preamble', async () => {
+  for (const command of ['открой fortnite', 'Давай поиграем. Открой Fortnite.']) {
+    for (const route of [{ handlesTools: true, agent: false }, { handlesTools: false, agent: true }]) {
+      const calls = [];
+      const game = { kind: 'epic', name: 'Fortnite', id: 'fn:test:Fortnite' };
+      const { instance, events } = quietFixture({
+        findLaunch: async text => { calls.push(text); return game; },
+        launch: async item => { calls.push(item); return { ok: true }; },
+      });
+      Object.assign(instance, { hands: route.handlesTools, agent: route.agent });
+      await instance.send(command);
+      assert.match(calls[0], /^открой fortnite\.?$/iu);
+      assert.deepEqual(calls.slice(1), [game]);
+      assert.equal(events.model, 0);
+      assert.match(events.live.at(-1).text, /Передала команду запуска Fortnite в Epic Games/);
+      assert.match(events.speech.at(-1), /Запуск ещё не подтверждён/);
+    }
+  }
+  const missing = quietFixture({ findLaunch: async () => null });
+  await missing.instance.send('Давай поиграем. Открой Fortnite.');
+  assert.match(missing.events.live.at(-1).text, /Не нахожу «Fortnite»/);
+  assert.equal(missing.events.model, 0);
+  assert.equal(missing.instance.plainCommand('как открыть Fortnite?'), null);
+});
+
+test('a running game and a failed launcher produce visible and spoken feedback', async () => {
+  for (const [result, expected] of [
+    [{ ok: true, status: 'alreadyRunning' }, /Fortnite уже запущена/],
+    [{ ok: false, error: 'Epic launcher unavailable' }, /Epic launcher unavailable/],
+  ]) {
+    const { instance, events } = quietFixture({
+      findLaunch: async () => ({ kind: 'epic', name: 'Fortnite', id: 'fn:test:Fortnite' }),
+      launch: async () => result,
+    });
+    await instance.send('открой Fortnite');
+    assert.match(events.live.at(-1).text, expected);
+    assert.match(events.speech.at(-1), expected);
+    assert.equal(events.model, 0);
+  }
+});
+
+test('all application launch routes show and speak the observed result', async () => {
+ for(const kind of ['system','app','path','file','steam','epic']) {
+  for(const [result,expected] of [
+   [{ok:true,status:'running'},/процесс проверен/],
+   [{ok:true,status:'alreadyRunning'},/уже запущена/],
+   [{ok:true,status:'launchRequested'},/Запуск ещё не подтверждён/],
+   [{ok:false,error:'Launch failed'},/Launch failed/],
+  ]) {
+   const {instance,events}=quietFixture({findLaunch:async()=>({kind,id:'C:\\Apps\\Sample.exe',name:'Sample'}),launch:async()=>result});
+   await instance.send('открой Sample');
+   assert.match(events.live.at(-1).text,expected,kind);
+   assert.match(events.speech.at(-1),expected,kind);
+   assert.equal(events.model,0);
+  }
+ }
 });
 
 test('the practical voice-command shortlist is parsed without a model',()=>{

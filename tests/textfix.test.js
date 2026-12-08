@@ -6,22 +6,24 @@ const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 
-function fixture({ grabSelection, chat, pasteText, config, lang = 'ru' } = {}) {
+function fixture({ grabSelection, chat, warm, pasteText, config, lang = 'ru' } = {}) {
   const events = [];
   const ipc = new EventEmitter();
   const handlers = new Map();
   let shortcut;
   class Panel extends EventEmitter {
     visible = false;
+    focused = false;
     webContents = { send: (name, data) => events.push([name, data]) };
     setAlwaysOnTop() {}
     setMenu() {}
     async loadURL() { events.push(['load']); }
     isDestroyed() { return false; }
     isVisible() { return this.visible; }
+    isFocused() { return this.focused; }
     setBounds() {}
     setFocusable() {}
-    focus() { events.push(['focus']); }
+    focus() { this.focused = true; events.push(['focus']); }
     showInactive() { this.visible = true; events.push(['show']); }
     hide() { this.visible = false; events.push(['hide']); }
   }
@@ -42,32 +44,43 @@ function fixture({ grabSelection, chat, pasteText, config, lang = 'ru' } = {}) {
   finally { Module._load = load; }
   textfix.init({
     config: { load: () => ({ provider: 'test', ...(config || {}) }) }, pickModel: () => 'editor', llmConfig: () => ({}),
-    llm: { chat: chat || (async () => 'Исправлено.') }, thoughts: { add() {} }, lang: () => 'ru',
+    llm: { chat: chat || (async () => 'Исправлено.'), warm }, thoughts: { add() {} },
     lang: () => lang, pctools: { foreground: async () => 42, grabSelection, pasteText },
   });
   textfix.register({ register: (_key, fn) => { shortcut = fn; return true; } });
   return { events, shortcut, ipc, paste: handlers.get('tf:paste'), editDraft: handlers.get('tf:editDraft'), transform: textfix.transform };
 }
 
-test('the hotkey captures before showing the panel and repeated presses keep the correction', async () => {
-  const correction = Promise.withResolvers();
+test('the hotkey transfers the entire selection as-is without starting the model', async () => {
+  const text = '  Текст с апечаткой.\n'.repeat(650);
+  const firstCopy = Promise.withResolvers();
+  const nextText = '  Новое выделение.  ';
   let captures = 0;
+  let modelCalls = 0;
   const { events, shortcut } = fixture({
-    grabSelection: async () => { captures++; events.push(['capture']); return { ok: true, text: 'Текст с апечаткой.' }; },
-    chat: () => correction.promise,
+    grabSelection: async (_app, { maxChars }) => {
+      captures++;
+      events.push(['capture']);
+      const selected = captures === 1 ? await firstCopy.promise : nextText;
+      return { ok: true, text: selected.slice(0, maxChars) };
+    },
+    chat: async () => { modelCalls++; return 'Исправлено.'; },
+    warm: () => { modelCalls++; },
   });
   shortcut();
   shortcut();
   await nextTurn();
-  assert.equal(captures, 1);
-  assert.deepEqual(events.map(([name]) => name), ['capture', 'load', 'show', 'tf:open', 'tf:text', 'tf:start']);
-  assert.deepEqual(events.find(([name]) => name === 'tf:text')[1], { text: 'Текст с апечаткой.' });
-  shortcut();
-  correction.resolve('Текст с опечаткой.');
+  assert.deepEqual(events, [['capture']]);
+  firstCopy.resolve(text);
   await nextTurn();
-  shortcut();
   assert.equal(captures, 1);
-  assert.deepEqual(events.at(-1), ['tf:done', { text: 'Текст с опечаткой.' }]);
+  assert.deepEqual(events.map(([name]) => name), ['capture', 'load', 'show', 'tf:open', 'tf:text']);
+  assert.deepEqual(events.at(-1), ['tf:text', { text }]);
+  shortcut();
+  await nextTurn();
+  assert.equal(captures, 2);
+  assert.deepEqual(events.at(-1), ['tf:text', { text: nextText }]);
+  assert.equal(modelCalls, 0);
 });
 
 test('opening without a selection focuses a draft and keeps it open across edits', async () => {
@@ -87,13 +100,13 @@ test('opening without a selection focuses a draft and keeps it open across edits
   assert.ok(!events.some(([name]) => name === 'hide'));
 });
 
-test('a failed paste keeps the selected-text result available', async (t) => {
+test('a failed paste keeps the captured text available', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let pastes = 0;
   const { events, shortcut, ipc, paste } = fixture({
     grabSelection: async () => ({ ok: true, text: 'Текст.' }),
     pasteText: async (text, target) => {
-      assert.equal(text, 'Исправлено.');
+      assert.equal(text, 'Текст.');
       assert.equal(target, 42);
       return ++pastes === 1 ? { ok: false, error: 'closed' } : { ok: true };
     },
@@ -103,7 +116,7 @@ test('a failed paste keeps the selected-text result available', async (t) => {
   assert.equal(await paste(), false);
   assert.equal(events.at(-1)[0], 'tf:pasteError');
   ipc.emit('tf:copy');
-  assert.deepEqual(events.at(-1), ['clipboard', 'Исправлено.']);
+  assert.deepEqual(events.at(-1), ['clipboard', 'Текст.']);
   const retry = paste();
   await nextTurn();
   t.mock.timers.tick(200);
@@ -197,13 +210,15 @@ test('translate auto sends Russian to English, honors explicit English, and reje
   await assert.rejects(wrong.transform('translate', 'Мы едем в город завтра.'), { code: 'language-drift' });
 });
 
-test('Ctrl+Alt+E always starts proofreading; layout remains an explicit mode', async () => {
-  const { events, shortcut, ipc } = fixture({ grabSelection: async () => ({ ok: true, text: 'ghbdtn rfr ltkf?' }), chat: async () => 'ghbdtn rfr ltkf?' });
+test('proofreading and layout remain available as explicit editor actions', async () => {
+  const text = 'ghbdtn rfr ltkf';
+  const { events, shortcut, editDraft } = fixture({ grabSelection: async () => ({ ok: true, text }), chat: async () => 'Привет, как дела?' });
   shortcut();
   await nextTurn();
-  assert.ok(events.some(([name, data]) => name === 'tf:start' && data.mode === 'fix'));
-  ipc.emit('tf:mode', {}, 'layout');
-  assert.ok(events.some(([name, data]) => name === 'tf:start' && data.mode === 'layout'));
+  assert.deepEqual(events.at(-1), ['tf:text', { text }]);
+  const draft = 'Превет, как дела?';
+  assert.deepEqual(await editDraft({}, 'fix', draft), { text: 'Привет, как дела?' });
+  assert.deepEqual(await editDraft({}, 'layout', text), { text: 'привет как дела' });
 });
 
 test('the editor sends the selected language pair and refuses identical languages', async () => {

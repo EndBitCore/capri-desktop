@@ -64,7 +64,7 @@ function sameLanguage() { return from.value !== 'auto' && from.value === to.valu
 function buttons() {
   const empty = draft.disabled || !draft.value.trim();
   for (const button of $('modes').children) button.disabled = empty || working;
-  const noOutput = draft.disabled || !output().trim();
+  const noOutput = draft.disabled || !output();
   $('copy').disabled = noOutput;
   $('paste').hidden = !captured;
   $('paste').disabled = noOutput || working || pasting;
@@ -236,6 +236,7 @@ tf.onText(({ text }) => {
   captured = true;
   draft.value = text;
   draft.disabled = false;
+  state('');
   buttons();
 });
 tf.onStart(({ mode }) => {

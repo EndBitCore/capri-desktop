@@ -13,6 +13,37 @@ const launch = require('../src/main/launch');
 const pc = require('../src/main/pctools');
 Module._load = load;
 
+test('system, portable and Start menu apps distinguish running state from a launch request', {skip:process.platform!=='win32'}, async t => {
+  const {EventEmitter}=require('node:events');
+  const filename=require.resolve('../src/main/launch');
+  const cached=require.cache[filename];
+  const original=Module._load;
+  let samples=[], launches=0;
+  delete require.cache[filename];
+  Module._load=function(request,parent,...rest){
+    if(parent?.filename===filename){
+      if(request==='electron')return {app:{getPath:()=>'/tmp'},shell:{openPath:async()=>{launches++;return '';},openExternal:async()=>{launches++;}}};
+      if(request==='./apps')return {powershell:async command=>command.includes('Get-StartApps')?'[{"Name":"Discord","AppID":"DiscordFixture"}]':String(samples.shift() ?? 0)};
+      if(request==='node:fs')return {...require(request),existsSync:()=>true};
+      if(request==='node:child_process')return {...require(request),
+        execFile:(name,_args,_options,callback)=>{if(name==='cmd.exe')launches++;callback(null,'');},
+        spawn:()=>{launches++;const child=new EventEmitter();child.unref=()=>{};process.nextTick(()=>child.emit('spawn'));return child;}};
+    }
+    return original.call(this,request,parent,...rest);
+  };
+  t.after(()=>{Module._load=original;require.cache[filename]=cached;});
+  const subject=require(filename);
+  for(const item of [{kind:'system',id:'notepad.exe'},{kind:'path',id:'C:\\Apps\\Sample.exe'},{kind:'app',id:'DiscordFixture'}]){
+    for(const [counts,status] of [[[0,1],'running'],[[1],'alreadyRunning'],[[0,0],'launchRequested']]){
+      samples=[...counts];
+      const before=launches;
+      assert.deepEqual(await subject.launch(item),{status});
+      assert.equal(launches,before+1);
+    }
+  }
+  await assert.rejects(subject.launch({kind:'system',id:'invalid.exe'}),/not found/);
+});
+
 test('Windows\' own programs, by their everyday names, in any of her languages', () => {
   const id = (s) => launch.systemApp(s)?.id;
   assert.equal(id('cmd'), 'cmd.exe');
@@ -117,4 +148,71 @@ test('v49: a program said with a typo is still found', () => {
   assert.equal(launch.match(items, 'запусти rerraria')?.id, '105600');
   assert.equal(launch.match(items, 'открой discrod')?.id, 'd');
   assert.equal(launch.match(items, 'открой блокнот'), null);
+});
+
+test('open_app loads Fortnite from the secondary Epic inventory and falls back to indexed apps and documents', { skip: process.platform !== 'win32' }, async (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-launch-'));
+  const inventory = path.join(dir, 'Epic', 'UnrealEngineLauncher');
+  const gameFolder = path.join(dir, 'Fortnite');
+  const indexedApp = 'C:\\CapriLaunchFixture\\PortableSample.exe';
+  const indexedDoc = 'C:\\CapriLaunchFixture\\LaunchNotes.docx';
+  const launched = [];
+  let running = false;
+  fs.mkdirSync(inventory, { recursive: true });
+  fs.mkdirSync(gameFolder);
+  const sample = path.join(dir, 'sample');
+  fs.writeFileSync(sample, 'stub');
+  fs.writeFileSync(path.join(inventory, 'LauncherInstalled.dat'), JSON.stringify({
+    InstallationList: [{ AppName: 'Fortnite', ArtifactId: 'Fortnite', NamespaceId: 'fn', ItemId: 'catalog-id', InstallLocation: gameFolder }],
+  }));
+  const previous = process.env.ProgramData;
+  process.env.ProgramData = dir;
+  const launchPath = require.resolve('../src/main/launch');
+  const toolsPath = require.resolve('../src/main/pctools');
+  const cached = [require.cache[launchPath], require.cache[toolsPath]];
+  delete require.cache[launchPath];
+  delete require.cache[toolsPath];
+  const restoreLoad = Module._load;
+  t.after(() => {
+    Module._load = restoreLoad;
+    [require.cache[launchPath], require.cache[toolsPath]] = cached;
+    if (previous === undefined) delete process.env.ProgramData;
+    else process.env.ProgramData = previous;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  Module._load = function (request, parent, ...rest) {
+    if (request === 'electron') return {
+      app: { getPath: () => path.join(dir, 'Desktop') },
+      shell: { openExternal: async uri => launched.push(uri), openPath: async file => { launched.push(file); return file === indexedDoc ? 'Windows refused to open the document' : ''; } },
+    };
+    if (parent?.filename === launchPath && request === './apps') {
+      return { powershell: async command => command.includes('Get-StartApps') ? 'invalid StartApps response' : command.includes('Get-Process') ? (running ? '1' : '0') : '' };
+    }
+    if (parent?.filename === launchPath && request === 'node:child_process') {
+      return { ...require(request), execFile: (_name, _parameters, _options, callback) => callback(null, '') };
+    }
+    if (parent?.filename === launchPath && request === './everything') {
+      return { search: async query => (/portable/i.test(query) ? [indexedApp] : /launchnot/i.test(query) ? [indexedDoc] : []).map(file => ({ path: file, name: path.basename(file) })) };
+    }
+    if (parent?.filename === launchPath && request === 'node:fs') {
+      return { ...fs, existsSync: file => file === indexedApp || file === indexedDoc || fs.existsSync(file), statSync: (file, options) => fs.statSync(file === indexedDoc ? sample : file, options) };
+    }
+    return restoreLoad.call(this, request, parent, ...rest);
+  };
+  const tools = require(toolsPath);
+  assert.deepEqual(await tools.run('open_app', { name: 'fortnite' }), { ok: true, opened: 'Fortnite' });
+  assert.equal((await tools.run('open_app', { name: 'PortableSample' })).ok, true);
+  assert.deepEqual(await tools.run('open_app', { name: 'LaunchNotes' }), { ok: false, error: 'Windows refused to open the document' });
+  assert.deepEqual(launched, [
+    'com.epicgames.launcher://apps/fn%3Acatalog-id%3AFortnite?action=launch&silent=true', indexedApp, indexedDoc,
+  ]);
+  assert.match((await tools.run('open_app', { name: 'MissingApp' })).error, /no installed app or game/);
+  running = true;
+  const game = await require(launchPath).find('fortnite');
+  const count = launched.length;
+  assert.deepEqual(await require(launchPath).launch(game), { status: 'alreadyRunning' });
+  assert.equal(launched.length, count, 'a running game does not receive another launch request');
 });

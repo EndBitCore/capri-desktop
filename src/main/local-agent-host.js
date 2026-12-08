@@ -3,7 +3,7 @@ const { LocalAgent, selectedTools, PROMPT, ALLOWED } = require('./local-agent');
 const { GROUPS } = require('./extensions');
 const { questionRequest, questionAnswer, EXECUTION_RULES } = require('./clarification');
 
-function createLocalAgentHost({ llm, brain, pctools, computer, nativeImage, file, onChange, effect, confirm, snapImage, snapScreen, display, frame, prepareScreen = async () => {} }) {
+function createLocalAgentHost({ llm, brain, pctools, computer, nativeImage, file, onChange, effect, confirm, snapImage, snapScreen, display, frame, prepareScreen = async () => {}, workflows = () => '' }) {
   return new LocalAgent({ file, onChange, execute: async session => {
     const cfg = session.config;
     const tools = selectedTools(pctools.TOOLS, session.goal, cfg);
@@ -27,10 +27,11 @@ function createLocalAgentHost({ llm, brain, pctools, computer, nativeImage, file
       return { ok: true, text, model: session.model.name };
     };
     const messages = [
-      { role: 'system', content: PROMPT + '\n' + EXECUTION_RULES + (cfg.browserOnlySearch ? '\nSearch and read websites ONLY through Capri built-in browser tools. Do not launch another browser or use commands to bypass this preference. Browser pages may require cookie consent or CAPTCHA; report the actual blocker.' : '') + (cfg.lang && cfg.lang !== 'auto' ? `\nSelected response language: ${cfg.lang}. Use this language for the final answer unless explicitly asked otherwise.` : '') },
+      { role: 'system', content: PROMPT + '\n' + EXECUTION_RULES + '\nResearch with search_internet and read_webpage, then answer from the returned evidence. Open browser pages when the user requests opening or interacting with a website.' + (cfg.lang && cfg.lang !== 'auto' ? `\nSelected response language: ${cfg.lang}. Use this language for the final answer unless explicitly asked otherwise.` : '') },
       ...session.context.slice(-6).map(message => ({ role: message.role === 'assistant' ? 'assistant' : 'user', content: String(message.content || '').slice(0, 1500) })),
       { role: 'user', content: session.goal },
     ];
+    messages[0].content += '\n' + workflows(session.goal, session.context);
     return llm.chat('capri', cfg, {
       model: session.model.name, messages, tools, singleTask: true, requireFinish: true, maxSteps: 12, maxTokens: 2048, toolResultLimit: 2600,
       onRound: session.onRound, finish: session.finish,

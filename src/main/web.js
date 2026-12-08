@@ -80,11 +80,9 @@ async function wiki(query) {
 }
 
 /** [{ title, url, snippet }]: the web first, Wikipedia after it (both asked at once). */
-function browserOnly(){try{return require('./config').load().browserOnlySearch===true;}catch{return false;}}
 async function search(query, { limit = 6 } = {}) {
   const q = String(query || '').trim().slice(0, 300);
   if (!q) return [];
-  if(browserOnly()){const page=await require('./browser-window').readPage('https://duckduckgo.com/?q='+encodeURIComponent(q));if(!page.results.length)throw Error('В браузере нет результатов поиска. Проверьте подключение, CAPTCHA или согласие на cookies.');return page.results.slice(0,limit);}
   const key = `s:${q.toLowerCase()}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
@@ -101,7 +99,6 @@ async function search(query, { limit = 6 } = {}) {
 async function read(url, { max = 6000, timeout = 6000, open = false } = {}) {
   const u = String(url || '').trim();
   if (!/^https?:\/\//i.test(u)) throw new Error('give a full http(s) address');
-  if(browserOnly())return require('./browser-window').readPage(u,{max});
   if(open)try{require('./browser-routing').open(u).catch(()=>{});}catch{}
   const key = `r:${u}`;
   const hit = cache.get(key);
@@ -117,7 +114,6 @@ async function read(url, { max = 6000, timeout = 6000, open = false } = {}) {
 /** The fast way: the results AND the text of the first `pages` of them, read in parallel. */
 async function lookup(query, { pages = 2, perPage = 2500 } = {}) {
   const results = await search(query);
-  if(browserOnly())return {results:results.map((r,i)=>({n:i+1,...r})),pages:[]};
   const firstPages = results.filter((r) => !/youtube\.com|tiktok\.com|instagram\.com|facebook\.com|vk\.com\/video/.test(r.url)).slice(0, pages);
   const read2 = await Promise.allSettled(firstPages.map((r) => read(r.url, { max: perPage, timeout: 4500, open: false })));
   return {

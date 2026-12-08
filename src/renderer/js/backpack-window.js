@@ -61,7 +61,20 @@ new ResizeObserver(animateReflow).observe(deckEl);
 folderPrevBtn.innerHTML = icons.chevLeft();
 folderNextBtn.innerHTML = icons.chevRight();
 openFolderBtn.innerHTML = icons.folderOpen();
-pinTopBtn.innerHTML = icons.pinTop();
+pinTopBtn.innerHTML = icons.pin();
+async function updatePin(action) {
+  pinTopBtn.disabled = true;
+  try {
+    const result = await host.windowControl(action);
+    if (!result?.ok) throw new Error('Не удалось изменить закрепление чипа.');
+    pinTopBtn.setAttribute('aria-pressed', String(result.pinned));
+    pinTopBtn.classList.toggle('is-pinned', result.pinned);
+    pinTopBtn.title = result.pinned ? 'Открепить чип' : 'Закрепить чип поверх окон';
+  } catch (error) { showToast(error.message || 'Не удалось изменить закрепление'); }
+  finally { pinTopBtn.disabled = false; }
+}
+pinTopBtn.onclick = () => updatePin('pin-top');
+updatePin('pin-state');
 addFileBtn.innerHTML = icons.plus();
 captureBtn.innerHTML = icons.clipboard();
 closeBtn.innerHTML = icons.close();
@@ -69,7 +82,7 @@ document.getElementById('ct-search-icon').innerHTML = icons.search();
 scrollLeftBtn.innerHTML = icons.chevLeft();
 scrollRightBtn.innerHTML = icons.chevRight();
 
-let state = { tabs: [], items: [], alwaysOnTop: true };
+let state = { tabs: [], items: [] };
 let activeFolderId = new URLSearchParams(location.search).get('tab');
 let activeType = 'all';
 let selectedId = null;
@@ -135,14 +148,7 @@ function stateFingerprint(next) {
   const items = (next.items || []).map(i =>
     `${i.id}:${i.name}:${i.tabId || ''}:${i.kind}:${i.pinned ? 1 : 0}:${i.bytes || 0}:${(i.text || '').length}:${(i.tags || []).join(',')}`
   ).join('|');
-  return `${next.alwaysOnTop !== false ? 1 : 0}#${next.motion || 'auto'}#${tabs}#${items}`;
-}
-
-function updatePinTopButton() {
-  const pinned = state.alwaysOnTop !== false;
-  pinTopBtn.classList.toggle('is-pinned', pinned);
-  pinTopBtn.setAttribute('aria-pressed', String(pinned));
-  pinTopBtn.title = pinned ? 'Поверх всех окон (вкл.)' : 'Поверх всех окон (выкл.)';
+  return `${next.motion || 'auto'}#${tabs}#${items}`;
 }
 
 function syncCardClasses() {
@@ -213,7 +219,6 @@ async function refresh(preferredTabId, { force = false } = {}) {
     const nextKey = stateFingerprint(next);
     state = next;
     document.documentElement.dataset.motion = state.motion || 'auto';
-    updatePinTopButton();
 
     const validTab = state.tabs.some(t => t.id === (preferredTabId || activeFolderId));
     activeFolderId = (preferredTabId && state.tabs.some(t => t.id === preferredTabId) && preferredTabId)
@@ -793,14 +798,6 @@ folderValBtn.addEventListener('click', event => {
   folderStepperEl.classList.toggle('is-open', next);
   folderValBtn.setAttribute('aria-expanded', String(next));
   drawFolderMenu();
-});
-
-pinTopBtn.addEventListener('click', async () => {
-  const res = await runAction('togglePinTop');
-  if (!res) return;
-  state.alwaysOnTop = Boolean(res.alwaysOnTop);
-  updatePinTopButton();
-  showToast(shell, state.alwaysOnTop ? 'Поверх всех окон' : 'Обычный режим');
 });
 
 addFileBtn.addEventListener('click', async () => {

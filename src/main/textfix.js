@@ -1,12 +1,10 @@
 'use strict';
 
-// Ctrl+Alt+E anywhere: the text you selected — copied through the clipboard (the clipboard put back after) — goes into
-// a small panel of hers by the pointer, and she fixes it at once (spelling, grammar, punctuation); or makes it clearer,
-// shorter, politer, or translates it. With a selection, the panel leaves focus in your app. With an empty selection,
-// it focuses an editable draft inside the panel.
+// Ctrl+Alt+E copies the selection into the editor and restores the clipboard.
+// The source app keeps focus when text is selected. An empty draft receives focus.
 
 const path = require('node:path');
-const { BrowserWindow, ipcMain, screen, clipboard } = require('electron');
+const { BrowserWindow, ipcMain, screen, clipboard, webContents } = require('electron');
 const { resolveTheme } = require('./themes');
 
 const KEY = 'Control+Alt+E';
@@ -296,35 +294,33 @@ function tidy(text, partial = false, original = job?.text || '') {
 // then the window you were in comes back to the front first. { ok } or { ok: false, error: 'nothing' | 'busy' }
 async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat = false } = {}) {
   if (busy) return { ok: false, error: 'busy' };
-  if (!fromChat && draftOpen && win?.isVisible()) {
-    win.focus();
-    return { ok: true, draft: true };
-  }
-  if (!fromChat && job && win?.isVisible()) return { ok: true, chars: job.text.length };
+  if (!fromChat && win?.isFocused()) return { ok: true };
   busy = true;
   const abort = new AbortController();
   capture = abort;
   try {
     if (hiding) await hiding;
-    wake();
-    if (fromChat) await deps.focusUser?.();
-    const target = await Promise.resolve(deps.pctools.foreground?.()).catch(() => 0); // where the paste goes back to
-    const selection = Promise.resolve(deps.pctools.grabSelection('', { held, copyWait: 600, fallbackWait: 300 })).catch(error => ({ ok: false, error: error.message }));
-    if (!fromChat) {
-      await showNear();
-      if (abort.signal.aborted) return { ok: false, error: 'stopped' };
-      openEditor();
+    if (fromChat) {
+      wake();
+      await deps.focusUser?.();
     }
-    const got = await selection;
+    const target = await Promise.resolve(deps.pctools.foreground?.()).catch(() => 0); // where the paste goes back to
+    const source = BrowserWindow.getFocusedWindow?.() && webContents.getFocusedWebContents();
+    // Let the source app finish copying before showing or moving the editor window.
+    const got = await deps.pctools.grabSelection('', {
+      held, maxChars: fromChat ? undefined : Infinity,
+      copy: source ? () => source.copy() : undefined, hwnd: target,
+    }).catch(error => ({ ok: false, error: error.message }));
     if (abort.signal.aborted) return { ok: false, error: 'stopped' };
-    const text = got.ok && got.text?.trim() ? got.text.slice(0, 12000) : '';
-    if (!text && fromChat) return { ok: false, error: 'nothing' };
-    // typed on the wrong layout: that's what she fixes first
+    const text = got.ok ? got.text || '' : '';
+    if (fromChat && !text.trim()) return { ok: false, error: 'nothing' };
+    await showNear();
     if (abort.signal.aborted) return { ok: false, error: 'stopped' };
-    if (fromChat) await showNear();
-    if (abort.signal.aborted) return { ok: false, error: 'stopped' };
-    if (fromChat) openEditor();
+    openEditor();
+    draftAbort?.abort();
+    job?.abort?.abort();
     if (!text) {
+      job = null;
       draftOpen = true;
       win.setFocusable(true);
       win.focus();
@@ -333,11 +329,9 @@ async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat =
     }
     win.setFocusable(true);
     draftOpen = false;
-    draftAbort?.abort();
-    job?.abort?.abort();
-    job = { text, paste: auto, target };
+    job = { text, result: text, paste: auto, target };
     send('tf:text', { text });
-    run(mode in MODES ? mode : 'fix');
+    if (fromChat) run(mode in MODES ? mode : 'fix');
     return { ok: true, chars: text.length };
   } finally {
     capture = null;
@@ -404,7 +398,7 @@ const ask = ({ mode = 'fix', paste: auto = false } = {}) => grab({ mode, paste: 
 async function paste(text) {
   const current = job;
   if (typeof text === 'string') {
-    if (!current || current.pasting || !text.trim() || text.length > 200000) return false;
+    if (!current || current.pasting || !text || text.length > 200000) return false;
     current.result = text;
   }
   if (!current?.result || current.pasting) return false;
@@ -468,8 +462,10 @@ function changed() {
   if (win && !win.isDestroyed()) send('tf:theme', resolveTheme(deps?.theme?.()));
 }
 
+const open = () => grab();
+
 function register(globalShortcut, key = KEY) {
-  return globalShortcut.register(key, () => { grab().catch((err) => console.log('[capri] textfix:', err.message)); });
+  return globalShortcut.register(key, () => { open().catch((err) => console.log('[capri] textfix:', err.message)); });
 }
 
-module.exports = { init, register, changed, ask, direct, stop, transform, tidy, budget, translationTarget, translationMatches, TRANSLATION_LANGUAGES, KEY };
+module.exports = { init, register, changed, open, ask, direct, stop, transform, tidy, budget, translationTarget, translationMatches, TRANSLATION_LANGUAGES, KEY };

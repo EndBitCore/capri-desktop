@@ -17,6 +17,14 @@ test('specialists load on demand; choice returns selected value, not consent boo
  const h=make();assert.ok(!h.tools.some(t=>t.function.name==='read_webpage'));await h.run('enable_tools',{group:'web'});assert.ok(h.tools.some(t=>t.function.name==='read_webpage'));assert.equal((await h.run('ask_choice',{question:'Куда?',options:['Документы','Рабочий стол']})).choice,'Рабочий стол');
 });
 
+test('a question about current CPU use exposes diagnostics on the first round',()=>{
+ const h=make({goal:'Что грузит процессор?'});
+ h.configure(require('../src/main/pctools').TOOLS);
+ assert.ok(h.tools.some(tool=>tool.function.name==='diagnose_pc'));
+ assert.equal(h.intent.actionRequired,false);
+ assert.equal(h.task,null);
+});
+
 test('clarification waits for a real free-text reply and keeps it separate from consent and evidence',async()=>{
  let answer,executed=0;
  const h=make({goal:'удали seiren',choose:request=>{assert.equal(request.allowText,true);assert.deepEqual(request.options,[]);return new Promise(resolve=>answer=resolve);},runTool:async()=>{executed++;return {ok:true};}});

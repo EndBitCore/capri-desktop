@@ -81,6 +81,7 @@ const downloads = require('./downloads');
 const dlwin = require('./dlwin');
 const textfix = require('./textfix');
 const wheel = require('./wheel'); // quick radial actions
+const backpack = require('./backpack');
 const snip = require('./snip');
 const desktopWatch = require('./desktop-watch');
 const repair = require('./repair');
@@ -140,6 +141,7 @@ function localAgentService() {
   if (!localAgent) localAgent = require('./local-agent-host').createLocalAgentHost({
     llm, brain, pctools, computer, nativeImage,
     file: path.join(app.getPath('userData'), 'local-agent-tasks.json'),
+    workflows: (goal, context) => extensions().workflowPrompt(goal, context),
     effect: pcActionEffect,
     onChange: state => { mainframe.chat({ localAgent: state }); if (!state.running) takeFocusBack(); },
     prepareScreen: async () => { mainframe.hide(); await yieldFocus(); },
@@ -576,43 +578,27 @@ function rearmOverlay() {
   if (!overlay || overlay.isDestroyed()) return;
   overlay.setIgnoreMouseEvents(false);
   overlay.setIgnoreMouseEvents(true);
-  overlay.setAlwaysOnTop(true, 'screen-saver');
   fitOverlay();
+  keepUp();
   sendCommand('rearmed'); // click-through again: she waits for the pointer to be on her
   overlayInteractive = false;
   console.log('[capri] click-through restored');
 }
 
-// Back on top of everything, the taskbar included (it comes up over her when it's clicked). Twice:
-// the taskbar can come up again a moment later, as its menus and previews open.
-function raiseOverlay() {
-  for (const wait of [0, 400]) {
-    setTimeout(() => {
-      if (!overlay || overlay.isDestroyed() || snip.active()) return;
-      overlay.setAlwaysOnTop(true, 'screen-saver');
-      overlay.moveTop();
-    }, wait);
-  }
-}
-
-// She stays in front of everything. Her window is always-on-top, but other always-on-top windows (a video player,
-// a launcher, another app's overlay) can come up over her, and Win+D ("show desktop") hides even those. So it's put
-// back on top every second and whenever another window comes to the front, shown again if Windows hid or minimized
-// it, never taking the focus. Not while a game is in front: she's put away then, and a window forced over a
-// fullscreen game can knock it out of fullscreen.
-function keepUp() {
-  if (snip.active()) return;
-  if (farewelling) return;
-  if (!overlay || overlay.isDestroyed()) return;
-  if (config.load().screenHidden || lastWindows?.gameActive) return;
-  if (overlay.isMinimized()) overlay.restore();
-  if (!overlay.isVisible()) overlay.showInactive();
-  overlay.setAlwaysOnTop(true, 'screen-saver');
-  overlay.moveTop();
+// Let Windows maintain topmost order and only raise Capri if Explorer's
+// taskbar actually moved above the overlay.
+function keepUp(taskbarCovering = false) {
+  if (quitting() || farewelling || snip.active()) return;
+  if (!overlay || overlay.isDestroyed() || config.load().screenHidden) return;
+  const missing = overlay.isMinimized() || !overlay.isVisible();
+  const unpinned = !overlay.isAlwaysOnTop();
+  if (missing) overlay.showInactive();
+  if (unpinned) overlay.setAlwaysOnTop(true, 'screen-saver');
+  if (taskbarCovering) overlay.moveTop();
+  if (taskbarCovering || missing || unpinned) backpack.raisePinned();
 }
 function stayOnTop() {
   if (!overlay) return;
-  setInterval(() => { if (!lastWindows?.gameActive) keepUp(); }, 1000).unref?.();
   // Win+D and "minimize all" (Win+M) hide or minimize it: shown again right away
   const back = () => setTimeout(() => { if (overlay && !overlay.isDestroyed() && !quitting()) keepUp(); }, 60);
   overlay.on('minimize', back);
@@ -664,7 +650,7 @@ function createOverlay() {
   // Windows keeps a new window inside the work area, and resting on the taskbar it covers it too.
   overlay.once('ready-to-show', () => {
     fitOverlay();
-    if (!config.load().screenHidden) overlay.showInactive();
+    keepUp();
   });
   // Her renderer dying (a crash, out of memory, killed by an overzealous antivirus) used to leave her tray icon
   // up with nothing behind it: no window, nothing to click back into, and relaunching Capri did nothing (the
@@ -805,8 +791,8 @@ function toggleScreenHidden(force) {
       loaded = overlay.loadURL('capri://app/src/renderer/index.html?resume=1').then(() => {
         if (overlay && !overlay.isDestroyed() && !config.load().screenHidden) {
           overlay.webContents.setAudioMuted(false);
-          overlay.showInactive();
           fitOverlay();
+          keepUp();
         }
       }).catch((err) => console.error('[capri] renderer reload:', err.message));
     }
@@ -894,7 +880,7 @@ function mainframeState() {
       ambientChatter: cfg.ambientChatter || 'off', voiceBrief: cfg.voiceBrief !== false,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
-      backpackRoot: require('./backpack').root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
+      backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
       llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: cfg.llmThinkingDisplay || 'collapsed',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
@@ -1155,8 +1141,8 @@ async function mainframeAct(name, arg) {
     case 'bring':
       mainframe.hide();
       return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('teleport')) : sendCommand('teleport');
-    case 'backpackPickFolder': return require('./backpack-controls').chooseRoot(require('./backpack'));
-    case 'backpackOpenFolder': return require('./backpack-controls').openRoot(require('./backpack'));
+    case 'backpackPickFolder': return require('./backpack-controls').chooseRoot(backpack);
+    case 'backpackOpenFolder': return require('./backpack-controls').openRoot(backpack);
     case 'chat':
       mainframe.hide();
       return config.load().screenHidden ? toggleScreenHidden(false).then(() => sendCommand('chat')) : sendCommand('chat');
@@ -1355,7 +1341,7 @@ const shortcutKey = (cfg, action) => validBindKey(cfg.shortcuts?.[action]) ? cfg
 function shortcutAction(action) {
   if (action === 'wheel') return wheel.open();
   if (action === 'snip') return snip.open(screen.getCursorScreenPoint());
-  if (action === 'backpack') return require('./backpack').toggle();
+  if (action === 'backpack') return backpack.toggle();
   if (action === 'mute') return updateConfig({ muted: !config.load().muted });
   if (action === 'newChat') {
     if (chats.size) return;
@@ -1378,7 +1364,7 @@ function runMouseBinding(key) {
   const cfg = config.load();
   const action = Object.keys(SHORTCUTS).find(name => shortcutKey(cfg, name) === key);
   if (action) {
-    if (action === 'edit') textfix.direct().catch(error => console.error('[capri] textfix:', error.message));
+    if (action === 'edit') textfix.open().catch(error => console.error('[capri] textfix:', error.message));
     else shortcutAction(action);
     return;
   }
@@ -2376,7 +2362,7 @@ async function webBefore(hands, userText, signal, messages = []) {
   let timer, rejectAbort;const onAbort=()=>rejectAbort?.(new Error('Поиск остановлен'));signal.addEventListener('abort',onAbort,{once:true});
   try {
     signal.throwIfAborted();
-    const found = await Promise.race([web.lookup(query),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Поиск не успел ответить. Проверьте открытую страницу браузера.')),config.load().browserOnlySearch?20000:8000);}),new Promise((_,reject)=>{rejectAbort=reject;})]);
+    const found = await Promise.race([web.lookup(query),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Поиск не успел ответить. Проверьте подключение к интернету.')),8000);}),new Promise((_,reject)=>{rejectAbort=reject;})]);
     if (!found.results.length) return {text:explicit?'No matching search results were returned. Say that the term was not confirmed; ask the user to check its spelling. Do not invent a definition.':'',sources:[]};
     thoughts.add('result', `нашла в интернете: ${found.results.slice(0, 3).map((r) => r.title).join(' | ')}`);
     return { text: web.brief(found, 3000), sources: web.sources(found, 5) };
@@ -2940,7 +2926,8 @@ function registerIpc() {
       if (messages[0]?.role === 'system') {
         const roleNote = String(messages[0].content).includes(role) ? '' : `Current role (presets only change tone):\n${role}`;
         const runtime = `Known runtime configuration (answer honestly if asked): provider=${cfg.provider}; model=${pickModel(cfg) || 'not selected'}; response mode=${profile.mode}.`;
-        messages = [{ ...messages[0], content: [messages[0].content, roleNote, persistent, identity.roleInstructions(cfg), runtime].filter(Boolean).join('\n\n') }, ...messages.slice(1)];
+        const workflows = extensions().workflowPrompt(userContent.split('\n\n(Note for you')[0], messages);
+        messages = [{ ...messages[0], content: [messages[0].content, roleNote, persistent, identity.roleInstructions(cfg), runtime, workflows].filter(Boolean).join('\n\n') }, ...messages.slice(1)];
       }
       // (v82) Live mode: her answer goes to her chat (and her voice) in pieces as it's written, whichever brain
       // writes it — her own on this PC, Ollama, or a service. With the second check on, the pieces are those of
@@ -3959,7 +3946,7 @@ function registerIpc() {
     if (!q || launch.blocked(q)) return false;
     return require('./browser-routing').open(`https://duckduckgo.com/search?${opts?.images ? 'iax=images&ia=images&' : ''}q=${encodeURIComponent(q)}`).then(() => true, () => false);
   });
-  ipcMain.handle('apps:launch', (_e, item) => launch.launch(item).then(() => ({ ok: true }), (err) => ({ ok: false, error: err.message })));
+  ipcMain.handle('apps:launch', (_e, item) => launch.launch(item).then(result => ({ ok: true, ...result }), (err) => ({ ok: false, error: err.message })));
   ipcMain.handle('apps:media', (_e, action) => launch.media(action));
   ipcMain.handle('apps:resumeMusic', async () => {
     try { return await launch.resumeMusic(); }
@@ -4226,7 +4213,7 @@ function main() {
     });
     session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => (permission === 'media' ? ownPage(origin) || ownPage(`${origin}/`) : true));
     registerIpc();
-    require('./backpack').register({
+    backpack.register({
       react: kind => sendCommand('chipReaction', { kind }),
       chat: item => sendCommand('chipChat', { item }),
     });
@@ -4236,14 +4223,12 @@ function main() {
     windowWatch = startWindowWatch({
       overlay,
       onUpdate: (data) => {
-        // a click on the taskbar brings it up over her: sitting on it, her legs would vanish behind it
         gameWindowId = require('./resource-policy').gameWindow(gameWindowId, data);
         data.gameActive = gameWindowId !== null;
         if (data.gameActive && !lastWindows?.gameActive) { prewarmAbort?.abort(); summaryAbort?.abort(); }
         brain.setGameMode(data.gameActive);
-        if (!data.gameActive && data.taskbar && !lastWindows?.taskbar && config.load().rest !== 'corner') raiseOverlay();
-        // another window came to the front (or Win+D showed the desktop): she goes back over it at once
-        if (data.fg !== lastWindows?.fg && !data.gameActive) keepUp();
+        const taskbarCovering = data.taskbarCovering && !lastWindows?.taskbarCovering && config.load().rest !== 'corner';
+        if (taskbarCovering || data.fg !== lastWindows?.fg) keepUp(taskbarCovering);
         lastWindows = data;
         if (data.fg && !isOwnHwnd(data.fg)) lastUserWindow = data.fg; // where your typing goes back to (none of her windows)
         overlay?.webContents.send('windows:update', data);
@@ -4271,7 +4256,7 @@ function main() {
       const bounds = overlay.getBounds();
       sendCommand('cursorClick', { x: point.x - bounds.x, y: point.y - bounds.y });
     }, onDesktopDoubleClick: () => {
-      if (config.load().backpackDesktopDoubleClick !== false) require('./backpack').toggle();
+      if (config.load().backpackDesktopDoubleClick !== false) backpack.toggle();
     }, onMouseBinding: runMouseBinding, onDrag: () => {}, onUp: () => {} });
     // The first time she runs with this fix: whatever a short-lived earlier version of this build put in a `models`
 // folder next to her (a problem on its own when that folder was the Desktop) is copied into %LOCALAPPDATA%\Capri,

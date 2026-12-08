@@ -18,6 +18,8 @@ function init() {
     api = {
       getAsyncKeyState: user32.func('int16 __stdcall GetAsyncKeyState(int32 vKey)'),
       getSystemMetrics: user32.func('int32 __stdcall GetSystemMetrics(int32 nIndex)'),
+      getForegroundWindow: user32.func('uintptr_t __stdcall GetForegroundWindow()'),
+      keybdEvent: user32.func('void __stdcall keybd_event(uint8 vk, uint8 scan, uint32 flags, uintptr_t extra)'),
     };
     return api;
   } catch {
@@ -37,6 +39,19 @@ function buttons() {
 
 function isAvailable() {
   return Boolean(init());
+}
+
+function foregroundWindow() {
+  return Number(init()?.getForegroundWindow() || 0);
+}
+
+function modifiersHeld() {
+  const ctx = init();
+  return Boolean(ctx && [0x10, 0x11, 0x12, 0x5b, 0x5c].some(key => ctx.getAsyncKeyState(key) & 0x8000));
+}
+
+function sendKey(vk, scan, flags = 0) {
+  init()?.keybdEvent(vk, scan, flags, 0);
 }
 
 function clearLatch() {
@@ -59,4 +74,4 @@ function readDragModifiers() {
   };
 }
 
-module.exports = { isAvailable, clearLatch, readDragModifiers };
+module.exports = { isAvailable, foregroundWindow, modifiersHeld, sendKey, clearLatch, readDragModifiers };

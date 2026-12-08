@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const vm = require('node:vm');
+const { WORKFLOWS, workflowPrompt } = require('./builtin-workflows');
 
 // Built-in specialists are tool groups, not permanently running models/processes.
 const GROUPS = {
@@ -33,6 +34,7 @@ class Extensions {
   constructor(root) { this.root = path.resolve(root); this.stateFile = path.join(this.root, 'extensions.json'); }
   settings() { try { return JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch { return {}; } }
   enabled(kind, id) { return this.settings()[`${kind}:${id}`] !== false; }
+  workflowPrompt(goal, messages) { return workflowPrompt(this, goal, messages); }
   toggle(kind, id, enabled) {
     if (!['skill','plugin'].includes(kind) || !validId(id)) throw Error('Неверное расширение.');
     const settings = this.settings(); settings[`${kind}:${id}`] = Boolean(enabled);
@@ -82,6 +84,7 @@ class Extensions {
     const skills = BUILTIN_SKILLS.map(s => ({ ...s, text: undefined, builtin: true }));
     for (const id of this.skillIds()) try { const s = this.skill(id); delete s.text; skills.push(s); } catch (e) { errors.push(`${id}: ${e.message}`); }
     const plugins = Object.entries(GROUPS).map(([id, group]) => ({ id, name: group.name, description: `${group.tools.length} встроенных инструментов`, builtin: true, tools: group.tools }));
+    plugins.push(...WORKFLOWS.map(({id,name,description}) => ({id,name,description,builtin:true,workflow:true,tools:[]})));
     for (const id of this.dirs('plugins')) try { const p = this.manifest(id); plugins.push({ id, name: plain(p.name || id), description: plain(p.description), builtin: false, tools: p.tools.map(t => t.name), view: this.view(id) !== null, viewSize: {width:Math.max(280,Math.min(1100,Number(p.viewSize?.width)||600)),height:Math.max(180,Math.min(900,Number(p.viewSize?.height)||520))} }); } catch (e) { errors.push(`${id}: ${e.message}`); }
     return { root: this.root, skills: skills.map(s => ({ ...s, enabled: this.enabled('skill', s.id) })), plugins: plugins.map(p => ({ ...p, enabled: this.enabled('plugin', p.id) })), errors };
   }
@@ -222,7 +225,7 @@ class Extensions {
       const title=/^name:\s*['"]?(.+?)['"]?\s*$/m.exec(text)?.[1];
       id=(title||path.basename(stat.isDirectory()||/^skill\.md$/i.test(path.basename(source))?dir:source,'.md')).toLowerCase().replace(/[^a-z0-9_-]/g,'-').replace(/^-+|-+$/g,'').slice(0,64)||`skill-${Date.now()}`;
     }
-    if (!validId(id) || GROUPS[id] || BUILTIN_SKILLS.some(s => s.id === id)) throw Error('Неверный или занятый ID.');
+    if (!validId(id) || GROUPS[id] || BUILTIN_SKILLS.some(s => s.id === id) || WORKFLOWS.some(p => p.id === id)) throw Error('Неверный или занятый ID.');
     const dest = path.join(this.root, kind === 'skill' ? 'skills' : 'plugins', id);
     if (fs.existsSync(dest)) throw Error('Такой ID уже установлен. Удалите старую версию через папку расширений.');
     const entries = []; let bytes = 0;

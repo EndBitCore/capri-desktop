@@ -67,6 +67,17 @@ function resizePreserveAspect(image, maxEdge = 64) {
   return image.resize(width >= height ? { width: maxEdge, quality: 'good' } : { height: maxEdge, quality: 'good' });
 }
 
+function avifThumbnail(file) {
+  return new Promise(resolve => {
+    execFile(require('./inspect').ffmpegPath(), [
+      '-hide_banner', '-loglevel', 'error', '-nostdin', '-threads', '2', '-i', file,
+      '-frames:v', '1', '-vf', 'scale=320:320:force_original_aspect_ratio=decrease',
+      '-c:v', 'png', '-threads', '1', '-f', 'image2pipe', 'pipe:1',
+    ], { encoding: 'buffer', maxBuffer: 1024 * 1024, timeout: 15000, windowsHide: true },
+    (error, data) => resolve(error ? nativeImage.createEmpty() : nativeImage.createFromBuffer(data)));
+  });
+}
+
 function getFallbackDragIcon() {
   if (fallbackDragIcon && !fallbackDragIcon.isEmpty()) return fallbackDragIcon;
   for (const rel of ['../../assets/icons/capri.png', '../../assets/icons/tray.png']) {
@@ -144,10 +155,11 @@ const MIN_WIDTH = 380 + WINDOW_PAD;
 const MIN_HEIGHT = 210 + WINDOW_PAD;
 const MAX_WIDTH = 780 + WINDOW_PAD;
 const MAX_HEIGHT = 440 + WINDOW_PAD;
-function applyAlwaysOnTop(win, enabled) {
-  if (!win || win.isDestroyed()) return;
-  if (enabled) win.setAlwaysOnTop(true, 'floating');
-  else win.setAlwaysOnTop(false);
+function raisePinned() {
+  if (quitting || nativeDragActive) return;
+  for (const win of windows) {
+    if (!win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isAlwaysOnTop()) win.moveTop();
+  }
 }
 
 function showWindow(win) {
@@ -201,11 +213,9 @@ function open(tabId) {
       y: Math.round(Math.max(area.y, Math.min(area.y + area.height - height, savedWidget?.y ?? pointer.y - height / 2 + offset))),
     };
   };
-  const alwaysOnTop = config.load().backpackAlwaysOnTop !== false;
   const existing = [...windows].reverse().find(win => !win.isDestroyed() && win.chipTab === tabId);
   if (existing) {
     if (existing.isMinimized()) existing.restore();
-    applyAlwaysOnTop(existing, alwaysOnTop);
     showWindow(existing);
     existing.focus();
     syncWatchers();
@@ -219,15 +229,16 @@ function open(tabId) {
   const width = Math.min(Math.max(minW, Number(saved.width) || DEFAULT_WIDTH), maxW);
   const height = Math.min(Math.max(minH, Number(saved.height) || DEFAULT_HEIGHT), maxH);
   const offset = Math.min(windows.size, 5) * 22;
+  const pinned = config.load().backpackPinnedTabs?.[tabId] !== false;
   const win = new BrowserWindow({
     width, height, minWidth: minW, minHeight: minH, maxWidth: maxW, maxHeight: maxH,
     ...position(width, height, offset),
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
-    resizable: true, maximizable: false, alwaysOnTop, show: false,
+    resizable: true, maximizable: false, alwaysOnTop: pinned, show: false,
     webPreferences: { preload: path.join(__dirname, '../backpack-preload.js'), contextIsolation: true, sandbox: true },
   });
   win.setMenu(null);
-  applyAlwaysOnTop(win, alwaysOnTop);
+  if (pinned) win.setAlwaysOnTop(true, 'screen-saver');
   windows.add(win);
   win.chipTab = tabId;
   let resizeTimer = null;
@@ -255,7 +266,11 @@ function open(tabId) {
   });
   win.on('show', syncWatchers);
   win.on('hide', syncWatchers);
-  win.on('focus', () => config.save({ backpackLastTab: win.chipTab }));
+  win.on('focus', () => {
+    windows.delete(win);
+    windows.add(win);
+    config.save({ backpackLastTab: win.chipTab });
+  });
   win.on('closed', () => {
     clearTimeout(resizeTimer);
     windows.delete(win);
@@ -432,7 +447,6 @@ function register({ react, chat } = {}) {
       ...loadFresh(),
       root: root(),
       motion: config.load().motion || 'auto',
-      alwaysOnTop: config.load().backpackAlwaysOnTop !== false,
     };
   });
   ipcMain.handle('backpack:openWindow', event => { guard(event); open(); });
@@ -459,6 +473,17 @@ function register({ react, chat } = {}) {
     if (!windows.has(win)) return;
     if (action === 'close') win.close();
     if (action === 'minimize') win.minimize();
+  });
+  ipcMain.handle('backpack:windowControl', (event, action) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!windows.has(win) || win.isDestroyed()) return { ok: false };
+    if (action === 'pin-top') {
+      const pinned = !win.isAlwaysOnTop();
+      win.setAlwaysOnTop(pinned, 'screen-saver');
+      const preferences = config.load().backpackPinnedTabs || {};
+      config.save({ backpackPinnedTabs: { ...preferences, [win.chipTab]: pinned } });
+    } else if (action !== 'pin-state') return { ok: false };
+    return { ok: true, pinned: win.isAlwaysOnTop() };
   });
   ipcMain.handle('backpack:mediaPreview', async (event, id) => {
     guard(event);
@@ -496,15 +521,24 @@ function register({ react, chat } = {}) {
     }
 
     let source = file;
+    let decoded;
+    const isAvif = /\.avif$/i.test(file);
     const isVideo = /\.(mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i.test(file);
-    if (isVideo) {
+    if (isAvif) {
+      decoded = nativeImage.createFromPath(file);
+      if (decoded.isEmpty()) decoded = await avifThumbnail(file);
+      // Chromium can still display AVIF directly if FFmpeg is unavailable.
+      if (decoded.isEmpty() && stat?.size > 0 && stat.size <= 16 * 1024 * 1024) {
+        const bytes = await fs.promises.readFile(file).catch(() => null);
+        return bytes ? `data:image/avif;base64,${bytes.toString('base64')}` : '';
+      }
+    } else if (isVideo) {
       const key = createHash('sha256').update(JSON.stringify([file, stat?.mtimeMs || 0, stat?.size || 0])).digest('hex');
       const cacheDir = path.join(app.getPath('userData'), 'chip-thumbnails');
       await fs.promises.mkdir(cacheDir, { recursive: true });
       source = path.join(cacheDir, `${key}.jpg`);
       if (!fs.existsSync(source)) {
-        const bundled = require('ffmpeg-static');
-        const ffmpeg = bundled && fs.existsSync(bundled) ? bundled : 'ffmpeg';
+        const ffmpeg = require('./inspect').ffmpegPath();
         await new Promise(resolve => execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=320:-1', '-y', source], { timeout: 15000, windowsHide: true }, () => resolve()));
       }
     } else if (stat && stat.size > 200 * 1024) {
@@ -528,7 +562,7 @@ function register({ react, chat } = {}) {
       }
     }
 
-    const image = nativeImage.createFromPath(source);
+    const image = decoded || nativeImage.createFromPath(source);
     if (image.isEmpty()) return '';
     const { width } = image.getSize();
     const resized = width > 320 ? image.resize({ width: 320, quality: 'good' }) : image;
@@ -542,13 +576,6 @@ function register({ react, chat } = {}) {
     try {
       if (nativeDragActive && action !== 'icon') throw Error('Сначала завершите перетаскивание.');
       if (action === 'capture' || action === 'paste') await capture(false, input?.tabId);
-      else if (action === 'togglePinTop') {
-        const next = !(config.load().backpackAlwaysOnTop !== false);
-        config.save({ backpackAlwaysOnTop: next });
-        for (const win of windows) applyAlwaysOnTop(win, next);
-        changed();
-        return { ok: true, alwaysOnTop: next };
-      }
       else if (action === 'undoDrag') {
         return undoRelease(input?.undoId);
       }
@@ -834,4 +861,4 @@ function setDragTestHooks(hooks = {}) {
   dragTestHooks = hooks || {};
 }
 
-module.exports = { register, open, toggle, visible, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };
+module.exports = { register, open, toggle, visible, raisePinned, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };

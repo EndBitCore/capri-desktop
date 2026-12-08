@@ -378,21 +378,7 @@ button {
 }
 
 .bp-icon-btn.is-pinned {
-  background: var(--c-green);
-  color: var(--c-void);
-  box-shadow: none;
-  animation: ct-pin-settle 360ms var(--ease-snap) both;
-}
-
-@keyframes ct-pin-settle {
-  0% { transform: scale(.78) rotate(-8deg); filter: drop-shadow(0 0 0 var(--c-green)); }
-  62% { transform: scale(1.13) rotate(3deg); filter: drop-shadow(0 0 7px var(--c-green)); }
-  100% { transform: none; filter: none; }
-}
-
-.bp-icon-btn.is-pinned:hover {
-  background: var(--c-green);
-  color: var(--c-void);
+  color: var(--c-green);
 }
 
 /* ---------- Kind Badges ---------- */

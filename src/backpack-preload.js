@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('chip', {
   onDragDone: callback => ipcRenderer.on('backpack:dragDone', (_event, effect) => callback(effect)),
   onUndoReady: callback => ipcRenderer.on('backpack:undoReady', (_event, payload) => callback(payload)),
   close: () => ipcRenderer.send('backpack:window', 'close'),
+  windowControl: action => ipcRenderer.invoke('backpack:windowControl', action),
   toggle: () => ipcRenderer.invoke('backpack:toggle'),
   minimize: () => ipcRenderer.send('backpack:window', 'minimize'),
   maximize: () => ipcRenderer.send('backpack:window', 'maximize'),

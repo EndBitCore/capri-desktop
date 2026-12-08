@@ -168,7 +168,7 @@ public static class CapriWindows {
     return problemValue;
   }
 
-  // Only game/fullscreen foregrounds need slow window-position refreshes: Capri is put away there.
+  // Use slower window-position refreshes while a game or fullscreen window is in front.
   public static bool SlowForeground() { return slowForeground; }
   public static bool WindowDragActive() { return windowDragActive; }
 
@@ -316,13 +316,17 @@ public static class CapriWindows {
     return best;
   }
 
+  static bool IsTaskbar(string name) {
+    return name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd";
+  }
+
   public static string Snapshot(long self) {
     var sb = new StringBuilder();
     IntPtr fg = GetForegroundWindow();
     var fgClass = new StringBuilder(64);
     GetClassName(fg, fgClass, 64);
     // the taskbar clicked: it comes up over her (Windows has no levels among windows on top)
-    bool taskbar = fgClass.ToString() == "Shell_TrayWnd" || fgClass.ToString() == "Shell_SecondaryTrayWnd";
+    bool taskbar = IsTaskbar(fgClass.ToString());
     sb.Append("{\"fg\":").Append(fg.ToInt64()).Append(",\"taskbar\":").Append(taskbar ? "true" : "false")
       .Append(",\"problem\":").Append(Problem(fg) ? "true" : "false")
       .Append(",\"ai\":").Append(Ai(fg))
@@ -344,17 +348,38 @@ public static class CapriWindows {
     lock (gate) sb.Append(",\"plug\":").Append(plug);
     sb.Append(",\"wins\":[");
     int count = 0;
+    var overlay = new IntPtr(self);
+    RECT overlayBounds = new RECT();
+    bool aboveOverlay = IsWindowVisible(overlay)
+      && DwmGetWindowAttribute(overlay, DWMWA_EXTENDED_FRAME_BOUNDS, out overlayBounds, 16) == 0;
+    bool taskbarCovering = false;
+    var cls = new StringBuilder(64);
     EnumWindows((h, l) => {
-      if (count >= 40) return false;
-      if (h.ToInt64() == self || !IsWindowVisible(h) || IsIconic(h)) return true;
+      if (h == overlay) { aboveOverlay = false; return true; }
+      if (count >= 40 && !aboveOverlay) return false;
+      if (!IsWindowVisible(h) || IsIconic(h)) return true;
+      string c = null;
+      if (aboveOverlay) {
+        GetClassName(h, cls, 64);
+        c = cls.ToString();
+        if (IsTaskbar(c)) {
+          RECT bar;
+          if (DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out bar, 16) == 0
+              && bar.Left < overlayBounds.Right && bar.Right > overlayBounds.Left
+              && bar.Top < overlayBounds.Bottom && bar.Bottom > overlayBounds.Top) taskbarCovering = true;
+          return true;
+        }
+      }
+      if (count >= 40) return true;
       int ex = GetWindowLong(h, GWL_EXSTYLE);
       if ((ex & WS_EX_TOOLWINDOW) != 0 || (ex & WS_EX_NOACTIVATE) != 0) return true;
       int cloaked;
       if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) return true;
-      var cls = new StringBuilder(64);
-      GetClassName(h, cls, 64);
-      string c = cls.ToString();
-      if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return true;
+      if (c == null) {
+        GetClassName(h, cls, 64);
+        c = cls.ToString();
+      }
+      if (c == "Progman" || c == "WorkerW" || IsTaskbar(c)) return true;
       RECT r;
       if (DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, 16) != 0) return true;
       if (r.Right - r.Left < 200 || r.Bottom - r.Top < 120) return true;
@@ -367,7 +392,7 @@ public static class CapriWindows {
         .Append(",\"max\":").Append(IsZoomed(h) ? "true" : "false").Append('}');
       return true;
     }, IntPtr.Zero);
-    sb.Append("]}");
+    sb.Append("],\"taskbarCovering\":").Append(taskbarCovering ? "true" : "false").Append('}');
     return sb.ToString();
   }
 }
@@ -387,8 +412,7 @@ while ($true) {
   # stop with Capri, even if she crashed without telling us
   $tick++
   if ($ParentPid -and ($tick % 20 -eq 0) -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
-  # Window drags stay smooth; stable desktops need only a quarter-second refresh, and games/fullscreen
-  # need less because Capri is put away there. Foreground changes still arrive within 250 ms.
+  # Window drags stay smooth; game and fullscreen foregrounds use a slower refresh to save resources.
   $delay = if ([CapriWindows]::SlowForeground()) { 500 } else { 250 }
   if ([CapriWindows]::WindowDragActive()) { $delay = 30 }
   Start-Sleep -Milliseconds $delay

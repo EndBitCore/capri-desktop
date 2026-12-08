@@ -441,11 +441,9 @@ function missed({ result }) {
 async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish = false, maxTokens, toolResultLimit = 8000, fullControl = false, maxSteps = MAX_STEPS }, onDelta, signal) {
   const paid = !['capri', 'ollama', 'plan'].includes(p.kind);
   const steps = Math.max(2, Math.min(paid ? 8 : 60, Math.round(maxSteps) || MAX_STEPS));
-  let requestTokens = 0; // Estimated total input plus reserved output across this task, including retries.
   const readCache = new Map();
   let searches = 0;
   const searchLimit = 3 * (p.response?.scale || 1);
-  const requestBudget = 60000 * (p.response?.scale || 1);
   const note = (kind, text) => { try { onNote?.(kind, text); } catch { /* a log */ } };
   const key = `${p.url}|${model}`;
   let ran = []; // this round's tools and what they gave: { name, args, result }
@@ -567,7 +565,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
       });
       try {
         onRound?.({ step: step + 1, attempt });
-        const context = require('./agent-context').compact(convo, textual || last ? [] : tools, p.response?.context || (paid ? 8000 : 14000));
+        const context = require('./agent-context').compact(convo, textual || last ? [] : tools, p.response?.context || (paid ? 8000 : 14000), messages.length);
         const runtimeNote = stateNote?.();
         // Gemma's template requires alternating user/assistant turns. The task state belongs
         // to the latest user turn; adding another user message makes the template fail.
@@ -577,9 +575,6 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
             : `${textOf(context.at(-1))}\n\n${runtimeNote}` }]
           : runtimeNote ? [...context, { role: 'user', content: runtimeNote }] : context;
         const outputLimit = paid ? Math.min(maxTokens || 1024, Math.max(4096, p.response?.maxTokens || 0)) : maxTokens;
-        const cost = require('./request-budget').estimate(requestMessages, textual || last ? [] : tools) + (outputLimit || 1024);
-        if (paid && requestTokens + cost > requestBudget) throw new Error('Достигнут лимит расхода токенов на задачу. Остановлено до следующего API-запроса; уточните оставшийся шаг.');
-        requestTokens += cost;
         const turn = await openaiTurn(p, { model, messages: requestMessages, tools: textual || last ? undefined : tools, maxTokens: outputLimit }, (piece) => { try { onRaw?.(piece); } catch { /* a log */ } }, signal);
         result = { turn, g };
         break;
@@ -690,7 +685,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
       continue;
     }
     g.flush();
-    convo.push({ role: 'assistant', content: turn.text || '', ...(p.deepseek && { reasoning_content: turn.reasoningContent }), tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
+    convo.push({ role: 'assistant', content: '', ...(p.deepseek && { reasoning_content: turn.reasoningContent }), tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
     for (const call of calls) {
       const out = await runOne(call, true);
       convo.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: out });
@@ -736,7 +731,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
       if (call.name === 'search_internet' && p.nativeWeb) {
         const found = await openaiChat({ ...p, sampling: { ...p.sampling, thinking: { type: 'disabled' } } }, {
           model, messages: [{ role: 'user', content: String(args.query || '') }],
-          maxTokens: 2000, extra: { tools: [{ type: 'deepseek_web_search' }] },
+          maxTokens: Math.min(2000, p.response?.maxTokens || 2000), extra: { tools: [{ type: 'deepseek_web_search' }] },
         }, () => {}, signal);
         result = { ok: Boolean(found.trim()), found };
       } else result = await runTool(call.name, args);
@@ -1039,7 +1034,7 @@ async function chat(id, cfg, { model, messages, tools, runTool, onTool, onNote, 
   p.response = require('./response-profile').responseProfile({ ...cfg, provider: id }, model);
   p.sampling = require('./llm-settings').sampling(cfg, p.kind);
   p.deepseek = id === 'deepseek';
-  p.nativeWeb = p.deepseek && model === 'deepseek-flash' && cfg.browserOnlySearch !== true;
+  p.nativeWeb = p.deepseek && model === 'deepseek-flash';
   if (p.deepseek) {
     const thinking = ['heavy', 'extra', 'max'].includes(p.response.reasoningMode);
     p.sampling.thinking = extra?.thinking || { type: thinking ? 'enabled' : 'disabled' };

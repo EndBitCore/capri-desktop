@@ -27,7 +27,8 @@ function taskIntent(goal,context=[]) {
   const explaining=/^\s*(?:объясни|расскажи|научи|как\s+(?:сделать|создать|написать)|explain|how\s+to)(?![\p{L}])/iu.test(text);
   const create=!explaining&&/(?:сдела(?:й|ть)|созда(?:й|ть)|напиши|написать|собери|собрать|разработай|сгенерируй|make|create|build|write|develop)/iu.test(text);
   const extension=create&&/плагин|скилл|навык|plugin|skill/iu.test(text);
-  const commandText=require('./dialogue-context').requestText(text);
+  const commandText=require('./dialogue-context').requestText(text).replace(
+    /^(?:поиграем|сыграем|let['’]s\s+play)(?:[,.!?]+\s*|\s+)(?=(?:открой|открыть|запусти|запустить|open|launch|start|run)\s+\S)/iu, '');
   const pcAction=!explaining&&/^\s*(?:очисти|очистить|очисть|почисти|почистить|empty|clear|открой|открыть|запусти|запустить|закрой|закрыть|удали|удалить|снеси|деинсталлируй|установи|установить|проверь|проверить|найди|найти|скачай|исправь|почини|измени|изменить|перемести|переместить|скопируй|сохрани|включи|выключи|отключи|настрой|напомни|запомни|переименуй|сверни|разверни|выставь|убавь|прибавь|поставь|покажи|прочитай|прочти|отправь|нажми|кликни|набери|напечатай|введи|прокрути|пролистай|вставь|перезагрузи|выключить|open|run|launch|close|delete|remove|uninstall|install|check|find|fix|move|copy|save|set|rename|click|type|press|scroll|paste|read|download|restart|remember|remind)(?![\p{L}])/iu.test(commandText);
   const research=/^\s*(?:найди|найти|поищи|загугли|погугли|узнай|find|search)(?![\p{L}])/iu.test(commandText)&&!/файл|папк|на (?:мо[её]м )?(?:компьютере|пк|диске)|рабоч.{0,8}стол|\b(?:file|folder|desktop|downloads)\b|[a-z]:|\\/iu.test(text);
   const artifact=create&&!extension&&/змейк|игр[ауые]|игру|калькулятор|программ[ау]|приложени[ея]|страниц|сайт|скрипт|файл|документ|отч[её]т|snake|game|calculator|app\b|program|page|script|file|document|report|\.html?\b|\.py\b/iu.test(text);
@@ -39,16 +40,20 @@ function taskIntent(goal,context=[]) {
   const actionRequired=artifact||directory||extension||pcAction&&!research||create&&/громк|ярк|микрофон|настройк|рабоч(?:ий|ем|его|ему|им|ую)\s+стол|desktop/iu.test(text);
   const singleArtifact=artifact&&!/(?:(?<![\p{L}\p{N}])(?:и|and|then)(?![\p{L}\p{N}])|потом|затем|после|,)[\s\S]*?(?:открой|запусти|удали|перемести|скопируй|установи|создай|сделай|open\b|run\b|delete\b|install\b|create\b)/iu.test(text);
   const mutationRequired=artifact||directory||extension||pcAction&&!/^(?:проверь|проверить|найди|найти|покажи|прочитай|прочти|check|find|read)(?![\p{L}])/iu.test(commandText);
-  const toolRelevant=actionRequired||/экран|скрин|монитор|не работает|тормозит|микрофон|слышишь|что.*(?:слыш|видишь)|помни|напомни|зовут|прочитай|переведи.*(?:файл|изображение)|screen|remember|remind/iu.test(text);
+  const diagnosticQuestion = /(?:что|како[йея]|какие|почему|куда|сколько|what|which|why|how much)(?![\p{L}])/iu.test(text);
+  const liveSystemState = /(?:грузит|нагружает)\s+(?:процессор|диск|систему)|занимает\s+(?:память|место)|свободн[\p{L}]*\s+мест|мест[ао]\s+на\s+диске|нагрузк[\p{L}]*\s+на\s+систему|(?:cpu|memory)\s+usage|free\s+disk\s+space/iu.test(text);
+  const localDiagnostics = diagnosticQuestion && liveSystemState
+    && !/^(?:что такое|чем отличается|как устроен|what is|how does)(?![\p{L}])/iu.test(commandText);
+  const toolRelevant=actionRequired||localDiagnostics||/экран|скрин|монитор|не работает|тормозит|микрофон|слышишь|что.*(?:слыш|видишь)|помни|напомни|зовут|прочитай|переведи.*(?:файл|изображение)|screen|remember|remind/iu.test(text);
   const navigationOnly=!artifact&&!directory&&!extension&&/^(?:открой|открыть|open)(?![\p{L}])/iu.test(commandText)&&!/(?:и|потом|затем|and|then)[\s,]+(?:заполни|прочитай|проверь|расскажи|объясни|найди|скачай|установи|открой|нажми|введи|отправь|сохрани|fill|read|check|summarize|find|download|install|open|click|type|send|save)|авториз|войти|вход|sign in|log in/iu.test(commandText);
   const music = Boolean(require('./song-request').musicPreference(text.split('\nУточнение пользователя:')[0]));
-  return {navigationOnly,research,toolRelevant:toolRelevant||music,actionRequired:actionRequired||music,mutationRequired:mutationRequired||music,music,extension,hearingQuestion,artifact,directory,runnable,html,interactive,desktop,singleArtifact,request:text,followUp,maxTokens:runnable?6000:artifact||extension?4096:0};
+  return {navigationOnly,research,localDiagnostics,toolRelevant:toolRelevant||music,actionRequired:actionRequired||music,mutationRequired:mutationRequired||music,music,extension,hearingQuestion,artifact,directory,runnable,html,interactive,desktop,singleArtifact,request:text,followUp,maxTokens:runnable?6000:artifact||extension?4096:0};
 }
 function artifactPrompt(intent) {
   if(!intent.artifact)return '';
   return `This request requires a REAL saved artifact, not a code block or a promise. Use create_file/create_document or edit_file with the complete content. ${intent.html?'For a game/app with no language specified, create ONE self-contained .html file with inline CSS and JavaScript, no external libraries, no downloads, no Python requirement. Keep it compact but complete and playable.':''} ${intent.desktop?'Save it under the actual Desktop path given in the PC facts. Do not substitute Documents or a temporary folder.':''} Read/check the resulting file. finish_task must reference its actual agentStep. If it fails, report the concrete error; do not claim it exists.`;
 }
 function shouldUseAgent(intent,{tools=false,handled=false,enabled=true,capable=true,chatty=false}={}) {
-  return !intent.research&&enabled&&capable&&(!chatty||intent.actionRequired)&&(tools&&intent.toolRelevant||intent.actionRequired&&!handled);
+  return !intent.research&&enabled&&capable&&(!chatty||intent.actionRequired||intent.localDiagnostics)&&(tools&&intent.toolRelevant||intent.actionRequired&&!handled);
 }
 module.exports={taskIntent,artifactPrompt,shouldUseAgent};

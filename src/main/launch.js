@@ -42,10 +42,15 @@ async function launchables() {
   for (const game of [...steamGames(await steamRoot()), ...epicGames()]) add(game);
   // the Start menu's list is slow the first time (PowerShell starting cold): main.js asks for it early
   const out = await powershell('Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress', 45000).catch(() => null);
-  for (const { Name, AppID } of [].concat(out ? JSON.parse(out) : [])) {
-    if (Name && AppID && !/^https?:/i.test(AppID)) add({ name: Name, kind: 'app', id: AppID });
+  try {
+    for (const entry of [].concat(out ? JSON.parse(out) : [])) {
+      const { Name, AppID } = entry || {};
+      if (Name && AppID && !/^https?:/i.test(AppID)) add({ name: Name, kind: 'app', id: AppID });
+    }
+    if (out !== null) cache = { at: Date.now(), items };
+  } catch {
+    // Keep games available if the Start menu inventory could not be read.
   }
-  if (out !== null) cache = { at: Date.now(), items }; // a list that failed isn't kept: next time, again
   return items;
 }
 
@@ -81,7 +86,9 @@ function steamGames(root) {
         const acf = fs.readFileSync(path.join(library, 'steamapps', file), 'utf8');
         const id = /"appid"\s+"(\d+)"/.exec(acf)?.[1];
         const name = /"name"\s+"([^"]+)"/.exec(acf)?.[1];
-        if (id && name && !STEAM_SKIP.test(name)) games.push({ name, kind: 'steam', id });
+        const folder = /"installdir"\s+"([^"]+)"/.exec(acf)?.[1];
+        if (id && name && !STEAM_SKIP.test(name)) games.push({ name, kind: 'steam', id,
+          installLocation: folder ? path.join(library, 'steamapps', 'common', folder) : undefined });
       } catch {
         // a manifest being written: skip it
       }
@@ -92,23 +99,38 @@ function steamGames(root) {
 
 // Epic's games, from its launcher's manifests (not the Unreal Engine plugins it also keeps there)
 function epicGames() {
-  const dir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
+  const epic = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic');
+  const dir = path.join(epic, 'EpicGamesLauncher', 'Data', 'Manifests');
   let files = [];
-  try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith('.item'));
-  } catch {
-    return [];
-  }
+  try { files = fs.readdirSync(dir).filter(file => /\.item$/i.test(file)); }
+  catch { /* the secondary inventory can still be present */ }
   const games = [];
+  const known = new Set();
+  const add = (name, namespace, catalog, artifact, installed, installLocation) => {
+    if (![namespace, catalog, artifact].every(value => typeof value === 'string' && value.trim()) || namespace === 'ue') return;
+    const id = `${namespace}:${catalog}:${artifact}`;
+    if (known.has(id)) return;
+    known.add(id);
+    if (installed && typeof name === 'string' && name.trim()) games.push({ name, kind: 'epic', id, installLocation });
+  };
   for (const file of files) {
     try {
-      const m = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-      if (m.bIsIncompleteInstall || m.CatalogNamespace === 'ue' || !m.DisplayName || !m.AppName) continue;
-      games.push({ name: m.DisplayName, kind: 'epic', id: `${m.CatalogNamespace}:${m.CatalogItemId}:${m.AppName}` });
+      const m = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8').replace(/^\uFEFF/, ''));
+      add(m.DisplayName, m.CatalogNamespace, m.CatalogItemId, m.AppName, !m.bIsIncompleteInstall, m.InstallLocation);
     } catch {
       // not one of its manifests
     }
   }
+  try {
+    const file = path.join(epic, 'UnrealEngineLauncher', 'LauncherInstalled.dat');
+    const { InstallationList } = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    for (const entry of Array.isArray(InstallationList) ? InstallationList : []) {
+      if (!entry || typeof entry.InstallLocation !== 'string' || !path.isAbsolute(entry.InstallLocation)) continue;
+      if (!fs.statSync(entry.InstallLocation, { throwIfNoEntry: false })?.isDirectory()) continue;
+      const { AppName, ArtifactId, NamespaceId, ItemId } = entry;
+      add(AppName, NamespaceId, ItemId, ArtifactId || AppName, true, entry.InstallLocation);
+    }
+  } catch { /* Epic's secondary inventory is optional */ }
   return games;
 }
 
@@ -171,7 +193,10 @@ function edits(a, b, max) {
 const typo = (said, w) => w.length >= 5 && [...said].some((x) => x.length >= 5 && edits(x, w, w.length >= 8 ? 2 : 1) <= (w.length >= 8 ? 2 : 1));
 
 function match(items, text) {
-  text = nicknamed(spelled(text));
+  text = nicknamed(bare(spelled(text)));
+  const exact = words(text).join(' ');
+  const named = items.find(item => words(item.name).join(' ') === exact);
+  if (named) return named;
   const said = new Set(words(text));
   const heard = new Set(words(text).map(sound).filter((s) => s.length >= 3));
   const latin = new Set(words(text).map(latinOf));
@@ -235,10 +260,23 @@ function knownFolder(text) {
   return hit ? { name: hit[0], kind: 'known', id: hit[0] } : null;
 }
 
+function spawnWindow(file, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}
+
+async function openFilePath(file) {
+  const error = await shell.openPath(file);
+  if (error) throw new Error(error);
+}
+
 function openKnown(id) {
-  if (id === 'explorer') return spawn('explorer.exe', [], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-  if (id === 'recycle') return spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-  return shell.openPath(app.getPath(id));
+  if (id === 'explorer') return spawnWindow('explorer.exe', []);
+  if (id === 'recycle') return spawnWindow('explorer.exe', ['shell:RecycleBinFolder']);
+  return openFilePath(app.getPath(id));
 }
 
 // Windows' own programs, by the names people use for them (they're not in the Start menu under those, or at all):
@@ -284,15 +322,23 @@ async function onPath(text) {
 
 // Starts it the way Win+R would: a console in its own window, an .msc or ms-settings: by Windows itself.
 function startSystem(target) {
-  spawn('cmd.exe', ['/d', '/c', 'start', '""', target], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+  return new Promise((resolve, reject) => {
+    execFile('cmd.exe', ['/d', '/c', 'start', '""', target], { windowsHide: true, timeout: 5000 }, error => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
 }
 
 // What you asked to open: an app or a game, something on your desktop, else a folder by what it is.
 async function find(text) {
   // Windows' own first (instant, no waiting for the Start menu's list), then your apps and games, a folder, a program,
   // and then (v49) a file of yours anywhere on the PC by its name: "открой резюме" → Рабочий стол\Резюме Лунев.docx
-  return systemApp(text) || match([...desktopItems(), ...(await launchables())], text) || knownFolder(text) || onPath(text)
-    || await fromIndex(text) || await fromFiles(text);
+  const system = systemApp(text);
+  if (system) return system;
+  const installed = await launchables();
+  return match([...installed.filter(item => item.kind !== 'app'), ...desktopItems(), ...installed.filter(item => item.kind === 'app')], text)
+    || knownFolder(text) || await onPath(text) || await fromIndex(text) || await fromFiles(text);
 }
 
 // (v49) A file by its name, anywhere her index of the PC has it (everything.js): every word you said is in its name
@@ -359,7 +405,7 @@ async function fromIndex(text) {
 // Opens one of them (only something she listed herself): a Start menu app through its AppsFolder
 // entry (desktop and Store apps alike), a game through its launcher's link, a file or folder from
 // your desktop, a folder by what it is.
-async function launch({ kind, id } = {}) {
+async function dispatchLaunch({ kind, id } = {}) {
   if (kind === 'known') {
     if (!FOLDERS.some(([key]) => key === id)) throw new Error('not found');
     await openKnown(id);
@@ -371,32 +417,69 @@ async function launch({ kind, id } = {}) {
     // Windows Terminal isn't on every PC: PowerShell then
     const wt = id === 'wt.exe' && !fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'wt.exe'));
     if (/^https?:/.test(id)) await require('./browser-routing').open(id);
-    else startSystem(wt ? known[3] : id);
+    else await startSystem(wt ? known[3] : id);
     return undefined;
   }
   if (kind === 'path') {
     if (!fs.existsSync(id)) throw new Error('not found');
-    // a document (v49: found by name anywhere): opened by its own app, as a double-click would
-    if (!/\.(?:exe|lnk|bat|cmd)$/i.test(id)) {
-      const err = await shell.openPath(id);
-      if (err) throw new Error(err);
-      return undefined;
-    }
-    startSystem(id);
-    return undefined;
+    return openFilePath(id);
   }
   if (kind === 'file' || kind === 'folder') {
     if (!desktopItems().some((i) => i.id === id)) throw new Error('not found');
-    const err = await shell.openPath(id);
-    if (err) throw new Error(err);
-    return undefined;
+    return openFilePath(id);
   }
   const item = (await launchables()).find((i) => i.kind === kind && i.id === id);
   if (!item) throw new Error('not found');
   if (kind === 'steam') return shell.openExternal(`steam://rungameid/${id}`);
-  if (kind === 'epic') return shell.openExternal(`com.epicgames.launcher://apps/${encodeURIComponent(id)}?action=launch&silent=true`);
-  spawn('explorer.exe', [`shell:AppsFolder\\${id}`], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-  return undefined;
+  if (kind === 'epic') {
+    await shell.openExternal(`com.epicgames.launcher://apps/${encodeURIComponent(id)}?action=launch&silent=true`);
+    return { status: 'launchRequested' };
+  }
+  return spawnWindow('explorer.exe', [`shell:AppsFolder\\${id}`]);
+}
+
+// Match running software against a validated launch target. An accepted shell
+// request alone cannot establish that the application actually started.
+async function runningTarget(item) {
+  const quote = value => String(value).replace(/'/g, "''");
+  let condition;
+  if (item.installLocation && path.isAbsolute(item.installLocation)) {
+    const prefix = path.resolve(item.installLocation).replace(/[\\/]+$/, '') + path.sep;
+    condition = `$_.Path -and $_.Path.StartsWith('${quote(prefix)}', [StringComparison]::OrdinalIgnoreCase)`;
+  } else if (['path','file'].includes(item.kind) && /\.exe$/i.test(item.id)) {
+    condition = `$_.Path -eq '${quote(path.resolve(item.id))}'`;
+  } else if (item.kind === 'system' && /\.exe$/i.test(item.id)) {
+    condition = `$_.ProcessName -eq '${quote(path.basename(item.id, '.exe'))}'`;
+  } else if (item.kind === 'app') {
+    // Exact process/description matches also cover apps whose Start menu ID is
+    // a shortcut or AppUserModelID. Avoid fuzzy names of unrelated programs.
+    const name = quote(item.name);
+    condition = `$_.MainWindowHandle -ne 0 -and ($_.ProcessName -eq '${name}' -or $_.Description -eq '${name}')`;
+  } else return null;
+  try {
+    const result = await powershell(`@(Get-Process | Where-Object { ${condition} }).Count`, 10000);
+    const count = String(result).trim();
+    return /^\d+$/.test(count) ? Number(count) > 0 : null;
+  } catch { return null; }
+}
+
+async function launch(target = {}) {
+  const { kind, id } = target;
+  // Inventory metadata is authoritative, including paths used for observation.
+  let item = target;
+  if (['app','steam','epic'].includes(kind)) {
+    item = (await launchables()).find(entry => entry.kind === kind && entry.id === id);
+  } else if (kind === 'system') {
+    const entry = SYSTEM.find(([, targetId]) => targetId === id);
+    item = entry && { kind, id, name: entry[2] };
+  }
+  if (!item) throw new Error('not found');
+  const before = await runningTarget(item);
+  if (before && ['steam','epic'].includes(kind)) return { status: 'alreadyRunning' };
+  await dispatchLaunch(target);
+  if (before) return { status: 'alreadyRunning' };
+  const after = await runningTarget(item);
+  return { status: after ? 'running' : 'launchRequested' };
 }
 
 // The media keys, as if pressed on the keyboard: whatever plays music (Spotify, a browser…) reacts.

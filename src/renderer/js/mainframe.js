@@ -898,7 +898,7 @@ function renderCapri() {
   );
   renderHomeStage();
   $('capri-keys').textContent = ru
-    ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — исправить выделенный текст.'
+    ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — открыть выделенный текст в редакторе.'
     : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
 }
 
@@ -1127,7 +1127,7 @@ function renderHands() {
     ...(s.more.pcReact ? [switchLine(s.lang === 'ru' ? ['Ошибки Windows', 'вылет или зависание программы, синий экран: скажет и предложит разобраться'] : ['Windows errors', 'a program crashed or hung, a blue screen: she says so and offers to look into it'], s.more.winErrors, set('winErrors'))] : []),
     switchLine(t.fileReact, s.more.fileReact, set('fileReact')),
     switchLine(t.webAlways, s.more.webAlways, set('webAlways')),
-    switchLine(s.lang === 'ru' ? ['Браузер Capri', 'Все ссылки, медиа и поиск открывать во встроенном браузере. Выключено — браузер Windows по умолчанию.'] : ['Capri browser', 'Open links, media and searches in Capri. When off, use the Windows default browser.'], s.more.browserOnlySearch === true, set('browserOnlySearch')),
+    switchLine(s.lang === 'ru' ? ['Браузер Capri', 'Открываемые ссылки и медиа — во встроенном браузере. Выключено — браузер Windows. Для ответа в чате Capri получает поиск и тексты источников в фоне.'] : ['Capri browser', 'Open links and media in Capri. When off, use the Windows browser. Research for chat answers retrieves search results and source text in the background.'], s.more.browserOnlySearch === true, set('browserOnlySearch')),
   );
   $('hands-hint').textContent = t.handsHint;
 }
@@ -1750,7 +1750,7 @@ function renderReply() {
       ),
     );
     how.replaceChildren(
-      switchLine(ru ? ['Краткая озвучка','В чате — подробный ответ, вслух — суть в 1–3 предложениях. Просьба «прочитай вслух» сохраняет полный текст.'] : ['Brief voice replies','Detailed text in chat; a short spoken summary. Explicit read-aloud keeps the full text.'],s.more.voiceBrief !== false,set('voiceBrief')),
+      switchLine(ru ? ['Подготовка текста к озвучке','Читает ответ из чата, пропуская код, адреса ссылок и символы разметки.'] : ['Prepare text for speech','Reads the chat answer, skipping code, link addresses and formatting symbols.'],s.more.voiceBrief !== false,set('voiceBrief')),
       switchLine(ru ? ['Доп. проверка диалога', 'Повторная проверка смысла ответа (тратит время и токены).'] : ['Extra reply check', 'Re-checks reply wording (adds latency and tokens).'], s.more.talkCheck === true, set('talkCheck')),
       switchLine(ru ? ['Проверка после действий', 'Сверяет отчёт Капри с реальными итогами инструментов ПК.'] : ['Verify after actions', 'Cross-checks replies against real PC tool results.'], s.more.answerCheck, set('answerCheck')),
     );
@@ -1760,7 +1760,7 @@ function renderReply() {
   $('h-reply').textContent = t.reply;
   $('reply').replaceChildren(...['short', 'normal', 'long'].map((v) => radio({ on: now === v, name: t.replies[v][0], note: t.replies[v][1], onClick: () => act('set', { key: 'replyLen', value: v }) })));
   how.replaceChildren(
-    switchLine(ru ? ['Краткая озвучка','В чате — подробный ответ, вслух — суть в 1–3 предложениях. Просьба «прочитай вслух» сохраняет полный текст.'] : ['Brief voice replies','Detailed text in chat; a short spoken summary. Explicit read-aloud keeps the full text.'],s.more.voiceBrief !== false,set('voiceBrief')),
+    switchLine(ru ? ['Подготовка текста к озвучке','Читает ответ из чата, пропуская код, адреса ссылок и символы разметки.'] : ['Prepare text for speech','Reads the chat answer, skipping code, link addresses and formatting symbols.'],s.more.voiceBrief !== false,set('voiceBrief')),
     switchLine(ru ? ['Дополнительная проверка диалога', 'Ещё один запрос к модели: медленнее и расходует токены API. Обычно не нужен'] : ['Check her replies', 'each reply is checked for sense and natural speech before it shows (a second longer); off: written live, unchecked'], s.more.talkCheck === true, set('talkCheck')),
     switchLine(ru ? ['Проверка после действий', 'Ещё один запрос к модели для сверки ответа с инструментами. В локальном агенте отключён; результат действий проверяется отдельно'] : ['Check after actions', 'an answer about what she did on the PC is checked against her tools’ results'], s.more.answerCheck, set('answerCheck')),
     el('p', { className: 'hint', textContent: ru
@@ -2637,7 +2637,7 @@ const SETTINGS_GROUP_CATS = {
   voice: ['hear', 'voice'],
   screen: ['watch', 'hands'],
   look: ['look', 'habits'],
-  ext: ['skills', 'plugins'],
+  ext: ['skills', 'plugins', 'builtin-plugins'],
   sys: ['you', 'keys', 'dl'],
   dev: ['developer'],
 };
@@ -2677,6 +2677,7 @@ const SETTINGS_H_CATALOG = [
       { id: 'hands', ru: 'Доступ', en: 'Access', match: (sec) => sec.dataset.cat === 'hands' },
       { id: 'skills', ru: 'Скиллы', en: 'Skills', match: (sec) => sec.dataset.cat === 'skills' },
       { id: 'plugins', ru: 'Плагины', en: 'Plugins', match: (sec) => sec.dataset.cat === 'plugins' },
+      { id: 'builtin-plugins', ru: 'Встроенные плагины', en: 'Built-in plugins', match: (sec) => sec.dataset.cat === 'builtin-plugins' },
     ],
   },
   {
@@ -2714,7 +2715,7 @@ function verticalGroupForHSub(subId) {
   if (subId === 'hear' || subId === 'voice') return 'voice';
   if (subId === 'watch' || subId === 'hands') return 'screen';
   if (subId === 'look' || subId === 'habits') return 'look';
-  if (subId === 'skills' || subId === 'plugins') return 'ext';
+  if (subId === 'skills' || subId === 'plugins' || subId === 'builtin-plugins') return 'ext';
   if (subId === 'you' || subId === 'keys' || subId === 'dl') return 'sys';
   if (subId === 'developer') return 'dev';
   return 'brain';
@@ -2754,7 +2755,7 @@ function horizontalTargetForSection(sec) {
 }
 function isExtensionsSettingsVisible() {
   return settingsLayout === 'horizontal'
-    ? ['skills', 'plugins', 'all'].includes(settingsHSub)
+    ? ['skills', 'plugins', 'builtin-plugins', 'all'].includes(settingsHSub)
     : ['ext', 'all'].includes(settingsCategory);
 }
 function isHearingSettingsVisible() {
@@ -3056,6 +3057,8 @@ async function renderExtensions() {
   const ru = s.lang === 'ru';
   $('h-skills').textContent = ru ? 'Скиллы' : 'Skills';
   $('h-plugins').textContent = ru ? 'Плагины' : 'Plugins';
+  $('h-builtin-plugins').textContent = ru ? 'Встроенные плагины' : 'Built-in plugins';
+  $('builtin-plugins-hint').textContent = ru ? 'Рабочие процессы используют выбранную модель и запускаются только по подходящим задачам. Фоновых вызовов нет.' : 'Workflows use your selected model and activate only for relevant tasks. They make no background calls.';
   $('skills-hint').textContent = ru ? 'Скилл — инструкция для Капри. Он меняет подход к задаче, но сам не запускает программу.' : 'A skill gives Capri task instructions; it does not run a program by itself.';
   $('plugins-hint').textContent = ru ? 'Плагин добавляет инструмент агента. Встроенные группы работают сразу; новый плагин — шаблон, его код нужно настроить в папке и включить. При запуске Капри спросит разрешение.' : 'A plugin adds an agent tool. Built-in groups work immediately; a new plugin is a template to edit in its folder and enable. Capri asks before running it.';
   $('skill-create').textContent = ru ? '+ Новый скилл' : '+ New skill';
@@ -3082,7 +3085,8 @@ async function renderExtensions() {
       ...(entries.some(entry => !entry.builtin) ? rows(kind, entries.filter(entry => !entry.builtin)) : [el('p', { className: 'hint', textContent: ru ? 'Пока пусто.' : 'Nothing here yet.' })]),
     ];
     $('skill-list').replaceChildren(...grouped('skill', registry.skills));
-    $('plugin-list').replaceChildren(...grouped('plugin', registry.plugins));
+    $('plugin-list').replaceChildren(...grouped('plugin', registry.plugins.filter(entry => !entry.workflow)));
+    $('builtin-plugin-list').replaceChildren(...rows('plugin', registry.plugins.filter(entry => entry.workflow)));
     $('extension-status').textContent = registry.errors?.join(' · ') || '';
     renderSettingsSections();
   } catch (error) { $('extension-status').textContent = error.message || String(error); renderSettingsSections(); }

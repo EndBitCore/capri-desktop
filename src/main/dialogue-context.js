@@ -13,7 +13,7 @@ function recallQuery(messages, current) {
 module.exports = { recallQuery };
 
 
-function requestText(value){return String(value||'').replace(/^\s*(?:(?:капри|capri|ты|вы|пожалуйста|ну|а|можешь|можете|могла бы|не могла бы|please|can you|could you)[,\s]+)*/iu,'').trim();}
+function requestText(value){return String(value||'').replace(/^\s*(?:(?:капри|capri|ты|вы|пожалуйста|ну|а|можешь|можете|могла бы|не могла бы|не можешь ли|давай|давайте|тогда|помоги(?: мне)?|мне (?:нужно|надо|хочется)|я (?:хочу|хотел[а]? бы)|please|can you|could you|would you|help me|i (?:need|want) (?:you )?to)[,\s]+)*/iu,'').trim();}
 module.exports.requestText=requestText;
 
 const plain = message => (typeof message?.content === 'string' ? message.content : Array.isArray(message?.content) ? message.content.filter(p=>p.type==='text').map(p=>p.text).join(' ') : '').split('\n\n(Note for you')[0].replace(/\s*\[\[[^\]]*\]\]/g,'').trim();

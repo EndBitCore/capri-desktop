@@ -116,3 +116,7 @@ test('direct wording and profanity settings reach the actual prompt without sani
   const messages=chat.buildMessages([{role:'user',content:'найди рецепт торта'},{role:'user',content:'надо впн скачать'}]);
   assert.equal(messages.at(-1).content,'надо впн скачать');assert.equal(messages.filter(m=>m.role==='user').length,2);
  });
+test('model tool-call markup stays out of the chat even when it contains a URL', () => {
+  assert.equal(clean('Ответ. <tool_call>{"name":"open_website","arguments":{"url":"https://example.com"}}</tool_call>'), 'Ответ.');
+  assert.equal(clean('https://www.youtube.com/watch?v=abcdefghijk\\"}</tool_call>'), 'https://www.youtube.com/watch?v=abcdefghijk');
+});

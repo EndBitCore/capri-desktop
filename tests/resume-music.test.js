@@ -6,6 +6,7 @@ const Module = require('node:module');
 
 const mediaKeys = [];
 const music = { now: async () => null };
+const browser = {};
 let runPowerShell = async (script) => { mediaKeys.push(script); return ''; };
 const fakeApps = { powershell: (...args) => runPowerShell(...args) };
 const originalLoad = Module._load;
@@ -21,7 +22,9 @@ Module._load = originalLoad;
 async function withMockMusic(run) {
   const previous = Module._load;
   Module._load = function (request, ...rest) {
-    return request === './music' ? music : previous.call(this, request, ...rest);
+    if (request === './music') return music;
+    if (request === './browser') return browser;
+    return previous.call(this, request, ...rest);
   };
   try { return await run(); }
   finally { Module._load = previous; }
@@ -53,6 +56,20 @@ test('no media session requests a track without toggling playback', async () => 
   music.now = async () => null;
   assert.deepEqual(await withMockMusic(() => launch.resumeMusic()), { ok: false, needsMusic: true });
   assert.equal(mediaKeys.length, 0);
+});
+
+test('a paused Capri browser player can resume without a Windows media session', async () => {
+  mediaKeys.length = 0;
+  music.now = async () => null;
+  browser.mediaSession = async () => ({ playing: false, canPlay: true });
+  browser.controlPlayback = async action => { assert.equal(action, 'play'); return true; };
+  try {
+    assert.deepEqual(await withMockMusic(() => launch.resumeMusic()), { ok: true });
+    assert.equal(mediaKeys.length, 0);
+  } finally {
+    delete browser.mediaSession;
+    delete browser.controlPlayback;
+  }
 });
 
 test('media key failures return false and unexpected state failures surface', async () => {

@@ -717,7 +717,8 @@ export class Panel {
   }
 
   // Her thinking right now (thoughts.js through main), or null when she's done: shown under her line.
-  setThinking(now) {
+  setThinking(now, display = 'collapsed') {
+    if (display === 'hidden') now = null;
     clearInterval(this.thinkingClock);
     if (!now && this.current?.chat && !this.thinkingEl.hidden) {
       this.thinkingEl.hidden = true;
@@ -740,7 +741,7 @@ export class Panel {
     // (v63) her tags ([[feel: …]], [feel: …]) are never shown, not even in her thinking
     const tail = now.text.replace(/\[{1,2}\s*(?:feel|mood|emotion|чувство|настроение)\s*[:=][^\]\n]*(?:\]{1,2}|$)/giu, '').replace(/\[\[[^\]]*(?:\]\]|$)/g, '').replace(/\s+/g, ' ').trim().slice(-1500);
     text.textContent = tail ? `${ru?'Черновик модели — не итоговый ответ':'Model draft — not the final answer'}\n${tail}` : '';
-    text.hidden = !tail;
+    text.hidden = !tail || display !== 'expanded';
     const was = this.thinkingEl.hidden;
     this.thinkingEl.hidden = false;
     if (was) this.place();

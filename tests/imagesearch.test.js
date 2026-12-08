@@ -6,6 +6,21 @@ const search = require('../src/main/imagesearch');
 
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => body });
 
+test('image lookup contacts only reverse-image APIs and keeps cancellation bounded', async () => {
+  const urls = [];
+  const found = await search.lookup(Buffer.from('current image'), { skipCharacters: true, fetchImpl: async (url, options) => {
+    urls.push(url);
+    assert.ok(options.signal instanceof AbortSignal);
+    if (url.startsWith('https://api.trace.moe/')) return reply({ result: [] });
+    assert.ok(url.startsWith('https://saucenao.com/search.php?'));
+    return reply({ results: [] });
+  } });
+  assert.equal(urls.length, 2);
+  assert.equal(found.yandex, null);
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(search.lookup(Buffer.from('image'), { signal: controller.signal, fetchImpl: () => assert.fail('cancelled search cannot upload') }), { name: 'AbortError' });
+});
+
 test('SauceNAO: the good matches, with the character names', async () => {
   const r = await search.saucenao(Buffer.from('jpg'), { fetchImpl: async () => reply({ results: [
     { header: { similarity: '93.1' }, data: { title: 'Lucy', characters: 'lucyna kushinada', material: 'cyberpunk: edgerunners', creator: ['someone'], ext_urls: ['https://danbooru.donmai.us/post/show/1'] } },
@@ -51,5 +66,7 @@ test('Yandex: extracts visual matches with their source pages', () => {
 
 test('the brief: names only from what was found, else "say so"', () => {
   assert.match(search.brief({ anime: null, sauce: [], yandex: { tags: ['ребекка киберпанк'], sites: [] }, errors: [] }), /shows: ребекка киберпанк/);
-  assert.match(search.brief({ anime: null, sauce: [], yandex: null, errors: ['Yandex: HTTP 403'] }), /Nothing found[\s\S]*do not guess/);
+  const unavailable = search.brief({ anime: null, sauce: [], yandex: null, errors: ['SauceNAO: HTTP 403'] });
+  assert.match(unavailable, /No verified identity[\s\S]*state uncertainty/);
+  assert.doesNotMatch(unavailable, /403/);
 });

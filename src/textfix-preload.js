@@ -5,22 +5,23 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const on = (ch) => (fn) => ipcRenderer.on(ch, (_e, d) => fn(d));
 contextBridge.exposeInMainWorld('tf', {
-  lang: () => ipcRenderer.invoke('tf:lang'),
-  theme: () => ipcRenderer.invoke('tf:theme'),
   onTheme: on('tf:theme'),
   mode: (m) => ipcRenderer.send('tf:mode', m),
   close: () => ipcRenderer.send('tf:close'),
+  closed: () => ipcRenderer.send('tf:closed'),
   copy: () => ipcRenderer.send('tf:copy'),
   copyText: (text) => ipcRenderer.send('tf:copyText', String(text || '')), // (v95) Ctrl+C on a selection
-  keys: () => ipcRenderer.send('tf:keys'), // (v95) clicked: the panel takes the keyboard (Ctrl+C, Enter, Esc)
-  paste: () => ipcRenderer.invoke('tf:paste'),
+  keys: () => ipcRenderer.send('tf:keys'), // the user is selecting text inside the panel
+  paste: (text) => ipcRenderer.invoke('tf:paste', text),
   onOpen: on('tf:open'),
   onShut: on('tf:shut'),
-  onReading: on('tf:reading'),
-  onNothing: on('tf:nothing'),
+  onDraft: on('tf:draft'),
+  editDraft: (mode, text, languages) => ipcRenderer.invoke('tf:editDraft', mode, text, languages),
+  cancelDraft: () => ipcRenderer.send('tf:cancelDraft'),
   onText: on('tf:text'),
   onStart: on('tf:start'),
   onDelta: on('tf:delta'),
   onDone: on('tf:done'),
   onError: on('tf:error'),
+  onPasteError: on('tf:pasteError'),
 });

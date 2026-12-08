@@ -6,12 +6,15 @@ const { app } = require('electron');
 const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
 const DEFAULTS = {
+  llmMaxTokens: 0, // 0 keeps the automatic response budget
+  llmReasoning: 'auto',
+  llmThinkingDisplay: 'collapsed',
   chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
   scale: 0.6,        // sprite scale, 0.6 ≈ 250px tall
   muted: false,
   volume: 0.7,
   lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
-  translateTo: 'auto', // auto follows Capri's current language
+  translateTo: 'auto', // use the source and Capri's current language to choose a target
   snipEnabled: true,
   displayId: null,   // null = primary display
   wander: true,      // random teleports when idle
@@ -78,6 +81,7 @@ const DEFAULTS = {
   micId: '',         // the microphone (empty: Windows' default)
   earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
   earsPause: 0.7,    // seconds of quiet that end a sentence (v83: 0.7, was 0.9 — she answers sooner)
+  micReplyDelay: 0, // seconds after spoken playback before accepting a new phrase
   micGate: 0,        // (v83) her mic's threshold, 0…100 on the level meter's scale; 0: she learns the room by herself
   bargeIn: 'clear',  // (v83) your voice cuts her off: 'any' sound of speech, 'clear' (a clear phrase, not noise or her echo), 'off'
   stowedTalk: 'talk', // (v83) folded into her biochip (Ctrl+Alt+C): 'talk' as usual, or 'quiet' (no voice, no remarks)

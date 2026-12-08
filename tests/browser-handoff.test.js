@@ -9,4 +9,8 @@ test('browser close hands the existing audible page to mini-player without reloa
  await handlers.get('browser:action')({sender:owner.webContents},'navigate',{url:'https://music.example.test'});owner.emit('hide');assert.equal(mini.opened,0);source.webContents.audible=true;owner.emit('hide');assert.equal(mini.opened,1);owner.emit('show');const before=mini.opened;await handlers.get('browser:action')({sender:owner.webContents},'suspend',{});assert.equal(mini.opened,before+1);owner.emit('hide');assert.equal(mini.opened,before+1);assert.equal(source.webContents.loads,1);assert.equal(source.visible,false);assert.match(source.options.webPreferences.preload,/browser-preload\.js$/);assert.equal(source.options.webPreferences.contextIsolation,true);assert.equal((await mini.controller.state()).title,'Song');owner.emit('show');assert.equal(mini.hidden,0);source.webContents.muted=true;owner.emit('hide');assert.equal(mini.opened,2);
  await browser.navigate('https://example.test/search?q=ray');assert.equal(source.webContents.getURL(),'https://example.test/search?q=ray');
  await assert.rejects(()=>browser.navigate('file:///C:/secret'),/HTTP|адрес|протокол|http/i);
+ const tab=source;
+ await browser.navigate(tab.webContents.getURL());
+ assert.equal(source,tab,'Opening the same result keeps its tab and does not reload it');
+ assert.equal(tab.webContents.loads,1);
 });

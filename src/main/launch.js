@@ -258,7 +258,7 @@ const SYSTEM = [
   [/^(wordpad|write)$/, 'write.exe', 'WordPad'],
   [/^(microsoft store|store|магазин|магазин microsoft)$/, 'ms-windows-store:', 'Microsoft Store'],
   [/^(edge|microsoft edge|эдж)$/, 'msedge.exe', 'Microsoft Edge'],
-  [/^(browser|браузер|navigateur|navegador)$/, 'https://www.google.com', 'browser'],
+  [/^(browser|браузер|navigateur|navegador)$/, 'https://duckduckgo.com/', 'browser'],
   [/^(device manager|диспетчер устройств)$/, 'devmgmt.msc', 'Device Manager'],
   [/^(services|службы)$/, 'services.msc', 'Services'],
   [/^(resource monitor|монитор ресурсов)$/, 'resmon.exe', 'Resource Monitor'],
@@ -370,7 +370,7 @@ async function launch({ kind, id } = {}) {
     if (!known) throw new Error('not found');
     // Windows Terminal isn't on every PC: PowerShell then
     const wt = id === 'wt.exe' && !fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'wt.exe'));
-    if (/^https?:/.test(id)) await require('./browser-window').navigate(id);
+    if (/^https?:/.test(id)) await require('./browser-routing').open(id);
     else startSystem(wt ? known[3] : id);
     return undefined;
   }
@@ -416,8 +416,12 @@ async function media(action) {
 }
 
 async function resumeMusic() {
+  const browser = require('./browser');
+  const internal = await browser.mediaSession?.();
+  if (internal?.playing) return { ok: true, alreadyPlaying: true };
   const current = await require('./music').now();
   if (current?.playing) return { ok: true, alreadyPlaying: true };
+  if (internal?.canPlay && await browser.controlPlayback('play')) return { ok: true };
   if (!current) return { ok: false, needsMusic: true };
   return { ok: Boolean(await media('play')) };
 }
@@ -426,42 +430,76 @@ async function resumeMusic() {
 async function music(query) {
   const q = String(query || '').trim().slice(0, 200);
   if (!q) return false;
-  try {
-    await shell.openExternal(`spotify:search:${encodeURIComponent(q)}`);
-  } catch {
-    await require('./browser-window').navigate(`https://open.spotify.com/search/${encodeURIComponent(q)}`);
-  }
+  await require('./browser-routing').open(`https://open.spotify.com/search/${encodeURIComponent(q)}`);
   return true;
 }
 
-// A song on YouTube, the exact video: the first result of a search (no key needed), opened in your
-// browser. { title } of what it found, or { title: null } when it could only open the search.
+// Only a matching YouTube recording gets an autoplay URL.
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
-async function youtube(query) {
-  const { songRequest, videoCandidates, selectVideo } = require('./song-request');
+async function youtube(query, signal, options = {}) {
+  const { backgroundRecording, musicSelection, selectMusicMix, songRequest, videoCandidates, selectVideo, youtubeId } = require('./song-request');
+  signal?.throwIfAborted();
+  const id = youtubeId(query);
+  if (id) return openRecording({ id }, signal, options);
+  const background = backgroundRecording(query);
+  if (background) return openRecording(background, signal, options);
   const request = songRequest(query);
-  const q = request.query.slice(0, 400);
+  const selection = musicSelection(query);
+  const q = (selection?.query || request.query).slice(0, 400);
   if (!q) return null;
   const search = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
-  let video = null;
+  const unavailable = { matched: false, reason: 'unavailable' };
+  const canOpenResults = selection || !request.artist || options.autoplay === false;
+  const openResults = async () => {
+    const url = await openBrowser(search, options.destination, signal);
+    return url ? { searchOpened: true, query: q, url } : unavailable;
+  };
+  let html;
+  signal?.throwIfAborted();
   try {
-    if(require('./config').load().browserOnlySearch===true){
-      const page=await require('./browser-window').readPage(search,{html:true});
-      video=selectVideo(request,videoCandidates(page.html));
-    }else{
-    const res = await fetch(search, {
-      // the consent cookie skips Europe's cookie page, which would hide the results
-      headers: { 'user-agent': UA, 'accept-language': 'en', cookie: 'CONSENT=YES+1; SOCS=CAI' },
-      signal: AbortSignal.timeout(8000),
-    });
-    video = selectVideo(request, videoCandidates(await res.text()));
+    if (require('./config').load().browserOnlySearch === true) {
+      html = (await require('./browser-window').readPage(search, { html: true })).html;
+    } else {
+      const deadline = AbortSignal.timeout(8000);
+      const res = await fetch(search, {
+        headers: { 'user-agent': UA, 'accept-language': 'en', cookie: 'CONSENT=YES+1; SOCS=CAI' },
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+      });
+      if (res.ok === false) return canOpenResults ? openResults() : unavailable;
+      html = await res.text();
     }
   } catch {
-    // offline or YouTube changed its page: the search still opens
+    signal?.throwIfAborted();
+    return canOpenResults ? openResults() : unavailable;
   }
-  await require('./browser-window').navigate(video ? `https://www.youtube.com/watch?v=${video.id}&autoplay=1` : search);
-  return { title: video?.title || null, artist: video?.artist || null, matched: Boolean(video), searchOpened: !video };
+  signal?.throwIfAborted();
+  const candidates = videoCandidates(html);
+  const video = selection ? selectMusicMix(selection, candidates) : selectVideo(request, candidates);
+  if (!video && canOpenResults) return openResults();
+  if (!video) return { matched: false, reason: 'no_match', artistRequested: Boolean(request.artist) };
+  return openRecording(video, signal, options);
+}
+
+async function openBrowser(url, destination = 'preferred', signal) {
+  signal?.throwIfAborted();
+  const target = siteUrl(url);
+  if (!target || target.username || target.password) return '';
+  try {
+    if (blocked(target.href)) return '';
+    return await require('./browser-routing').open(target.href, { signal });
+  } catch {
+    signal?.throwIfAborted();
+    return '';
+  }
+}
+
+async function openRecording(video, signal, { destination, autoplay = true } = {}) {
+  const url = `https://www.youtube.com/watch?v=${video.id}${autoplay ? '&autoplay=1' : ''}`;
+  const opened = await openBrowser(url, destination, signal);
+  return require('./song-request').youtubeId(opened) === video.id
+    ? { title: video.title, artist: video.artist, matched: true, url: opened }
+    : { matched: false, reason: 'unavailable' };
 }
 
 // A Roblox game by its name ("steal a brain rot"): the first one Roblox's own search gives, started
@@ -481,7 +519,8 @@ async function roblox(query) {
   }
   if (!game?.rootPlaceId) return { name: null };
   const installed = Boolean(app.getApplicationNameForProtocol('roblox://'));
-  await shell.openExternal(installed ? `roblox://experiences/start?placeId=${game.rootPlaceId}` : `https://www.roblox.com/games/${game.rootPlaceId}`);
+  if(installed)await shell.openExternal(`roblox://experiences/start?placeId=${game.rootPlaceId}`);
+  else await require('./browser-routing').open(`https://www.roblox.com/games/${game.rootPlaceId}`);
   // "[💀] Steal a Brainrot" is "Steal a Brainrot"
   const name = String(game.name).replace(/\[[^\]]*\]\s*/g, '').replace(/[\p{Extended_Pictographic}️]/gu, '').trim();
   return { name: name || game.name, app: installed };
@@ -505,8 +544,8 @@ async function site(address) {
   if (blocked(address)) return false;
   const url = siteUrl(String(address || '').trim());
   if (!url) return false;
-  await require('./browser-window').navigate(url.toString());
+  await require('./browser-routing').open(url.toString());
   return true;
 }
 
-module.exports = { blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, resumeMusic, music, youtube, roblox, site, siteUrl, risky };
+module.exports = { blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, resumeMusic, music, youtube, openBrowser, roblox, site, siteUrl, risky };

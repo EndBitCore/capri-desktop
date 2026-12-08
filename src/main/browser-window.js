@@ -1,6 +1,6 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,screen}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes');
-let win=null,backgroundResearch=false,quitting=false,from=null,closeSerial=0,ready=Promise.resolve(),researchQueue=Promise.resolve();
+let win=null,backgroundResearch=false,quitting=false,from=null,closeSerial=0,ready=Promise.resolve();
 const owner=()=>win&&!win.isDestroyed()?win:null;
 let navigationQueue=Promise.resolve();
 function navigateInOrder(task){const next=navigationQueue.then(task);navigationQueue=next.catch(()=>{});return next;}
@@ -25,7 +25,24 @@ function open(initialUrl,managed=false,background=false){
   win.on('closed',()=>{win=null;});ready=win.loadFile(path.join(__dirname,'..','renderer','browser.html'),{query:typeof initialUrl==='string'?{url:initialUrl,...(managed?{managed:"1"}:{})}:{}});return win;
 }
 function changed(){owner()?.webContents.send('browser:changed');}
-function readPage(url,options){const task=researchQueue.then(async()=>{await navigate(url,{background:true});return require('./browser').readCurrent(options);});researchQueue=task.catch(()=>{});return task;}
-function navigate(url,{background=false,reuse=false,from=null}={}){return navigateInOrder(async()=>{const target=require('./browser').address(url);open(target,true,background||Boolean(from));await ready;const result=await require('./browser').navigate(target,{reuse});if(from){const current=win;require('./window-transition').arrive(current,from,()=>{backgroundResearch=false;current.show();current.focus();current.webContents.send('browser:visible');});}return result;});}
-function searchImage(jpeg){return navigateInOrder(async()=>{open('https://www.google.com/',true,true);await ready;return require('./browser').searchImage(jpeg);});}
+function readPage(url,options){
+  if(!config.load().browserOnlySearch)return require('./network-fetch')(url).then(async response=>{
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const html=await response.text(),page=require('./web').htmlToText(html);
+    return {...page,url,html:options?.html?html:'',text:page.text.slice(0,options?.max||6000)};
+  });
+  return navigateInOrder(async()=>{await navigatePage(url,{background:true});return require('./browser').readCurrent(options);});
+}
+async function navigatePage(url,{background=false,reuse=false,from=null,signal}={}){signal?.throwIfAborted();const target=require('./browser').address(url);open(target,true,background||Boolean(from));await ready;signal?.throwIfAborted();const result=await require('./browser').navigate(target,{reuse});signal?.throwIfAborted();if(from){const current=win;require('./window-transition').arrive(current,from,()=>{if(current.isDestroyed()||signal?.aborted)return;backgroundResearch=false;current.show();current.focus();current.webContents.send('browser:visible');});}return result;}
+function navigate(url,options){return navigateInOrder(()=>navigatePage(url,options));}
+function searchImage(jpeg,{signal}={}){
+  if(!config.load().browserOnlySearch)return require('./external-image-search').open(jpeg,{signal});
+  return navigateInOrder(async()=>{
+    signal?.throwIfAborted();
+    open('https://lens.google.com/',true);
+    await ready;
+    signal?.throwIfAborted();
+    return require('./browser').openImage(jpeg,{signal});
+  });
+}
 module.exports={register,open,owner,changed,navigate,readPage,searchImage};

@@ -84,7 +84,7 @@ function browserOnly(){try{return require('./config').load().browserOnlySearch==
 async function search(query, { limit = 6 } = {}) {
   const q = String(query || '').trim().slice(0, 300);
   if (!q) return [];
-  if(browserOnly()){const page=await require('./browser-window').readPage('https://www.google.com/search?q='+encodeURIComponent(q));if(!page.results.length)throw Error('В браузере нет результатов поиска. Проверьте подключение, CAPTCHA или согласие на cookies.');return page.results.slice(0,limit);}
+  if(browserOnly()){const page=await require('./browser-window').readPage('https://duckduckgo.com/?q='+encodeURIComponent(q));if(!page.results.length)throw Error('В браузере нет результатов поиска. Проверьте подключение, CAPTCHA или согласие на cookies.');return page.results.slice(0,limit);}
   const key = `s:${q.toLowerCase()}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
@@ -102,7 +102,7 @@ async function read(url, { max = 6000, timeout = 6000, open = false } = {}) {
   const u = String(url || '').trim();
   if (!/^https?:\/\//i.test(u)) throw new Error('give a full http(s) address');
   if(browserOnly())return require('./browser-window').readPage(u,{max});
-  if(open)try{require('electron').shell.openExternal(u).catch(()=>{});}catch{}
+  if(open)try{require('./browser-routing').open(u).catch(()=>{});}catch{}
   const key = `r:${u}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return { ...hit.value, text: hit.value.text.slice(0, max) };

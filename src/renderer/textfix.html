@@ -4,26 +4,52 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'">
   <title>Capri // ТЕКСТ</title>
-  <link rel="stylesheet" href="styles/cp77-fx.css">
-  <link rel="stylesheet" href="styles/textfix.css">
-  <link rel="stylesheet" href="styles/neon-motion.css">
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/theme-capri-overlays.css">
+  <link rel="stylesheet" href="styles/dropdown.css">
+  <link rel="stylesheet" href="styles/textfix.css">
 </head>
 <body>
-  <div class="box frame" id="box">
+  <div class="capri-window-offset" aria-hidden="true"></div>
+  <div class="box frame cp-pre" id="box">
     <header class="row">
-      <img src="../../assets/capri/face-calm.png" alt="">
-      <div class="who"><b>CAPRI <i>//</i> <span id="title"></span></b><small id="state"></small></div>
+      <h1 class="who"><b><span id="title">Правка текста</span></b></h1>
       <button type="button" class="x" id="x" aria-label="✕">✕</button>
     </header>
-    <p class="orig row" id="orig"></p>
-    <nav class="modes row" id="modes"></nav>
-    <div class="out row" id="out"></div>
+    <nav class="modes tabs" id="tabs">
+      <button type="button" id="editor-tab" aria-pressed="true" aria-controls="editor-actions"></button>
+      <button type="button" id="translator-tab" aria-pressed="false" aria-controls="languages translation"></button>
+    </nav>
+    <div class="languages" id="languages" hidden>
+      <div class="language-choice">
+        <span id="from-label"></span>
+        <select id="from" aria-labelledby="from-label"></select>
+      </div>
+      <button type="button" class="swap" id="swap">⇄</button>
+      <div class="language-choice">
+        <span id="to-label"></span>
+        <select id="to" aria-labelledby="to-label"></select>
+      </div>
+    </div>
+    <div class="workspace">
+      <div class="field">
+        <label id="draft-label" for="draft"></label>
+        <textarea class="out" id="draft" maxlength="12000" disabled></textarea>
+      </div>
+      <aside class="field" id="editor-actions">
+        <b id="commands">Действия с текстом</b>
+        <nav class="modes actions" id="modes" aria-labelledby="commands"></nav>
+      </aside>
+      <div class="field" id="translation" hidden>
+        <label id="result-label" for="result"></label>
+        <textarea class="out" id="result" readonly></textarea>
+      </div>
+    </div>
     <footer class="row">
-      <button type="button" class="hot" id="paste" disabled></button>
+      <small id="state" role="status"></small>
       <button type="button" id="copy" disabled></button>
-      <small id="key">Ctrl+Alt+E</small>
+      <button type="button" class="hot" id="paste" disabled hidden></button>
+      <button type="button" class="hot" id="translate" disabled hidden></button>
     </footer>
   </div>
   <script type="module" src="js/textfix.js"></script>

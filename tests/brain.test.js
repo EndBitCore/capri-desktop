@@ -64,6 +64,26 @@ test('a model-specific dot-mmproj is attached only to its matching model', () =>
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
+test('split GGUF parts are listed as one model and incomplete downloads explain the missing part', async () => {
+  const cfg = require('../src/main/config');
+  const previous = { ...cfg.load() };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-split-'));
+  try {
+    touch(path.join(dir, 'brain/engine-test/llama-server.exe'));
+    const name = 'qwen2.5-7b-instruct-q4_0';
+    touch(path.join(dir, `brain/models/${name}-00001-of-00003.gguf`));
+    touch(path.join(dir, `brain/models/${name}-00003-of-00003.gguf`));
+    cfg.save({ capriData: dir });
+    assert.deepEqual(sibling.ggufs(), [`${name}-00001-of-00003`]);
+    assert.equal(sibling.brain().models.length, 1);
+    await assert.rejects(brain.ensure(`${name}-00001-of-00003`), /Отсутствует .*00002-of-00003/);
+    await assert.rejects(brain.ensure('missing-model'), /Выбранная модель missing-model отсутствует/);
+  } finally {
+    cfg.save(previous);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('OCR text keeps approximate screen location instead of inventing a source', () => {
   const result=computer.textLocations([{text:'Название',x:810,y:30,w:100,h:20},{text:'Кнопка',x:20,y:800,w:80,h:20}],{width:1000,height:900});
   assert.deepEqual(result,[{text:'Название',horizontal:'справа',vertical:'вверху'},{text:'Кнопка',horizontal:'слева',vertical:'внизу'}]);

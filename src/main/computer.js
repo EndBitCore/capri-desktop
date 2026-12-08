@@ -232,6 +232,7 @@ async function controls(max = 160) {
 // the text on a picture with where each line is: [{ text, x, y, w, h }] in the picture's own pixels
 async function readText(image, language = null) {
   if (!WIN) return [];
+  const locale = language === 'en' ? 'en-US' : language === 'ru' ? 'ru-RU' : null;
   const file = path.join(os.tmpdir(), `capri-ocr-${process.pid}-${randomUUID()}.png`);
   try {
     fs.writeFileSync(file, image.toPNG());
@@ -241,7 +242,7 @@ async function readText(image, language = null) {
       + '$s = Aw ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream]); '
       + '$d = Aw ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder]); '
       + '$b = Aw ($d.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]); '
-      + (language === 'en' ? '$null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]; $e = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("en-US")); ' : '$e = $null; ')
+      + (locale ? `$null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]; $e = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new("${locale}")); ` : '$e = $null; ')
       + 'if (-not $e) { $e = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }; if (-not $e) { "[]"; return }; '
       + '$r = Aw ($e.RecognizeAsync($b)) ([Windows.Media.Ocr.OcrResult]); '
       + '$o = foreach ($l in $r.Lines) { $x0 = 1e9; $y0 = 1e9; $x1 = 0; $y1 = 0; foreach ($w in $l.Words) { $q = $w.BoundingRect; $x0 = [math]::Min($x0, $q.X); $y0 = [math]::Min($y0, $q.Y); $x1 = [math]::Max($x1, $q.X + $q.Width); $y1 = [math]::Max($y1, $q.Y + $q.Height) }; [pscustomobject]@{ t = $l.Text; x = [int]$x0; y = [int]$y0; w = [int]($x1 - $x0); h = [int]($y1 - $y0) } }; '

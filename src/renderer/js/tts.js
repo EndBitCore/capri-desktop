@@ -9,22 +9,32 @@ const MAX = 260; // characters per request: a couple of sentences
 
 /** Her text in pieces of whole sentences, each at most about MAX characters. */
 export function pieces(text) {
-  const sentences = String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?…]+(?:[.!?…]+["»”)]*|$)/g) || [];
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  // Sentence segmentation preserves decimal numbers and punctuation inside names.
+  const sentences = [...new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(normalized)].map(item => item.segment.trim());
   const out = [];
   let cur = '';
-  for (const raw of sentences) {
-    const s = raw.trim();
-    if (!s) continue;
-    if (cur && ((cur + ' ' + s).length > MAX || (/[а-яё]/i.test(cur) !== /[а-яё]/i.test(s) && /[a-zа-яё]/i.test(cur) && /[a-zа-яё]/i.test(s)))) { out.push(cur); cur = ''; }
-    if (s.length > MAX) {
-      // one very long sentence: at its commas
-      for (const part of s.match(new RegExp(`.{1,${MAX}}(?:[,;:]\\s|$)`, 'g')) || [s]) out.push(part.trim());
-      continue;
+  for (const sentence of sentences) {
+    let rest = sentence;
+    if (rest.length > MAX && cur) { out.push(cur); cur = ''; }
+    while (rest.length > MAX) {
+      const head = rest.slice(0, MAX + 1);
+      // Prefer a clause boundary; otherwise cut at a word, never discard a prefix.
+      const clauses = [...head.matchAll(/[,;:]\s+/g)];
+      const clause = clauses.at(-1);
+      let cut = clause && clause.index >= MAX / 2 ? clause.index + 1 : head.lastIndexOf(' ');
+      if (cut < 1) cut = MAX;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
     }
-    cur = cur ? `${cur} ${s}` : s;
+    if (!rest) continue;
+    if (cur && (cur.length + rest.length + 1 > MAX)) { out.push(cur); cur = ''; }
+    cur = cur ? `${cur} ${rest}` : rest;
   }
   if (cur) out.push(cur);
-  return out.filter(Boolean);
+  return out;
+
 }
 
 // ---------- (v60) her voice's effects: glitches (lags) and a layer over it, and its volume ----------

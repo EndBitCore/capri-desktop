@@ -53,6 +53,7 @@ class TaskHarness {
     }
     if(this.intent.navigationOnly){this.loaded.add('web');GROUPS.web.tools.forEach(name=>picked.add(name));}
     if(this.intent.artifact||this.intent.directory){this.loaded.add('files');GROUPS.files.tools.forEach(name=>picked.add(name));}
+    if(this.intent.music){this.loaded.add('media');GROUPS.media.tools.forEach(name=>picked.add(name));}
     if(this.intent.actionRequired){this.ensureTask();this.publish();}
     for (const [group,re] of Object.entries({ files:/файл|документ|папк|корзин|recycle|trash|bin|сохрани|создай|file|folder|document/i, desktop:/экран|окн|нажми|введи|клик|прилож|screen|click|window/i, system:/тормоз|компьютер|(?<![\p{L}])пк(?![\p{L}])|нагружа|систем|загрузк|процесс|почини|ошибк|не работает|установ|диагност|громк|интернет|соединени|сеть|network|install|fix|computer/iu, web:/интернет|сайт|найди в сети|поищи|новост|web|search|https?:/i, media:/музык|песн|трек|звук|голос|громк|слыш|микрофон|music|audio|hear/i, memory:/помни|напомни|таймер|зовут|remember|remind/i })) if(re.test(this.goal)) { this.loaded.add(group); GROUPS[group].tools.forEach(n=>picked.add(n)); }
     // Make a named user plugin available on the first model turn. Otherwise a
@@ -192,12 +193,14 @@ class TaskHarness {
   async ask(request) {this.waiting(true);try {const yes=await this.confirm(request,this.signal);if(!yes)this.denied=true;return yes;}finally{this.waiting(false);} }
   async finishTask(args) {
     if(typeof args.success!=='boolean'||!String(args.summary||'').trim())return {ok:false,error:'Укажите success и summary.'};
+    const verifiedBy = Array.isArray(args.verifiedBy) ? args.verifiedBy.filter(Number.isInteger) : [];
     const steps=this.task?.steps||[];
     if(args.success&&this.intent.actionRequired&&!steps.length)return {ok:false,error:'По запросу не выполнено ни одного реального действия. Сначала выполните задачу инструментами или завершите с success=false.'};
     if(args.success&&this.intent.mutationRequired&&!steps.some(s=>s.ok&&!s.observation))return {ok:false,error:'Запрошено действие, но выполнено только чтение. Вызовите инструмент самого действия; не объявляйте его выполненным по списку файлов или приложений.'};
     if(args.success && this.denied) return {ok:false,error:'Пользователь отменил действие. Нельзя объявить всю задачу выполненной.'};
     const evidence=steps.filter(s=>s.ok&&(s.observation||s.verified)&&s.id>=this.lastChange);
-    if(args.success && steps.length && !evidence.some(s=>(args.verifiedBy||[]).includes(s.id)))return {ok:false,error:'Нет проверки результата после последнего изменения. Проверьте его инструментом и передайте agentStep.',lastChange:this.lastChange};
+    if(args.success && steps.length && !evidence.some(s=>verifiedBy.includes(s.id)))return {ok:false,error:'Нет проверки результата после последнего изменения. Проверьте его инструментом и передайте agentStep.',lastChange:this.lastChange};
+    if (args.success && steps.at(-1)?.ok === false) return { ok: false, error: 'Последний шаг завершился ошибкой. Проверьте результат или завершите задачу с success=false.' };
     if(args.success&&this.intent.artifact){
       const docs=require('./docs');const writers=new Set(['create_file','create_document','edit_file','append_to_file','move_file','copy_file']);
       const outputs=this.results.filter(r=>writers.has(r.name)&&r.result?.ok!==false).map(r=>r.result?.saved||r.args.path||r.args.to).filter(Boolean);
@@ -206,7 +209,7 @@ class TaskHarness {
         const file=docs.resolve(output);if(!fs.statSync(file).isFile())continue;
         if(this.intent.desktop){const rel=path.relative(docs.resolve('Desktop'),file);if(rel.startsWith('..')||path.isAbsolute(rel))continue;}
         if(this.intent.html&&!/\.html?$/i.test(file))continue;
-        const observed=this.results.some(r=>(args.verifiedBy||[]).includes(r.step)&&(['read_file','check_code'].includes(r.name)||r.name==='create_file'&&r.result?.verification?.syntax_ok===true)&&r.result?.ok!==false&&docs.resolve(r.args.path||r.args.file||'')===file);
+        const observed=this.results.some(r=>verifiedBy.includes(r.step)&&(['read_file','check_code'].includes(r.name)||r.name==='create_file'&&r.result?.verification?.syntax_ok===true)&&r.result?.ok!==false&&docs.resolve(r.args.path||r.args.file||'')===file);
         if(!observed)continue;
         if(this.intent.html){
           const source=fs.readFileSync(file,'utf8');if(this.intent.interactive&&!/<script\b/i.test(source)||!(await docs.check({file})).ok)continue;
@@ -219,7 +222,7 @@ class TaskHarness {
     }
     this.finished={success:args.success,summary:String(args.summary).slice(0,3500)};
     if(args.success&&this.task)this.task.plan=this.task.plan.map(s=>({...s,status:'done'}));
-    if(this.task)this.task.verifiedBy=evidence.filter(s=>(args.verifiedBy||[]).includes(s.id)).map(s=>s.id);
+    if(this.task)this.task.verifiedBy=evidence.filter(s=>verifiedBy.includes(s.id)).map(s=>s.id);
     return {ok:true,summary:this.finished.summary};
   }
   finish(ran) {
@@ -235,7 +238,7 @@ class TaskHarness {
     const line=quick?.(ran); if(!line)return null;
     // Existing quick acknowledgements are allowed only for tools whose success is direct and unambiguous.
     const trusted=new Set(['play_music','open_app','open_website','set_volume','set_mic','media_control','dark_mode','radio','remind']);
-    if(!ran.every(r=>r.result?.ok!==false&&trusted.has(r.name)))return null;
+    if(!ran.length || !ran.every(r=>r.result?.ok===true&&trusted.has(r.name)))return null;
     if(ran.some(r=>r.name==='play_music'&&!r.result?.opened_video&&!r.result?.search_opened))return null;
     const music=ran.some(r=>r.name==='play_music');
     const summary=music?`${line} Воспроизведение звука не проверено.`:line;
@@ -249,9 +252,9 @@ class TaskHarness {
     // The ledger and spoken answer must agree: model prose alone never proves an action.
     const reply=String(text||'').trim();
     const pluginResult = this.results.length === 1 && this.results[0].name.startsWith('ext_') && this.results[0].result?.ok === true && !this.denied ? this.results[0].result : null;
-    const changed=this.results.filter(r=>r.result?.ok===true&&this.task.steps.some(s=>s.id===r.step&&!s.observation));
-    const unverified=!error&&!this.signal.aborted&&!this.denied&&!this.finished&&changed.length>0;
-    t.status=this.signal.aborted?'cancelled':error?'failed':this.finished?.success?(this.finished.acknowledged?'answered':'completed'):unverified?'unverified':this.results.length||this.lastChange||this.intent.actionRequired?'failed':'answered';
+    const changed = t.steps.some(step => step.ok === true && !step.observation);
+    const unverified = changed && !this.finished?.success;
+    t.status=this.signal.aborted?'cancelled':unverified?'unverified':error?'failed':this.finished?.success?(this.finished.acknowledged?'answered':'completed'):this.results.length||this.lastChange||this.intent.actionRequired?'failed':'answered';
     if (pluginResult && !error && !this.signal.aborted && !this.finished?.success) {
       t.status = 'answered';
       t.message = `Плагин сообщил: ${String(pluginResult.message || pluginResult.text || 'команда завершена').slice(0, 600)}${pluginResult.message || pluginResult.text ? '' : '.'}`;
@@ -259,16 +262,22 @@ class TaskHarness {
       return t.message;
     }
     const final=this.finished?.success?String(this.finished.summary||'').trim():'';
-    if(unverified){
-      
-      t.message='Изменения внесены, но результат ещё не подтверждён. Нужно проверить последнее действие.';
-      const failed=this.task.steps.filter(s=>s.ok===false);
-      if(failed.length)t.message+=` Не удалось: ${failed.at(-1).error || failed.at(-1).label}.`;
+    if (unverified) {
+      t.message = 'Часть действий выполнена. Итог задачи требует проверки.';
+      if (!error && !this.signal.aborted && !this.denied && !this.finished) {
+        t.message = 'Изменения внесены, но результат ещё не подтверждён. Нужно проверить последнее действие.';
+      }
+      const failed = t.steps.findLast(step => step.ok === false);
+      const reason = this.limitReason || (this.signal.aborted ? 'Задача остановлена.'
+        : this.denied ? 'Пользователь отклонил следующее действие.'
+        : error?.message || failed?.error || failed?.label);
+      if (reason) t.message += ` ${reason}`;
       this.publish();return t.message;
     }
     if (this.intent.actionRequired && !this.finished?.success) {
-      const question = !error && !this.denied && !this.signal.aborted && !this.results.length
-        ? reply.match(/(?:^|[.!]\s+|\n)([^.!?\n]+\?)\s*$/u)?.[1]?.trim() : '';
+      const lastResult = this.results.at(-1)?.result;
+      const question = !error && !this.denied && !this.signal.aborted && (!this.results.length || lastResult?.needsClarification)
+        ? reply.match(/(?:^|[.!]\s+|\n)([^.!?\n]+\?)\s*$/u)?.[1]?.trim() || lastResult?.question : '';
       const failed = t.steps.filter(step => step.ok === false).at(-1);
       t.message = this.limitReason || (this.signal.aborted ? 'Задача остановлена. Выполнение не подтверждено.'
         : this.denied ? 'Действие отменено. Задача не выполнена.'

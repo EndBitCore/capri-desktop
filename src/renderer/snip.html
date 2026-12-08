@@ -2,7 +2,7 @@
 <html lang="ru" data-motion="full">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.mds.yandex.net https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; font-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'">
   <title>CAPRI // Взгляд</title>
   <link rel="stylesheet" href="styles/snip.css">
   <link rel="stylesheet" href="styles/window-controls.css">
@@ -33,12 +33,12 @@
       </div>
       <div class="ai-panel-wrap" id="ai-panel-wrap" hidden>
         <aside class="ai-panel" id="ai-panel" data-state="thinking">
-          <header class="snip-result-titlebar"><strong>CAPRI · Ответ по изображению</strong><button type="button" id="result-close" aria-label="Закрыть">×</button></header>
+          <header class="snip-result-titlebar"><strong>CAPRI · Поиск по изображению</strong><button type="button" id="result-close" aria-label="Закрыть">×</button></header>
           <div class="ai-panel__inner">
             <div class="ai-panel__lead" id="ai-panel-lead">Анализирую область…</div>
             <form class="ai-prompt-form" id="ai-prompt-form">
-              <div class="ai-prompt-input-wrap"><input type="text" id="ai-prompt-input" placeholder="Спросить ИИ о найденном…" aria-label="Вопрос ИИ о результатах поиска"></div>
-              <button type="submit" class="ai-send-btn" title="Спросить ИИ" aria-label="Спросить ИИ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3 M4 11L12 3L20 11"/></svg></button>
+              <div class="ai-prompt-input-wrap"><input type="text" id="ai-prompt-input" placeholder="Найти текст в результатах…" aria-label="Текст для поиска в результатах"></div>
+              <button type="submit" class="ai-send-btn" title="Найти в результатах" aria-label="Найти в результатах"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3 M4 11L12 3L20 11"/></svg></button>
             </form>
             <div class="ai-panel__actions">
               <button type="button" class="ai-chip is-active" data-ai-action="search"><span>Поиск</span></button>

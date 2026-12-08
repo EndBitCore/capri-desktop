@@ -41,7 +41,8 @@ function taskIntent(goal,context=[]) {
   const mutationRequired=artifact||directory||extension||pcAction&&!/^(?:проверь|проверить|найди|найти|покажи|прочитай|прочти|check|find|read)(?![\p{L}])/iu.test(commandText);
   const toolRelevant=actionRequired||/экран|скрин|монитор|не работает|тормозит|микрофон|слышишь|что.*(?:слыш|видишь)|помни|напомни|зовут|прочитай|переведи.*(?:файл|изображение)|screen|remember|remind/iu.test(text);
   const navigationOnly=!artifact&&!directory&&!extension&&/^(?:открой|открыть|open)(?![\p{L}])/iu.test(commandText)&&!/(?:и|потом|затем|and|then)[\s,]+(?:заполни|прочитай|проверь|расскажи|объясни|найди|скачай|установи|открой|нажми|введи|отправь|сохрани|fill|read|check|summarize|find|download|install|open|click|type|send|save)|авториз|войти|вход|sign in|log in/iu.test(commandText);
-  return {navigationOnly,research,toolRelevant,actionRequired,mutationRequired,extension,hearingQuestion,artifact,directory,runnable,html,interactive,desktop,singleArtifact,request:text,followUp,maxTokens:runnable?6000:artifact||extension?4096:0};
+  const music = Boolean(require('./song-request').musicPreference(text.split('\nУточнение пользователя:')[0]));
+  return {navigationOnly,research,toolRelevant:toolRelevant||music,actionRequired:actionRequired||music,mutationRequired:mutationRequired||music,music,extension,hearingQuestion,artifact,directory,runnable,html,interactive,desktop,singleArtifact,request:text,followUp,maxTokens:runnable?6000:artifact||extension?4096:0};
 }
 function artifactPrompt(intent) {
   if(!intent.artifact)return '';

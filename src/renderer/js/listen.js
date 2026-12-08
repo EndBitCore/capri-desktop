@@ -31,6 +31,7 @@ const T = {
 };
 
 const mb = (bytes) => Math.round(bytes / 1048576);
+const WAKE_REPLY_MS = 15000;
 // a spoken yes or no to her "can I?"
 export const YES = /^(?:да|ага|угу|конечно|давай|можно|делай|выполняй|yes|yeah|yep|sure|ok(?:ay)?|do it|go ahead|oui|vas-y|sí|si|claro|sim|pode)(?![\p{L}])/iu;
 export const NO = /^(?:нет|не надо|не нужно|отмена|стоп|no|nope|don't|cancel|stop|non|não|nao)(?![\p{L}])/iu;
@@ -89,7 +90,7 @@ export class Listen {
       host,
       // Echo cancellation keeps her voice out while the microphone remains available for interruption.
       onState: (talking) => {
-        this.hear.talking(talking); // (v83) her ears know her voice is playing: the threshold goes up, or they close
+        this.playbackState(talking);
         this.voiceListening(talking);
         this.onTalking?.(talking);
       },
@@ -125,6 +126,19 @@ export class Listen {
 
   get speaking() {
     return this.speaker.playing; // (v59) her voice (Fish Audio)
+  }
+
+  playbackState(talking) {
+    const delay = !talking && this.replyAudio && !this.interrupted && !this.dictating && this.mode !== 'off'
+      ? this.replyDelayMs || 0 : 0;
+    this.hear.talking(talking, delay);
+    if (!talking) {
+      this.replyAudio = false;
+      if (this.awaitingVoiceReply && !this.interrupted) {
+        this.wakeReplyUntil = performance.now() + delay + WAKE_REPLY_MS;
+        this.awaitingVoiceReply = false;
+      }
+    }
   }
 
   async voiceListening(talking) {
@@ -169,6 +183,9 @@ export class Listen {
   }
 
   configure(cfg) {
+    this.replyDelayMs = Number.isInteger(cfg.micReplyDelay) && cfg.micReplyDelay >= 0 && cfg.micReplyDelay <= 10
+      ? cfg.micReplyDelay * 1000 : 0;
+    if (!this.replyDelayMs) this.hear.replyPauseUntil = 0;
     const tune = { sens: cfg.earsSens, pause: cfg.earsPause, clean: cfg.earsClean !== false, micId: cfg.micId || '', gate: Number(cfg.micGate) || 0, barge: cfg.bargeIn || 'clear', boost: Number(cfg.micBoost) || 100, echo: cfg.micEcho == null ? cfg.earsClean !== false : cfg.micEcho !== false };
     if (this.hear.tune(tune)) {
       this.hear.stop();
@@ -187,7 +204,11 @@ export class Listen {
     const namesChanged = wakeSignature !== this.wakeSignature;
     this.wakeSignature = wakeSignature;
     this.mode = mode;
-    if (changed || namesChanged) { this.wakeChat = false; this.wakePending = false; }
+    if (changed || namesChanged) {
+      this.wakeChat = false; this.wakePending = false;
+      this.awaitingVoiceReply = false; this.wakeReplyUntil = 0;
+      this.hear.replyPauseUntil = 0;
+    }
     // at launch she only starts listening if her ears are already in: a download is offered when you pick it
     const asked = this.configured;
     this.configured = true;
@@ -244,6 +265,8 @@ export class Listen {
   }
 
   chatClosed() {
+    this.awaitingVoiceReply = false;
+    this.wakeReplyUntil = 0;
     if (this.mode === 'wake' && (this.wakeChat || this.wakePending)) this.cancelVoice();
     if (this.dictating === 'chat') this.dictate(null);
     if (this.mode === 'off' && this.voiceMic && !this.speaking) {
@@ -399,14 +422,23 @@ export class Listen {
       this.chat.stop({ silent: true });
       return;
     }
-    if (this.chat.pendingAsk) {
-      const said = String(text).trim();
+    const rest = wakeRest(text, this.wakeWords);
+    const ask = this.chat.pendingAsk;
+    if (ask) {
+      const said = (rest ?? String(text)).trim();
+      if (ask.allowText || ask.options) {
+        if (!said || (this.mode === 'wake' && !this.chat.spoken && !this.wakeChat && rest === null)) return;
+        if (/^(?:отмена|cancel)[.!\s]*$/iu.test(said)) return this.chat.answerAsk(null);
+        const option = ask.options?.find(value => value.toLocaleLowerCase() === said.replace(/[.!?]+$/, '').toLocaleLowerCase());
+        if (option || ask.allowText) return this.chat.answerAsk(option || said);
+        return;
+      }
       if (YES.test(said)) return this.chat.answerAsk(true);
       if (NO.test(said)) return this.chat.answerAsk(false);
     }
-    const rest = wakeRest(text, this.wakeWords);
     if (this.mode === 'wake' && !this.wakeChat) {
-      if (rest === null && !this.wakePending) return;
+      const answering = this.chat.open && !this.chat.turn && !this.speaker.playing && performance.now() < (this.wakeReplyUntil || 0);
+      if (rest === null && !this.wakePending && !answering) return;
       if (rest === '') {
         this.wakePending = true;
         this.panel.setMic('listening');
@@ -415,6 +447,7 @@ export class Listen {
         return;
       }
       this.wakePending = false;
+      this.wakeReplyUntil = 0;
       this.panel.setMic('wake');
     }
     if (this.mode === 'live' || this.mode === 'chat') {
@@ -452,13 +485,20 @@ export class Listen {
     if (!this.speaker.playing) return false;
     const words = (s) => String(s).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
     const heard = words(text);
-    if (heard.length < 4) return false;
+    if (heard.length < 2) return false;
     const phrase = heard.join(' ');
-    return this.spokenLog.some((line) => words(line.text).join(' ').includes(phrase));
+    return this.spokenLog.some((line) => {
+      const recent = words(line.text).join(' ');
+      return heard.length < 4 ? recent === phrase : recent.includes(phrase);
+    });
   }
 
   // (v59) you said something new: what she was still saying stops
   asked() {
+    this.replyAudio = false;
+    this.awaitingVoiceReply = false;
+    this.wakeReplyUntil = 0;
+    this.hear.replyPauseUntil = 0;
     this.speaker.stop();
     this.interrupted = false;
     this.spokenAt = 0; // (v60) her next answer, from its start
@@ -469,6 +509,8 @@ export class Listen {
   // short, so she starts quickly), the rest once it's all in (done). Her feeling from her [[feel]] tag, which comes first.
   said(text, done = false, meta = null) {
     const all = String(text || '');
+    const question = done && this.mode === 'wake' && this.chat?.spoken && (meta?.question || /[?？][»”"\s]*$/u.test(all));
+    if (question && !this.speaker.on) this.wakeReplyUntil = performance.now() + WAKE_REPLY_MS;
     if (!this.speaker.on || this.interrupted) return;
     let at = this.spokenAt || 0;
     if (at > all.length) at = 0; // a new answer (not cut by asked()): from its start
@@ -494,7 +536,14 @@ export class Listen {
     const piece = forVoice(all.slice(at, end)).text;
     this.spokenAt = done ? 0 : end;
     if (done) { this.lastFeel = ''; setTimeout(() => this.readAhead(), 300); } // (v91) the next turn's prompt, read ahead
-    if (piece) this.speaker.say(piece, feel, { language: meta?.language });
+    if (piece) {
+      this.replyAudio = true;
+      this.speaker.say(piece, feel, { language: meta?.language });
+    }
+    if (question) {
+      this.awaitingVoiceReply = this.speaker.playing;
+      if (!this.awaitingVoiceReply) this.wakeReplyUntil = Math.max(performance.now(), this.hear?.replyPauseUntil || 0) + WAKE_REPLY_MS;
+    }
   }
 
   // (v82) a line of hers that isn't an answer in her chat (her comment on your screen, a reaction): said aloud too
@@ -503,6 +552,14 @@ export class Listen {
     const piece = forVoice(String(text || '')).text;
     if (!piece) return;
     this.speaker.say(piece, feel || feelOf(text) || '');
+  }
+
+  sayQuestion(text) {
+    if (!this.speaker.on || this.interrupted) return;
+    const piece = forVoice(String(text || '')).text;
+    if (!piece) return;
+    this.replyAudio = true;
+    this.speaker.say(piece, feelOf(text) || '');
   }
 
   // (v82) her answer came in live and part of it is already said; `final` is what she ends on. The same text: nothing
@@ -534,6 +591,9 @@ export class Listen {
 
   stopTalking() {
     this.interrupted = true;
+    this.replyAudio = false;
+    this.awaitingVoiceReply = false;
+    this.wakeReplyUntil = 0;
     this.speaker.fadeStop();
   }
 }

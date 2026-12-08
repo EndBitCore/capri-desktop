@@ -13,6 +13,7 @@ const ollama = require('./ollama');
 const brain = require('./brain');
 const sequence = require('./sequence');
 const { controlRequest } = require('./control-request');
+const { responseLines } = require('./response-lines');
 const fetch = require('./network-fetch');
 
 const PROVIDERS = {
@@ -42,6 +43,7 @@ const CLAUDE_MODES = ['default', 'acceptEdits'];
 
 function endpoint(id, cfg) {
   const p = PROVIDERS[id];
+  if (!p) throw new Error('Выбранный провайдер недоступен. Проверьте настройки модели.');
   const url = (id === 'custom' ? cfg.customUrl : p.url) || '';
   const key = cfg.apiKeys?.[id] || (p.env && process.env[p.env]) || '';
   return { ...p, url: url.replace(/\/+$/, ''), key };
@@ -151,46 +153,68 @@ function warm(id, model) {
 async function openaiTurn(p, { model, messages, tools, maxTokens, extra }, onDelta, signal) {
   if (p.kind === 'plan') return planTurn(p, { messages }, onDelta, signal); // Claude Code / Codex on your plan
   if (p.kind === 'capri' && /gemma/i.test(String(model || ''))) messages = require('./gemma-messages').gemmaMessages(messages);
+  if (tools?.length) tools = require('./request-budget').compactTools(tools);
+  if (p.deepseek) messages = messages.map(message => message.role === 'assistant' && message.reasoning_content === undefined
+    ? { ...message, reasoning_content: '' } : message);
   const res = await fetch(`${p.url}/chat/completions`, {
     method: 'POST',
     headers: headers(p),
     body: JSON.stringify({ model, messages, stream: true, ...(tools?.length && { tools, tool_choice: 'auto' }), ...(p.kind === 'capri' && { cache_prompt: true }), ...(maxTokens ? { [p.response?.native === 'openai' ? 'max_completion_tokens' : 'max_tokens']: maxTokens } : p.kind === 'anthropic' && { max_tokens: 2048 }), ...(extra && typeof extra === 'object' ? extra : {}), ...(p.sampling || {}), ...(p.response?.native === 'openai' && { reasoning_effort: p.response.effort }) }),
-    signal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(p.local ? 165000 : 120000)]),
   });
   if (!res.ok) throw await failure(res);
-  const decoder = new TextDecoder();
-  let buffer = '';
   let text = '';
+  let reasoningContent = '';
+  const citations = new Map();
   const calls = [];
-  const done = () => ({ text, calls: calls.filter((c) => c && c.name) });
-  for await (const chunk of res.body) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let nl;
-    while ((nl = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
+  let finished = false;
+  let finishReason;
+  const accept = (msg) => {
+    if (msg.error) throw new Error(msg.error.message || msg.error);
+    const choice = msg.choices?.[0];
+    if (!choice) return;
+    finishReason = choice.finish_reason || finishReason;
+    finished ||= Boolean(choice.finish_reason || choice.message);
+    const delta = choice.delta || choice.message || {};
+    const reasoning = delta.reasoning_content || delta.reasoning;
+    if (typeof reasoning === 'string' && reasoning) {
+      reasoningContent += reasoning;
+      p.onReasoning?.(reasoning);
+    }
+    for (const annotation of delta.annotations || []) {
+      const citation = annotation.url_citation;
+      if (citation?.url && /^https?:\/\//i.test(citation.url)) citations.set(citation.url, citation.title || citation.url);
+    }
+    if (typeof delta.content === 'string' && delta.content) {
+      text += delta.content;
+      onDelta(delta.content);
+    }
+    for (const [position, tc] of (delta.tool_calls || []).entries()) {
+      const at = tc.index ?? position;
+      const call = calls[at] ||= { id: `call_${at}_${Date.now()}`, name: '', arguments: '' };
+      if (tc.id) call.id = tc.id;
+      if (tc.function?.name) call.name += tc.function.name;
+      if (tc.function?.arguments) call.arguments += tc.function.arguments;
+    }
+  };
+  if (/application\/json\b/i.test(res.headers.get('content-type') || '')) {
+    accept(await res.json());
+  } else {
+    for await (const line of responseLines(res.body)) {
       if (!line.startsWith('data:')) continue;
       const data = line.slice(5).trim();
-      if (data === '[DONE]') return done();
-      const msg = JSON.parse(data);
-      if (msg.error) throw new Error(msg.error.message || msg.error);
-      const delta = msg.choices?.[0]?.delta || {};
-      const piece = delta.content || ''; // reasoning comes apart, and is left out
-      if (piece) {
-        text += piece;
-        onDelta(piece);
-      }
-      // a tool call comes in pieces too: its name first, its arguments bit by bit, by index
-      for (const tc of delta.tool_calls || []) {
-        const at = tc.index ?? calls.length;
-        const call = calls[at] || (calls[at] = { id: tc.id || `call_${at}_${Date.now()}`, name: '', arguments: '' });
-        if (tc.id) call.id = tc.id;
-        if (tc.function?.name) call.name += tc.function.name;
-        if (tc.function?.arguments) call.arguments += tc.function.arguments;
-      }
+      if (data === '[DONE]') { finished = true; break; }
+      if (data) accept(JSON.parse(data));
     }
   }
-  return done();
+  if (!finished) throw new Error('Поток ответа модели прервался до завершения.');
+  if (citations.size) {
+    const sources = '\n\n' + [...citations].map(([url, title]) => `[${String(title).replace(/[\[\]]/g, '')}](${url})`).join('\n');
+    text += sources;
+    onDelta(sources);
+  }
+  return { text, reasoningContent, calls: finishReason === 'length' || finishReason === 'content_filter' ? [] : calls.filter(c => c?.name),
+    incomplete: finishReason === 'length' || finishReason === 'content_filter' };
 }
 
 async function openaiChat(p, request, onDelta, signal) {
@@ -418,6 +442,9 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
   const paid = !['capri', 'ollama', 'plan'].includes(p.kind);
   const steps = Math.max(2, Math.min(paid ? 8 : 60, Math.round(maxSteps) || MAX_STEPS));
   let requestTokens = 0; // Estimated total input plus reserved output across this task, including retries.
+  const readCache = new Map();
+  let searches = 0;
+  const searchLimit = 3 * (p.response?.scale || 1);
   const requestBudget = 60000 * (p.response?.scale || 1);
   const note = (kind, text) => { try { onNote?.(kind, text); } catch { /* a log */ } };
   const key = `${p.url}|${model}`;
@@ -461,13 +488,13 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
   const radio = names.includes('radio') && youSaid.length < 70 && !several
     ? /(включи|включить|вруби|выключи|выключить|выруби|отключи|turn\s+(on|off)|switch\s+(on|off)|enable|disable)\s+(?:мне\s+|пожалуйста\s+|the\s+)?(блютуз|блютус|блутуз|bluetooth|вай-?фай|wi-?fi|режим\s+полёта|режим\s+полета|airplane(?:\s+mode)?)/i.exec(youSaid)
     : null;
-  if (radio) {
+  if (radio && !requireFinish) {
     const word = radio[0].toLowerCase();
     const off = /выключ|выруб|отключ|off|disable/.test(word);
     const dev = /блют|блут|bluetooth/.test(radio[4].toLowerCase()) ? 'bluetooth' : /пол[её]т|airplane/.test(radio[4].toLowerCase()) ? 'airplane' : 'wifi';
     const res = await runOne({ name: 'radio', arguments: JSON.stringify({ device: dev, state: off ? 'off' : 'on' }) });
     const ru = /[а-яё]/i.test(youSaid);
-    const ok = !/"ok":false/.test(res);
+    const ok = ran.at(-1)?.result?.ok === true;
     const label = { bluetooth: 'Bluetooth', wifi: 'Wi-Fi', airplane: ru ? 'Режим полёта' : 'Airplane mode' }[dev];
     if (ok) say(ru ? `${label} ${off ? 'выключен' : 'включён'}.` : `${label} ${off ? 'off' : 'on'}.`);
     else say(ru ? `Не вышло с «${label}»: ${(/"error":"([^"]*)/.exec(res) || [])[1] || 'Windows не дал'}.` : `Couldn't switch ${label}: ${(/"error":"([^"]*)/.exec(res) || [])[1] || 'Windows said no'}.`);
@@ -486,7 +513,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
         : `Network check: IP ${data.ip || 'none'}, gateway ${data.gateway || 'none'}, external host ${data.internet_ping ? 'responds' : 'does not respond'}, DNS ${data.dns_works ? 'works' : 'does not respond'}.`)
       : (ru ? `Проверка сети не удалась: ${result?.error || data || 'нет результата'}.` : `Network check failed: ${result?.error || data || 'no result'}.`);
     const observation = ran.at(-1)?.result?.agentStep;
-    await runOne({ name: 'finish_task', arguments: JSON.stringify({ success: Boolean(result?.ok && data && typeof data === 'object'), summary, verifiedBy: observation ? [observation] : [] }) });
+    if (names.includes('finish_task')) await runOne({ name: 'finish_task', arguments: JSON.stringify({ success: Boolean(result?.ok && data && typeof data === 'object'), summary, verifiedBy: observation ? [observation] : [] }) });
     say(summary);
     return all;
   }
@@ -527,8 +554,8 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
     // Specialist schemas may have been loaded by enable_tools in the previous round.
     names.splice(0, names.length, ...tools.map(t => t.function.name));
     listed = listing(tools);
-    if (textual && originalSystem) convo[0] = { ...convo[0], content: `${originalSystem}\n${listed}` };
     const last = step === steps - 1; // the last round answers, it doesn't act
+    if (textual && originalSystem) convo[0] = { ...convo[0], content: last ? originalSystem : `${originalSystem}\n${listed}` };
     let result;
     for (let attempt = 0; ; attempt++) {
       let spoke = false;
@@ -545,7 +572,9 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
         // Gemma's template requires alternating user/assistant turns. The task state belongs
         // to the latest user turn; adding another user message makes the template fail.
         const requestMessages = runtimeNote && context.at(-1)?.role === 'user'
-          ? [...context.slice(0, -1), { ...context.at(-1), content: `${textOf(context.at(-1))}\n\n${runtimeNote}` }]
+          ? [...context.slice(0, -1), { ...context.at(-1), content: Array.isArray(context.at(-1).content)
+            ? [...context.at(-1).content, { type: 'text', text: runtimeNote }]
+            : `${textOf(context.at(-1))}\n\n${runtimeNote}` }]
           : runtimeNote ? [...context, { role: 'user', content: runtimeNote }] : context;
         const outputLimit = paid ? Math.min(maxTokens || 1024, Math.max(4096, p.response?.maxTokens || 0)) : maxTokens;
         const cost = require('./request-budget').estimate(requestMessages, textual || last ? [] : tools) + (outputLimit || 1024);
@@ -567,10 +596,10 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
     }
     const { turn, g } = result;
     // what she said to herself this round (before her tools, or her answer): in her log
-    let calls = turn.calls;
+    let calls = last ? [] : turn.calls;
     let wrote = false;
     let tried = []; // tool names she wrote that don't exist
-    if (!calls.length && !last) {
+    if (!calls.length && !last && !turn.incomplete) {
       const found = written(turn.text, names);
       if (found.calls.length) {
         calls = found.calls;
@@ -580,7 +609,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
       }
       tried = found.unknown;
     }
-    if (!calls.length && !last && recoverCalls) {
+    if (!calls.length && !last && !turn.incomplete && recoverCalls) {
       const recovered = await recoverCalls(turn.text || '');
       if (recovered?.length) { calls = recovered; wrote = true; note('note', 'готовый код сохраняю в настоящий файл'); }
     }
@@ -661,7 +690,7 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
       continue;
     }
     g.flush();
-    convo.push({ role: 'assistant', content: '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
+    convo.push({ role: 'assistant', content: turn.text || '', ...(p.deepseek && { reasoning_content: turn.reasoningContent }), tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) });
     for (const call of calls) {
       const out = await runOne(call, true);
       convo.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: out });
@@ -677,24 +706,49 @@ async function agentChat(p, { model, messages, tools, runTool, onTool, onNote, o
   return all;
 
   async function runOne(call, native = false) {
-    let args = {};
-    try { args = call.arguments ? lenient(call.arguments) || {} : {}; } catch { args = {}; }
+    signal.throwIfAborted();
+    const reject = error => {
+      const result = { ok: false, error };
+      ran.push({ name: call.name, args: {}, result });
+      return native ? JSON.stringify(result) : `[${call.name}] ${JSON.stringify(result)}`;
+    };
+    let args;
+    try { args = native ? JSON.parse(call.arguments || '{}') : lenient(call.arguments || '{}'); } catch { /* malformed arguments */ }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return reject('Некорректные аргументы инструмента. Передайте полный JSON-объект.');
     // a tool name slightly off ("emptyRecycleBin"): the one it means
     if (!names.includes(call.name)) {
       const meant = resolveTool(call.name, names);
       if (meant) { args = { ...meant.extra, ...args }; call = { ...call, name: meant.name }; }
     }
+    if (!names.includes(call.name)) return reject('Инструмент недоступен в текущем раунде.');
+    const required = tools.find(t => t.function.name === call.name)?.function.parameters?.required || [];
+    const missing = required.filter(key => !Object.hasOwn(args, key));
+    if (missing.length) return reject(`Отсутствуют обязательные параметры: ${missing.join(', ')}.`);
+    const webRead = ['search_internet', 'read_webpage'].includes(call.name);
+    const cacheKey = call.name + JSON.stringify(Object.entries(args).sort(([a], [b]) => a.localeCompare(b)));
+    if (webRead && readCache.has(cacheKey)) return readCache.get(cacheKey);
+    if (call.name === 'search_internet' && searches++ >= searchLimit) {
+      return reject('Search budget reached. Answer using the sources already returned. State any missing information.');
+    }
     onTool?.(call.name, args);
     let result;
     try {
-      result = await runTool(call.name, args);
+      if (call.name === 'search_internet' && p.nativeWeb) {
+        const found = await openaiChat({ ...p, sampling: { ...p.sampling, thinking: { type: 'disabled' } } }, {
+          model, messages: [{ role: 'user', content: String(args.query || '') }],
+          maxTokens: 2000, extra: { tools: [{ type: 'deepseek_web_search' }] },
+        }, () => {}, signal);
+        result = { ok: Boolean(found.trim()), found };
+      } else result = await runTool(call.name, args);
     } catch (err) {
       result = { ok: false, error: err.message };
     }
     if (signal.aborted) throw new Error('stopped');
     ran.push({ name: call.name, args, result });
     const content = JSON.stringify(result ?? { ok: true }).slice(0, toolResultLimit); // her window is not endless
-    return native ? content : `[${call.name}] ${content}`;
+    const output = native ? content : `[${call.name}] ${content}`;
+    if (webRead) readCache.set(cacheKey, output);
+    return output;
   }
 }
 
@@ -739,7 +793,7 @@ function claudeChat(cfg, text, persona, onDelta, signal) {
   const personaFile = path.join(os.tmpdir(), 'capri-persona.txt');
   fs.writeFileSync(personaFile, persona);
   const args = ['-p', '--output-format', 'stream-json', '--verbose',
-    '--effort', require('./response-profile').nativeEffort('claude', '', cfg.chatEffort).effort,
+    '--effort', require('./response-profile').nativeEffort('claude', '', {low:'fast',medium:'basic',high:'heavy'}[cfg.llmReasoning] || cfg.chatEffort).effort,
     '--permission-mode', CLAUDE_MODES.includes(cfg.claudeMode) ? cfg.claudeMode : 'default',
     '--append-system-prompt-file', quote(personaFile)];
   if (!claudeSession) claudeSession = randomUUID();
@@ -978,27 +1032,42 @@ function agent(p, request, onDelta, signal) {
 
 
 async function chat(id, cfg, { model, messages, tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish, singleTask, toolResultLimit, fullControl, maxTokens, maxSteps, extra, capabilities, installCapability, choose, session }, onDelta, signal) {
+  signal ??= new AbortController().signal;
+  signal.throwIfAborted();
   const p = endpoint(id, cfg);
+  p.onReasoning = piece => onNote?.('think', piece);
   p.response = require('./response-profile').responseProfile({ ...cfg, provider: id }, model);
   p.sampling = require('./llm-settings').sampling(cfg, p.kind);
+  p.deepseek = id === 'deepseek';
+  p.nativeWeb = p.deepseek && model === 'deepseek-flash' && cfg.browserOnlySearch !== true;
+  if (p.deepseek) {
+    const thinking = ['heavy', 'extra', 'max'].includes(p.response.reasoningMode);
+    p.sampling.thinking = extra?.thinking || { type: thinking ? 'enabled' : 'disabled' };
+    if (thinking && !extra?.thinking) maxTokens = Math.max(maxTokens || 0, 8192);
+  }
   if (p.response.native === 'openai') p.sampling = {};
-  if (maxTokens === undefined && (cfg.chatEffort || p.response.native === 'openai')) maxTokens = p.response.maxTokens;
+  if (cfg.llmMaxTokens > 0) maxTokens = Math.min(maxTokens ?? Infinity, p.response.maxTokens);
+  else if (maxTokens === undefined && (cfg.chatEffort || p.response.native === 'openai')) maxTokens = p.response.maxTokens;
   if (p.kind !== 'claude') messages = require('./request-budget').boundContext(messages, tools || [], p.response.context).messages;
   // Role and character are composed by the shared renderer role instructions.
   if (p.kind === 'capri') p.url = await brain.ensure(model); // her own brain (with that model of hers), started or woken
+  signal.throwIfAborted();
   if (p.kind === 'ollama') {
     // asleep (its app closed, or never started at login): started in the background first, hidden
     if (!(await ollama.ensure())) throw Object.assign(new Error('Ollama isn’t running and couldn’t be started (is it installed?)'), { code: 'noollama' });
-    const think = await ollama.thinkingOption(model, p.response.mode);
+    signal.throwIfAborted();
+    const think = await ollama.thinkingOption(model, p.response.reasoningMode);
     if (think !== undefined) p.sampling = { ...p.sampling, reasoning_effort: typeof think === 'boolean' ? (think ? 'high' : 'none') : think };
     // Ollama speaks the OpenAI API too (/v1): that's how her hands reach it. A model that can't use tools just talks.
     // pictures go the way each of its doors takes them: /v1 wants image_url parts, /api/chat an `images` list
     if (tools?.length && runTool) return agent({ ...p, url: `${ollama.base()}/v1` }, { model, messages: messages.map(openaiPictures), tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish, singleTask, toolResultLimit, fullControl, maxTokens, maxSteps }, onDelta, signal);
     const { reasoning_effort, ...sampling } = p.sampling;
-    return ollama.chat({ model, messages: messages.map(ollamaPictures), maxTokens, sampling, think }, onDelta, signal);
+    return ollama.chat({ model, messages: messages.map(ollamaPictures), maxTokens, sampling, think, onReasoning: p.onReasoning }, onDelta, signal);
   }
   // Claude Code keeps its own memory of the conversation: only her persona and your last message go
-  if (p.kind === 'claude') return claudeChat(cfg, messages.at(-1).content, messages[0].content, onDelta, signal);
+  if (p.kind === 'claude') return claudeChat(cfg, textOf(messages.at(-1)), textOf(messages[0]), onDelta, signal);
+  if (!p.url && p.kind !== 'plan') throw Object.assign(new Error('Укажите адрес сервера модели в настройках Capri.'), { code: 'nourl' });
+  if (p.env && !p.key) throw Object.assign(new Error(`Укажите ключ API в настройках Capri или в ${p.env}.`), { code: 'nokey' });
   if (tools?.length && runTool) return agent(p, { model, messages, tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish, singleTask, toolResultLimit, fullControl, maxTokens, maxSteps }, onDelta, signal);
   return openaiChat(p, { model, messages, maxTokens, extra }, onDelta, signal);
 }

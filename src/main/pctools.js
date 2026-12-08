@@ -42,7 +42,7 @@ const TOOLS = [
   fn('find_image_online', 'Find a picture on the internet by the picture itself (reverse image search: anime, fan art, game and film characters, people, places): who/what it is and where it is from. A picture file the user gave, the clipboard, or the screen.', { path: str('the picture file (from their message); empty for the clipboard or screen'), source: { type: 'string', enum: ['file', 'clipboard', 'screen'], description: 'default: file if path, else clipboard' } }),
   fn('read_webpage', 'Read a web page as text (a link from search_internet or from the user) to get more detail.', { url: str('full https:// address') }, ['url']),
   fn('web_search', 'Open a Google results page for the user to look at, using the browser selected in settings. For ordinary research and answers use search_internet instead.', { query: str('what to search') }, ['query']),
-  fn('play_music', 'Play a song, artist or playlist: on YouTube in Capri built-in browser (exact video) or Spotify. If asked for your favorite or any song, choose a concrete song title and artist; never search for the literal phrase your favorite song.', {
+  fn('play_music', 'Open a specific recording on YouTube in Capri or open a Spotify search. Pass the exact song title and artist as "Title by Artist". If preferences or the recording are unclear, ask the user a specific question. If the user delegates the choice, pick one known song and its real artist. Never pass a mood, genre or placeholder as a track title.', {
     query: str('Full song title AND artist, preserving both from the entire user request; e.g. title by artist. Never omit a specified artist.'), where: { type: 'string', enum: ['youtube', 'spotify'], description: 'default youtube' },
   }, ['query']),
   fn('media_control', 'Control what is playing.', { action: { type: 'string', enum: ['play', 'pause', 'next', 'previous', 'volup', 'voldown', 'mute'] } }, ['action']),
@@ -248,7 +248,7 @@ async function clipSave() {
 // Ctrl+V with the keys' hardware scan codes and short gaps between them (sent all at once without them, some programs
 // — Telegram, games' chats, Word now and then — missed the V and nothing went in); the clipboard checked before the paste (it can be held by another app
 // for a moment); and given back only well after the program read it (put back too early, the old text went in).
-async function typeText(text, app) {
+async function typeText(text, app, hwnd = 0) {
   const restore = await clipSave();
   let ok = false;
   const flat = (t) => String(t ?? '').replace(/\r\n/g, '\n').replace(/[\uD800-\uDFFF]/g, '').trim();
@@ -260,9 +260,11 @@ async function typeText(text, app) {
   try {
     if (!ok) return { ok: false, error: 'Не удалось записать текст в буфер обмена. Повтори ввод.' };
     const gap = 'Start-Sleep -Milliseconds 25';
-    const out = await apps.powershell(`${FRONT(app)}${KEYBD}${keyEvent(0x11, false)}; ${gap}; ${keyEvent(0x56, false)}; ${gap}; ${keyEvent(0x56, true)}; ${gap}; ${keyEvent(0x11, true)}; "ok"`);
+    const check = hwnd ? `${FGW}if ([Capri.Fw]::GetForegroundWindow() -ne [IntPtr]${hwnd}) { "wrongwindow"; return }; ` : '';
+    const out = await apps.powershell(`${FRONT(app)}${KEYBD}${check}${keyEvent(0x11, false)}; ${gap}; ${keyEvent(0x56, false)}; ${gap}; ${keyEvent(0x56, true)}; ${gap}; ${keyEvent(0x11, true)}; "ok"`);
     if (out.includes('noapp')) return { ok: false, error: `no open window for "${app}"` };
-    return ok ? { ok: true } : { ok: true, warning: 'the clipboard was busy' };
+    if (out.includes('wrongwindow')) return { ok: false, error: 'Исходное окно недоступно для вставки.' };
+    return { ok: true };
   } finally {
     setTimeout(restore, 1500);
   }
@@ -285,7 +287,7 @@ async function pasteText(text, hwnd = 0) {
   if (WIN && h) {
     await apps.powershell(`${FGW}$h = [IntPtr]${h}; if ([Capri.Fw]::IsWindow($h) -and [Capri.Fw]::GetForegroundWindow() -ne $h) { ${KEYBD}[Capri.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Capri.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [void][Capri.Fw]::SetForegroundWindow($h); Start-Sleep -Milliseconds 200 }; "ok"`, 6000).catch(() => {});
   }
-  return typeText(text, '');
+  return typeText(text, '', WIN ? h : 0);
 }
 
 // Waits (up to ~2 s) until Ctrl, Alt, Shift and Win are all let go: a hotkey like Ctrl+Alt+F is still held when she
@@ -297,7 +299,7 @@ for ($i = 0; $i -lt 40; $i++) { $down = $false; foreach ($v in 0x10, 0x11, 0x12,
 }
 
 // The text selected in the app in front: copied with Ctrl+C, the clipboard put back after. { ok, text } or { ok: false, error }
-async function grabSelection(app = '', { held = false } = {}) {
+async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900 } = {}) {
   if (held) await waitKeysUp();
   const restore = await clipSave();
   clipWrite('');
@@ -310,15 +312,18 @@ async function grabSelection(app = '', { held = false } = {}) {
     }
     return false;
   };
-  let res = await pressKeys('ctrl+c', app);
-  if (res.ok && !(await landed(1500))) {
-    res = await pressKeys('ctrl+insert', app);
-    if (res.ok) await landed(900);
+  try {
+    let res = await pressKeys('ctrl+c', app);
+    if (res.ok && !(await landed(copyWait))) {
+      res = await pressKeys('ctrl+insert', app);
+      if (res.ok) await landed(fallbackWait);
+    }
+    if (!res.ok) return res;
+    const text = await clipRead();
+    return text ? { ok: true, text: text.slice(0, docs.READ_MAX) } : { ok: false, error: 'nothing is selected (ask the user to select the text first)' };
+  } finally {
+    restore();
   }
-  const text = await clipRead();
-  setTimeout(restore, 300);
-  if (!res.ok) return res;
-  return text ? { ok: true, text: text.slice(0, docs.READ_MAX) } : { ok: false, error: 'nothing is selected (ask the user to select the text first)' };
 }
 
 // A file just opened with what you were looking for lit up in it: once its window is in front (its title has the
@@ -662,7 +667,7 @@ async function act(name, args = {}, ctx = {}) {
       if (launch.blocked(args.url)) return { ok: false, error: 'this site is blocked by the user: do not open it, and say so' };
       const url = String(args.url || '').trim();
       if (!url) return { ok: false, error: 'not a web address' };
-      const ok = await require('./browser-window').navigate(url);
+      const ok = await require('./browser-routing').open(url);
       if (ok) did(String(args.url));
       return ok ? { ok: true, opened_url: ok, navigation_verified: true } : { ok: false, error: 'not a web address' };
     }
@@ -670,20 +675,29 @@ async function act(name, args = {}, ctx = {}) {
       const q = String(args.query || '').trim().slice(0, 300);
       if (!q) return { ok: false, error: 'empty search' };
       if (launch.blocked(q)) return { ok: false, error: 'this site is blocked by the user: do not open it, and say so' };
-      const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-      const opened = require('./config').load().browserOnlySearch === true
-        ? await require('./browser-window').navigate(url)
-        : await shell.openExternal(url).then(() => url, () => false);
+      const url = `https://duckduckgo.com/?q=${encodeURIComponent(q)}`;
+      const opened = await require('./browser-routing').open(url).catch(() => false);
       did(q);
       return opened ? { ok: true, opened_url: opened, navigation_verified: true } : { ok: false, error: 'The selected browser could not open the search.' };
     }
     case 'play_music': {
       const q = require('./song-request').chooseMusicQuery(String(args.query || ''), ctx.userRequest || '');
-      const res = args.where === 'spotify' ? await launch.music(q) : await launch.youtube(q);
-      did(q);
+      const res = args.where === 'spotify' ? await launch.music(q) : await launch.youtube(q, ctx.signal);
+      if (res?.matched || args.where === 'spotify' && res) did(q);
       if (args.where === 'spotify') return res ? { ok: true, search_opened: true, query: q, note: 'Spotify search opened; playback is not verified.' } : { ok: false, error: 'Spotify search failed' };
-      if (res?.searchOpened) return { ok: false, search_opened: true, query: q, playback_verified: false, error: 'Открыла поиск YouTube во встроенном браузере, но точный трек не найден. Воспроизведение не подтверждено.', recovery: 'Inspect the YouTube results with read_screen/use_pc and open the requested track. If the request asks for your favorite, choose a concrete title and artist first.' };
-      return res ? { ok: true, playing: res.title || q, opened_video: true, playback_verified: false, note: 'Matching video opened with autoplay requested. Do not claim audio playback was verified.' } : { ok: false, error: 'nothing found' };
+      if (res?.searchOpened) return { ok: true, search_opened: true, query: q, playback_verified: false, note: 'YouTube music search opened. Ask the user to select a result; do not claim playback.' };
+      if (res?.reason === 'unavailable') return { ok: false, error: 'YouTube сейчас недоступен. Трек не открыт.' };
+      if (res?.reason === 'no_match' && res.artistRequested) return {
+        ok: false, error: 'Не нашла на YouTube эту запись по названию и исполнителю.',
+        recovery: 'Report the result. Do not retry with a different recording unless the user asks.',
+      };
+      if (!res?.matched) return {
+        ok: false, needsClarification: true, query: q,
+        error: 'Не удалось однозначно определить запись на YouTube. Ничего не включено.',
+        question: 'Не смогла уверенно определить запись. Какой исполнитель или какая версия нужна?',
+        recovery: 'Ask for the title or artist only if that detail is missing. Do not open similar videos or require a link.',
+      };
+      return { ok: true, playing: res.title, artist: res.artist, opened_video: true, playback_verified: false, note: 'Matching video opened with autoplay requested. Do not claim audio playback was verified.' };
     }
     case 'media_control':
       return { ok: await launch.media(String(args.action)) };
@@ -1104,7 +1118,7 @@ async function act(name, args = {}, ctx = {}) {
     }
     case 'local_network': {
       const res = await require('./network').act({ action: String(args.action || 'devices'), host: String(args.host || '') }, {
-        openUrl: (url) => shell.openExternal(url),
+        openUrl: (url) => require('./browser-routing').open(url),
         openPath: (p) => shell.openPath(p),
       });
       if (res.ok && res.opened) did(res.opened);

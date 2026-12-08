@@ -6,11 +6,11 @@
 
 const RATE = 16000;
 const FRAME = 2048;               // ~128 ms
-const PRE_FRAMES = 5;             // ~0.6 s before the voice rises, so a soft first syllable isn't cut
+const PRE_SECONDS = 0.6;          // retain a soft first syllable even at the device's native sample rate
 const HANG = 0.9;                 // seconds of quiet that end a sentence (her settings: earsPause)
 const MIN_SPEECH = 0.35;          // shorter than this is a click or a cough
 const MAX_SPEECH = 25;            // seconds: one sentence never runs longer
-const CALIBRATE = 6;              // frames (~0.8 s) spent learning the room before listening
+const CALIBRATE = 6;              // initial frames with faster adaptation to quiet room noise
 const FLOOR = 0.012;              // never more sensitive than this, whatever the room
 // her settings › Hearing › Sensitivity: how far over the room's noise a voice must rise, and the floor
 export const SENSITIVITY = { low: { k: 4, floor: 0.018 }, normal: { k: 3, floor: 0.01 }, high: { k: 2.2, floor: 0.006 } };
@@ -69,7 +69,7 @@ export class Gate {
     this.tune({ sens, hang, gate });
     this.raise = 1; // (v83) while she talks: the threshold is raised (her echo)
     this.noise = 0.004;
-    this.calibrating = CALIBRATE; // frames at the start that only learn the room
+    this.calibrating = CALIBRATE;
     this.talking = false;
     this.loud = 0;
     this.quiet = 0;
@@ -99,15 +99,15 @@ export class Gate {
   }
 
   feed(rms, seconds, hang = this.hang) {
-    if (this.calibrating > 0 && !(this.manual > 0)) {
-      // the first moments: whatever the room sounds like is the room (a fan, a hum)
-      this.noise = this.calibrating === CALIBRATE ? rms : Math.max(this.noise * 0.7, rms * 0.6 + this.noise * 0.4);
-      this.calibrating--;
-      return null;
-    }
     if (!this.talking) {
-      if (rms < this.threshold) this.noise = this.noise * 0.95 + rms * 0.05; // the room, as it is
-      this.loud = rms > this.threshold ? this.loud + 1 : 0;
+      const threshold = this.threshold;
+      const calibrating = this.calibrating > 0 && !(this.manual > 0);
+      if (calibrating) this.calibrating--;
+      if (rms < threshold * (calibrating ? 0.7 : 1)) {
+        const weight = calibrating ? 0.35 : 0.05;
+        this.noise += (rms - this.noise) * weight;
+      }
+      this.loud = rms > threshold ? this.loud + 1 : 0;
       if (this.loud >= 2) {
         this.talking = true;
         this.quiet = 0;
@@ -192,6 +192,7 @@ export class Hear {
     this.state = 'off';
     this.holds = 0;          // she's talking (or something else needs quiet): nothing is heard
     this.deafUntil = 0;
+    this.replyPauseUntil = 0;
     this.queue = Promise.resolve();
     this.lastLevel = 0;
     this.error = null;
@@ -228,8 +229,10 @@ export class Hear {
   }
 
   // (v83) her voice started or stopped (listen.js): while it plays, the threshold is raised (her echo stays under it)
-  talking(on) {
+  talking(on, replyDelay = 0) {
     this.herTalking = Boolean(on);
+    this.replyPauseUntil = on || !replyDelay ? 0 : performance.now() + replyDelay;
+    if (replyDelay && !this.gate.talking) this.preroll = [];
     this.bargeRun = 0;
     this.barged = false;
     this.gate.raise = on && this.barge === 'clear' ? ECHO_RAISE : 1;
@@ -337,6 +340,7 @@ export class Hear {
     this.ctx?.close().catch(() => {});
     this.stream = this.ctx = this.proc = this.amp = null;
     this.gate.reset();
+    this.replyPauseUntil = 0;
     this.preroll = [];
     this.chunks = [];
     this.set('off');
@@ -375,6 +379,7 @@ export class Hear {
       if (this.gate.talking || this.preroll.length) this.drop();
       return;
     }
+    if (now < this.replyPauseUntil && !this.gate.talking) return;
     const copy = new Float32Array(input);
     const seconds = n / rate;
     const was = this.gate.talking;
@@ -382,7 +387,7 @@ export class Hear {
     const event = this.gate.feed(rms, seconds, hang);
     if (!was && !event) {
       this.preroll.push(copy);
-      if (this.preroll.length > PRE_FRAMES) this.preroll.shift();
+      if (this.preroll.length > Math.ceil(PRE_SECONDS / seconds)) this.preroll.shift();
       return;
     }
     if (event === 'start') {

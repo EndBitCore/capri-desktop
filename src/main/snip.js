@@ -6,12 +6,14 @@ const { BrowserWindow, ipcMain, screen, clipboard } = require('electron');
 let deps;
 let win = null;
 let shot = null;
+let selection = null;
 let display = null;
 let opening = null;
 let analysis = null;
 let closing = false;
 let closeTimer = null;
 let detached = false;
+let openingLink = null;
 
 async function detach(rect) {
   if (detached || !win || win.isDestroyed()) return;
@@ -32,16 +34,16 @@ async function detach(rect) {
   });
 }
 
-function crop(rect) {
-  if (!shot || !display || !rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) return null;
-  const { width, height } = shot.getSize();
-  const sx = width / display.bounds.width, sy = height / display.bounds.height;
+function crop(rect, snapshot, targetDisplay) {
+  if (!snapshot || !targetDisplay || !rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) return null;
+  const { width, height } = snapshot.getSize();
+  const sx = width / targetDisplay.bounds.width, sy = height / targetDisplay.bounds.height;
   const x = Math.max(0, Math.min(width - 1, Math.round(rect.x * sx)));
   const y = Math.max(0, Math.min(height - 1, Math.round(rect.y * sy)));
   const w = Math.min(width - x, Math.round(rect.w * sx));
   const h = Math.min(height - y, Math.round(rect.h * sy));
   if (w < 8 || h < 8) return null;
-  return shot.crop({ x, y, width: w, height: h });
+  return snapshot.crop({ x, y, width: w, height: h });
 }
 
 function init(options) {
@@ -58,26 +60,31 @@ function init(options) {
     current.close();
   });
   ipcMain.handle('snip:open-url', async (event, url) => {
-    if (!own(event)) return false;
+    if (!own(event) || closing || openingLink === win) return false;
     let parsed;
     try { parsed = new URL(String(url || '')); } catch { return false; }
     if (!['http:', 'https:'].includes(parsed.protocol)) return false;
     const current = win;
+    openingLink = current;
     const from = require('./window-transition').point(current.getBounds());
+    const controller = new AbortController();
+    const cancelled = () => controller.abort();
+    current.once('closed', cancelled);
     try {
-      await new Promise(resolve => { current.once('closed', resolve); current.close(); });
-      await deps.openUrl(parsed.href, from);
+      await deps.openUrl(parsed.href, from, controller.signal);
+      if (!own(event)) return false;
+      current.close();
       return true;
-    } catch (error) {
-      if (!current.isDestroyed()) current.show();
-      throw error;
+    } finally {
+      current.removeListener('closed', cancelled);
+      if (openingLink === current) openingLink = null;
     }
   });
   ipcMain.handle('snip:copy', async (event, rect) => {
     if (!own(event)) return false;
-    if (!detached) shot = await deps.capture(display);
+    const target = display, snapshot = detached ? shot : await deps.capture(target);
     if (!own(event)) return false;
-    const image = crop(rect);
+    const image = crop(rect, snapshot, target);
     if (!image) return false;
     await clipboard.writeImage(image);
     return true;
@@ -89,9 +96,9 @@ function init(options) {
   });
   ipcMain.handle('snip:chat', async (event, rect) => {
     if (!own(event)) return false;
-    if (!detached) shot = await deps.capture(display);
+    const target = display, snapshot = detached ? shot : await deps.capture(target);
     if (!own(event)) return false;
-    const image = crop(rect);
+    const image = crop(rect, snapshot, target);
     if (!image) return false;
     await deps.chat(image);
     return true;
@@ -101,13 +108,19 @@ function init(options) {
     analysis?.abort();
     const controller = analysis = new AbortController();
     try {
-      if (!detached) shot = await deps.capture(display);
+      const target = display, snapshot = detached ? shot : await deps.capture(target);
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
-      const image = crop(rect);
+      const image = crop(rect, snapshot, target);
       if (!image) return { ok: false, error: 'Выделите область побольше.' };
-      return await deps.analyze(image, action, String(question || '').slice(0, 500), controller.signal);
+      const currentSelection = detached && selection ? selection : {};
+      const result = await deps.analyze(image, action, String(question || '').slice(0, 500), controller.signal, currentSelection);
+      if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
+      shot = snapshot;
+      selection = currentSelection;
+      return result;
     }
     catch (error) { return { ok: false, error: error.message || 'Не удалось разобрать область.' }; }
+    finally { if (analysis === controller) analysis = null; }
   });
 }
 
@@ -160,7 +173,7 @@ async function launch(point) {
     win.webContents.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); close(); }
     });
-    win.on('closed', () => { clearTimeout(closeTimer); closing = false; analysis?.abort(); win = null; shot = null; display = null; });
+    win.on('closed', () => { clearTimeout(closeTimer); closing = false; analysis?.abort(); win = null; shot = null; selection = null; display = null; });
     await win.loadURL('capri://app/src/renderer/snip.html');
     win.webContents.send('snip:init', {
       motion: deps.motion(), volume: deps.volume(), windows, workArea });

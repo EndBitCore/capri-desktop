@@ -37,9 +37,13 @@ test('clarification waits for a button choice before searching; cancel never sea
 
 test('language settings keep the latest request last so search evidence reaches its context',()=>{
  const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');const start=source.indexOf('      const languageNote ='),end=source.indexOf('      const latestUser =',start);
- const messages=[{role:'system',content:'Role'},{role:'user',content:'найди рецепт торта'},{role:'user',content:'надо впн скачать'}];const context=vm.createContext({messages,cfg:{lang:'ru'},resolveLang:()=> 'ru'});
- vm.runInContext(source.slice(start,end),context);assert.equal(context.messages.at(-1).content,'надо впн скачать');assert.equal(context.messages[0].role,'system');assert.match(context.messages[0].content,/Selected response language: ru/);
- assert.equal(searchQuery(context.messages.at(-1).content,context.messages),'надо впн скачать');
+ const messages=[{role:'system',content:'Role'},{role:'user',content:'найди рецепт торта'},{role:'user',content:'надо впн скачать'}];
+ for (const voice of [false, true]) {
+  const context=vm.createContext({messages,voice,cfg:{lang:'ru'},resolveLang:()=> 'ru'});
+  vm.runInContext(source.slice(start,end),context);assert.equal(context.messages.at(-1).content,'надо впн скачать');assert.equal(context.messages[0].role,'system');assert.match(context.messages[0].content,/Selected response language: ru/);
+  assert.equal(context.messages[0].content.includes('microphone transcript'), voice);
+  assert.equal(searchQuery(context.messages.at(-1).content,context.messages),'надо впн скачать');
+ }
 });
 
 test('research uses the model query, then reads a returned source, and preserves sources',async()=>{
@@ -63,4 +67,40 @@ test('polite and subjectless search requests stay research and refer to the prev
  }
  const text='можешь найти в интернете?';const dialogue=[...history.slice(0,2),{role:'user',content:text}];assert.match(followupHint(text,dialogue),/абрамцева сталь/);assert.equal(searchQuery(text,dialogue),'абрамцева сталь');
  const local=taskIntent('можешь найти файл на диске D:?');assert.equal(local.actionRequired,true);assert.equal(local.research,false);
+});
+
+test('background music preflight stays independent of API keys and provider tool support', async () => {
+ const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');
+ const start=source.indexOf('      const musicRequest = userContent.split(');
+ const end=source.indexOf('      const state = readMemory();',start);
+ assert.ok(start>=0&&end>start);
+ for(const provider of ['openai','anthropic','custom','ollama']) {
+  const calls=[];
+  const context=vm.createContext({cfg:{provider,pcControl:true},userContent:'включи какую нибуть спокойную музыку',handled:false,
+   analysisOnly:false,attached:[],messages:[],
+   require:name=>require('../src/main/'+name.replace('./','')),resolveLang:()=> 'ru',turnMood:{},abort:new AbortController(),
+   launch:{youtube:async query=>{calls.push(query);return {matched:true,title:'Weightless',artist:'Marconi Union',url:'https://www.youtube.com/watch?v=UfcAVejslrU'};}},
+   llm:{chat:()=>assert.fail('Music must not require an API request')},
+  });
+  const run=vm.runInContext('(async()=>{'+source.slice(start,end)+'})',context);
+  const result=await run();
+  assert.equal(result.ok,true,provider);assert.match(result.text,/Weightless/);assert.equal(calls.length,1);
+ }
+});
+
+test('opening the previous track reaches the chosen browser without a model round', async () => {
+ const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');
+ const start=source.indexOf('      const musicRequest = userContent.split(');
+ const end=source.indexOf('      const state = readMemory();',start);
+ const request='открой эту песню в системном браузере';
+ const calls=[];
+ const context=vm.createContext({cfg:{pcControl:true},userContent:request,handled:false,analysisOnly:false,attached:[],
+  messages:[{role:'assistant',content:'[Песня](https://youtu.be/abcdefghijk)'},{role:'user',content:request}],
+  require:name=>require('../src/main/'+name.replace('./','')),resolveLang:()=> 'ru',turnMood:{},abort:new AbortController(),
+  launch:{youtube:async (query, _signal, options)=>{calls.push([query,options.destination,options.autoplay]);return {matched:true,url:query};}},
+ });
+ const result=await vm.runInContext('(async()=>{'+source.slice(start,end)+'})',context)();
+ assert.deepEqual(calls,[['https://www.youtube.com/watch?v=abcdefghijk','system',false]]);
+ assert.equal(result.direct,true);
+ assert.match(result.text,/Открыла/);
 });

@@ -30,7 +30,8 @@ const history = [
 ];
 ipcMain.handle('mf:state', () => state);
 ipcMain.handle('mf:act', (_event, action, arg) => {
-  if (action === 'set') state.more[arg.key] = arg.value;
+  if (action === 'set' && arg.key === 'micReplyDelay') state.hearing.replyDelay = arg.value;
+  else if (action === 'set') state.more[arg.key] = arg.value;
   return { ok: true, state };
 });
 for (const [channel, value] of Object.entries({
@@ -42,13 +43,21 @@ ipcMain.handle('code:generate', (_event, request) => ({code:'console.log("hello"
 ipcMain.on('mf:ready', event => event.sender.send('mf:visible'));
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1120, height: 880, show: true, webPreferences: {
+  const win = new BrowserWindow({ width: 1120, height: 880, show: false, webPreferences: {
     preload: path.join(__dirname, '../src/mainframe-preload.js'), contextIsolation: true, sandbox: true,
+    offscreen: true, backgroundThrottling: false,
   } });
   win.webContents.on('console-message', (_event, level, message, line, source) => { if (level >= 3) errors.push(`${source}:${line} ${message}`); });
   win.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_details, callback) => callback({ cancel: true }));
   await win.loadFile(path.join(__dirname, '../src/renderer/mainframe.html'));
   const js = code => win.webContents.executeJavaScript(code).catch(error => { throw new Error(`${error.message}\nExpression: ${code}\nRenderer: ${errors.join('\n')}`); });
+  const waitFor = async expression => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (await js(expression)) return;
+      await new Promise(resolve => setTimeout(resolve, 75));
+    }
+    assert.fail(`UI condition did not become true: ${expression}`);
+  };
   // Let ES modules and the opening transition finish; no network or model calls.
   await new Promise(resolve => setTimeout(resolve, 1300));
   assert.equal(await js("document.querySelectorAll('#tabs button').length > 0"), true, errors.join('\n'));
@@ -91,7 +100,7 @@ app.whenReady().then(async () => {
   const categories = await js("[...document.querySelectorAll('#settings-sections button')].map(button => button.querySelector('b').textContent.trim())");
   assert.deepEqual(categories, ['Все настройки', 'Мозг и LLM', 'Голос и слух', 'Экран и руки', 'Капри и облик', 'Скиллы и плагины', 'Клавиши и загрузки', 'Разработчику']);
   await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Разработчику').click()");
-  assert.equal(await js("document.querySelector('#sec-developer').hidden"), false);
+  await waitFor("!document.querySelector('#sec-developer').hidden");
   assert.equal(await js("document.getElementById('personality')"), null);
   assert.deepEqual(await js("[...document.querySelector('#dialog-style').options].map(option=>option.value)"), ['capri','sweet','neutral','strict','none']);
   for (const [key, toggle, value] of [['llmTemperature','llmTemperatureOn',125], ['llmRepeatPenalty','llmRepeatOn',40]]) {
@@ -108,15 +117,32 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.getElementById('${key}').matches(':disabled')`), true);
     assert.equal(await js(`document.getElementById('${key}').value`), String(value));
   }
+  assert.equal(await js("document.querySelector('[data-llm-controls] h3').textContent"), 'Параметры модели');
+  assert.equal(await js("document.body.textContent.includes('Нагрузка на ПК')"), false);
+  assert.equal(await js("document.getElementById('llmReasoning').disabled"), true, 'Unsupported native reasoning must be marked unavailable');
+  for (const [key,value] of [['llmMaxTokens',8192],['llmReasoning','high'],['llmThinkingDisplay','expanded']]) {
+    await js(`{const input=document.getElementById('${key}'); input.value=${JSON.stringify(value)}; input.dispatchEvent(new Event('change'));}`);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(state.more[key], value);
+  }
+  await js("document.querySelector('#settings-sections button[data-group=voice]').click()");
+  await waitFor("document.querySelector('#mic-reply-delay').closest('.field').getClientRects().length > 0");
+  assert.equal(await js("document.querySelector('#mic-reply-delay').closest('.field').previousElementSibling.firstElementChild.textContent"), 'Режим микрофона');
+  await js("{ const control = document.querySelector('#mic-reply-delay'); control.value = '3'; control.dispatchEvent(new Event('change')); }");
+  await waitFor("document.querySelector('#mic-reply-delay').value === '3' && document.querySelector('#mic-reply-delay').closest('.field').textContent.includes('3 с')");
+  assert.equal(state.hearing.replyDelay, 3);
   await js("[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === 'Экран и руки').click()");
   assert.equal(await js("[...document.querySelectorAll('#watch select')].some(select=>[...select.options].some(option=>option.value==='Heretic') && [...select.options].some(option=>option.textContent.includes('нет mmproj')))"),true);
-  for (const [label, category] of [['Скиллы и плагины', 'skills'], ['Все настройки', 'all']]) {
+  for (const [label, category, selector] of [
+    ['Скиллы и плагины', 'skills', '[data-cat="skills"]'],
+    ['Все настройки', 'all', '#sec-developer'],
+  ]) {
     await js(`{ const button=[...document.querySelectorAll('#settings-sections button')].find(button => button.querySelector('b').textContent.trim() === ${JSON.stringify(label)}); button.click(); document.querySelector('main').scrollTop=0; }`);
+    await waitFor(`document.querySelector(${JSON.stringify(selector)})?.hidden === false`);
     await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     await js("document.querySelector('main').scrollTop=0");
     win.webContents.invalidate();
     await new Promise(resolve => setTimeout(resolve, 100));
-    assert.equal(await js(`document.querySelector('[data-cat="${category}"]')?.hidden ?? false`), false);
     fs.writeFileSync(path.join(temp, `${category}.png`), (await win.webContents.capturePage()).toPNG());
   }
   for (const mode of ['fast', 'basic', 'heavy']) {

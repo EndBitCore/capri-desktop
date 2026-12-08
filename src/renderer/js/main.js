@@ -481,8 +481,7 @@ async function autoSetup() {
         continue;
       }
       // her brain is there: she talks with it, unless you already talk with her through something that works
-      const talking = config.load().provider !== 'capri' && chatModels?.length;
-      if (['gemma-e4b', 'engine'].includes(id) && sibling.brain() && sibling.engine() && !talking) updateConfig({ provider: 'capri', brainAdopted: true });
+      if (['gemma-e4b', 'engine'].includes(id) && sibling.brain() && sibling.engine() && config.load().provider === 'capri') updateConfig({ provider: 'capri', brainAdopted: true });
       if (id.startsWith('gemma') || id === 'engine') { refreshModels(); scanLocal().catch(() => {}); }
     }
     sendCommand('setupProgress', failed.length ? { error: failed.join('; ').slice(0, 300) } : { done: true });
@@ -646,8 +645,8 @@ function startDownload(id) {
   downloads.install(item.id, () => {}).then(() => {
     if (item.group === 'brain' && sibling.brain() && sibling.engine()) {
       const cfg = config.load();
-      const talking = cfg.provider !== 'capri' && chatModels?.length;
-      if (!talking) updateConfig({ provider: 'capri', brainAdopted: true });
+      // Keep an explicitly selected provider while its model list is refreshing.
+      if (cfg.provider === 'capri') updateConfig({ provider: 'capri', brainAdopted: true });
     }
     refreshModels();
     scanLocal().catch(() => {});

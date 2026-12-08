@@ -1,126 +1,271 @@
-// Her text panel (main/textfix.js, Ctrl+Alt+E): what you selected, her version of it as it comes (what she changed lit
-// up), the other things she can do with it, and Paste — her version in place of your selection.
-
-import * as cp from './cpfx.js';
 import { applyTheme } from './themes.mjs';
+import { icon } from './icons.js';
+import { setMotion, sfx } from './cpfx.js';
+import { closeDropdown, enhanceDropdown, refreshDropdown } from './dropdown.mjs';
+import { windowArrival, sharpExit, configureWindowEffects } from './window-effects.mjs';
 
 const tf = window.tf;
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
-
+const $ = id => document.getElementById(id);
+const draft = $('draft');
+let muted = false;
+$('box').addEventListener('pointerover', event => {
+  const control = event.target.closest('button, select');
+  if (!muted && control && !control.disabled && !control.contains(event.relatedTarget)) sfx.hover();
+});
+$('box').addEventListener('click', event => {
+  const control = event.target.closest('button');
+  if (!muted && control && !control.disabled && !control.classList.contains('capri-select-trigger')) sfx.click();
+});
+const resultField = $('result');
+const from = $('from');
+const to = $('to');
 const T = {
   ru: {
-    title: 'ТЕКСТ', reading: 'Копирую выделенное…', nothing: 'Сначала выдели текст, чумба, потом Ctrl+Alt+E.', paste: 'Вставить вместо выделенного', copy: 'Копировать',
-    modes: { fix: 'Исправить ошибки', layout: 'Раскладка', better: 'Понятнее', short: 'Короче', polite: 'Вежливее', translate: 'Перевести' },
-    working: { fix: 'Ищу опечатки…', layout: 'Меняю раскладку…', better: 'Переписываю…', short: 'Режу лишнее…', polite: 'Делаю помягче…', translate: 'Перевожу…' },
-    done: { fix: 'Готово. Подсвечено, что поменяла.', same: 'Ошибок не нашла — чисто.', other: 'Готово.' },
-    nobrain: 'Мой мозг сейчас не отвечает — запусти его в Mainframe.', err: 'Не вышло: ',
+    title: 'Правка текста', commands: 'Действия с текстом', placeholder: 'Напиши или вставь текст',
+    editor: 'Редактор', translator: 'Переводчик', draft: 'Текст', source: 'Исходный текст', result: 'Перевод',
+    from: 'С какого языка', to: 'На какой язык', detect: 'Определить автоматически', auto: 'Авто',
+    swap: 'Поменять языки местами', translate: 'Перевести', close: 'Закрыть',
+    resultPlaceholder: 'Здесь появится перевод', sameLanguage: 'Выбери разные языки.',
+    copy: 'Копировать', copied: 'Скопировано', paste: 'Вставить', loading: 'Получаю текст…',
+    modes: { fix: 'Исправить', layout: 'Раскладка', better: 'Понятнее', short: 'Короче', polite: 'Вежливее' },
+    working: 'Обрабатываю…', done: 'Готово', same: 'Изменений нет',
+    errors: { nobrain: 'Запусти модель в Mainframe.', 'language-drift': 'Модель изменила язык. Попробуй ещё раз.', 'empty-result': 'Модель вернула пустой результат.', 'draft-too-long': 'Сократи текст до 12 000 символов.' },
+    pasteError: 'Не удалось вставить. Можно повторить или скопировать текст.',
   },
   en: {
-    title: 'TEXT', reading: 'Copying the selection…', nothing: 'Select some text first, choom, then Ctrl+Alt+E.', paste: 'Paste over the selection', copy: 'Copy',
-    modes: { fix: 'Fix mistakes', layout: 'Layout', better: 'Clearer', short: 'Shorter', polite: 'Politer', translate: 'Translate' },
-    working: { fix: 'Hunting typos…', layout: 'Switching the layout…', better: 'Rewriting…', short: 'Cutting it down…', polite: 'Softening it…', translate: 'Translating…' },
-    done: { fix: 'Done. What I changed is lit up.', same: 'No mistakes — it’s clean.', other: 'Done.' },
-    nobrain: 'My brain isn’t answering — start it in the Mainframe.', err: 'Didn’t work: ',
+    title: 'Edit text', commands: 'Text actions', placeholder: 'Type or paste text',
+    editor: 'Editor', translator: 'Translator', draft: 'Text', source: 'Source text', result: 'Translation',
+    from: 'From', to: 'To', detect: 'Detect automatically', auto: 'Auto',
+    swap: 'Swap languages', translate: 'Translate', close: 'Close',
+    resultPlaceholder: 'The translation will appear here', sameLanguage: 'Choose different languages.',
+    copy: 'Copy', copied: 'Copied', paste: 'Paste', loading: 'Getting text…',
+    modes: { fix: 'Fix mistakes', layout: 'Layout', better: 'Clearer', short: 'Shorter', polite: 'Politer' },
+    working: 'Working…', done: 'Done', same: 'No changes',
+    errors: { nobrain: 'Start a model in Mainframe.', 'language-drift': 'The model changed the language. Try again.', 'empty-result': 'The model returned an empty result.', 'draft-too-long': 'Shorten the text to 12,000 characters.' },
+    pasteError: 'Could not paste. Try again or copy the text.',
   },
 };
 let t = T.ru;
+let request = 0;
+let working = false;
+let translating = false;
+let captured = false;
+let pasting = false;
 let original = '';
-let mode = 'fix';
+let revision = 0;
+let operationRevision = 0;
+let cancelArrival = null;
+let cancelExit = null;
+const modeIcons = { fix: 'grammar', layout: 'keyboard', better: 'textEdit', short: 'rewrite', polite: 'speech' };
 
-// her version with the words she changed lit up (a word-level longest common run against yours)
-function marked(a, b) {
-  const A = a.split(/(\s+)/);
-  const B = b.split(/(\s+)/);
-  if (A.length * B.length > 2.5e6) return [b];
-  const n = A.length;
-  const m = B.length;
-  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const out = [];
-  let i = 0;
-  let j = 0;
-  while (j < m) {
-    if (i < n && A[i] === B[j]) { out.push(B[j]); i++; j++; } else if (i < n && L[i + 1][j] >= L[i][j + 1]) i++;
-    else { out.push(/^\s+$/.test(B[j]) ? B[j] : el('mark', { textContent: B[j], style: `--k:${Math.min(out.length, 40)}` })); j++; }
+function state(text) { $('state').textContent = text; }
+function output() { return translating ? resultField.value : draft.value; }
+function sameLanguage() { return from.value !== 'auto' && from.value === to.value; }
+function buttons() {
+  const empty = draft.disabled || !draft.value.trim();
+  for (const button of $('modes').children) button.disabled = empty || working;
+  const noOutput = draft.disabled || !output().trim();
+  $('copy').disabled = noOutput;
+  $('paste').hidden = !captured;
+  $('paste').disabled = noOutput || working || pasting;
+  $('translate').disabled = empty || working || sameLanguage();
+  from.disabled = to.disabled = working;
+  $('swap').disabled = working || from.value === 'auto' || to.value === 'auto' || sameLanguage();
+}
+function setView(showTranslation) {
+  closeDropdown();
+  translating = showTranslation;
+  $('box').classList.toggle('translating', translating);
+  $('editor-tab').setAttribute('aria-pressed', String(!translating));
+  $('translator-tab').setAttribute('aria-pressed', String(translating));
+  $('languages').hidden = $('translation').hidden = $('translate').hidden = !translating;
+  $('editor-actions').hidden = translating;
+  $('paste').classList.toggle('hot', !translating);
+  $('draft-label').textContent = translating ? t.source : t.draft;
+  if (!working && !draft.disabled) state(translating && sameLanguage() ? t.sameLanguage : '');
+  buttons();
+}
+function fillLanguages(languages, target) {
+  const names = new Intl.DisplayNames([document.documentElement.lang], { type: 'language' });
+  for (const [select, label] of [[from, t.detect], [to, t.auto]]) {
+    select.replaceChildren(new Option(label, 'auto'), ...languages.map(code => new Option(names.of(code), code)));
   }
-  return out;
+  to.value = languages.includes(target) ? target : 'auto';
+  const play = () => { if (!muted) sfx.click(); };
+  for (const select of [from, to]) enhanceDropdown(select, { click: play, step: play });
 }
-
-function state(text, live = false) {
-  $('state').textContent = text;
-  $('state').classList.toggle('live', live);
+function resetTranslation() {
+  resultField.value = '';
+  state(translating && sameLanguage() ? t.sameLanguage : '');
+  buttons();
 }
-function out(nodes, cls = '') {
-  $('out').className = `out${cls ? ` ${cls}` : ''}`;
-  $('out').replaceChildren(...(Array.isArray(nodes) ? nodes : [nodes]));
+function renderModes() {
+  $('modes').replaceChildren(...Object.entries(t.modes).map(([mode, label]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(icon(modeIcons[mode]), text);
+    button.dataset.mode = mode;
+    button.onclick = () => edit(mode);
+    return button;
+  }));
+  buttons();
 }
-function modes() {
-  $('modes').replaceChildren(...Object.entries(t.modes).map(([k, label]) => el('button', { type: 'button', className: k === mode ? 'on' : '', textContent: label, onclick: () => { if (original) tf.mode(k); } })));
+function markAction(mode) {
+  for (const button of $('modes').children) button.classList.toggle('on', button.dataset.mode === mode);
 }
-const ready = (on) => { $('paste').disabled = !on; $('copy').disabled = !on; };
-
-async function start() {
-  const [lang, theme] = await Promise.all([tf.lang().catch(() => 'ru'), tf.theme?.().catch(() => undefined)]);
-  applyTheme(theme);
-  tf.onTheme?.((nextTheme) => applyTheme(nextTheme));
+function cancel() {
+  request++;
+  revision++;
+  working = false;
+  tf.cancelDraft();
+  buttons();
+}
+async function edit(mode) {
+  const text = draft.value;
+  const translation = mode === 'translate';
+  if (draft.disabled || !text.trim() || working || (translation && sameLanguage())) return;
+  const current = ++request;
+  working = true;
+  if (!translation) markAction(mode);
+  buttons();
+  state(t.working);
+  const start = draft.selectionStart;
+  const end = draft.selectionEnd;
+  const selected = !translation && start !== end;
+  const input = selected ? text.slice(start, end) : text;
+  const languages = translation ? { from: from.value, to: to.value } : undefined;
+  const result = await tf.editDraft(mode, input, languages).catch(error => ({ error: error.message }));
+  if (current !== request) return;
+  working = false;
+  if (result.error) {
+    state(result.error === 'stopped' ? '' : result.error === 'same-language' ? t.sameLanguage : t.errors[result.error] || result.error);
+  } else {
+    if (translation) resultField.value = result.text;
+    else {
+      draft.value = selected ? text.slice(0, start) + result.text + text.slice(end) : result.text;
+      if (draft.value !== text) resultField.value = '';
+      revision++;
+    }
+    state(result.text === input ? t.same : t.done);
+  }
+  buttons();
+  if (!translation && !translating) {
+    draft.focus();
+    if (selected && !result.error) draft.setSelectionRange(start, start + result.text.length);
+  }
+}
+draft.addEventListener('input', () => { cancel(); resetTranslation(); });
+$('editor-tab').onclick = () => setView(false);
+$('translator-tab').onclick = () => setView(true);
+$('translate').onclick = () => edit('translate');
+from.onchange = to.onchange = resetTranslation;
+$('swap').onclick = () => {
+  closeDropdown();
+  [from.value, to.value] = [to.value, from.value];
+  refreshDropdown(from);
+  refreshDropdown(to);
+  resetTranslation();
+};
+$('x').onclick = () => tf.close();
+$('copy').onclick = () => { tf.copyText(output()); state(t.copied); };
+$('paste').onclick = async () => {
+  pasting = true;
+  buttons();
+  const ok = await tf.paste(output()).catch(() => false);
+  pasting = false;
+  state(ok ? t.done : t.pasteError);
+  buttons();
+};
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') tf.close();
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault();
+    edit(translating ? 'translate' : 'fix');
+  }
+});
+tf.onTheme?.(applyTheme);
+tf.onOpen(({ lang = 'ru', theme, motion, languages = [], translateTo, effects } = {}) => {
+  cancelArrival?.();
+  cancelExit?.();
+  cancelExit = null;
+  setMotion(motion);
+  configureWindowEffects(effects);
+  muted = Boolean(effects?.muted);
+  request++;
+  revision++;
+  working = false;
+  captured = false;
+  pasting = false;
   t = T[lang] || T.en;
   document.documentElement.lang = lang;
+  if (theme) applyTheme(theme);
   $('title').textContent = t.title;
-  $('paste').textContent = t.paste;
+  $('commands').textContent = t.commands;
+  $('editor-tab').textContent = t.editor;
+  $('translator-tab').replaceChildren(icon('translate'), document.createTextNode(t.translator));
+  $('from-label').textContent = t.from;
+  $('to-label').textContent = t.to;
+  $('result-label').textContent = t.result;
+  $('swap').ariaLabel = $('swap').title = t.swap;
+  $('x').ariaLabel = t.close;
+  $('translate').textContent = t.translate;
   $('copy').textContent = t.copy;
-  modes();
-  $('x').onclick = () => tf.close();
-  $('copy').onclick = () => { tf.copy(); $('copy').textContent = '✓'; setTimeout(() => { $('copy').textContent = t.copy; }, 1000); };
-  $('paste').onclick = () => { ready(false); tf.paste(); };
-  // her Mainframe's look and sounds: it snaps open and shut, the rows rise in, the screen tears now and then
-  const box = $('box');
-  cp.install(box);
-  tf.onOpen?.(({ motion, theme: openTheme } = {}) => {
-    if (openTheme) applyTheme(openTheme);
-    cp.setMotion(motion || 'auto');
-    cp.boot(box);
-    if (document.documentElement.dataset.theme !== 'capri') {
-      setTimeout(() => cp.decode($('title'), { dur: 360 }), 120);
-    }
-  });
-  tf.onShut?.(() => cp.shut(() => {}));
-  // (v95) Ctrl+C: what you selected in it, or her whole version; Enter pastes, Esc closes. A click gives it the keyboard.
-  document.addEventListener('mousedown', () => tf.keys?.());
-  const flash = () => { $('copy').textContent = '✓'; setTimeout(() => { $('copy').textContent = t.copy; }, 1000); };
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { tf.close(); return; }
-    if (e.key === 'Enter' && !$('paste').disabled) { ready(false); tf.paste(); return; }
-    if (!(e.ctrlKey || e.metaKey) || (e.code !== 'KeyC' && e.code !== 'Insert')) return;
-    e.preventDefault();
-    const sel = String(window.getSelection?.() || '').trim();
-    if (sel) { tf.copyText?.(sel); flash(); } else if (!$('copy').disabled) { tf.copy(); flash(); }
-  });
-  document.addEventListener('contextmenu', (e) => {
-    const sel = String(window.getSelection?.() || '').trim();
-    e.preventDefault();
-    if (sel) { tf.copyText?.(sel); flash(); }
-  });
-  tf.onReading(() => { original = ''; ready(false); $('orig').textContent = ''; out('', 'quiet'); state(t.reading, true); });
-  tf.onNothing(() => { state(''); out(t.nothing, 'quiet'); cp.sfx.deny(); cp.burst(0.6); });
-  tf.onText(({ text }) => { original = text; $('orig').textContent = text; });
-  tf.onStart(({ mode: m }) => {
-    if (m !== mode && original) { cp.sfx.tab(); cp.burst(0.7); }
-    mode = m; modes(); ready(false); out('', ''); state(t.working[m], true);
-  });
-  tf.onDelta(({ text }) => out(text));
-  tf.onDone(({ text }) => {
-    const same = text.trim() === original.trim();
-    out(mode === 'fix' || mode === 'better' || mode === 'short' || mode === 'polite' ? marked(original, text) : text);
-    state(mode === 'fix' ? (same ? t.done.same : t.done.fix) : t.done.other);
-    ready(true); // always: "no mistakes" still lets you put it back (it was greyed out and looked broken)
-    // her version lands: a flash along the box, the changes light up one after another, a crackle
-    const o = $('out');
-    o.classList.remove('landed');
-    void o.offsetWidth;
-    if (!cp.calm()) { o.classList.add('landed'); cp.burst(0.5); } else cp.sfx.select();
-  });
-  tf.onError(({ error }) => { state(''); out(error === 'nobrain' ? t.nobrain : t.err + error, 'err'); cp.sfx.deny(); cp.burst(1); });
-}
-
-start();
+  $('paste').textContent = t.paste;
+  draft.placeholder = t.placeholder;
+  resultField.placeholder = t.resultPlaceholder;
+  resultField.value = '';
+  draft.value = '';
+  draft.disabled = true;
+  state(t.loading);
+  fillLanguages(languages, translateTo);
+  renderModes();
+  setView(false);
+  cancelArrival = windowArrival($('box'), { fromCenter: true });
+});
+tf.onDraft(() => {
+  draft.disabled = false;
+  draft.value = '';
+  state('');
+  buttons();
+  draft.focus();
+});
+tf.onText(({ text }) => {
+  original = text;
+  captured = true;
+  draft.value = text;
+  draft.disabled = false;
+  buttons();
+});
+tf.onStart(({ mode }) => {
+  working = true;
+  operationRevision = revision;
+  state(t.working);
+  markAction(mode);
+  buttons();
+});
+tf.onDone(({ text }) => {
+  if (operationRevision !== revision) return;
+  working = false;
+  if (text.trim() && text !== draft.value) {
+    draft.value = text;
+    resultField.value = '';
+  }
+  state(text === original ? t.same : t.done);
+  buttons();
+});
+tf.onError(({ error }) => {
+  working = false;
+  state(t.errors[error] || error);
+  buttons();
+});
+tf.onPasteError(() => { state(t.pasteError); buttons(); });
+tf.onShut?.(() => {
+  closeDropdown();
+  request++;
+  working = false;
+  cancelArrival?.();
+  cancelArrival = null;
+  cancelExit = sharpExit($('box'), () => tf.closed(), { sound: false });
+});

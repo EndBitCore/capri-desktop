@@ -144,27 +144,6 @@ const MIN_WIDTH = 380 + WINDOW_PAD;
 const MIN_HEIGHT = 210 + WINDOW_PAD;
 const MAX_WIDTH = 780 + WINDOW_PAD;
 const MAX_HEIGHT = 440 + WINDOW_PAD;
-const MAGNET = 14;
-
-function magnet(bounds, area, neighbors) {
-  const near = (value, positions) => {
-    let best = value, distance = MAGNET + 1;
-    for (const point of positions) if (Math.abs(point - value) < distance) {
-      best = point; distance = Math.abs(point - value);
-    }
-    return best;
-  };
-  const x = [area.x, area.x + area.width - bounds.width];
-  const y = [area.y, area.y + area.height - bounds.height];
-  for (const other of neighbors) {
-    if (Math.min(bounds.y + bounds.height, other.y + other.height) - Math.max(bounds.y, other.y) > 24)
-      x.push(other.x - bounds.width, other.x + other.width);
-    if (Math.min(bounds.x + bounds.width, other.x + other.width) - Math.max(bounds.x, other.x) > 24)
-      y.push(other.y - bounds.height, other.y + other.height);
-  }
-  return { x: near(bounds.x, x), y: near(bounds.y, y) };
-}
-
 function applyAlwaysOnTop(win, enabled) {
   if (!win || win.isDestroyed()) return;
   if (enabled) win.setAlwaysOnTop(true, 'floating');
@@ -263,25 +242,11 @@ function open(tabId) {
     resizeTimer = setTimeout(persist, 250);
   };
   win.on('resize', saveLater);
-  let snapping = false;
-  const snapMove = () => {
-    if (snapping || win.isDestroyed()) return;
-    const bounds = win.getBounds();
-    const area = screen.getDisplayMatching(bounds).workArea;
-    const neighbors = [...windows].filter(other => other !== win && !other.isDestroyed() && other.isVisible()).map(other => other.getBounds());
-    const at = magnet(bounds, area, neighbors);
-    if (at.x !== bounds.x || at.y !== bounds.y) {
-      snapping = true;
-      win.setPosition(at.x, at.y);
-      snapping = false;
-    }
-    saveLater();
-  };
-  win.on('move', snapMove);
-  win.on('moved', snapMove);
+  win.on('move', saveLater);
+  win.on('moved', saveLater);
   win.on('close', persist);
   win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide(); } });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.setWindowOpenHandler(({url}) => { if(/^https?:\/\//i.test(url))require('./browser-routing').open(url).catch(()=>{});return { action: 'deny' }; });
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.once('ready-to-show', () => {
     persist();
@@ -699,7 +664,7 @@ function register({ react, chat } = {}) {
           }
           return { ok: true, count: selection.length };
         } else if (action === 'open') {
-          if (item.kind === 'link' && /^https?:\/\/[^\s]+$/i.test(item.text.trim())) await shell.openExternal(item.text.trim());
+          if (item.kind === 'link' && /^https?:\/\/[^\s]+$/i.test(item.text.trim())) await require('./browser-routing').open(item.text.trim());
           else { const error = await shell.openPath(file); if (error) throw Error(error); }
         }
         else throw Error('Неизвестное действие.');

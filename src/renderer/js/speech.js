@@ -62,6 +62,7 @@ export const isInterjection = (word) => INTERJECTIONS.has(String(word || '').toL
 export function forVoice(shown, raw = '') {
   const feel = feelOf(raw) || '';
   const text = String(shown || '')
+    .replace(/!?\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, '$1') // speak the readable link label
     .replace(/https?:\/\/(?:www\.)?([^/\s]+)\S*/gi, '$1') // a link: just its site
     .replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, '')
     .replace(/\s+[—–]\s+/g, ', ') // her pause

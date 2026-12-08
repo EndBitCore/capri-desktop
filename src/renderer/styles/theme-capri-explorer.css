@@ -126,38 +126,6 @@ html[data-theme="capri"] .win-resize-edge[data-resize="ne"] { top: 0; right: 0; 
 html[data-theme="capri"] .win-resize-edge[data-resize="sw"] { bottom: 0; left: 0; width: 34px; height: 34px; cursor: nesw-resize; }
 html[data-theme="capri"] .win-resize-edge[data-resize="se"] { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
 
-/* 4px Capri scrollbars */
-html[data-theme="capri"] .explorer-frame ::-webkit-scrollbar,
-html[data-theme="capri"] ::-webkit-scrollbar {
-  width: 4px !important;
-  height: 4px !important;
-  background: transparent !important;
-}
-
-html[data-theme="capri"] .explorer-frame ::-webkit-scrollbar-track,
-html[data-theme="capri"] ::-webkit-scrollbar-track {
-  background: transparent !important;
-  border: 0 !important;
-}
-
-html[data-theme="capri"] .explorer-frame ::-webkit-scrollbar-thumb,
-html[data-theme="capri"] ::-webkit-scrollbar-thumb {
-  background: var(--c-pink) !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
-html[data-theme="capri"] .explorer-frame ::-webkit-scrollbar-thumb:hover,
-html[data-theme="capri"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--c-green) !important;
-}
-
-html[data-theme="capri"] .explorer-frame * {
-  scrollbar-width: thin !important;
-  scrollbar-color: var(--c-pink) transparent !important;
-}
-
 /* --------------------------------------------------------------------------
    2. Titlebar (52px) & Window Controls Unified with Main Capri (40x38 / 44x38)
    -------------------------------------------------------------------------- */

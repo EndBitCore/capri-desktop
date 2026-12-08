@@ -41,7 +41,7 @@ function register({ resolveLang, updateConfig, onInstalled, using }) {
       await downloads.install(id, (p) => win?.webContents.send('dl:progress', p));
       // her brain is there now: she talks with it
       const item = downloads.ITEMS.find((i) => i.id === id);
-      if (item?.group === 'brain' && sibling.brain()) updateConfig({ provider: 'capri', brainAdopted: true });
+      if (item?.group === 'brain' && sibling.brain() && config.load().provider === 'capri') updateConfig({ brainAdopted: true });
       onInstalled?.(id);
       return { ok: true, ...state(resolveLang) };
     } catch (err) {

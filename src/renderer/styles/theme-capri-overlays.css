@@ -3,11 +3,6 @@
    1:1 port of design/capri/styles/overlays.css under html[data-theme="capri"].
    ========================================================================== */
 
-/* Hide wheel hex core when another theme is active */
-.w-core-poly {
-  display: none;
-}
-
 /* --------------------------------------------------------------------------
    1. Desktop Overlay Panel & Marquee Ticker (index.html)
    Matches .ov-panel & .ov-ticker from design/capri/styles/overlays.css 1:1.
@@ -500,20 +495,23 @@ html[data-theme="capri"] .radio-frame footer#status {
    3. Quick Radial Menu — Sharp Polygonal Shards (wheel.html)
    -------------------------------------------------------------------------- */
 html[data-theme="capri"] .stage {
-  background: transparent !important;
+  width: min(348px, 100%);
+  height: min(392px, 100%);
+  margin: auto;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0 0 10px;
+  box-sizing: border-box;
+  visibility: hidden;
 }
 
-html[data-theme="capri"] .stage .red-drips,
-html[data-theme="capri"] .stage .crt-overlay,
-html[data-theme="capri"] .stage .glitch-blocks,
-html[data-theme="capri"] .stage .signal-noise,
-html[data-theme="capri"] .stage .ticks,
-html[data-theme="capri"] .stage .hud-tag,
-html[data-theme="capri"] .stage .monitor-state,
+html[data-theme="capri"] .stage:is(.on, .off) { visibility: visible; }
+html[data-theme="capri"] .stage.off { animation: capri-wheel-close 260ms ease both; }
+@keyframes capri-wheel-close { to { opacity: 0; } }
+html[data-theme="capri"][data-motion="reduced"] .stage.off { animation: none; visibility: hidden; }
+
 html[data-theme="capri"] .stage .wheel .aura,
 html[data-theme="capri"] .stage .wheel .signal-ring,
-html[data-theme="capri"] .stage .wheel .core-bg,
-html[data-theme="capri"] .stage .wheel .core-ring,
 html[data-theme="capri"] .stage .wheel .core-signal {
   display: none !important;
 }
@@ -523,57 +521,48 @@ html[data-theme="capri"] .stage .wheel .w-core-poly {
   fill: var(--c-void);
   stroke: var(--c-green);
   stroke-width: 3;
+  filter: none;
 }
 
-html[data-theme="capri"] .stage .hud-bar,
 html[data-theme="capri"] .stage .control-strip {
-  background: var(--c-ink) !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: 4px 4px 0 var(--c-violet) !important;
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
-  color: var(--c-paper) !important;
-}
-
-html[data-theme="capri"] .stage .cap {
-  font-family: var(--font-display) !important;
-  color: var(--c-pink-hot) !important;
-}
-
-html[data-theme="capri"] .stage .hud-tag,
-html[data-theme="capri"] .stage .monitor-state {
-  font-family: var(--font-mono) !important;
-  color: var(--c-green) !important;
+  position: static;
+  width: auto;
+  transform: none;
+  pointer-events: auto;
 }
 
 html[data-theme="capri"] .stage .disc {
   will-change: auto !important;
-  filter: none !important;
+  width: min(100%, 348px);
+  height: 100%;
 }
 
-html[data-theme="capri"] .stage .mode-chip {
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: var(--c-pink) !important;
-  color: var(--c-void) !important;
-  font-family: var(--font-display) !important;
-  box-shadow: none !important;
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+html[data-theme="capri"] .wheel-mode {
+  min-width: 168px;
+  padding: 8px 16px;
+  border: 0;
+  background: var(--c-pink);
+  color: var(--c-void);
+  font: 700 14px/1.2 var(--font-display);
+  letter-spacing: .04em;
+  box-shadow: none;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  cursor: pointer;
 }
 
-html[data-theme="capri"] .stage .page-dot {
-  border-color: var(--c-green) !important;
+html[data-theme="capri"] .wheel-mode:is(:hover, :focus-visible) {
+  background: var(--c-pink-hot);
 }
 
-html[data-theme="capri"] .stage .page-dot.on {
-  background: var(--c-green) !important;
-  box-shadow: none !important;
+html[data-theme="capri"] .wheel-mode:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--c-void);
 }
 
 html[data-theme="capri"] .stage .wheel .sector {
-  opacity: 1 !important;
-  animation: none !important;
+  cursor: pointer;
 }
+
+html[data-theme="capri"] .stage .wheel .sector.hot { transform: translate(var(--px), var(--py)) scale(1.04); }
 
 html[data-theme="capri"] .stage .wheel .sector path {
   fill: var(--c-slab) !important;
@@ -587,12 +576,17 @@ html[data-theme="capri"] .stage .wheel .sector text {
   fill: var(--c-paper) !important;
   stroke: none !important;
   font-family: var(--font-display) !important;
+  font-size: 19px;
+  pointer-events: none;
 }
+
+html[data-theme="capri"] .stage .wheel .sector.action text:not(.sub) { font-size: 19px; }
 
 html[data-theme="capri"] .stage .wheel .sector .sub {
   fill: var(--c-green) !important;
   stroke: none !important;
   font-family: var(--font-mono) !important;
+  font-size: 14px;
 }
 
 html[data-theme="capri"] .stage .wheel .sector.hot path,
@@ -634,9 +628,11 @@ html[data-theme="capri"] #box.box {
   background: var(--c-ink) !important;
   border: 0 !important;
   border-radius: 0 !important;
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%) !important;
-  box-shadow: 5px 5px 0 var(--c-violet), inset 0 5px 0 var(--c-pink) !important;
+  box-shadow: inset 0 4px 0 var(--c-pink) !important;
   color: var(--c-paper) !important;
+  gap: 8px;
+  padding: 14px 14px 12px;
+  --cyan: var(--c-green);
 }
 
 html[data-theme="capri"] #box.box::before,
@@ -647,8 +643,11 @@ html[data-theme="capri"] #box.box::after {
 html[data-theme="capri"] #box header.row {
   background: transparent !important;
   border-bottom: 0 !important;
-  padding: 9px 6px 6px 10px !important;
+  padding: 0 2px !important;
+  grid-row: 1;
 }
+
+html[data-theme="capri"] #box :is(header img, .brand) { display: none; }
 
 html[data-theme="capri"] #box .x {
   align-self: flex-start;
@@ -668,7 +667,7 @@ html[data-theme="capri"] #box .x {
 }
 
 html[data-theme="capri"] #box .x:hover {
-  background: var(--c-pink) !important;
+  background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
@@ -678,20 +677,12 @@ html[data-theme="capri"] #box .x:active {
 
 html[data-theme="capri"] #box .who b {
   font-family: var(--font-display) !important;
-  color: var(--c-paper) !important;
+  font-size: 17px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
 
-html[data-theme="capri"] #box .who small {
-  font-family: var(--font-mono) !important;
-  color: var(--c-green) !important;
-}
-
-html[data-theme="capri"] #box .orig {
-  background: var(--c-slab) !important;
-  border: 0 !important;
-  border-left: 3px solid var(--c-pink) !important;
-  color: var(--c-paper-2) !important;
-}
+html[data-theme="capri"] #box #title { color: var(--c-paper); }
 
 html[data-theme="capri"] #box .modes button {
   border: 0 !important;
@@ -702,6 +693,13 @@ html[data-theme="capri"] #box .modes button {
   font-weight: 700 !important;
   text-transform: uppercase;
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+  min-height: 27px;
+  padding: 5px 10px;
+}
+
+html[data-theme="capri"] #box .modes button:hover:not(:disabled):not(.on):not([aria-pressed="true"]) {
+  background: var(--c-green) !important;
+  color: var(--c-void) !important;
 }
 
 html[data-theme="capri"] #box .modes button.on,
@@ -715,6 +713,8 @@ html[data-theme="capri"] #box .out {
   border: 0 !important;
   color: var(--c-paper) !important;
   font-family: var(--font-ui) !important;
+  margin: 0;
+  padding: 10px 12px;
 }
 
 html[data-theme="capri"] #box footer.row button {
@@ -726,12 +726,18 @@ html[data-theme="capri"] #box footer.row button {
   font-weight: 700 !important;
   text-transform: uppercase;
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+  min-height: 32px;
+  padding: 5px 14px;
 }
 
 html[data-theme="capri"] #box footer.row button.hot {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
+
+html[data-theme="capri"] #box footer.row button:hover:not(:disabled) { background: var(--c-green) !important; color: var(--c-void) !important; }
+html[data-theme="capri"] #box footer.row button.hot:hover:not(:disabled) { background: var(--c-green-hot) !important; }
+html[data-theme="capri"] #box button:focus-visible { box-shadow: inset 0 0 0 2px var(--c-pink-hot); }
 
 /* --------------------------------------------------------------------------
    5. File Preview (preview.html)

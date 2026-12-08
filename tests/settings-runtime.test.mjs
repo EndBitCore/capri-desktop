@@ -148,3 +148,18 @@ test('voice output changes reach the existing audio context and can return to sy
   speaker.configure({ voiceOn:true, outputDeviceId:'' });
   assert.deepEqual(outputs, ['speakers-2', '']);
 });
+
+test('thinking visibility changes real panel content and applies during an active reply', () => {
+ const priorDocument = globalThis.document;
+ globalThis.document = {documentElement:{lang:'ru'}};
+ const children=Array.from({length:3},()=>({hidden:false,textContent:''}));
+ const panel=Object.assign(Object.create(Panel.prototype),{current:{chat:true},thinkingEl:{hidden:true,children},place(){}});
+ const now={since:Date.now(),steps:[{kind:'tool',text:'Checking result'}],text:'Provider draft'};
+ try {
+  panel.setThinking(now,'expanded');assert.equal(panel.thinkingEl.hidden,false);assert.equal(children[2].hidden,false);assert.match(children[2].textContent,/Provider draft/);
+  panel.setThinking(now,'collapsed');assert.equal(panel.thinkingEl.hidden,false);assert.equal(children[2].hidden,true);
+  panel.setThinking(now,'hidden');assert.equal(panel.thinkingEl.hidden,true);
+  const chat=Object.assign(chatFor(),{panel,lastThinking:now});
+  chat.configure({llmThinkingDisplay:'expanded'});assert.equal(children[2].hidden,false);
+ } finally {clearInterval(panel.thinkingClock);globalThis.document=priorDocument;}
+});

@@ -262,7 +262,8 @@ test('v99: a request too big for her brain is sent again smaller instead of "Sig
   assert.ok(/request \(16945 tokens\) exceeds the available context size/.test('request (16945 tokens) exceeds the available context size (16384 tokens)'));
   const re = new RegExp(main.match(/const OVERFLOW = \/(.+)\/i;/)[1], 'i');
   assert.ok(re.test('request (16945 tokens) exceeds the available context size (16384 tokens), try increasing it'));
-  assert.match(main, /!toolsRan && shrunk < 3 && OVERFLOW\.test/);
+  assert.match(main, /if \(!canRetry\(\)\) throw err;/);
+  assert.match(main, /shrunk < 3 && OVERFLOW\.test/);
 });
 
 test('v100: her brain\'s memory is budgeted before sending (notes cut first, then the oldest messages)', () => {

@@ -209,22 +209,38 @@ html[data-theme="capri"] [tabindex]:focus-visible {
 }
 
 /* Тонкий безрамный скроллбар 4px */
+html[data-theme="capri"],
+html[data-theme="capri"] * {
+  scrollbar-color: auto !important;
+  scrollbar-width: auto !important;
+}
+
 html[data-theme="capri"] ::-webkit-scrollbar {
   width: 4px !important;
   height: 4px !important;
+  background: transparent !important;
 }
 
 html[data-theme="capri"] ::-webkit-scrollbar-track {
   background: transparent !important;
+  border: 0 !important;
 }
 
 html[data-theme="capri"] ::-webkit-scrollbar-thumb {
   background: var(--c-pink) !important;
+  border: 0 !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
-html[data-theme="capri"] ::-webkit-scrollbar-thumb:hover {
+html[data-theme="capri"] ::-webkit-scrollbar-thumb:hover,
+html[data-theme="capri"] ::-webkit-scrollbar-thumb:vertical {
   background: var(--c-green) !important;
+}
+
+html[data-theme="capri"] ::-webkit-scrollbar-thumb:vertical:hover,
+html[data-theme="capri"] ::-webkit-scrollbar-thumb:vertical:active {
+  background: var(--c-green-hot) !important;
 }
 
 html[data-theme="capri"] ::-webkit-scrollbar-corner {

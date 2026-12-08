@@ -1,4 +1,5 @@
 'use strict';
+const { normalizeMusicSpeech } = require('./song-request');
 
 // What her Russian ears wrote, put right before anyone reads it: numbers said in words become digits ("тридцать
 // четыре" -> 34, "две тысячи двадцать шесть" -> 2026) and the English names everybody says in Russian come back
@@ -92,6 +93,6 @@ function letters(text) {
 /** All three. */
 // "найди этот акт" is "арт" (the ears hear the Russian word for a deed)
 const art = (text) => String(text).replace(/(?<![\p{L}])((?:этот|эту|такой|такую|этого|данный|данную|этот же)\s+)акт(?![\p{L}])/giu, '$1арт');
-const fix = (text) => names(letters(numbers(art(String(text || '')))));
+const fix = (text) => names(letters(numbers(art(normalizeMusicSpeech(text)))));
 
 module.exports = { fix, numbers, names, letters };

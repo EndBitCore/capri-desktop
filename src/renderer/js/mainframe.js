@@ -257,7 +257,7 @@ function renderDevice() {
   const ru = s.lang === 'ru';
   const d = s.device || { pick: 'auto', now: '', own: true };
   if (isCapriTheme()) {
-    $('h-device').textContent = ru ? 'Локальный движок и нагрузка' : 'Local engine & workload';
+    $('h-device').textContent = ru ? 'Локальный движок' : 'Local engine';
     const provOpts = s.providers
       .filter((p) => !p.winOnly || s.platform === 'win32')
       .map((p) => [p.id, p.id === 'capri' ? (ru ? 'Локально (Gemma 4 E4B)' : 'Local (Gemma 4 E4B)') : p.label.replace(/\s*\(.*\)$/, '').replace(/^Capri brain\s*[—–-]\s*/i, '')]);
@@ -477,14 +477,15 @@ function renderBrain() {
   const baseSub = s.brain ? t[s.brain] : ['capri', 'ollama', 'lmstudio', 'llamacpp'].includes(s.provider) ? t.on : t.cloud;
   $('brain-sub').textContent = capri && prov?.hasKey ? `${baseSub} · ${ru ? 'Ключ подключён' : 'Key connected'}` : baseSub;
   // the free, local tier lists every model on this PC, whoever runs it
-  const mixed = LOCAL_PROVIDERS.has(s.provider) && (s.local || []).length > 0;
+  const mixed = LOCAL_PROVIDERS.has(s.provider) && (s.local || []).some(m => m.provider === s.provider);
   if (mixed) {
     const here = `${s.provider}|${s.model}`;
     const rows = s.local.map((m) => [`${m.provider}|${m.model}`, `${m.model} · ${m.tag}`]);
     if (!rows.some(([v]) => v === here)) rows.unshift([here, s.model || t.noModels]);
     fill($('model'), rows, here);
   } else {
-    fill($('model'), s.models.length ? s.models.map((m) => [m, m]) : [['', s.modelsError || t.noModels]], s.model);
+    const empty = s.provider === 'ollama' ? (ru ? 'В Ollama нет установленных моделей' : 'No models installed in Ollama') : t.noModels;
+    fill($('model'), s.models.length ? s.models.map((m) => [m, m]) : [['', s.modelsError || empty]], s.model);
   }
   $('model').dataset.mixed = mixed ? '1' : '';
   $('model').disabled = !mixed && !s.models.length;
@@ -591,8 +592,8 @@ function renderWatch() {
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
     switchLine(ru ? ['Взгляд', 'Выделение и разбор области экрана. Круговое меню или Ctrl+Shift+S.'] : ['Gaze', 'Select and analyze a screen region. Radial menu or Ctrl+Shift+S.'], s.more.snipEnabled !== false, set('snipEnabled')),
     field(ru ? 'Переводить на' : 'Translate to', choice(ru
-      ? [['auto', 'Автоматически (язык Capri)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
-      : [['auto', 'Automatically (Capri language)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
+      ? [['auto', 'Авто (русский → английский)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
+      : [['auto', 'Auto (Russian → English)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
     field(ru ? 'Комментирует экран' : 'Comments on the screen', choice(ru
       ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
       : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
@@ -936,6 +937,10 @@ function renderEars() {
   renderAudioDevices();
   $('ears-tune').replaceChildren(
     field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
+    field(ru ? 'Пауза после ответа' : 'Pause after a spoken reply', Object.assign(choice(
+      Array.from({ length: 11 }, (_, seconds) => [String(seconds), seconds === 0 ? (ru ? 'Сразу' : 'Immediately') : `${seconds} ${ru ? 'с' : 's'}`]),
+      String(h.replyDelay ?? 0), value => act('set', { key: 'micReplyDelay', value: Number(value) }),
+    ), { id: 'mic-reply-delay', ariaLabel: ru ? 'Пауза после ответа' : 'Pause after a spoken reply' })),
     ...(h.listen === 'custom' ? [wakeWordsField(h.wakeWords || [], ru)] : []),
     gateSlider(h),
     // (v89) a quiet mic turned up, and Windows' echo cancellation on/off (off: a headset, better pickup)
@@ -1122,7 +1127,7 @@ function renderHands() {
     ...(s.more.pcReact ? [switchLine(s.lang === 'ru' ? ['Ошибки Windows', 'вылет или зависание программы, синий экран: скажет и предложит разобраться'] : ['Windows errors', 'a program crashed or hung, a blue screen: she says so and offers to look into it'], s.more.winErrors, set('winErrors'))] : []),
     switchLine(t.fileReact, s.more.fileReact, set('fileReact')),
     switchLine(t.webAlways, s.more.webAlways, set('webAlways')),
-    switchLine(s.lang === 'ru' ? ['Поиск в личном браузере', 'Искать и читать страницы только во встроенном браузере Capri'] : ['Search in personal browser', 'Search and read pages only in Capri browser'], s.more.browserOnlySearch === true, set('browserOnlySearch')),
+    switchLine(s.lang === 'ru' ? ['Браузер Capri', 'Все ссылки, медиа и поиск открывать во встроенном браузере. Выключено — браузер Windows по умолчанию.'] : ['Capri browser', 'Open links, media and searches in Capri. When off, use the Windows default browser.'], s.more.browserOnlySearch === true, set('browserOnlySearch')),
   );
   $('hands-hint').textContent = t.handsHint;
 }
@@ -1719,9 +1724,10 @@ function wireSearch() {
 function renderAdvancedReply() {
   const root = $('reply-advanced'); if (!root) return;
   const ru = s.lang === 'ru';
+  const modelSettings = root.querySelector('[data-llm-controls]');
   root.replaceChildren(
     fieldWithHint(ru ? 'Фоновые фразы' : 'Ambient remarks',ru ? 'Во время диалога фоновые реплики не вмешиваются. Редко — не чаще раза в пять минут, без повторов.' : 'Background remarks stay out of conversations. Rare means at most once in five minutes.',choice([['rare',ru?'Редко':'Rare'],['off',ru?'Только диалог':'Dialogue only']],s.more.ambientChatter || 'off',set('ambientChatter'))),
-    fieldWithHint(ru?'Нагрузка на ПК':'PC workload',ru?'Бережно: 30 FPS, меньший контекст и низкий приоритет локальной модели; без фонового прогрева и генерации реакций. Частоту кадров можно настроить отдельно.':'Saver uses a smaller local context and low-priority inference without background warm-up.',choice([['saver',ru?'Бережно — для слабого ПК':'Saver'],['fast',ru?'Быстрее — больше ресурсов':'Fast']],s.device?.speed || 'saver',set('brainSpeed'))),
+    ...(modelSettings ? [modelSettings] : []),
     el('p',{className:'hint',textContent:ru?'Один ответ ограничен 8000 знаками. Архив переписок не ограничен окном контекста модели.':'Replies are limited to 8000 characters. Saved conversations outlive the model context window.'}),
   );
   renderChatEffort();
@@ -2650,7 +2656,7 @@ const SETTINGS_H_CATALOG = [
     id: 'system', ru: 'Система', en: 'System',
     sections: [
       { id: 'brain', ru: 'Мозг', en: 'Brain', match: (sec) => sec.dataset.cat === 'brain' || sec.id === 'llm-replies' },
-      { id: 'llm', ru: 'LLM', en: 'LLM', match: (sec) => sec.hasAttribute('data-llm-controls') },
+      { id: 'llm', ru: 'Параметры модели', en: 'Model settings', match: (sec) => sec.hasAttribute('data-llm-controls') },
       { id: 'watch', ru: 'Экран', en: 'Screen', match: (sec) => sec.dataset.cat === 'watch' },
       { id: 'keys', ru: 'Клавиши', en: 'Keys', match: (sec) => sec.dataset.cat === 'keys' },
     ],
@@ -2864,17 +2870,15 @@ function wireHorizontalSettingsKeyboard() {
   });
 }
 function renderLlmSettings() {
-  const root = document.querySelector('[data-page="settings"] .settings-content');
-  const titleText = isCapriTheme() ? (s.lang === 'ru' ? 'Параметры генерации LLM' : 'LLM generation settings') : 'Настройки LLM';
+  const root = $('reply-advanced') || document.querySelector('[data-page="settings"] .settings-content');
+  const titleText = s.lang === 'ru' ? 'Параметры модели' : 'Model settings';
   for (const [cat, title] of [['llm', titleText]]) {
     let section = root.querySelector('[data-llm-controls]');
     if (!section) {
       section = el('section');
       section.dataset.cat = cat;
       section.dataset.llmControls = '';
-      const replies = $('llm-replies');
-      if (replies) replies.after(section);
-      else root.append(section);
+      root.append(section);
     }
     section.replaceChildren(el('h3', {textContent:title}));
     const add = (label, note, toggle, key, fallback, text = false) => {
@@ -2894,6 +2898,21 @@ function renderLlmSettings() {
     {
       add('Температура','Ниже — более предсказуемые слова; выше — больше разнообразия и креативности. Высокие значения могут ухудшать точность.','llmTemperatureOn','llmTemperature',85);
       add('Штраф за повтор','0 — без дополнительного штрафа; выше — меньше повторяющихся слов. Слишком высокий штраф может ухудшать связность.','llmRepeatOn','llmRepeatPenalty',30);
+      const setting = (label, note, key, options, fallback) => {
+        const control = choice(options, s.more[key] ?? fallback, (value) => act('set', { key, value }));
+        control.id = key; control.setAttribute('aria-label', label);
+        const cli = ['claude','claudeplan','chatgptplan'].includes(s.provider);
+        const reasoningSupported = ['ollama','claude','claudeplan','chatgptplan'].includes(s.provider) || s.provider === 'openai' && /^(?:gpt-[5-9](?:[.-]|$)|o[134](?:-|$))/.test(String(s.model || ''));
+        if (key === 'llmMaxTokens' && cli || key === 'llmReasoning' && !reasoningSupported) {
+          control.disabled = true;
+          note += ' Для выбранного провайдера или модели недоступно.';
+        }
+        const field = fieldWithHint(label, note, control);
+        section.append(field);
+      };
+      setting('Максимум токенов ответа','Лимит одного ответа, включая размышления, если они учитываются моделью. Авто — штатный лимит. В режимах подписки лимитом управляет приложение провайдера.','llmMaxTokens',[[0,'Автоматически'],[1024,'1024'],[2048,'2048'],[4096,'4096'],[8192,'8192'],[16384,'16384'],[32768,'32768']],0);
+      setting('Уровень рассуждений','Применяется к поддерживаемым OpenAI-моделям, Ollama и режимам подписки. Для остальных провайдеров этот параметр не передаётся.','llmReasoning',[['auto','Авто'],['low','Низкий'],['medium','Средний'],['high','Высокий']],'auto');
+      setting('Показ рассуждений','Показывает доступный черновик модели и действия в чате. Закрытые размышления, которые провайдер не передаёт, недоступны.','llmThinkingDisplay',[['hidden','Скрыт'],['collapsed','Свёрнут'],['expanded','Развёрнут']],'collapsed');
       section.append(el('p',{className:'hint',textContent:'Выключенные параметры не передаются модели. Поддержка зависит от провайдера: Anthropic — температура до 1, без штрафа; режимы подписки управляют генерацией самостоятельно.'}));
     }
     cp.enhance(section);
@@ -3151,7 +3170,7 @@ function renderChangedPanels() {
     [renderReminders, s.reminders, m.speakReminders],
     [renderNotes, s.notes],
     [renderMood, s.mood, m.motion],
-    [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty],
+    [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty, m.llmMaxTokens, m.llmReasoning, m.llmThinkingDisplay],
     [renderFooter, m.shortcuts?.visible, capri.muted, capri.screenHidden],
   ];
   const restore = preserveControlFocus();

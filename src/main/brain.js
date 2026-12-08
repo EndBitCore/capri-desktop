@@ -103,6 +103,13 @@ function stop() {
 }
 
 async function launch(model, level = 0) {
+  const split = /-00001-of-(\d{5})\.gguf$/i.exec(model.file);
+  if (split) {
+    for (let part = 1; part <= Number(split[1]); part++) {
+      const file = model.file.replace(/-00001-of-/, `-${String(part).padStart(5, '0')}-of-`);
+      if (!require('node:fs').existsSync(file)) throw new Error(`Модель ${model.name} скачана не полностью. Отсутствует ${require('node:path').basename(file)}. Докачайте все части GGUF в папку моделей.`);
+    }
+  }
   const cpu = level >= 2;
   const found = sibling.brain();
   const device = config.load().brainDevice || 'auto';
@@ -141,6 +148,7 @@ async function launch(model, level = 0) {
 /** The running server's base URL (http://127.0.0.1:port/v1), started if needed — with `want` (a model of hers, by
  *  name: her DEV window asks for Qwen-Coder) instead of her usual one; another model means the server restarts. */
 async function ensure(want = '') {
+  if (want && !models().includes(want)) throw new Error(`Выбранная модель ${want} отсутствует в папке моделей Capri. Выберите установленную модель в настройках.`);
   const model = pick(undefined, want);
   if (!model) throw Object.assign(new Error('her brain isn’t on this PC (no %LOCALAPPDATA%\\Capri\\brain)'), { code: 'nobrain' });
   const device = config.load().brainDevice || 'auto';

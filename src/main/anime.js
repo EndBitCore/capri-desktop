@@ -9,11 +9,12 @@
 const web = require('./web');
 
 const SURE = 0.86; // trace.moe's own advice: below ~0.87 it's most likely the wrong show
+const requestSignal = (signal, ms) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 
-async function traceMoe(jpeg, { fetchImpl } = {}) {
+async function traceMoe(jpeg, { fetchImpl, signal } = {}) {
   const f = fetchImpl || web.fetcher();
   const res = await f('https://api.trace.moe/search?cutBorders&anilistInfo', {
-    method: 'POST', body: jpeg, headers: { 'Content-Type': 'image/jpeg' }, signal: AbortSignal.timeout(15000),
+    method: 'POST', body: jpeg, headers: { 'Content-Type': 'image/jpeg' }, signal: requestSignal(signal, 15000),
   });
   if (res.status === 402 || res.status === 429) throw new Error('trace.moe: the free limit for now is used up, try again later');
   if (!res.ok) throw new Error(`trace.moe: HTTP ${res.status}`);
@@ -37,12 +38,12 @@ async function traceMoe(jpeg, { fetchImpl } = {}) {
 
 const QUERY = `query ($id: Int) { Media(id: $id) { characters(sort: [ROLE, RELEVANCE, ID], perPage: 14) { edges { role node { name { full native } gender description(asHtml: false) } } } } }`;
 
-async function characters(id, { fetchImpl } = {}) {
+async function characters(id, { fetchImpl, signal } = {}) {
   if (!id) return [];
   const f = fetchImpl || web.fetcher();
   const res = await f('https://graphql.anilist.co', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query: QUERY, variables: { id: Number(id) } }), signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ query: QUERY, variables: { id: Number(id) } }), signal: requestSignal(signal, 10000),
   });
   if (!res.ok) return [];
   const json = await res.json();
@@ -57,6 +58,7 @@ async function characters(id, { fetchImpl } = {}) {
 async function identify(pictures, opts = {}) {
   let best = null, lastErr = null;
   for (const jpeg of pictures.filter(Boolean)) {
+    if (opts.signal?.aborted) break;
     try {
       const r = await traceMoe(jpeg, opts);
       if (r && (!best || r.similarity > best.similarity)) best = r;
@@ -67,7 +69,7 @@ async function identify(pictures, opts = {}) {
   }
   if (!best) return { ok: false, error: lastErr?.message || 'not found' };
   const sure = best.similarity >= SURE;
-  const chars = sure ? await characters(best.anilistId, opts).catch(() => []) : [];
+  const chars = sure && !opts.skipCharacters && !opts.signal?.aborted ? await characters(best.anilistId, opts).catch(() => []) : [];
   return { ok: true, sure, ...best, characters: chars };
 }
 

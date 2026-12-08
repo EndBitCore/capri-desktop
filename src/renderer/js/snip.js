@@ -9,6 +9,8 @@ let rect = null, drag = null, request = 0, volume = 0.7, audio = null, toastTime
 let mode = 'rect', windows = [], workArea = null, hoveredWindow = null;
 let detached = false;
 let cancelResultAnimation = null;
+let pendingAnalysis = null;
+let openingResult = false;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 function tone(freq, duration = 0.07, type = 'triangle', gain = 0.04) {
@@ -34,8 +36,11 @@ function toast(message) {
 }
 
 async function openResult(url) {
+  if (openingResult) return;
+  openingResult = true;
   try { if (!await host.openUrl(url)) toast('Не удалось открыть ссылку.'); }
   catch { toast('Личный браузер не смог открыть страницу. Попробуйте ещё раз.'); }
+  finally { openingResult = false; }
 }
 
 function point(event) {
@@ -68,6 +73,7 @@ function positionPanel() {
 function reset() {
   host.cancelAnalysis();
   request++;
+  pendingAnalysis = null;
   rect = drag = null; lastText = '';
   frame.hidden = panel.hidden = output.hidden = true;
   windowHover.hidden = true; hoveredWindow = null;
@@ -99,11 +105,13 @@ function hoverWindow(p) {
 
 async function analyze(action = 'search', question = '') {
   if (!rect) return;
+  if (pendingAnalysis?.action === action && pendingAnalysis.question === question) return;
+  pendingAnalysis = { action, question };
   const id = ++request;
   frame.classList.add('is-analyzing');
   $('ai-panel').dataset.state = 'thinking';
-  lead.textContent = question ? 'ИИ изучает результаты поиска…' : action === 'search' ? 'Ищу по изображению…' : 'Перевожу текст…';
-  $('ai-sources').hidden = true;
+  lead.textContent = action === 'search' ? 'Анализирую изображение…' : 'Перевожу текст…';
+  if (!question) $('ai-sources').hidden = true;
   progress.hidden = false; output.hidden = true; lastText = '';
   document.querySelectorAll('[data-ai-action]').forEach(button => button.classList.toggle('is-active', button.dataset.aiAction === action));
   positionPanel(); tone(540, 0.08, 'sine', 0.035);
@@ -111,23 +119,22 @@ async function analyze(action = 'search', question = '') {
   try { result = await host.analyze({ rect: { ...rect }, action, question }); }
   catch (error) { result = { ok: false, error: error.message }; }
   if (id !== request) return;
+  pendingAnalysis = null;
+  if (result.ok && result.opened) { host.close(); return; }
+  panel.hidden = false;
+  panel.classList.add('is-visible');
   frame.classList.remove('is-analyzing');
   progress.hidden = true; output.hidden = false;
   $('ai-panel').dataset.state = result.ok ? 'done' : 'error';
-  lead.textContent = result.ok ? 'Готово. Что дальше?' : action === 'search' ? 'Поиск по изображению не удался.' : 'Не удалось разобрать область.';
-  outputTitle.textContent = question ? 'ОТВЕТ ИИ' : action === 'search' ? 'РЕЗУЛЬТАТЫ ПОИСКА' : 'ПЕРЕВОД';
+  lead.textContent = result.ok ? 'Готово' : action === 'search' ? 'Поиск по изображению не удался.' : 'Не удалось разобрать область.';
+  outputTitle.textContent = action === 'search' ? 'ПОИСК ПО ИЗОБРАЖЕНИЮ' : 'ПЕРЕВОД';
   lastText = result.ok ? String(result.text || '').trim() : '';
   if (action === 'search') lastText = lastText.replace(/\\?\*\\?\*/g, '').replace(/^Поиск подтверждает(?: наличие)?\s*/i, '');
   if (action === 'explain') lastText = lastText.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '');
+  outputText.hidden = false;
   outputText.textContent = lastText || (result.ok ? 'В этой области ничего не удалось различить.' : (result.error || 'Проверьте модель зрения в настройках.'));
   const sources = $('ai-sources');
   sources.replaceChildren();
-  if (action === 'search' && result.ok && /^data:image\/jpeg;base64,/.test(result.preview || '')) {
-    const label = document.createElement('strong'); label.className = 'ai-result-label'; label.textContent = 'Выделенный фрагмент'; sources.append(label);
-    const selected = document.createElement('img');
-    selected.className = 'ai-selected-image'; selected.src = result.preview; selected.alt = 'Выделенное изображение';
-    sources.append(selected);
-  }
   if (action === 'search' && result.ok && Array.isArray(result.images)) {
     const grid = document.createElement('div'); grid.className = 'ai-image-results';
     for (const match of result.images) {
@@ -135,7 +142,11 @@ async function analyze(action = 'search', question = '') {
       const link = document.createElement('a'), thumb = document.createElement('img');
       link.href = match.url; link.title = match.title || 'Похожее изображение';
       link.addEventListener('click', event => { event.preventDefault(); openResult(match.url); });
+      thumb.referrerPolicy = 'no-referrer';
       thumb.src = match.image; thumb.alt = match.title || 'Похожее изображение'; thumb.loading = 'lazy';
+      thumb.addEventListener('load', () => {
+        if (thumb.naturalWidth < 120 || thumb.naturalHeight < 80) link.remove();
+      });
       thumb.addEventListener('error', () => { link.remove(); if (!grid.childElementCount) grid.previousElementSibling?.remove(); });
       const caption = document.createElement('span'); caption.textContent = match.title || new URL(match.url).hostname;
       link.append(thumb, caption); grid.append(link);
@@ -151,20 +162,27 @@ async function analyze(action = 'search', question = '') {
     const item = document.createElement('div'), link = document.createElement('a'), snippet = document.createElement('p');
     link.textContent = source.title; link.href = source.url;
     link.addEventListener('click', event => { event.preventDefault(); openResult(source.url); });
-    snippet.textContent = source.snippet || '';
+    snippet.textContent = source.snippet && !lastText.includes(source.snippet) ? source.snippet : '';
     item.append(link, snippet); sources.append(item);
+  }
+  if (result.ok && /^https:\/\/(?:[a-z0-9-]+\.)*google\.com\/search\?/i.test(result.searchUrl || '')) {
+    const link = document.createElement('a');
+    link.textContent = 'Полная выдача Google Lens';
+    link.href = result.searchUrl;
+    link.addEventListener('click', event => { event.preventDefault(); openResult(result.searchUrl); });
+    sources.append(link);
   }
   sources.hidden = !sources.childElementCount;
   $('ai-copy-text').disabled = !lastText;
   positionPanel(); tone(result.ok ? 980 : 280, 0.09);
   if (!detached && result.ok) await host.detach({ ...rect });
+
 }
 
 function lock() {
   if (!rect || rect.w < 28 || rect.h < 28) { reset(); return; }
   overlay.classList.add('is-locked'); frame.classList.add('is-locked');
-  panel.hidden = false;
-  requestAnimationFrame(() => { positionPanel(); panel.classList.add('is-visible'); });
+  panel.hidden = true;
   tone(880, 0.07);
   analyze();
 }
@@ -228,7 +246,7 @@ overlay.addEventListener('pointerdown', event => {
     drag = { type: 'draw', start: p };
     draw({ x: p.x, y: p.y, w: 1, h: 1 });
   }
-  request++; lastText = '';
+  request++; lastText = ''; pendingAnalysis = null;
   host.cancelAnalysis();
   panel.classList.remove('is-visible'); panel.hidden = true;
   frame.classList.remove('is-locked', 'is-analyzing'); overlay.classList.remove('is-locked');

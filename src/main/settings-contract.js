@@ -11,9 +11,10 @@ function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [
         lang: ['auto', ...LANGS], translateTo: ['auto','ru','en','fr','de','es','ja','zh'], follow: 'bool', closePages: 'bool', pcReact: 'bool', fileReact: 'bool', browserMiniPlayer: 'bool', browserOnlySearch: 'bool', chatWeb: 'bool', chatEffort: ['fast','basic','heavy','extra','max'], webAlways: 'bool', speakReminders: 'bool', allowSwearing: 'bool', adultMode: 'bool',
         snipEnabled: 'bool', wakeWords: 'wakeWords',
         seeScreen: ['off', 'asked', 'always'], visionModel: 'id', stowedTalk: ['talk', 'quiet'], userName: 'text', replyLen: ['short', 'normal', 'long'], chatMemory: MEMORY_STEPS, chatIdle: [30, 60, 120, 300, 0], role: 'long', character: 'long', dialogStyle: ['capri', 'sweet', 'neutral', 'strict', 'none'],
+        llmMaxTokens: [0, ...Array.from({length:128}, (_,i)=>(i+1)*256)], llmReasoning: ['auto','low','medium','high'], llmThinkingDisplay: ['hidden','collapsed','expanded'],
         llmRoleOn: 'bool', llmRole: 'long', llmTemperatureOn: 'bool', llmTemperature: Array.from({length:201}, (_,i)=>i), llmRepeatOn: 'bool', llmRepeatPenalty: Array.from({length:201}, (_,i)=>i),
         brainDevice: ['auto', 'gpu', 'hybrid', 'cpu'], brainSpeed: ['fast', 'saver'], // (v83) speed
-        micGate: 'pct', bargeIn: ['off', 'clear', 'any'],
+        micGate: 'pct', bargeIn: ['off', 'clear', 'any'], micReplyDelay: Array.from({ length: 11 }, (_, i) => i),
         micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
         answerCheck: 'bool', talkCheck: 'bool', voiceSmooth: 'bool', winErrors: 'bool', backpackDesktopDoubleClick: 'bool',
         commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180, 300, 600],

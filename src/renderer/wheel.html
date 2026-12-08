@@ -12,8 +12,6 @@
 <body>
   <div class="stage" id="stage">
     <div class="disc" id="disc">
-      <div class="red-drips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <span class="monitor-state" id="monitor-state">SIGNAL LOCKED</span>
       <svg class="wheel" id="wheel" viewBox="0 0 440 440" aria-hidden="true">
         <defs>
           <!-- (v114) the game's red pie: matte red, light at its rim, deep toward the middle -->
@@ -27,32 +25,25 @@
         </defs>
         <circle class="aura" cx="220" cy="220" r="196" filter="url(#soft)"/>
         <circle class="signal-ring" cx="220" cy="220" r="203"/>
-        <g class="ticks" id="ticks"></g>
         <g id="sectors"></g>
         <g class="core" id="core">
-          <polygon class="w-core-poly" points="220,148 282,184 282,256 220,292 158,256 158,184"/>
-          <circle class="core-bg" cx="220" cy="220" r="66"/>
-          <circle class="core-ring" cx="220" cy="220" r="66"/>
-          <circle class="core-signal" cx="220" cy="220" r="62"/>
-          <circle class="progress" id="progress" cx="220" cy="220" r="66"/>
-          <path class="check" id="check" d="M194 222 L213 241 L248 202"/>
-          <text class="count" id="count" x="220" y="214"></text>
-          <text class="hint" id="hint" x="220" y="234"></text>
-          <text class="hint2" id="hint2" x="220" y="251"></text>
+          <polygon class="w-core-poly"/>
+          <polygon class="core-signal"/>
+          <polygon class="progress" pathLength="415"/>
+          <text class="count" id="count" x="220" y="216"></text>
+          <text class="hint" id="hint" x="220" y="238"></text>
         </g>
       </svg>
-      <div class="hud-tag hud-tag-left">CPR//QUICK</div>
-      <div class="hud-tag hud-tag-right" id="kind-tag">READY</div>
       <div class="signal-noise"><i></i><i></i><i></i></div>
       <div class="crt-overlay" aria-hidden="true"></div>
       <div class="glitch-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
     <div class="control-strip">
-      <span class="mode-chip" id="mode-chip"></span>
-      <span class="page-dots" id="page-dots"></span>
-      <span class="control-help" id="control-help"></span>
+      <button class="wheel-mode mode-chip" id="wheel-mode" type="button">ФАЙЛЫ ⇄ ДЕЙСТВИЯ</button>
     </div>
+    <span class="wheel-status" role="status" id="status"></span>
   </div>
+  <canvas class="wheel-effects" id="effects" aria-hidden="true"></canvas>
   <script type="module" src="js/wheel.js"></script>
 </body>
 </html>

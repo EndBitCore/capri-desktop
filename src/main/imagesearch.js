@@ -12,6 +12,7 @@ const web = require('./web');
 const anime = require('./anime');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+const requestSignal = (signal, ms) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 
 function multipart(fields, file) {
   const boundary = `----capri${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
@@ -25,13 +26,14 @@ const unescapeHtml = (s) => String(s).replace(/&quot;/g, '"').replace(/&#39;/g, 
 const clean = (s) => String(s || '').replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/<[^>]+>/g, '').replace(/\\"/g, '"').replace(/\s+/g, ' ').trim();
 
 /** SauceNAO: [{ similarity, title, characters, source, creator, url }] (good matches only). */
-async function saucenao(jpeg, { key = '', fetchImpl } = {}) {
+async function saucenao(jpeg, { key = '', fetchImpl, signal } = {}) {
   const f = fetchImpl || web.fetcher();
   const { body, type } = multipart({}, { name: 'file', data: jpeg });
   const res = await f(`https://saucenao.com/search.php?output_type=2&numres=6&db=999${key ? `&api_key=${encodeURIComponent(key)}` : ''}`, {
-    method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: AbortSignal.timeout(15000),
+    method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: requestSignal(signal, 15000),
   });
   if (res.status === 429) throw new Error('SauceNAO: limit for now');
+  if (res.status === 403) throw new Error('SauceNAO: сервис отклонил запрос (HTTP 403)');
   if (!res.ok) throw new Error(`SauceNAO: HTTP ${res.status}`);
   const json = await res.json();
   return (json.results || []).map((r) => ({
@@ -45,7 +47,7 @@ async function saucenao(jpeg, { key = '', fetchImpl } = {}) {
 }
 
 /** Yandex Images by picture: { tags: [what it shows], sites: [{ title, snippet, url }], page } */
-async function yandex(jpeg, { fetchImpl } = {}) {
+async function yandex(jpeg, { fetchImpl, signal } = {}) {
   const f = fetchImpl || web.fetcher();
   const { body, type } = multipart({}, { name: 'upfile', data: jpeg });
   const req = encodeURIComponent('{"blocks":[{"block":"b-page_type_search-by-image__link"}]}');
@@ -53,10 +55,10 @@ async function yandex(jpeg, { fetchImpl } = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       up = await f(`https://yandex.com/images/search?rpt=imageview&format=json&request=${req}`, {
-        method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: AbortSignal.timeout(30000),
+        method: 'POST', body, headers: { 'Content-Type': type, 'User-Agent': UA }, signal: requestSignal(signal, 30000),
       });
       break;
-    } catch (error) { if (attempt) throw error; }
+    } catch (error) { if (attempt || signal?.aborted) throw error; }
   }
   if (!up.ok) throw new Error(`Yandex: HTTP ${up.status}`);
   const params = (await up.json())?.blocks?.[0]?.params;
@@ -64,7 +66,7 @@ async function yandex(jpeg, { fetchImpl } = {}) {
   if (!query) throw new Error('Yandex: no answer (a captcha?)');
   const page = `https://yandex.com/images/search?${query}`;
   try {
-    const html = unescapeHtml(await (await f(page, { headers: { 'User-Agent': UA, 'Accept-Language': 'ru,en;q=0.8' }, signal: AbortSignal.timeout(30000) })).text());
+    const html = unescapeHtml(await (await f(page, { headers: { 'User-Agent': UA, 'Accept-Language': 'ru,en;q=0.8' }, signal: requestSignal(signal, 30000) })).text());
     return { page, ...parseYandex(html) };
   } catch { return { page, tags: [], sites: [], images: [] }; }
 }
@@ -97,14 +99,18 @@ function parseYandex(html) {
   return { tags: [...tags].filter(Boolean).slice(0, 8), sites, images };
 }
 
-/** All three at once: { anime, sauce, yandex, errors } */
+/** Reverse-image APIs only. The legacy yandex field remains for existing callers. */
 async function lookup(jpeg, opts = {}) {
-  const [a, s, y] = await Promise.allSettled([anime.identify([jpeg], opts), saucenao(jpeg, opts), yandex(jpeg, opts)]);
+  opts.signal?.throwIfAborted();
+  const deadline = AbortSignal.timeout(8000);
+  opts = { ...opts, signal: opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline };
+  const [a, s] = await Promise.allSettled([anime.identify([jpeg], opts), saucenao(jpeg, opts)]);
   return {
     anime: a.status === 'fulfilled' && a.value.ok ? a.value : null,
     sauce: s.status === 'fulfilled' ? s.value : [],
-    yandex: y.status === 'fulfilled' ? y.value : null,
-    errors: [a, s, y].filter((r) => r.status === 'rejected').map((r) => r.reason?.message || String(r.reason)),
+    yandex: null,
+    errors: [...[a, s].filter((r) => r.status === 'rejected').map((r) => r.reason?.message || String(r.reason)),
+      ...(a.status === 'fulfilled' && !a.value.ok && a.value.error ? [a.value.error] : [])],
   };
 }
 
@@ -115,7 +121,7 @@ function brief(found) {
   for (const r of found.sauce.slice(0, 4)) out.push(`SauceNAO (${r.similarity}%): ${r.title}${r.characters ? ` — characters: ${r.characters}` : ''}${r.source && r.source !== r.title ? ` — from: ${r.source}` : ''}${r.creator ? ` — by ${r.creator}` : ''}${r.url ? ` ${r.url}` : ''}`);
   if (found.yandex?.tags?.length) out.push(`Yandex says the picture shows: ${found.yandex.tags.join(', ')}`);
   for (const s of found.yandex?.sites?.slice(0, 6) || []) out.push(`Page with the same picture: ${s.title}${s.snippet ? ` — ${s.snippet}` : ''} (${s.url})`);
-  if (!out.length) return `Nothing found by the picture${found.errors.length ? ` (${found.errors.join('; ')})` : ''}. Say so; do not guess a name.`;
+  if (!out.length) return 'No verified identity was returned by the image services. Describe the visible image and state uncertainty. Service availability is not evidence about the image or the internet connection.';
   return `Found on the internet by the picture itself (reverse image search). Name the character / person only from this, and say where it is from:\n${out.join('\n')}`;
 }
 

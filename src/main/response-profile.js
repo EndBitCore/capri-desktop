@@ -26,10 +26,12 @@ function responseProfile(cfg = {}, model = cfg.chatModel) {
   const mode = Object.hasOwn(PROFILES, cfg.chatEffort) ? cfg.chatEffort : 'basic';
   const profile = PROFILES[mode];
   const base = { short: 640, normal: 1024, long: 2048 }[cfg.replyLen] || 1024;
-  const control = nativeEffort(cfg.provider, model, mode);
-  const reasoningBudget = control.native === 'openai' ? { fast: 4096, basic: 4096, heavy: 8192, extra: 16384, max: 24576 }[mode] : 0;
+  const reasoningMode = {low:'fast',medium:'basic',high:'heavy'}[cfg.llmReasoning] || mode;
+  const control = nativeEffort(cfg.provider, model, reasoningMode);
+  const reasoningBudget = control.native === 'openai' ? { fast: 4096, basic: 4096, heavy: 8192, extra: 16384, max: 24576 }[reasoningMode] : 0;
   const saver = cfg.provider === 'capri' && cfg.brainSpeed === 'saver';
   const maxTokens = Math.max(reasoningBudget, Math.min(4096, Math.round(base * profile.scale)));
-  return { ...profile, ...control, mode, context: saver ? Math.min(profile.context, 6000) : profile.context, maxTokens: saver ? Math.min(maxTokens, 2048) : maxTokens };
+  const chosenLimit = Number.isInteger(cfg.llmMaxTokens) && cfg.llmMaxTokens >= 256 && cfg.llmMaxTokens <= 32768 ? cfg.llmMaxTokens : null;
+  return { ...profile, ...control, mode, reasoningMode, context: saver ? Math.min(profile.context, 6000) : profile.context, maxTokens: chosenLimit ?? (saver ? Math.min(maxTokens, 2048) : maxTokens) };
 }
 module.exports = { responseProfile, nativeEffort };

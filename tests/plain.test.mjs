@@ -6,6 +6,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListe
 globalThis.window = globalThis;
 const { Chat, imagesAsked } = await import('../src/renderer/js/chat.js');
 const { LINES } = await import('../src/renderer/js/lines.js');
+const { backgroundRecording } = await import('../src/main/song-request.js');
 
 function quietFixture(extraHost={}) {
  const events={speech:[],live:[],stream:[],thinking:[],actions:[],model:0,memoryPasses:0,stopped:[]};
@@ -89,7 +90,7 @@ test('named music keeps the exact title and artist and never falls through to a 
 });
 
 test('music lookup failures stay text-only and are not recorded as playback success',async()=>{
- const {instance,events}=quietFixture({youtube:async()=>({title:null,searchOpened:true})});
+ const {instance,events}=quietFixture({youtube:async()=>({matched:false,reason:'unavailable'})});
  await instance.send('включи Queen в YouTube');
  assert.equal(events.model,0);assert.deepEqual(events.speech,[]);
  assert.equal(instance.history[0].commandResult,undefined);
@@ -98,6 +99,42 @@ test('music lookup failures stay text-only and are not recorded as playback succ
  await failed.instance.send('включи музыку');
  assert.equal(failed.events.model,0);assert.deepEqual(failed.events.speech,[]);
  assert.match(failed.events.live.at(-1).text,/Проверь плеер/);
+});
+
+test('a favorite goes to the dialogue and a namesake triggers a spoken clarification', async () => {
+  const favorite = quietFixture();
+  for (const prompt of ['включи свою любимую песню', 'включи свою любимую песню в YouTube', 'play your favorite song']) {
+    assert.equal(favorite.instance.plainCommand(prompt), null);
+  }
+  const ambiguous = quietFixture({youtube:async()=>({matched:false,reason:'no_match'})});
+  await ambiguous.instance.send('включи песню Ночь', { voice: true });
+  assert.match(ambiguous.events.speech.at(-1), /исполнителя/);
+  assert.equal(ambiguous.events.model, 0);
+  assert.equal(ambiguous.instance.history[0].commandResult, undefined);
+});
+
+test('typed and misrecognized background requests go straight to music from the chat', async () => {
+  for (const [command, voice] of [
+    ['включи спокойную музыку на фон.', false],
+    ['включи какую нибуть спокойную музыку', true],
+    ['включи какую нибудь спокойную музыку', false],
+    ['включи какой-нибудь спокойный мелодинофон.', true],
+  ]) {
+    const { instance, events } = quietFixture({
+      findLaunch: () => assert.fail('A background music request is not an app name'),
+      youtube: async query => {
+        const recording = backgroundRecording(query);
+        assert.ok(recording, query);
+        events.actions.push(recording.id);
+        return { matched: true, title: recording.title, artist: recording.artist };
+      },
+    });
+    await instance.send(command, { voice });
+    assert.deepEqual(events.actions, ['UfcAVejslrU']);
+    assert.equal(instance.history[0].commandResult.ok, true);
+    assert.equal(events.model, 0);
+    assert.deepEqual(events.speech, []);
+  }
 });
 
 test('no music session asks one concrete question without generating a model answer',async()=>{

@@ -150,6 +150,15 @@ test('successful actions without finish report unverified work instead of no act
  assert.equal(h.task.status,'unverified');assert.match(line,/Изменения внесены/);assert.doesNotMatch(line,/Действий не выполнено/);
 });
 
+test('a provider failure preserves the fact that some actions already ran', async () => {
+  const harness = make({ goal: 'Открой приложение' });
+  await harness.run('open_app', { name: 'Notepad' });
+  const message = harness.complete('', new Error('Провайдер перегружен.'));
+  assert.equal(harness.task.status, 'unverified');
+  assert.match(message, /Часть действий выполнена/);
+  assert.match(message, /Провайдер перегружен/);
+});
+
 test('opening a music video acknowledges the observed action without claiming playback', async () => {
  const h=make({goal:'Включи музыку'});
  const calls=[{name:'play_music',args:{query:'piano'},result:{ok:true,opened_video:true,playing:'Piano',playback_verified:false}}];

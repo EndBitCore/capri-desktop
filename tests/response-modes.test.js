@@ -129,3 +129,31 @@ test('native model effort reaches plain and tool requests without adding it to n
     assert.equal(seen.at(-1).body.max_tokens,responseProfile({chatEffort:'max'}).maxTokens);
   } finally { global.fetch=originalFetch;ollama.ensure=originalEnsure; }
 });
+
+test('explicit model token limit and reasoning reach the request independently of legacy effort', async t => {
+ let body;
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{body=JSON.parse(options.body);return new Response('data: {"choices":[{"delta":{"content":"Done."}}]}\n\ndata: [DONE]\n\n');});
+ const cfg={chatEffort:'max',llmMaxTokens:2048,llmReasoning:'low',apiKeys:{openai:'fixture'}};
+ await llm.chat('openai',cfg,{model:'gpt-6.2-sol',messages:[{role:'user',content:'Hello'}]},()=>{});
+ assert.equal(body.max_completion_tokens,2048);assert.equal(body.reasoning_effort,'low');
+ await llm.chat('custom',{customUrl:'http://fixture/v1',llmMaxTokens:4096,llmTemperatureOn:true,llmTemperature:70},{model:'fixture',messages:[{role:'user',content:'Hello'}],maxTokens:1000},()=>{});
+ assert.equal(body.max_tokens,1000);assert.equal(body.temperature,.7);
+});
+
+test('provider reasoning is separate from the final answer and reaches the live callback', async t => {
+ const notes=[],seen=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const body=JSON.parse(options.body);seen.push(body);
+  if(String(url).endsWith('/api/show'))return Response.json({thinking:{values:['low','medium','high']}});
+  if(String(url).endsWith('/api/chat'))return new Response('{"message":{"thinking":"Checking constraints.","content":"Answer."},"done":true}\n');
+  return new Response('data: {"choices":[{"delta":{"reasoning_content":"Checking constraints."}}]}\n\ndata: {"choices":[{"delta":{"content":"Answer."}}]}\n\ndata: [DONE]\n\n');
+ });
+ t.mock.method(ollama,'ensure',async()=>true);
+ for(const provider of ['custom','ollama']){
+  notes.length=0;let visible='';
+  const result=await llm.chat(provider,{customUrl:'http://fixture/v1',llmMaxTokens:8192,llmReasoning:'high'},{model:'settings-fixture',messages:[{role:'user',content:'Hi'}],onNote:(kind,text)=>notes.push([kind,text])},piece=>visible+=piece);
+  assert.equal(result,'Answer.');assert.equal(visible,'Answer.');assert.deepEqual(notes,[['think','Checking constraints.']]);
+  assert.equal(provider==='ollama'?seen.at(-1).options.num_predict:seen.at(-1).max_tokens,8192);
+  if(provider==='ollama')assert.equal(seen.at(-1).think,'high');
+ }
+});

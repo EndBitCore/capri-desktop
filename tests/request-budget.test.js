@@ -36,3 +36,18 @@ test('a long explicit current request or attachment is never silently truncated'
   assert.equal(result.messages.at(-1).content, content);
   assert.ok(result.estimatedTokens > 100);
 });
+
+test('context recovery compacts tool prose while preserving execution schemas and the current request', () => {
+ const {compactTools}=require('../src/main/request-budget');
+ const tools=[{type:'function',function:{name:'delete_file',description:'Read the exact target. '+ 'explanation '.repeat(200)+' Ask for confirmation.',parameters:{type:'object',required:['path'],properties:{path:{type:'string'},confirmed:{type:'boolean'}}}}}];
+ const before=JSON.stringify(tools);const compacted=compactTools(tools);
+ assert.equal(compacted[0].function.name,'delete_file');
+ assert.deepEqual(compacted[0].function.parameters,tools[0].function.parameters);
+ assert.ok(estimate([],compacted)<estimate([],tools));assert.equal(JSON.stringify(tools),before);
+ const fs=require('node:fs'),vm=require('node:vm');const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');
+ const start=source.indexOf('function cutText('),end=source.indexOf('// (v100)',start);
+ const shrink=vm.runInNewContext(source.slice(start,end)+';shrinkMessages');
+ const latest={role:'user',content:'Удали только C:/Temp/example.txt, сохрани остальные файлы. '+ 'условие '.repeat(500)};
+ const result=shrink([{role:'system',content:'Rules'},{role:'user',content:'old'},{role:'assistant',content:'old'},latest],3);
+ assert.equal(result.at(-1),latest);
+});

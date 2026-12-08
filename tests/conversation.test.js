@@ -5,7 +5,7 @@ const { conversationOnly } = require('../src/main/conversation');
 const { reviewAnswer } = require('../src/main/answer-review');
 
 test('social messages do not need web search or PC tools', () => {
-  for (const text of ['Привет, как дела?', 'Я тебя люблю', 'Капри, давай поговорим', 'Мне грустно сегодня', 'Как ты думаешь, что такое дружба?', 'I love you']) {
+  for (const text of ['Привет, как дела?', 'приветик', 'приветики', 'Я тебя люблю', 'Капри, давай поговорим', 'Мне грустно сегодня', 'Как ты думаешь, что такое дружба?', 'I love you']) {
     assert.equal(conversationOnly(text), true, text);
   }
 });

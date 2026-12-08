@@ -63,7 +63,7 @@ class LocalAgent {
         const ids = Array.isArray(args.verifiedBy) ? args.verifiedBy : [];
         if (!ids.some(id => task.steps.some(step => step.id === id && step.observation && step.ok && step.id >= lastChange))) return { ok: false, error: 'Нет проверки после последнего изменения. Прочитайте результат read_file/list_folder/list_open_apps/read_screen и укажите его agentStep.', latestChange: lastChange };
         if (task.steps.at(-1)?.ok === false) return { ok: false, error: 'Последнее действие завершилось ошибкой. Проверьте результат или завершите задачу с success=false.' };
-        task.verifiedBy = ids.filter(id => task.steps.some(step => step.id === id && step.observation && step.ok));
+        task.verifiedBy = ids.filter(id => task.steps.some(step => step.id === id && step.observation && step.ok && step.id > lastChange));
       }
       state.finished = { success: args.success, summary: String(args.summary).trim().slice(0, 3000) };
       return { ok: true, summary: state.finished.summary };

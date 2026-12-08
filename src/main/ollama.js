@@ -1,5 +1,6 @@
 'use strict';
 const fetch = require('./network-fetch');
+const { responseLines } = require('./response-lines');
 
 // Talking to her: a local model through Ollama (https://ollama.com). Done from here, not from
 // the overlay's page, which can't reach other local ports. Everything stays on this machine
@@ -110,7 +111,7 @@ async function thinkingOption(model, mode) {
   return undefined;
 }
 
-async function chat({ model, messages, maxTokens, sampling = {}, think }, onDelta, signal) {
+async function chat({ model, messages, maxTokens, sampling = {}, think, onReasoning }, onDelta, signal) {
   // cloud models think before they answer, and that counts in num_predict: kept short, with room for it
   const thinks = isCloud(model) && known.get(model)?.thinking;
   const res = await fetch(`${base()}/api/chat`, {
@@ -124,30 +125,23 @@ async function chat({ model, messages, maxTokens, sampling = {}, think }, onDelt
       ...(think !== undefined && { think }),
       options: { ...sampling, num_predict: maxTokens || (thinks ? 1200 : 1024) },
     }),
-    signal,
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(165000)]) : AbortSignal.timeout(165000),
   });
   if (!res.ok) throw await failure(res);
-  const decoder = new TextDecoder();
-  let buffer = '';
   let text = '';
-  for await (const chunk of res.body) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let nl;
-    while ((nl = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (!line) continue;
-      const msg = JSON.parse(line);
-      if (msg.error) throw new Error(msg.error);
-      const piece = msg.message?.content || ''; // a thinking model's reasoning comes apart, and is left out
-      if (piece) {
-        text += piece;
-        onDelta(piece);
-      }
-      if (msg.done) return text;
+  for await (const line of responseLines(res.body)) {
+    if (!line) continue;
+    const msg = JSON.parse(line);
+    if (msg.error) throw new Error(msg.error);
+    if (typeof msg.message?.thinking === 'string' && msg.message.thinking) onReasoning?.(msg.message.thinking);
+    const piece = msg.message?.content;
+    if (typeof piece === 'string' && piece) {
+      text += piece;
+      onDelta(piece);
     }
+    if (msg.done) return text;
   }
-  return text;
+  throw new Error('Поток ответа Ollama прервался до завершения.');
 }
 
 // Whether a model can look at pictures (gemma3 can, llama3.2 can't). Can't tell: yes, try it.

@@ -62,13 +62,14 @@ function brain(at = root()) {
   }
   const folder = path.join(base, 'models');
   const all = files(folder).filter((f) => /\.gguf$/i.test(f));
+  const firstShard = name => !/-\d{5}-of-\d{5}\.gguf$/i.test(name) || /-00001-of-\d{5}\.gguf$/i.test(name);
   const isProjector = (name) => /^mmproj-/i.test(name) || /[.-]mmproj(?:[-_.]|$)/i.test(name);
   const eyesOf = (name) => {
     // gemma-4-E4B-it-Q4_0.gguf -> mmproj-gemma-4-E4B-it-*.gguf
     const stem = name.replace(/-(?:Q\d\w*|F16|BF16|IQ\w+)\.gguf$/i, '').toLowerCase();
     return all.find((f) => isProjector(f) && (f.toLowerCase().startsWith(`mmproj-${stem}`) || f.toLowerCase().startsWith(`${stem}.mmproj-`) || f.toLowerCase().startsWith(`${stem}-mmproj-`))) || null;
   };
-  const models = all.filter((f) => !isProjector(f)).map((name) => {
+  const models = all.filter((f) => !isProjector(f) && firstShard(f)).map((name) => {
     const eyes = eyesOf(name);
     let size = 0;
     try { size = fs.statSync(path.join(folder, name)).size; } catch { /* gone meanwhile */ }
@@ -80,7 +81,7 @@ function brain(at = root()) {
 
 /** The brains (gguf files) that are downloaded, even when llama.cpp itself isn't yet: their names. */
 function ggufs() {
-  return files(path.join(root(), 'brain', 'models')).filter((f) => /\.gguf$/i.test(f) && !/^mmproj-/i.test(f) && !/[.-]mmproj(?:[-_.]|$)/i.test(f)).map((f) => f.replace(/\.gguf$/i, ''));
+  return files(path.join(root(), 'brain', 'models')).filter((f) => /\.gguf$/i.test(f) && !/^mmproj-/i.test(f) && !/[.-]mmproj(?:[-_.]|$)/i.test(f) && (!/-\d{5}-of-\d{5}\.gguf$/i.test(f) || /-00001-of-\d{5}\.gguf$/i.test(f))).map((f) => f.replace(/\.gguf$/i, ''));
 }
 
 /** llama.cpp's folder alone (a model may not be there yet). */

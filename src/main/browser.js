@@ -16,7 +16,7 @@ function address(value) {
   if (!explicit && /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) throw Error('Поддерживаются только HTTP и HTTPS');
   const host = text.split(/[/?#]/, 1)[0];
   const looksLikeAddress = !/\s/.test(text) && (host.includes('.') || /^localhost(?::\d+)?$/i.test(host) || /^\[[0-9a-f:]+\](?::\d+)?$/i.test(host));
-  const url = new URL(explicit ? text : looksLikeAddress ? 'https://' + text : 'https://www.google.com/search?q=' + encodeURIComponent(text));
+  const url = new URL(explicit ? text : looksLikeAddress ? 'https://' + text : 'https://duckduckgo.com/?q=' + encodeURIComponent(text));
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw Error('Введите HTTP или HTTPS адрес');
   return url.href;
 }
@@ -33,6 +33,22 @@ function register({ owner, restore, controlOwner }) {
   const deadline=(promise,ms)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Страница не отвечает на управление плеером.')),ms);promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});
   const audible=()=>tabs.find(t=>!t.view.webContents.isDestroyed()&&t.view.webContents.isCurrentlyAudible()&&!t.view.webContents.isAudioMuted())?.view;
   const source=()=>{const active=audible();if(mediaView&&!mediaView.webContents.isDestroyed()){if(active&&active!==mediaView&&!mediaView.webContents.isCurrentlyAudible())mediaView=active;return mediaView;}return active||view;};
+  module.exports.mediaSession = async () => {
+    const wc = source()?.webContents;
+    if (!wc || wc.isDestroyed()) return null;
+    try {
+      const state = await deadline(wc.executeJavaScript(media.stateScript), 2000);
+      return state?.hasMedia ? { ...state, url: wc.getURL() } : null;
+    } catch { return null; }
+  };
+  module.exports.controlPlayback = async action => {
+    const wc = source()?.webContents;
+    if (!wc || wc.isDestroyed()) return false;
+    try {
+      await deadline(wc.executeJavaScript(media.commandScript(action), true), 3000);
+      return true;
+    } catch { return false; }
+  };
   mini.register({sourceFrame:()=>source()&&!source().webContents.isDestroyed()?source().webContents.mainFrame:null,state:async()=>{const v=source();if(!v||v.webContents.isDestroyed())return null;return {...await deadline(v.webContents.executeJavaScript(media.stateScript),2000),source:v.webContents.getURL(),sourceId:tabs.find(t=>t.view===v)?.id,audible:v.webContents.isCurrentlyAudible()};},control:async(action,value)=>{const v=source();if(!v||v.webContents.isDestroyed())throw Error('Страница закрыта.');return deadline(v.webContents.executeJavaScript(media.commandScript(action,value),true),3000);},restore});
   const containers=new Map();
   function visible(current,on){if(!current)return;current.setVisible(on);containers.get(current)?.setVisible(on);}
@@ -76,38 +92,53 @@ function register({ owner, restore, controlOwner }) {
   }
   module.exports.readCurrent = async ({max=6000,html=false}={}) => {
     const current=ensure(),wc=current.webContents;
-    const page=await deadline(wc.executeJavaScript(`({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,20000),html:${html?'document.documentElement.outerHTML':"''"},results:[...document.querySelectorAll('a:has(h3)')].map(a=>({url:a.href,title:a.innerText,snippet:a.parentElement?.innerText||''})).filter(a=>/^https?:/.test(a.url)).slice(0,8)})`),5000);
+    const page=await deadline(wc.executeJavaScript(`({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,20000),html:${html?'document.documentElement.outerHTML':"''"},results:[...document.querySelectorAll('a:has(h3), a[data-testid="result-title-a"]')].map(a=>({url:a.href,title:a.innerText,snippet:a.parentElement?.innerText||''})).filter(a=>/^https?:/.test(a.url)).slice(0,8)})`),5000);
     return {...page,text:page.text.slice(0,max)};
   };
-  module.exports.navigate = async (url,{reuse=false}={}) => { const target=address(url);suspended=false;browserActive=true;let current=ensure();if(!reuse&&current.webContents.getURL()&&current.webContents.getURL()!=='about:blank')current=ensure(true);await proxyReady;if(current.webContents.getURL()!==target)await loadPage(current.webContents,target);visible(current,layoutVisible&&owner().isVisible());owner().webContents.send('browser:tabs-changed');return current.webContents.getURL(); };
-  module.exports.searchImage = async jpeg => {
-    const wc=ensure().webContents;
+  module.exports.navigate = async (url,{reuse=false}={}) => { const target=address(url);suspended=false;browserActive=true;let current=ensure();const previous=current.webContents.getURL();if(!reuse&&previous&&previous!=='about:blank'&&previous!==target)current=ensure(true);await proxyReady;if(current.webContents.getURL()!==target)await loadPage(current.webContents,target);visible(current,layoutVisible&&owner().isVisible());owner().webContents.send('browser:tabs-changed');return current.webContents.getURL(); };
+  module.exports.openImage = async (jpeg,{signal}={}) => {
+    signal?.throwIfAborted();
+    let current=ensure();
+    if(current.webContents.getURL()&&current.webContents.getURL()!=='about:blank')current=ensure(true);
+    const wc=current.webContents;
     await proxyReady;
-    let googleReady = false;
-    try { googleReady = new URL(wc.getURL()).origin === 'https://www.google.com' && !wc.isLoadingMainFrame(); } catch {}
-    if (!googleReady) await loadPage(wc,'https://www.google.com/');
-    const b64=Buffer.from(jpeg).toString('base64');
-    const url=await new Promise((resolve,reject)=>{
-      const finish=(error,result)=>{clearTimeout(timer);wc.removeListener('did-navigate',navigated);error?reject(error):resolve(result);};
-      const navigated=(_event,target)=>{try{const u=new URL(target);if(/(^|\.)google\.com$/i.test(u.hostname)&&u.pathname==='/search'&&u.searchParams.get('udm')==='26')finish(null,target);}catch{}};
-      const timer=setTimeout(()=>finish(new Error('Не удалось получить результаты поиска.')),30000);
-      wc.on('did-navigate',navigated);
-      wc.executeJavaScript(`(()=>{const bytes=Uint8Array.from(atob(${JSON.stringify(b64)}),c=>c.charCodeAt(0)),dt=new DataTransfer(),form=document.createElement('form'),file=document.createElement('input'),action=new URL('https://lens.google.com/v3/upload');action.searchParams.set('ep','cntpubb');action.searchParams.set('hl',navigator.language);action.searchParams.set('st',Date.now().toString());action.searchParams.set('cd','');action.searchParams.set('re','df');action.searchParams.set('s','4');action.searchParams.set('vph','');action.searchParams.set('vpw','');form.method='POST';form.action=action.href;form.enctype='multipart/form-data';file.type='file';file.name='encoded_image';dt.items.add(new File([bytes],'capri-selection.jpg',{type:'image/jpeg'}));file.files=dt.files;form.append(file);document.body.append(form);form.submit();})()`).catch(finish);
-    });
-    let page;
-    for(let attempt=0;attempt<25;attempt++) {
-      if (attempt) await new Promise(resolve=>setTimeout(resolve,200));
-      page=await wc.executeJavaScript(`(()=>{const sources=[],images=[],seen=new Set(),seenImages=new Set();for(const a of document.querySelectorAll('a[href]')){try{let u=new URL(a.href);if(/(^|\\.)google\\.com$/.test(u.hostname))u=new URL(u.searchParams.get('imgrefurl')||u.searchParams.get('q')||u.searchParams.get('url')||'');if(!/^https?:$/.test(u.protocol)||/(^|\\.)google\\.com$/.test(u.hostname))continue;const img=[...a.querySelectorAll('img')].find(i=>i.naturalWidth>=80&&i.naturalHeight>=60&&i.getBoundingClientRect().width>=60),title=(a.innerText||img?.alt||u.hostname).trim().slice(0,150);if(!seen.has(u.href)){seen.add(u.href);sources.push({url:u.href,title});}const image=img?.currentSrc||img?.src||'';if(image&&!seenImages.has(image)){seenImages.add(image);img.dataset.capriMatch=String(images.length);images.push({url:u.href,title,image,key:images.length});}}catch{}}return {text:(document.body?.innerText||'').slice(0,6000),sources:sources.slice(0,8),images:images.slice(0,8)};})()`);
-      if(page.images.length||/подозрительн.{0,30}трафик|unusual traffic|captcha/i.test(page.text))break;
+    signal?.throwIfAborted();
+    visible(current,layoutVisible&&owner().isVisible());
+    owner().webContents.send('browser:tabs-changed');
+    const timeout=AbortSignal.timeout(15000);
+    const operation=signal?AbortSignal.any([signal,timeout]):timeout;
+    const result=await require('./browser-image-search').uploadImage(wc,jpeg,operation);
+    owner()?.webContents.send('browser:tabs-changed');
+    return result;
+  };
+  module.exports.searchImage = async (jpeg, { signal } = {}) => {
+    if (!config.load().browserOnlySearch) return require('./external-image-search').open(jpeg, { signal });
+    const timeout = AbortSignal.timeout(10000);
+    const operation = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    operation.throwIfAborted();
+    const page = new WebContentsView({ webPreferences: {
+      partition: 'persist:capri-browser', sandbox: true, contextIsolation: true,
+      nodeIntegration: false, backgroundThrottling: false,
+    } });
+    page.setBounds({ x: 0, y: 0, width: 1100, height: 800 });
+    const wc = page.webContents;
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    wc.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    wc.session.setPermissionCheckHandler(() => false);
+    const cancelled = Promise.withResolvers();
+    const abort = () => cancelled.reject(operation.reason);
+    operation.addEventListener('abort', abort, { once: true });
+    try {
+      const search = async () => {
+        await wc.session.setProxy(proxy ? { mode: 'fixed_servers', proxyRules: proxy } : { mode: 'system' });
+        operation.throwIfAborted();
+        return require('./browser-image-search').searchImage(wc, jpeg, operation);
+      };
+      return await Promise.race([search(), cancelled.promise]);
+    } finally {
+      operation.removeEventListener('abort', abort);
+      if (!wc.isDestroyed()) wc.close();
     }
-    for (const match of page.images) {
-      if (/^(?:data:image\/(?:png|jpeg|webp);base64,|https:\/\/(?:[^/]+\.)?(?:gstatic\.com|google\.com|googleusercontent\.com)\/)/i.test(match.image)) continue;
-      try {
-        const rect=await wc.executeJavaScript(`(()=>{const img=document.querySelector('[data-capri-match="${match.key}"]');if(!img)return null;img.scrollIntoView({block:'center'});const r=img.getBoundingClientRect();return {x:Math.max(0,Math.round(r.x)),y:Math.max(0,Math.round(r.y)),width:Math.max(1,Math.round(r.width)),height:Math.max(1,Math.round(r.height))};})()`);
-        if(rect){const capture=await wc.capturePage(rect);if(!capture.isEmpty())match.image=capture.resize({width:240}).toDataURL();}
-      } catch { /* The original thumbnail remains available if capture fails. */ }
-    }
-    return { url, text: page.text, sources: page.sources, images: page.images, blocked: /подозрительн.{0,30}трафик|unusual traffic|captcha/i.test(page.text) || /\/sorry\//.test(wc.getURL()) };
   };
   ipcMain.handle('browser:action',async(event,action,input={})=>{
     if(event.sender!==owner()?.webContents && !(action==='player'&&event.sender===controlOwner?.()?.webContents)) throw Error('Недоступно');
@@ -116,9 +147,9 @@ function register({ owner, restore, controlOwner }) {
     if(action==='player'){mini.open({from:(event.sender===controlOwner?.()?.webContents?controlOwner?.():owner())?.getBounds?.()});return {ok:config.load().browserMiniPlayer!==false};}
     if(action==='prepare-suspend'){mediaView=audible();handoffAudible=Boolean(mediaView);if(handoffAudible&&!handoffStarted&&config.load().browserMiniPlayer!==false){handoffStarted=true;mini.open({from:owner()?.getBounds?.(),defer:true});}return {handoff:handoffAudible};}
     if(action==='suspend') { mediaView=audible();handoffAudible=Boolean(mediaView);suspended=true;visible(view,false);if(handoffAudible&&!handoffStarted&&config.load().browserMiniPlayer!==false){handoffStarted=true;mini.open({from:owner()?.getBounds?.(),defer:input.defer===true});}return {handoff:handoffAudible}; }
-    if(action==='tab-new'){const current=ensure(true);await proxyReady;if(bounds)place(current);visible(current,layoutVisible&&!suspended&&owner().isVisible());await current.webContents.loadURL(address(input.url||'https://www.google.com/'));}
+    if(action==='tab-new'){const current=ensure(true);await proxyReady;if(bounds)place(current);visible(current,layoutVisible&&!suspended&&owner().isVisible());await current.webContents.loadURL(address(input.url||'https://duckduckgo.com/'));}
     if(action==='tab-select'){const tab=tabs.find(t=>t.id===input.id);if(!tab)throw Error('Вкладка не найдена');visible(view,false);view=tab.view;if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}
-    if(action==='tab-close'){const index=tabs.findIndex(t=>t.id===input.id);if(index<0)throw Error('Вкладка не найдена');const [tab]=tabs.splice(index,1);if(mediaView===tab.view)mediaView=null;host.contentView.removeChildView(containers.get(tab.view));containers.delete(tab.view);tab.view.webContents.close();if(view===tab.view){view=tabs[Math.min(index,tabs.length-1)]?.view||null;if(!view){ensure(true).webContents.loadURL('https://www.google.com/').catch(()=>{});}if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}}
+    if(action==='tab-close'){const index=tabs.findIndex(t=>t.id===input.id);if(index<0)throw Error('Вкладка не найдена');const [tab]=tabs.splice(index,1);if(mediaView===tab.view)mediaView=null;host.contentView.removeChildView(containers.get(tab.view));containers.delete(tab.view);tab.view.webContents.close();if(view===tab.view){view=tabs[Math.min(index,tabs.length-1)]?.view||null;if(!view){ensure(true).webContents.loadURL('https://duckduckgo.com/').catch(()=>{});}if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}}
     if(action==='layout') layoutVisible=Boolean(input.visible);
     if(action==='layout' && !input.visible) { visible(view,false); return {handoff:handoffAudible}; }
     const current=ensure(), wc=current.webContents;

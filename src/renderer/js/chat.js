@@ -133,7 +133,7 @@ const MEDIA_ASK = [
   ['voldown', /\b(quieter|moins fort)\b|baisse le son|turn (it )?down|baja el volumen|abaixa o volume|тише/i],
   ['mute', /\bmute\b|coupe le son|silencia|sem som|выключи звук/i],
 ];
-const MUSIC_WORD = /musi|chanson|song|track|titre|morceau|spotify|canci|faixa|песн|музык|трек/i;
+const MUSIC_WORD = /musi|chanson|song|track|titre|morceau|spotify|canci|faixa|песн|музык|трек|мелоди/i;
 // "put X on Spotify", "mets X sur Spotify", "pon X en Spotify", "coloca X no Spotify", "включи X в Spotify"
 const SPOTIFY_ASK = /(?:play|put on|put|mets|joue|lance|écoute|pon|toca|reproduce|coloca|toque|включи|поставь)\s+(?:moi\s+|me\s+)?(.+?)\s+(?:on|sur|en|no|na|в)\s+spotify/i;
 // a message that starts by opening something: what follows is a name, whatever words are in it
@@ -161,9 +161,9 @@ const PLAY_AFTER = /\s(?:et|and|y|e|и)\s+(?:mets|met|joue|play|put on|pon|toca|
 // "lance la musique de Daft Punk", "start the song X": an app verb, but music right after it
 const MUSIC_START = /^(?:capri,?\s+)?(?:lance|démarre|demarre|start|launch|écoute|ecoute|pon|toca)(?:[- ]moi|[- ]me)?\s+(?:la |le |une? |the |some )?(?:musique|music|chanson|son|morceau|song|track|canci[óo]n|m[úu]sica|песню|музыку)\s+(.{2,100})$/i;
 // "mets ce que tu veux", "play whatever you want": she picks (her tag)
-const HER_PICK = /tu veux|ton choix|surprends|you want|whatever|your choice|surprise me|quieras|tu elecci[óo]n|quiser|sua escolha|хочешь|на твой выбор/i;
+const HER_PICK = /tu veux|ton choix|surprends|you want|whatever|your (?:choice|favou?rite)|surprise me|quieras|tu elecci[óo]n|quiser|sua escolha|хочешь|на твой выбор|выбери сама|(?:сво[юйеё]|тво[юйеё])\s+любим\p{L}*/iu;
 // what's left when it doesn't say which song ("mets de la musique", "play something")
-const VAGUE_SONG = /^(?:(?:de\s+la|du|des|la|le|les|une?|some|a|the|un|algo\s+de|alguma|um|uma|что-нибудь)\s+)?(?:musique|music|son|sons|chanson|morceau|truc|quelque\s+chose|something|song|tunes?|m[úu]sica|canci[óo]n|algo|coisa|музыку|песню)?\s*[.!?]*$/iu;
+const VAGUE_SONG = /^(?:(?:de\s+la|du|des|la|le|les|une?|some|a|any|the|un|algo\s+de|alguma|um|uma|любую|любой|какую-нибудь|что-нибудь)\s+)?(?:musique|music|son|sons|chanson|morceau|truc|quelque\s+chose|something|song|track|tunes?|m[úu]sica|canci[óo]n|algo|coisa|музыку|песню|трек|что-нибудь)?\s*[.!?]*$/iu;
 // "trouve mon CV", "où est le pdf du contrat", "find my report", "найди файл…": her search verbs, and
 // what makes it a file on your PC or a search on the web
 const SEARCH_VERB = /(?:cherche|recherche|trouve|retrouve|où (?:est|sont)|search(?: for)?|find|look (?:for|up)|where(?:'s| is| are)|busca|encuentra|d[óo]nde est[áa]n?|procura|acha|onde est[áa]o?|найди|поищи|где)/i;
@@ -452,7 +452,7 @@ export class Chat {
     host.emotionalState?.().then(state => { this.emotionalMood = state; }).catch(() => {});
     host.onChatDelta(({ id, text, mood }) => { if (id === this.turn && mood) this.replyMood = mood; this.onDelta(id, text); });
     host.onTaskProgress?.(({ id, task }) => { if (id === this.turn) this.panel.setTaskProgress(task); });
-    host.onThinking?.((now) => { if (now) this.beatAt = Date.now(); this.panel.setThinking(now); }); // what she's thinking, under her line, while she thinks (and a sign she isn't stuck)
+    host.onThinking?.((now) => { this.lastThinking = now; if (now) this.beatAt = Date.now(); this.panel.setThinking(now, this.brain.custom?.llmThinkingDisplay || 'collapsed'); }); // what she's thinking, under her line, while she thinks (and a sign she isn't stuck)
     // files dropped on her window: her chat opens (if it wasn't), and the files come as cards with what to do
     this.panel.onFiles = async (infos) => {
       if (!infos?.length) return;
@@ -476,6 +476,7 @@ export class Chat {
   }
 
   configure(cfg) {
+    if (this.lastThinking !== undefined) this.panel?.setThinking?.(this.lastThinking, cfg.llmThinkingDisplay || 'collapsed');
     const route = `${cfg.provider}|${cfg.chatModel || cfg.brainModel || ''}`;
     const routeChanged = this.configRoute && this.configRoute !== route;
     if (routeChanged) this.warm = false;
@@ -807,13 +808,16 @@ export class Chat {
     // a plain command (open cmd, the settings, the volume, pause…) is done at once, with her hands too, and
     // her brain isn't asked at all: a small model can answer in English, pick the wrong app or refuse, this can't
     const { analysisOnly } = attachmentContext(text, this.history);
+    const browserCommand = /(?:^|\s)(?:открой|открыть|покажи|включи|поставь|open|play)/iu.test(text)
+      && /в\s+(?:(?:системном|внешнем|обычном|мо[её]м|личном|встроенном)\s+)?браузере(?:\s+(?:Capri|Капри|по умолчанию))?[.!?\s]*$/iu.test(text)
+      && /(?:песню|трек|\bsong\b|\btrack\b|https?:\/\/|\b[\w-]+\.[a-z]{2,}\b|\s[/—–-]\s)/iu.test(text);
     const explicitLook = !analysisOnly && this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
     if (explicitLook) return this.sendLook(text, id);
     const web = webAsked(text);
     if (!analysisOnly && web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
     const fix = !analysisOnly && textFixAsked(text);
-    if (fix) return this.sendTextFix(fix, id);
-    if (!analysisOnly && this.brain.custom?.pcControl !== false) {
+    if (fix) return this.sendTextFix(fix, id, text);
+    if (!analysisOnly && !browserCommand && this.brain.custom?.pcControl !== false) {
       const parsed = this.plainSteps(text);
       const steps = this.hands && !this.agent ? parsed : parsed?.every(step => SURE_KINDS.has(step.kind) || step.kind === 'open' && text.trim().split(/\s+/).length <= 4) ? parsed : null;
       if (steps) {
@@ -847,7 +851,7 @@ export class Chat {
         if (lines.length) this.panel.stream(`${lines.join('\n')}\n…`);
       }
     }
-    const asked = analysisOnly ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
+    const asked = analysisOnly || browserCommand ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
     if (asked?.kind === 'look') return this.sendLook(text, id);
     const early = asked && asked.kind !== 'close' ? this.doNow(asked) : null;
     // A plain switch completes directly; routine results are not spoken and her brain
@@ -903,7 +907,9 @@ export class Chat {
       res = await Promise.race([
         this.host.chatSend({ id, messages, tools: !analysisOnly && this.hands && !early && asked?.kind !== 'close', handled: Boolean(early) || asked?.kind === 'close', voice: this.spoken }),
         new Promise((_, reject) => {
-          watchdog = setInterval(() => { if (Date.now() - this.beatAt > STUCK_MS) reject(new Error('stuck')); }, 5000);
+          watchdog = setInterval(() => {
+            if (!this.pendingAsk && Date.now() - this.beatAt > STUCK_MS) reject(new Error('stuck'));
+          }, 5000);
         }),
       ]);
     } catch (err) {
@@ -940,7 +946,7 @@ export class Chat {
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
     const sources = Array.isArray(res.sources) ? res.sources.filter((s) => s?.url).slice(0, 6) : [];
-    await this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
+    await this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) }, { summarize: !res.direct });
     this.panel.setSources?.(sources);
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word
@@ -953,10 +959,11 @@ export class Chat {
     this.recordFeeling(inferredFeeling, id);
     // (v82) what came in live isn't always what she ends on (a tool round, a retry): what she already said aloud
     // isn't said twice, and she carries on from where the final answer picks it up
-    const spoken = this.briefVoice ? spokenReply(res.text, answer) : answer;
+    const question = /[?？][»”"\s]*$/u.test(answer);
+    const spoken = this.briefVoice && !question ? spokenReply(res.text, answer) : answer;
     if (this.briefVoice) this.vc?.settle?.(spokenReply(this.answer, ''), spoken);
     else if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
-    this.vc?.said(spoken, true, { ...forVoice(spoken, res.text), feel: this.feel, language: res.translationLang });
+    this.vc?.said(spoken, true, { ...forVoice(spoken, res.text), feel: this.feel, language: res.translationLang, question });
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
     if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);
@@ -965,7 +972,7 @@ export class Chat {
 
   // "Исправь выделенный текст" (typed or said): her text panel on your selection — the window you were in comes to the
   // front, the text is copied, her version shows by the pointer (and goes in at once with "…и вставь")
-  async sendTextFix({ mode }, id) {
+  async sendTextFix({ mode }, id, request) {
     const ru = this.brain.lang === 'ru';
     const say = (line, face = 'smug') => {
       if (this.turn !== id) return;
@@ -979,7 +986,7 @@ export class Chat {
     this.host.thought?.('plan', `выделенный текст: ${mode}, на месте, без окна`);
     this.panel.stream(ru ? `Беру выделенное, ${what}…` : `Taking your selection, ${what}…`);
     this.zap?.();
-    const r = await this.host.textFixNow({ mode }).catch((err) => ({ ok: false, error: err.message }));
+    const r = await this.host.textFixNow({ mode, request }).catch((err) => ({ ok: false, error: err.message }));
     if (r.ok && !r.changed) return say(mode === 'fix' ? (ru ? 'Ошибок не нашла — текст чистый.' : 'No mistakes — it’s clean.') : (ru ? 'Тут нечего менять.' : 'Nothing to change there.'), 'smug');
     if (r.ok) {
       const done = { fix: ru ? 'Исправила и вставила на место.' : 'Fixed and put back.', better: ru ? 'Переписала понятнее, уже на месте.' : 'Rewrote it clearer — it’s in.', short: ru ? 'Сократила, уже на месте.' : 'Cut it down — it’s in.', polite: ru ? 'Сделала вежливее, уже на месте.' : 'Made it politer — it’s in.', translate: ru ? 'Перевела и вставила.' : 'Translated and put in.', layout: ru ? 'Раскладку поправила.' : 'Layout fixed.' }[mode];
@@ -988,6 +995,7 @@ export class Chat {
     if (r.error === 'nothing') return say(ru ? 'Ничего не выделено. Выдели текст в окне и скажи ещё раз.' : 'Nothing’s selected. Select the text in its window and say it again.', 'aside');
     if (r.error === 'busy') return say(ru ? 'Секунду, я ещё с прошлым текстом вожусь.' : 'One sec, still on the last one.', 'aside');
     if (r.error === 'nobrain') return say(ru ? 'Мой мозг сейчас не отвечает — запусти его в Mainframe.' : 'My brain isn’t answering — start it in the Mainframe.', 'aside');
+    if (r.error === 'language-drift') return say(ru ? 'Модель ответила на другом языке. Попробуй ещё раз.' : 'The model replied in the wrong language. Try again.', 'aside');
     return say(ru ? `Не вышло: ${r.error}` : `Couldn’t: ${r.error}`, 'aside');
   }
 
@@ -1258,6 +1266,7 @@ export class Chat {
     // A named track on a named service takes precedence over that player's generic play shortcut.
     const spotifySong = SPOTIFY_ASK.exec(text)?.[1];
     const youtubeSong = YOUTUBE_ASK.exec(text)?.[1];
+    if ([spotifySong, youtubeSong, PLAY_ASK.exec(said)?.[1], MUSIC_START.exec(said)?.[1]].some(value => value && HER_PICK.test(value))) return null;
     const controlOnly = /^(?:звук|воспроизведение|sound|playback|(?:следующ\p{L}*|предыдущ\p{L}*|next|previous)\s*(?:трек|песню|видео|track|song|video)?)$/iu;
     if (spotifySong && !VAGUE_SONG.test(spotifySong) && !controlOnly.test(spotifySong)) return { kind: 'music', song: songOf(spotifySong) };
     if (youtubeSong && !VAGUE_SONG.test(youtubeSong) && !controlOnly.test(youtubeSong)) return { kind: 'youtube', song: songOf(youtubeSong) };
@@ -1296,7 +1305,11 @@ export class Chat {
     // "ouvre discord et lance spotify": the first half too
     if (after && !VAGUE_SONG.test(after) && !HER_PICK.test(after)) return { kind: 'play', song: songOf(after.replace(/[\s.!?]+$/, '')), before: text.trim().slice(0, both.index) };
     const play = PLAY_ASK.exec(text.trim())?.[1];
-    if (play && !VAGUE_SONG.test(play) && !HER_PICK.test(play)) return { kind: 'play', song: songOf(play.replace(/[\s.!?]+$/, '')), musicOnly: /^(?:песню|трек|музыку|song|track|music|musique|chanson)\s/iu.test(play) };
+    if (play && !VAGUE_SONG.test(play) && !HER_PICK.test(play)) {
+      const musicOnly = /(?:^|\s)(?:песню|трек|музыку|song|track|music|musique|chanson)(?=\s|$)/iu.test(play)
+        || /(?:^|\s)(?:на\s+фон\p{L}*|мелоди\p{L}{0,6}фон)(?:[.!?\s]|$)/iu.test(play);
+      return { kind: 'play', song: songOf(play.replace(/[\s.!?]+$/, '')), musicOnly };
+    }
     if (OPEN_ASK.test(text) && count <= 14) return { kind: 'open', text };
     return null;
   }
@@ -1643,7 +1656,19 @@ export class Chat {
     this.zap();
     const res = await this.host.youtube(song);
     if (!res) return null;
-    return { ok: Boolean(res.title), line: res.title ? fmt(this.t.youtube, { title: res.title }) : fmt(this.t.youtubeSearch, { song }), summary: res.title ? (this.brain.lang === 'ru' ? `Открыла видео «${res.title}». Звук не проверен.` : `Opened video: ${res.title}. Audio playback not verified.`) : '', face: res.title ? 'laugh' : 'aside' };
+    const ru = this.brain.lang === 'ru';
+    if (res.reason === 'unavailable') return { ok: false, speak: this.spoken, line: ru ? 'Не получилось загрузить YouTube. Попробуй ещё раз.' : 'YouTube could not be loaded. Please try again.', face: 'aside' };
+    if (res.searchOpened) return { ok: true, line: ru ? `Открыла подборки на YouTube: ${res.query}. Выбери подходящую.` : `Opened YouTube mixes for ${res.query}. Choose one to play.`, face: 'look' };
+    if (res.reason === 'no_match' && res.artistRequested) return { ok: false, speak: this.spoken, face: 'aside', line: ru
+      ? 'Не нашла на YouTube эту запись по названию и исполнителю.'
+      : 'I couldn’t find that recording on YouTube by title and artist.' };
+    if (res.reason === 'no_match') return { ok: false, question: true, face: 'look', line: ru
+      ? 'Не нашла точного совпадения. Можешь уточнить название или исполнителя?'
+      : 'I couldn’t find an exact match. What’s the song title or artist?' };
+    if (!res.title) return { ok: false, speak: this.spoken, face: 'aside', line: ru ? 'Не получилось открыть трек на YouTube.' : 'I couldn’t open the song on YouTube.' };
+    const link = res.url ? ` (${res.url})` : '';
+    return { ok: true, line: fmt(this.t.youtube, { title: res.title }), summary: ru
+      ? `Открыла видео «${res.title}»${link}. Звук не проверен.` : `Opened video: ${res.title}${link}. Audio playback not verified.`, face: 'laugh' };
   }
 
   // Once she has answered: her line about what she did, else the app you asked to close, else what
@@ -1857,11 +1882,13 @@ export class Chat {
     const a = ASK[lang] || ASK.en;
     if (kind === 'choice' && Array.isArray(options)) {
       this.pendingAsk = { id, options, allowText };
-      const question = text + (allowText ? (lang === 'ru' ? '\nМожно написать свой ответ в чате.' : '\nYou can type your own answer in chat.') : '');
+      const question = text + (allowText ? (lang === 'ru' ? '\nМожно ответить в чате или голосом.' : '\nYou can answer in chat or by voice.') : '');
       this.host.chatLive?.({text:[clean(this.answer),question].filter(Boolean).join('\n'),ask:{id,options,allowText}});
       this.panel.setFace('look');this.panel.stream([clean(this.answer),question].filter(Boolean).join('\n'));
       this.panel.setActions([...options.map((label,i)=>({id:String(i),label,primary:i===0})),{id:'cancel',label:a.no}],choice=>this.answerAsk(options[Number(choice)]||null));
-      this.voice.play('alert'); return;
+      if (this.spoken && typeof this.vc?.sayQuestion === 'function') this.vc.sayQuestion(text);
+      else this.voice.play('alert');
+      return;
     }
     const shown = kind === 'power' ? (POWER_WORDS[lang] || POWER_WORDS.en)[text] || text : text;
     const cmd = kind === 'command' || kind === 'admin';
@@ -1889,6 +1916,7 @@ export class Chat {
   clearAsk() {
     if (!this.pendingAsk) return;
     this.pendingAsk = null;
+    this.beatAt = Date.now();
     this.panel.setActions([]);
     this.host.chatLive?.({ text: clean(this.answer), ask: null });
   }
@@ -1896,7 +1924,7 @@ export class Chat {
   powers() {
     if (this.brain.custom?.pcControl === false) return ['PC action tools are disabled in settings. Do not open, edit, close or control apps or files. Explain this setting briefly when an action is requested; do not pretend to have acted.'];
     const lines = [
-      'Only when the user asks you to open an app, a game, a file or folder on their desktop, or a folder like Downloads, to play music, to control the music playing, or to open a website: say in a few words that you will, and end your answer with one tag: [[open: NAME]], [[music: ARTIST - SONG]] (it plays on YouTube; if they did not say which song, pick one that fits), [[media: ACTION]] (ACTION: pause, play, next, previous, volup, voldown or mute), or [[site: ADDRESS]]. Some of these get a button to confirm, so never say it is already done. Any other time, write no tag at all: there are no other tags (except your [[feel: …]] at the start).',
+      'When the user clearly asks to open an app, game, file or website, play a specific song or control playback, end the reply with the appropriate tag: [[open: NAME]], [[music: ARTIST - SONG]], [[media: ACTION]] (pause, play, next, previous, volup, voldown or mute), or [[site: ADDRESS]]. Ask a focused question if the target is unclear. For music, emit a tag only for a real title and artist. Some actions need a button confirmation. Never claim they have already happened.',
     ];
     if (this.apps.length) {
       const open = this.apps.map(({ name, label }) => (label && label !== name ? `${name} (${label})` : name)).join(', ');
@@ -2055,7 +2083,7 @@ export class Chat {
       // the last things said before this chat (her log): only while this chat is still short, then it's in the chat itself
       ...(this.earlier?.length && this.history.length < 8 ? [`What you and the user said last (from your log, before this chat; pick it up naturally if it fits):\n${this.earlier.join('\n')}`] : []),
       ...(this.summary?.text ? [`Relevant saved context from earlier conversations with the user:\n${this.summary.text}`] : []),
-      'For normal conversation, answer directly. Do not search for greetings, feelings, affection, jokes or opinions. Do not open apps or start tasks unless the user asks. Explain reasoning clearly when helpful, distinguish facts from guesses, and ask one short clarifying question when the message is unintelligible. Never invent a search result, memory or completed action.',
+      'For normal conversation, answer directly when the request is clear. Respond naturally and show interest in what the user actually said. Ask one short follow-up if the target, meaning or desired result is ambiguous and a wrong guess would change your answer. Use the reply to continue from there. Avoid obligatory questions at the end of clear requests. Do not search for greetings, feelings, affection, jokes or opinions. Never invent a search result, memory or completed action.',
       'Never say you are repairing the PC, listening to music, restarting, or doing background work unless this turn has an actual observed tool result for it.',
       DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri'],
       lang.last,
@@ -2127,8 +2155,12 @@ function clean0(text) {
   const visible = String(text)
     .replace(/```\s*(?:tool_code|tool_call|function_call)\b[\s\S]*?(?:```|$)/gi, '')
     .replace(/(^|\n)\s*tool_code\b[^\n]*/gi, '$1');
-  return visible.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`|https?:\/\/[^\s<>()]+)/g)
-    .map((part, i) => i % 2 ? part : cleanProse(part)).join('').trim();
+  return visible.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+    .map((part, i) => i % 2 ? part : part
+      .replace(/<\|?(?:tool_?call|function_?call)s?\|?>[\s\S]*?(?:<\/\|?(?:tool_?call|function_?call)s?\|?>|$)/gi, '')
+      .replace(/(?:\\?["']\s*\}+)?<\/\|?(?:tool_?call|function_?call)s?\|?>/gi, '')
+      .split(/(https?:\/\/[^\s<>()]+)/g).map((chunk, j) => j % 2 ? chunk : cleanProse(chunk)).join(''))
+    .join('').trim();
 }
 
 function cleanProse(text) {
@@ -2138,7 +2170,6 @@ function cleanProse(text) {
     .replace(/(?<![\p{L}])preem(?![\p{L}])/gi, (w) => (w[0] === 'P' ? 'Nova' : 'nova'))
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
     // a tool call written out that didn't go through: never shown as text
-    .replace(/<\|?(?:tool_?call|function_?call)s?\|?>[\s\S]*?(?:<\/\|?(?:tool_?call|function_?call)s?\|?>|$)/gi, '')
     .replace(/\{\s*"(?:name|tool)"\s*:\s*"[A-Za-z_]+"\s*,\s*"(?:arguments|parameters|args)"\s*:[\s\S]*?\}\s*\}/g, '')
     .replace(/\[\[[^\]]*(\]\]|$)/g, '') // her tags (read from the raw answer, never shown)
     // (v61) her feeling's tag written with single brackets or parentheses by a small brain ("[feel: excited]",

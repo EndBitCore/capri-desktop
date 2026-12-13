@@ -763,6 +763,30 @@ export class Chat {
     if (stopRequest(text)) { this.stop({ silent: true }); return; }
     if (this.pendingAsk && (this.pendingAsk.allowText || this.pendingAsk.options?.includes(String(text).trim())) && String(text).trim()) { this.answerAsk(String(text).trim()); return; }
     if (this.turn || !this.open) return;
+    const explain=/^(?:капри[,!]?\s+)?(?:объясни|расскажи|напиши|придумай|почему|зачем|как\s+(?:мне|можно|сделать|работает|открыть|включить|выключить)|что\s+(?:такое|значит)|explain|why|how\s+to)(?:\s|[?!,])/iu.test(text.trim());
+    if(!explain&&this.host.matchCommandGraph){
+      let line;
+      try{
+        line=await this.host.matchCommandGraph(text,voice);
+      }catch(error){
+        this.panel.stream('Не удалось проверить локальную команду. Повторите запрос.',{done:true});
+        this.panel.setChatBusy(false);
+        this.host.thought?.('error',error.message);
+        return;
+      }
+      if(line){
+        this.history.push({role:'user',content:text,t:Date.now()});
+        this.vc?.asked();
+        this.remember({role:'assistant',content:line},{summarize:false});
+        this.panel.stream(line,{done:true});
+        this.live(line,{done:true});
+        this.panel.setChatBusy(false);
+        if(voice)this.vc?.said(line,true);
+        return;
+      }
+    }
+    const alias=!explain&&this.localCommands?.aliases?.find(row=>row.on&&(!row.voiceOnly||voice)&&row.phrase.toLowerCase()===text.trim().toLowerCase());
+    if(alias)text=alias.command;
     this.spoken = Boolean(voice);
     this.briefVoice = this.vc?.voiceOn && this.brain.custom?.voiceBrief !== false && !explicitReadAloud(text);
     this.keepFullReply = /перев[её]д|перевод|прочитай|прочти|зачитай|код|программ|скрипт|translate|read aloud|\bcode\b|script/iu.test(text); // (v83) said aloud to her: answered the quick way (main.js)
@@ -814,10 +838,10 @@ export class Chat {
     const explicitLook = !/не (?:смотри|гляди|снимай)|do not look|don't look/iu.test(text) && !analysisOnly && this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
     if (explicitLook) return this.sendLook(text, id);
     const web = webAsked(text);
-    if (!analysisOnly && web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
+    if (!analysisOnly && web && this.localCommands?.enabled?.web!==false && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
     const fix = !analysisOnly && textFixAsked(text);
     if (fix) return this.sendTextFix(fix, id, text);
-    if (!analysisOnly && !browserCommand && this.brain.custom?.pcControl !== false) {
+    if (!explain && !analysisOnly && !browserCommand && this.brain.custom?.pcControl !== false) {
       const parsed = this.plainSteps(text);
       const steps = this.hands && !this.agent ? parsed : parsed?.every(step => SURE_KINDS.has(step.kind) || step.kind === 'open') ? parsed : null;
       if (steps) {
@@ -857,7 +881,7 @@ export class Chat {
         if (lines.length) this.panel.stream(`${lines.join('\n')}\n…`);
       }
     }
-    const asked = analysisOnly || browserCommand ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
+    const asked = explain || analysisOnly || browserCommand ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
     if (asked?.kind === 'look') return this.sendLook(text, id);
     const early = asked && asked.kind !== 'close' ? this.doNow(asked) : null;
     // A plain switch completes directly; routine results are not spoken and her brain
@@ -1228,6 +1252,12 @@ export class Chat {
   // What you asked plainly, read off your message (a small model doesn't always write its tag right):
   // { kind: 'media', action } | { kind: 'music', song } | { kind: 'close', name } | { kind: 'open', text }
   asked(text) {
+    const command=this.parseLocalCommand(text);
+    const group=command?.kind==='pc'?({timer:'timer',volume:'volume',snip:'capture',tidy:'windows',arrange:'windows',power:'power',settings:'system',info:'system',theme:'system'}[command.what]):{open:'folders',file:'folders',files:'folders',web:'web',site:'web',timer:'timer',remind:'remind',media:'media',music:'media',play:'media',youtube:'media',resumeMusic:'media',scroll:'scroll',read:'read',name:'memory',memo:'memory',shot:'capture',appkey:'apps',close:'apps',kill:'apps',install:'apps',uninstall:'apps',roblox:'folders'}[command?.kind];
+    return group&&this.localCommands?.enabled?.[group]===false?null:command;
+  }
+
+  parseLocalCommand(text) {
     // a picture came with it: "найди это в интернете" is a search by that picture (her brain, main.js), never a search for a file or a page
     if (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) && SEARCH_VERB.test(text.split('\n\n(Files:')[0])) return null;
     const count = text.trim().split(/\s+/).length;

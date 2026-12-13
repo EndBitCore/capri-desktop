@@ -16,7 +16,7 @@ let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
 let capriOpening=false;
-let workspaceRestore=null,expansion=null;
+let workspaceRestore=null,expansion=null,commandBounds=null;
 
 function register({ state, act, energyPosition }) {
   hooks = { state, act, energyPosition };
@@ -61,6 +61,46 @@ function register({ state, act, energyPosition }) {
   });
   ipcMain.on('mf:close', event => {if(event.sender===win?.webContents&&win.isVisible())win.hide();});
   ipcMain.on('mf:pin', (_e, on) => { pinned = Boolean(on); });
+  let widenRequest=0;
+  ipcMain.on('mf:widen-commands',async(event,open=true)=>{
+    if(!win||win.isDestroyed()||event.sender!==win.webContents)return;
+    if(open===Boolean(commandBounds))return;
+    const ticket=++widenRequest;
+    const current=win,from=current.getBounds(),area=screen.getDisplayMatching(from).workArea;
+    if(open){
+      if(workspaceRestore||expansion||from.width>=Math.min(1340,area.width))return;
+      commandBounds=from;
+    }
+    const width=open?Math.min(1340,area.width):commandBounds.width;
+    const x=open?Math.min(from.x,area.x+area.width-width):commandBounds.x;
+    const target=open?{...from,width,x}:commandBounds;
+    if(!open)commandBounds=null;
+    if(workspaceRestore){workspaceRestore=target;return;}
+    const rootScript=`(()=>{
+      const body=document.body;
+      body.classList.add('workspace-transitioning');
+      window.__capriResizeAnimation?.cancel();
+      const frame=document.querySelector('.frame');
+      const finish=()=>{
+        body.classList.remove('workspace-transitioning');
+        document.dispatchEvent(new Event('capri:workspace-transition-end'));
+      };
+      if(!frame||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+      const animation=frame.animate([
+        {transform:'translate('+(${from.x-target.x})+'px,'+(${from.y-target.y})+'px) scale('+(${from.width/target.width})+','+(${from.height/target.height})+')',transformOrigin:'top left'},
+        {transform:'none',transformOrigin:'top left'}
+      ],{duration:260,fill:'backwards',easing:'cubic-bezier(.22,.8,.22,1)'});
+      animation.pause();
+      const play=()=>{clearTimeout(fallback);animation.play();};
+      const fallback=setTimeout(play,100);
+      window.addEventListener('resize',play,{once:true});
+      window.__capriResizeAnimation=animation;
+      animation.finished.catch(()=>{}).finally(finish);
+    })()`;
+    if(config.load().motion!=='reduced')await current.webContents.executeJavaScript(rootScript).catch(()=>{});
+    if(ticket===widenRequest&&!current.isDestroyed())current.setBounds(target);
+
+  });
   ipcMain.on('mf:resize', (event, size) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     const bounds = win.getBounds();
@@ -114,12 +154,12 @@ function open(page = null, arrivalFrom = null) {
     });
     win.setMenu(null);
     let resizeSave;
-    win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed() || win.isFullScreen() || workspaceRestore || expansion) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
+    win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed() || win.isFullScreen() || commandBounds || workspaceRestore || expansion) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
     showWhenReady(2500, arrivalFrom); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
     win.loadURL('capri://app/src/renderer/mainframe.html');
     // like a menu: it goes when you click elsewhere
     // it stays open when you click elsewhere: ✕ or Esc close it
-    win.on('closed', () => { win = null; workspaceRestore=null; expansion=null; });
+    win.on('closed', () => { win = null; commandBounds=null; workspaceRestore=null; expansion=null; });
     // hidden a while: closed for real (a hidden window still holds its 100+ MB); it opens again in a blink
     let unload = null;
     win.on('hide', () => { clearTimeout(unload); unload = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 3 * 60e3); });

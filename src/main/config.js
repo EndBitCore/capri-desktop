@@ -55,7 +55,7 @@ const DEFAULTS = {
   reminders: [],     // the reminders she keeps: [{ id, at, text, made }] (reminders.js)
   bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
   pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
-  browserMiniPlayer: true, miniPlayerView: 'normal', islandPosition: 'center',
+  browserMiniPlayer: true, playerStyle: 'classic', miniPlayerView: 'normal', islandPosition: 'center',
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled

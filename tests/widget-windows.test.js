@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module'),{EventEmitter}=require('node:events');
-test('floating widgets remember position and explicit pinning and disappear after explicit close',()=>{
+test('floating widgets remember position and explicit pinning and disappear after explicit close',async()=>{
  const cfg={},instances=[],handlers=new Map(),app=new EventEmitter(),sender={};
  class Window extends EventEmitter{
   constructor(options){super();instances.push(this);this.options=options;this.pinned=options.alwaysOnTop;this.webContents={setWindowOpenHandler(){}};}
@@ -36,13 +36,17 @@ test('floating widgets remember position and explicit pinning and disappear afte
   assert.deepEqual(widget.getBounds(),{...rect,x:728,y:112});
   widget.setBounds(rect);
   expand({sender:widget.webContents},true);
+  await new Promise(resolve=>setTimeout(resolve,80));
+  assert.equal(widget.getBounds().width,920);
+  await new Promise(resolve=>setTimeout(resolve,230));
   assert.deepEqual(widget.getBounds(),{x:360,y:110,width:920,height:560});
   expand({sender:widget.webContents},false);
+  await new Promise(resolve=>setTimeout(resolve,300));
   assert.deepEqual(widget.getBounds(),rect);
   handlers.get('widget:control')({sender:instances[0].webContents},'pin-top');
   app.emit('before-quit');instances[0].close();
   assert.deepEqual(cfg.desktopFloaters.note,{...rect,pinned:true});
-  start();const restored=instances.at(-1);
+  start();const restored=instances.findLast(w=>!w.clickThrough);
   assert.equal(restored.pinned,true);assert.deepEqual(restored.getBounds(),rect);
   handlers.get('widget:control')({sender:restored.webContents},'close');assert.deepEqual(cfg.desktopFloaters,{});
  }finally{Module._load=load;}

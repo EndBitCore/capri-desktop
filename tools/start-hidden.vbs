@@ -5,7 +5,16 @@ Set fs = CreateObject("Scripting.FileSystemObject")
 project = fs.GetParentFolderName(fs.GetParentFolderName(WScript.ScriptFullName))
 sh.CurrentDirectory = project
 q = Chr(34)
-log = sh.ExpandEnvironmentStrings("%TEMP%") & "\capri-startup.log"
-command = "cmd.exe /d /s /c " & q & q & project & "\Start Capri.cmd" & q & " --background > " & q & log & q & " 2>&1" & q
+log = fs.BuildPath(fs.GetSpecialFolder(2), "capri-startup-" & fs.GetTempName & ".log")
+command = "cmd.exe /d /s /c " & q & q & project & "\Start Capri.cmd" & q & " --background --prepare-only > " & q & log & q & " 2>&1" & q
 result = sh.Run(command, 0, True)
-If result <> 0 Then MsgBox "Capri could not start. Details: " & log, vbExclamation, "Capri"
+If result <> 0 Then
+  MsgBox "Capri could not start (exit " & result & "). Details: " & log, vbExclamation, "Capri"
+Else
+  On Error Resume Next
+  sh.Run q & project & "\node_modules\electron\dist\electron.exe" & q & " " & q & project & q, 1, False
+  If Err.Number <> 0 Then
+    MsgBox "Capri could not start: " & Err.Description, vbExclamation, "Capri"
+  End If
+  If fs.FileExists(log) Then fs.DeleteFile log
+End If

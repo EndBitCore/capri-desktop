@@ -20,13 +20,13 @@ test('the compositor takes over only after the playing disc reaches motor speed'
 
 test('RADIOPORT controls the actual source: play, volume, mute, seek, scratch and pause',async()=>{
  const elements=new Map(),events=new Map(),calls=[],callbacks={};
- const element=id=>{if(!elements.has(id))elements.set(id,{id,value:'78',hidden:true,style:{setProperty(){}},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener:(name,fn)=>{events.set(id+':'+name,fn);},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),removeAttribute(){},closest:()=>null});return elements.get(id);};
- globalThis.document={getElementById:element,querySelector:()=>element('frame'),addEventListener:(name,fn)=>events.set(name,fn)};
+ const element=id=>{if(!elements.has(id))elements.set(id,{id,value:'78',hidden:true,style:{setProperty(){}},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener:(name,fn)=>{events.set(id+':'+name,fn);},setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),removeAttribute(){},replaceChildren(){},closest:()=>null});return elements.get(id);};
+ globalThis.document={createElement:()=>element(Symbol()),getElementById:element,querySelector:()=>element('frame'),addEventListener:(name,fn)=>events.set(name,fn)};
  globalThis.window={addEventListener:(name,fn)=>events.set('window:'+name,fn),player:{settings:async()=>({motion:'reduced',island:true}),screenshot:async()=>({path:'screen.png'}),chat:async(...args)=>{calls.push(args);return true;},action:async(name,value)=>{calls.push([name,value]);return {ok:true};},onState:fn=>callbacks.state=fn,onError(){},onChanged(){},onHidden:fn=>callbacks.hidden=fn,onShut(){},onVisible:fn=>callbacks.visible=fn,window(name){calls.push([name]);}}};
  globalThis.matchMedia=()=>({matches:false});globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
  const source=fs.readFileSync(new URL('../src/renderer/js/mini-player.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- await new AsyncFunction('PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit',source)(PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done());
+ await new AsyncFunction('createVinylScratch','PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit',source)(()=>({play(){},stop(){},configure(){}}),PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done());
  callbacks.state({title:'Real song',artist:'Artist',sourceId:'tab-1',playing:true,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.8,duration:200,position:30});
  assert.equal(element('radio-title').textContent,'Real song');assert.equal(element('radio-bpm').textContent,'ON AIR');
  element('radio-play').onclick();assert.deepEqual(calls.at(-1),['toggle',undefined]);

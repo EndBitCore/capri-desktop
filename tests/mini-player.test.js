@@ -9,7 +9,7 @@ test('compact player morphs from settings and captures only the selected tab wit
  ipc.emit('mini-player:window',{sender:win.webContents},'ready');assert.equal(win.bounds.width,432);await new Promise(r=>setTimeout(r,480));assert.equal(win.bounds.width,432);assert.equal(win.bounds.height,208);assert.equal(win.ignore,false);
  let streams;win.capture({frame:{}},value=>streams=value);assert.equal(streams,null);win.capture({frame:win.webContents.mainFrame},value=>streams=value);assert.equal(streams.audio,source);assert.equal(streams.enableLocalEcho,true);assert.notEqual(streams.audio,'loopback');
  assert.equal(win.permissionCheck({},'media'),false);ipc.emit('mini-player:window',{sender:win.webContents},'closed');assert.equal(win.shown,false);assert(win.messages.some(([name])=>name==='mini-player:hidden'));cfg.miniPlayerView='island';player.changed();
- assert.equal(win.protected,true);assert.equal(win.level,'screen-saver');
+ assert.equal(win.protected,true);assert.equal(win.level,'floating');
  assert.deepEqual(win.bounds,{width:212,height:38,x:854,y:0});
  ipc.emit('mini-player:window',{sender:win.webContents},'expand');
  assert.deepEqual(win.bounds,{width:432,height:458,x:744,y:0});

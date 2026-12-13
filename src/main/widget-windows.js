@@ -8,37 +8,60 @@ const windows=new Map(),types=['timer','queue','note','tasks','sys'];
 const minimums={timer:[360,300],queue:[260,140],note:[260,160],tasks:[436,250],sys:[300,240]};
 let quitting=false;
 const GRID=8;
+const displayFor=rect=>screen.getDisplayNearestPoint({x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)});
 let guide=null,guideOwner=null,guideDisplay=null,guideTimer=null;
+let lastPreview='',latestPlacement;
 const boundsAnimations=new Map();
 
 function animateBounds(win,to){
- clearInterval(boundsAnimations.get(win));
+ clearInterval(boundsAnimations.get(win)?.timer);
  boundsAnimations.delete(win);
  if(win.isDestroyed())return;
  if(config.load().motion==='reduced'){win.setBounds(to);return;}
- const from=win.getBounds(),start=Date.now();
+ const from=win.getBounds();
+ if(from.width!==to.width||from.height!==to.height){
+   const prepared=win.webContents.executeJavaScript?.(`(()=>{
+     window.__widgetResizeAnimation?.cancel();
+     const card=document.querySelector('#capri-shell');
+     if(!card)return;
+     const animation=card.animate([
+       {transform:'translate(${from.x-to.x}px,${from.y-to.y}px) scale(${from.width/to.width},${from.height/to.height})',transformOrigin:'top left'},
+       {transform:'none',transformOrigin:'top left'}
+     ],{duration:230,fill:'backwards',easing:'cubic-bezier(.22,.8,.22,1)'});
+     animation.pause();
+     const play=()=>{clearTimeout(fallback);animation.play();};
+     const fallback=setTimeout(play,100);
+     window.addEventListener('resize',play,{once:true});
+     window.__widgetResizeAnimation=animation;
+   })()`);
+   const resize=()=>{if(!win.isDestroyed())win.setBounds(to);};
+   if(prepared)prepared.catch(()=>{}).then(resize);
+   else resize();
+   return;
+ }
+ const start=Date.now();
  const timer=setInterval(()=>{
    const t=Math.min(1,(Date.now()-start)/230),ease=1-(1-t)**3;
    if(!win.isDestroyed())win.setBounds({...to,x:Math.round(from.x+(to.x-from.x)*ease),y:Math.round(from.y+(to.y-from.y)*ease)});
    if(t===1||win.isDestroyed()){clearInterval(timer);boundsAnimations.delete(win);}
  },16);
- boundsAnimations.set(win,timer);
+ boundsAnimations.set(win,{timer,to});
 }
 
-function makeRoom(win,target,area){
+function makeRoom(win,target,area,originals=null){
  const neighbours=[...windows.values()].filter(other=>other!==win&&!other.isDestroyed()&&!other.isAlwaysOnTop())
-   .map(other=>({other,rect:other.getBounds()}))
+   .map(other=>({other,rect:originals?.get(other)||other.getBounds()}))
    .filter(({rect})=>rect.x>=area.x&&rect.y>=area.y&&rect.x+rect.width<=area.x+area.width&&rect.y+rect.height<=area.y+area.height);
  const local=rect=>({...rect,x:rect.x-area.x,y:rect.y-area.y});
- const placed=fitWidgetLayout([{id:win,...local(target)},...neighbours.map(({other,rect})=>({id:other,...local(rect)}))],area.width,14);
+ const placed=fitWidgetLayout([{id:win,...local(target)},...neighbours.map(({other,rect})=>({id:other,...local(rect)}))],area.width,14,area.height);
  const displaced=new Map();
  for(const {other,rect} of neighbours){
    const next=placed.get(other);
    if(next.y+next.height>area.height)continue;
    const to={...rect,x:next.x+area.x,y:next.y+area.y};
-   if(to.x===rect.x&&to.y===rect.y)continue;
-   displaced.set(other,{from:rect,to});
-   animateBounds(other,to);
+   if(to.x!==rect.x||to.y!==rect.y)displaced.set(other,{from:rect,to});
+   const current=other.getBounds(),planned=boundsAnimations.get(other);
+   if((planned?planned.to.x!==to.x||planned.to.y!==to.y:current.x!==to.x||current.y!==to.y))animateBounds(other,to);
  }
  return displaced;
 }
@@ -46,15 +69,27 @@ function makeRoom(win,target,area){
 function hideGrid(){
  clearTimeout(guideTimer);
  guideOwner=null;
+ lastPreview='';
  if(guide&&!guide.isDestroyed())guide.hide();
 }
 
-function showGrid(widget,rect){
- if(quitting||!widget.widgetOnDesktop)return;
- const display=screen.getDisplayNearestPoint({x:rect.x+rect.width/2,y:rect.y+rect.height/2});
- const firstMove=guideOwner!==widget||guideDisplay!==display.id;
- guideOwner=widget;
- guideDisplay=display.id;
+function gridCoordinate(value,origin,size,length){
+ const last=Math.max(0,Math.floor((size-length)/GRID)*GRID);
+ return origin+Math.max(0,Math.min(last,Math.round((value-origin)/GRID)*GRID));
+}
+
+function previewGrid(rect,area){
+ latestPlacement={rect,area};
+ if(guide.webContents.isLoading?.())return;
+ const x=rect.x-area.x;
+ const y=rect.y-area.y;
+ const style=JSON.stringify({left:`${x}px`,top:`${y}px`,width:`${rect.width}px`,height:`${rect.height}px`});
+ if(lastPreview===style)return;
+ lastPreview=style;
+ guide.webContents.executeJavaScript?.(`Object.assign(document.getElementById('placement').style,${style});void 0`)?.catch(()=>{});
+}
+
+function prepareGrid(display){
  if(!guide||guide.isDestroyed()){
    guide=new BrowserWindow({...display.workArea,show:false,frame:false,transparent:true,focusable:false,
      skipTaskbar:true,resizable:false,hasShadow:false,backgroundColor:'#00000000',
@@ -62,17 +97,28 @@ function showGrid(widget,rect){
    guide.setIgnoreMouseEvents(true);
    guide.once('ready-to-show',()=>{
      if(!guideOwner||quitting)return;
+     if(latestPlacement)previewGrid(latestPlacement.rect,latestPlacement.area);
      guide.showInactive();
      desktopOrder.belowWindow(guide,guideOwner);
    });
    guide.loadURL('capri://app/src/renderer/widget-grid.html').catch(()=>hideGrid());
- }else if(firstMove){
+ }
+}
+function showGrid(widget,rect){
+ if(quitting)return;
+ const display=displayFor(rect);
+ const firstMove=guideOwner!==widget||guideDisplay!==display.id;
+ guideOwner=widget;
+ guideDisplay=display.id;
+ prepareGrid(display);
+ if(firstMove){
    guide.setBounds(display.workArea);
-   if(!guide.webContents.isLoading()){
+   if(!guide.webContents.isLoading?.()){
      guide.showInactive();
      desktopOrder.belowWindow(guide,widget);
    }
  }
+ previewGrid(rect,display.workArea);
  clearTimeout(guideTimer);
  guideTimer=setTimeout(hideGrid,15000);
 }
@@ -101,66 +147,75 @@ function show(type,rect){
  const save=()=>{if(!win.isDestroyed())remember(type,{...(win.widgetCompactBounds||win.getBounds()),pinned:win.isAlwaysOnTop()});};
  const changed=()=>{clearTimeout(timer);timer=setTimeout(save,180);};
  let drag=null;
- win.on('move',()=>{
-   changed();
-   if(!drag)return;
-   const {x,y}=win.getBounds();
-   for(const [other,rect] of drag.members)if(other!==win&&!other.isDestroyed()){
-     other.setBounds({...rect,x:rect.x+x-drag.origin.x,y:rect.y+y-drag.origin.y});
-   }
- });
+ function placement(rect,area){
+   let x=gridCoordinate(rect.x,area.x,area.width,rect.width),y=gridCoordinate(rect.y,area.y,area.height,rect.height);
+   const neighbours=[...drag.originals].filter(([other])=>other!==win&&!other.isDestroyed()).map(([,bounds])=>bounds);
+   const offset=drag.wasDocked||win.isAlwaysOnTop()||desktopOrder.altPressed?.()?null:dockOffset({...rect,x,y},neighbours);
+   if(offset&&x+offset.x>=area.x&&x+offset.x+rect.width<=area.x+area.width&&y+offset.y>=area.y&&y+offset.y+rect.height<=area.y+area.height){x+=offset.x;y+=offset.y;}
+   return {...rect,x,y};
+ }
+ win.on('move',changed);
  win.on('resize',changed);
- win.on('will-move',(_event,bounds)=>{
-   clearInterval(boundsAnimations.get(win));boundsAnimations.delete(win);
-   if(!drag&&win.widgetOnDesktop){
-     const members=desktopOrder.altPressed?.()?[win]:touchingWidgets(win,[...windows.values()].filter(other=>!other.isAlwaysOnTop()&&!other.isDestroyed()),other=>other.getBounds());
-     drag={origin:win.getBounds(),members:new Map(members.map(other=>[other,other.getBounds()]))};
+ function previewMove(bounds){
+   clearInterval(boundsAnimations.get(win)?.timer);boundsAnimations.delete(win);
+   if(!drag){
+     const neighbours=[...windows.values()].filter(other=>!other.isAlwaysOnTop()&&!other.isDestroyed());
+     drag={wasDocked:touchingWidgets(win,neighbours,other=>other.getBounds()).length>1,originals:new Map(neighbours.map(other=>[other,other.getBounds()])),previewAt:0};
    }
-   showGrid(win,bounds);
- });
- win.on('moved',()=>{
+   const area=displayFor(bounds).workArea;
+   const target=placement(bounds,area);
+   showGrid(win,target);
+   if(!win.isAlwaysOnTop()&&Date.now()-drag.previewAt>=32){
+     drag.previewAt=Date.now();
+     makeRoom(win,target,area,drag.originals);
+   }
+ }
+ function finishMove(){
+   if(!drag)return; // Ignore programmatic frames and neighbour displacement.
    if(guideOwner===win)hideGrid();
    const rect=win.getBounds();
-   const area=screen.getDisplayNearestPoint({x:rect.x+rect.width/2,y:rect.y+rect.height/2}).workArea;
-   const snap=(value,origin,size,length)=>{
-     const last=Math.max(0,Math.floor((size-length)/GRID)*GRID);
-     return origin+Math.max(0,Math.min(last,Math.round((value-origin)/GRID)*GRID));
-   };
-   let x=snap(rect.x,area.x,area.width,rect.width),y=snap(rect.y,area.y,area.height,rect.height);
-   if(drag){
-     const neighbours=[...windows.values()].filter(other=>!drag.members.has(other)&&!other.isAlwaysOnTop()&&!other.isDestroyed());
-     const offset=desktopOrder.altPressed?.()?null:dockOffset({...rect,x,y},neighbours.map(other=>other.getBounds()));
-     if(offset){x+=offset.x;y+=offset.y;}
-     const relative=[...drag.members.values()].map(member=>({...member,x:member.x-drag.origin.x,y:member.y-drag.origin.y}));
-     x=Math.max(area.x-Math.min(...relative.map(r=>r.x)),Math.min(x,area.x+area.width-Math.max(...relative.map(r=>r.x+r.width))));
-     y=Math.max(area.y-Math.min(...relative.map(r=>r.y)),Math.min(y,area.y+area.height-Math.max(...relative.map(r=>r.y+r.height))));
-     const finished=drag;drag=null;
-     for(const [other,member] of finished.members)if(other!==win&&!other.isDestroyed()){
-       other.setBounds({...member,x:member.x+x-finished.origin.x,y:member.y+y-finished.origin.y});
-       other.widgetSave();
-     }
-   }
+   const area=displayFor(rect).workArea;
+   const originals=drag.originals;
+   const {x,y}=placement(rect,area);
+   drag=null;
+   if(win.widgetCompactBounds)Object.assign(win.widgetCompactBounds,{x,y});
    if(x!==rect.x||y!==rect.y)win.setBounds({...rect,x,y});
+   if(originals&&!win.isAlwaysOnTop())makeRoom(win,{...rect,x,y},area,originals);
    clearTimeout(timer);
    save();
- });
- win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win);save();});
- win.on('blur',()=>{if(guideOwner===win)hideGrid();placeOnDesktop(win,true);});
+ }
+ let pointer=null;
+ win.on('will-move',(_event,bounds)=>previewMove(bounds));
+ win.on('moved',()=>{if(!pointer)finishMove();});
+ win.widgetDrag=(phase,x,y)=>{
+   if(phase==='start'){
+     pointer={x,y,rect:win.getBounds()};
+   }else if(pointer&&phase==='move'){
+     const rect={...pointer.rect,x:Math.round(pointer.rect.x+x-pointer.x),y:Math.round(pointer.rect.y+y-pointer.y)};
+     previewMove(rect);
+     win.setBounds(rect);
+   }else if(pointer&&phase==='end'){
+     pointer=null;
+     finishMove();
+   }
+ };
+ win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win);save();prepareGrid(displayFor(win.getBounds()));});
+ win.on('blur',()=>{if(pointer){pointer=null;finishMove();}if(guideOwner===win)hideGrid();placeOnDesktop(win,true);});
  win.on('close',()=>{clearTimeout(timer);if(win.widgetRemoved)remember(type,null);else save();});
- win.on('closed',()=>{if(guideOwner===win)hideGrid();windows.delete(type);});
+ win.on('closed',()=>{if(guideOwner===win)hideGrid();windows.delete(type);if(!windows.size&&guide&&!guide.isDestroyed()){guide.destroy?.();guide=null;}});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.loadURL('capri://app/src/renderer/new_datachip.html?widget='+type).catch(()=>win.destroy());
  win.widgetSave=save;
 }
 function placeOnDesktop(win,refresh=false){
- if(win.isDestroyed()||!win.widgetReady||quitting)return;
+ if(win.isDestroyed()||!win.widgetReady||quitting||guideOwner===win)return;
  if(win.isAlwaysOnTop()){
    win.widgetOnDesktop=false;
    if(win.isMinimized?.())win.restore();
    if(!win.isVisible?.())win.showInactive();
    return;
  }
- const onDesktop=process.platform!=='win32'||desktopOrder.desktopFocused();
+ const onDesktop=process.platform!=='win32'||desktopOrder.desktopFocused()||[...windows.values()].some(w=>!w.isDestroyed()&&!w.isAlwaysOnTop()&&w.isFocused?.());
  if(!onDesktop&&win.isFocused?.())return;
  if(onDesktop){
    if(win.isMinimized?.())win.restore();
@@ -176,6 +231,11 @@ function register(){
  const visibility=setInterval(()=>{for(const win of windows.values())placeOnDesktop(win);},180);
  visibility.unref?.();
  app.on('before-quit',()=>{freeze();clearInterval(visibility);});
+ ipcMain.on?.('widget:drag',(event,phase,x,y)=>{
+   if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>100000||Math.abs(y)>100000)return;
+   const win=[...windows.values()].find(w=>w.webContents===event.sender);
+   win?.widgetDrag(phase,x,y);
+ });
  ipcMain.handle('widget:detach',(e,type,rect)=>{
    if(e.sender!==require('./mainframe').workspaceOwner()?.webContents||!types.includes(type)||!['x','y','width','height'].every(k=>Number.isFinite(rect?.[k])))return false;
    show(type,rect);return true;
@@ -198,7 +258,7 @@ function register(){
    const [type,win]=entry;
    if(type!=='tasks'&&type!=='note')return;
    if(!expanded){
-     if(win.widgetCompactBounds)win.setBounds(win.widgetCompactBounds);
+     if(win.widgetCompactBounds)animateBounds(win,win.widgetCompactBounds);
      for(const [other,{from,to}] of win.widgetDisplaced||[]){
        if(other.isDestroyed())continue;
        const current=other.getBounds();
@@ -211,14 +271,14 @@ function register(){
    }
    if(win.widgetCompactBounds)return;
    const compact=win.widgetCompactBounds=win.getBounds();
-   const area=screen.getDisplayNearestPoint({x:compact.x+compact.width/2,y:compact.y+compact.height/2}).workArea;
+   const area=displayFor(compact).workArea;
    const width=Math.min(area.width,Math.max(compact.width,type==='tasks'?880:920));
    const height=Math.min(area.height,Math.max(compact.height,type==='tasks'?565:560));
    const x=Math.max(area.x,Math.min(compact.x,area.x+area.width-width));
    const y=Math.max(area.y,Math.min(compact.y,area.y+area.height-height));
    const target={x,y,width,height};
    if(!win.isAlwaysOnTop())win.widgetDisplaced=makeRoom(win,target,area);
-   win.setBounds(target);
+   animateBounds(win,target);
  });
  const saved=config.load().desktopFloaters||{};
  if(Object.hasOwn(saved,'stash'))remember('stash',null);
@@ -226,5 +286,5 @@ function register(){
    if(Number.isFinite(rect?.x)&&Number.isFinite(rect.y))show(type,rect);
  }
 }
-function freeze(){quitting=true;hideGrid();for(const timer of boundsAnimations.values())clearInterval(timer);boundsAnimations.clear();for(const win of windows.values())win.widgetSave();}
+function freeze(){quitting=true;hideGrid();for(const {timer} of boundsAnimations.values())clearInterval(timer);boundsAnimations.clear();for(const win of windows.values())win.widgetSave();}
 module.exports={register,freeze};

@@ -24,7 +24,16 @@ export function createWindowExpansion({frame,plan,commit,reduced=()=>false,onLay
     animation=await animate([{transform:expansionTransform(result.from,result.to)},{transform:'none'}]);
    }else{
     animation=await animate([{transform:'none'},{transform:expansionTransform(target.to,target.from)}]);
-    const result=await commit();if(result)onLayout(result);
+    // Windows can deliver resize before the IPC promise resolves. Release the
+    // fullscreen transform before the first paint at compact dimensions.
+    const viewport=frame.ownerDocument?.defaultView;
+    const reset=()=>{animation?.cancel();animation=null;};
+    viewport?.addEventListener('resize',reset,{once:true});
+    try{
+      const result=await commit();
+      reset();
+      if(result)onLayout(result);
+    }finally{viewport?.removeEventListener('resize',reset);}
    }
   }catch(error){onError(error);}
   finally{animation?.cancel();document.body.classList.remove('workspace-transitioning');busy=false;after();document.dispatchEvent(new Event('capri:workspace-transition-end'));}

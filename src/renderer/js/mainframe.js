@@ -1161,6 +1161,7 @@ function renderLook() {
   const nearest = t.sizes.reduce((best, [, v]) => (Math.abs(v - m.scale) < Math.abs(best - m.scale) ? v : best), 0.6);
   $('m-look').replaceChildren(
     field(t.theme, choice(t.themes, m.theme || 'capri', set('theme'))),
+    field(ru?'Стиль плеера':'Player style',choice([['classic',ru?'Осколочный':'Shards'],['vinyl',ru?'Винил':'Vinyl']],m.playerStyle||'classic',set('playerStyle'))),
     field(t.size, choice(t.sizes.map(([l, v]) => [v, l]), nearest, set('scale'))),
     field(t.fps || 'FPS', choice(t.fpsList || [['60', '60'], ['30', '30'], ['anime', 'anime']], m.fps || '60', set('fps'))),
     field(t.motion, choice(t.motions, m.motion, set('motion'))),
@@ -1209,39 +1210,9 @@ function renderKeys() {
         el('div', { className: 'row backpack-path-actions' },
           el('button', { type: 'button', textContent: ru ? 'Открыть' : 'Open', onclick: () => act('backpackOpenFolder') }),
           el('button', { type: 'button', textContent: ru ? 'Выбрать диск или папку…' : 'Choose drive or folder…', onclick: () => act('backpackPickFolder') }))),
-      ...(s.platform === 'win32' ? [switchLine(
-        [ru ? 'Чип данных по двойному ЛКМ' : 'Double left-click toggles Data Chip', ru ? 'На свободном месте рабочего стола' : 'On an empty area of the desktop'],
-        m.backpackDesktopDoubleClick !== false, set('backpackDesktopDoubleClick'),
-      )] : []),
+
     ] : []),
-    el('div', { className: 'row', textContent: ru ? 'БЫСТРЫЕ ДЕЙСТВИЯ — запрос, программа или сайт' : 'QUICK ACTIONS — prompt, app or website' }),
-    ...(m.quickBinds || []).map((bind, slot) => {
-      const row = el('div', { className: 'row quick-bind' });
-      const key = bindRecorder(bind.key, (pressed) => save(pressed), ru, true);
-      const type = choice(ru ? [['prompt', 'Запрос Капри'], ['app', 'Программа'], ['site', 'Сайт'], ['action', 'Действие']] : [['prompt', 'Ask Capri'], ['app', 'App'], ['site', 'Website'], ['action', 'Action']], bind.type, () => save());
-      type.setAttribute('aria-label', ru ? 'Тип быстрого действия' : 'Quick action type');
-      const value = el('input', { type: 'text', value: bind.value, placeholder: ru ? 'Текст запроса, название программы или https://сайт' : 'Prompt, app name or https://website' });
-      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Документы Windows':'Windows Documents'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Свернуть / развернуть в биочип':'Fold / unfold into biochip'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
-      actionValue.setAttribute('aria-label', ru ? 'Быстрое действие' : 'Quick action');
-      const showValue=()=>{actionValue.hidden=type.value!=='action';value.hidden=type.value==='action';};showValue();type.addEventListener('change',showValue);
-      value.maxLength = 300;
-      let inputTimer;
-      value.oninput = () => { clearTimeout(inputTimer); inputTimer = setTimeout(() => { if (value.isConnected) save(); }, 350); };
-      value.onchange = () => { if (value.isConnected) save(); };
-      function save(pressed = key.dataset.key || '') {
-        clearTimeout(inputTimer);
-        const looksLikeSite = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/:?#].*)?$/i.test(value.value.trim());
-        if (type.value === 'prompt' && looksLikeSite) type.value = 'site';
-        return act('quickBind', { slot, key: pressed, type: type.value, value: type.value==='action'?actionValue.value:value.value });
-      }
-      const pick = el('button', { type: 'button', textContent: '▣', title: ru ? 'Выбрать файл программы' : 'Choose app file', onclick: () => act('quickBindFile', slot) });
-      pick.hidden = type.value !== 'app';
-      type.addEventListener('change', () => { pick.hidden = type.value !== 'app'; });
-      const remove = el('button', { type: 'button', textContent: '×', title: ru ? 'Удалить бинд' : 'Remove binding', onclick: () => { clearTimeout(inputTimer);act('quickBind', { slot, key: '', type: 'prompt', value: '', remove: true }); } });
-      row.append(el('span', { textContent: `${slot + 1}` }), key, type, value, actionValue, pick, remove);
-      return row;
-    }),
-    el('button', { type: 'button', textContent: ru ? '+ Добавить бинд' : '+ Add binding', onclick: () => act('quickBind', { slot: m.quickBinds?.length || 0, key: '', type: 'prompt', value: '' }) }),
+
   );
 }
 
@@ -1338,6 +1309,14 @@ function animateTab(panel, shift = 4) {
 
 function setPage(next) {
   if(next==='browser'){mf.browserOpen();return;}
+  if (next === 'commands') {
+    settingsCategory = 'commands';
+    settingsCategoryTouched = true;
+    syncHorizontalFromVertical('commands');
+    if (page !== 'settings') setPage('settings');
+    else { renderSettingsSections(); showSettingsSelection(); }
+    return;
+  }
   if (next === 'keys') { goTo('keys'); return; }
   if (isCapriTheme() && next === 'role') {
     personaTab = 'role';
@@ -1349,6 +1328,7 @@ function setPage(next) {
   if (!pages.includes(next) || next === page) return;
   closeDropdown();
   cp.sfx.tab();
+  if(next!=='settings'&&commandTabOpen){mf.widenCommands(false);commandTabOpen=false;}
   page = next;
   try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
   renderTabs();
@@ -1485,12 +1465,13 @@ function scheduleTabLayout(){if(tabArcQueued)return;tabArcQueued=requestAnimatio
 function renderTabs() {
   const ru = s.lang === 'ru';
   const capri = isCapriTheme();
-  const pages = activePages();
+  const pages = activePages().filter(id=>id!=='vault');
   const names = {
     main: t.tabMain,
     vault: s.lang==='ru'?'Хранилище':'Storage',
     chat: t.tabChat,
     browser: 'Браузер',
+    commands: ru?'Команды':'Commands',
     settings: t.settings,
     timers: ru ? 'Таймеры' : 'Timers',
     notes: capri ? (ru ? 'Личность' : 'Persona') : (ru ? 'Память' : 'Memory'),
@@ -1557,7 +1538,7 @@ function renderTabs() {
   scheduleTabLayout();
 }
 function stepPage(step) {
-  const pages = activePages();
+  const pages = activePages().filter(id=>id!=='vault');
   const i = Math.max(0, pages.indexOf(page));
   setPage(pages[((i + step) % pages.length + pages.length) % pages.length]);
 }
@@ -2217,6 +2198,27 @@ async function sendChat(e, asked = null, only = null) {
   e?.preventDefault();
   const files = only || chat.files;
   let text = asked ?? $('c-input').value.trim();
+  if(asked===null&&/^\/собрать(?:\s|$)/iu.test(text)){
+    const prompt=text.slice(8).trim();
+    if(!prompt||files.length||chat.busy){status('Опишите команду после /собрать одним сообщением без вложений');return;}
+    const box=$('c-input');
+    box.disabled=true;
+    chat.log.push({role:'user',content:prompt,t:Date.now()},{role:'assistant',content:'Собираю схему…',t:Date.now()});
+    const reply=chat.log.at(-1);
+    renderChat(true);
+    try{
+      const response=await mf.act('commandGraphAI',prompt);
+      if(!response.ok)throw Error(response.error);
+      const frame=document.querySelector('.command-editor-frame');
+      if(!frame?.contentWindow?.addCommandDraft)throw Error('Сначала откройте редактор команд');
+      await frame.contentWindow.addCommandDraft(response.draft);
+      reply.content='Черновик готов. Проверьте связи и включите команду.';
+      box.value='';growInput();
+      if(page==='chat')setPage('commands');
+    }catch(error){reply.content=error.message;}
+    finally{box.disabled=false;renderChat(true);}
+    return;
+  }
   if(chat.ask?.allowText && text && !files.length){
     mf.choose(chat.ask.id,text.slice(0,2000));chat.ask=null;
     $('c-input').value='';growInput();renderChat();return;
@@ -2647,6 +2649,7 @@ const SETTINGS_ICONS = {
   look: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 3 14.6 9.4 21 12 14.6 14.6 12 21 9.4 14.6 3 12 9.4 9.4"/></svg>',
   ext: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5"/><path d="M12 21v-9m0 0 8-4.5M12 12 4 7.5"/></svg>',
   sys: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="5.5" width="18" height="13"/><path d="M6.5 9.5h2M11 9.5h2M15.5 9.5h2M7.5 14h9"/></svg>',
+  commands: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
 };
 const SETTINGS_GROUP_CATS = {
   brain: ['brain', 'llm'],
@@ -2655,6 +2658,7 @@ const SETTINGS_GROUP_CATS = {
   look: ['look', 'habits'],
   ext: ['skills', 'plugins', 'builtin-plugins'],
   sys: ['you', 'keys', 'dl'],
+  commands: ['commands'],
   dev: ['developer'],
 };
 const SETTINGS_LAYOUT_ICONS = {
@@ -2662,6 +2666,7 @@ const SETTINGS_LAYOUT_ICONS = {
   toVertical: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><rect x="1.5" y="2" width="13" height="12"/><path d="M6 2v12"/></svg>',
 };
 const SETTINGS_H_ICONS = {
+  commands: SETTINGS_ICONS.commands,
   system: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><rect x="4" y="4" width="8" height="8"/><path d="M6.5 1.5V4M9.5 1.5V4M6.5 12v2.5M9.5 12v2.5M1.5 6.5H4M1.5 9.5H4M12 6.5h2.5M12 9.5h2.5"/></svg>',
   capri: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><polygon points="8 1.5 9.8 6.2 14.5 8 9.8 9.8 8 14.5 6.2 9.8 1.5 8 6.2 6.2"/></svg>',
   actions: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><polygon points="8 1.5 13.5 4.8 13.5 11.2 8 14.5 2.5 11.2 2.5 4.8"/><path d="M8 14.5V8m0 0 5.5-3.2M8 8 2.5 4.8"/></svg>',
@@ -2697,6 +2702,12 @@ const SETTINGS_H_CATALOG = [
     ],
   },
   {
+    id: 'commands', ru: 'Команды', en: 'Commands',
+    sections: [
+      { id: 'commands', ru: 'Команды', en: 'Commands', match: (sec) => sec.dataset.cat === 'commands' },
+    ],
+  },
+  {
     id: 'data', ru: 'Данные', en: 'Data',
     sections: [
       { id: 'dl', ru: 'Загрузки', en: 'Downloads', match: (sec) => sec.dataset.cat === 'dl' },
@@ -2724,7 +2735,7 @@ try {
 } catch { /* no storage */ }
 let settingsHPrimary = 'system';
 let settingsHSub = 'brain';
-const settingsHRemembered = new Map([['system', 'brain'], ['capri', 'look'], ['actions', 'hands'], ['data', 'dl']]);
+const settingsHRemembered = new Map([['system', 'brain'], ['capri', 'look'], ['actions', 'hands'], ['commands', 'commands'], ['data', 'dl']]);
 function verticalGroupForHSub(subId) {
   if (subId === 'all') return 'all';
   if (subId === 'brain' || subId === 'llm') return 'brain';
@@ -2733,6 +2744,7 @@ function verticalGroupForHSub(subId) {
   if (subId === 'look' || subId === 'habits') return 'look';
   if (subId === 'skills' || subId === 'plugins' || subId === 'builtin-plugins') return 'ext';
   if (subId === 'you' || subId === 'keys' || subId === 'dl') return 'sys';
+  if (subId === 'commands') return 'commands';
   if (subId === 'developer') return 'dev';
   return 'brain';
 }
@@ -2753,6 +2765,7 @@ function syncHorizontalFromVertical(cat) {
     look: ['capri', 'look'],
     ext: ['actions', 'skills'],
     sys: ['system', 'keys'],
+    commands: ['commands', 'commands'],
     dev: ['data', 'developer'],
     all: ['data', 'all'],
   };
@@ -2972,6 +2985,7 @@ function renderSettingsSections() {
         ['look', 'Капри и облик'],
         ['ext', 'Скиллы и плагины'],
         ['sys', 'Клавиши и загрузки'],
+        ['commands', 'Команды'],
         ['dev', 'Разработчику'],
       ]
     : [
@@ -2982,6 +2996,7 @@ function renderSettingsSections() {
         ['look', 'Capri & Look'],
         ['ext', 'Skills & Plugins'],
         ['sys', 'Keys & Downloads'],
+        ['commands', 'Commands'],
         ['dev', 'Developer'],
       ];
   const nav = $('settings-sections');
@@ -3053,6 +3068,10 @@ function renderSettingsSections() {
     }
   }
   $('extension-create-shell').hidden = !isExtensionsSettingsVisible() || ($('extension-create-form').hidden && !$('extension-status').textContent);
+  const editingCommands=page==='settings'&&settingsCategory==='commands';
+  if(editingCommands!==commandTabOpen)mf.widenCommands(editingCommands);
+  commandTabOpen=editingCommands;
+  if (page === 'settings' && (settingsCategory === 'commands' || settingsCategory === 'all' || settingsLayout === 'horizontal' && settingsHSub === 'commands')) renderLocalCommands();
   liveMeter();
 }
 
@@ -3182,9 +3201,9 @@ function renderChangedPanels() {
     [renderYou, m.userName, m.lang, m.langs],
     [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, m.ambientChatter, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
-    [renderLook, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderLook, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],
-    [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
+    [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, s.platform],
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort],
     [renderReminders, s.reminders, m.speakReminders],
@@ -3207,6 +3226,7 @@ function renderChangedPanels() {
 }
 
 function renderPageVisibility() {
+  if(page==='commands')renderLocalCommands();
   const capriRoleOpen = isCapriTheme() && page === 'notes' && personaTab === 'role';
   for (const panel of document.querySelectorAll('.page')) {
     panel.hidden = panel.dataset.page !== page && !(capriRoleOpen && panel.dataset.page === 'role');
@@ -3222,6 +3242,28 @@ function renderPageVisibility() {
   const moodVisible = page === 'notes' && (!isCapriTheme() || personaTab === 'mood') && !document.hidden;
   if (moodVisible && !moodView) renderMood();
   else moodView?.setActive(moodVisible);
+}
+
+let commandTabOpen=false;
+function renderLocalCommands(){
+  const root=$('local-commands');
+
+  if(!root||root.firstChild)return;
+  window.capriCommands={expand:()=>{if(settingsCategory==='commands')mf.widenCommands();},
+    build:()=>{
+      chatMode='dialog';
+      setPage('chat');
+      const box=$('c-input');
+      box.value='/собрать '+box.value.replace(/^\/собрать /,'');
+      growInput();
+      box.focus();
+      box.setSelectionRange(box.value.length,box.value.length);
+    },graphs:()=>s.commandGraphs||[],act:async(name,arg)=>{
+    const response=await mf.act(name,arg);
+    if(response.state)s.commandGraphs=response.state.commandGraphs;
+    return response;
+  }};
+  root.append(el('iframe',{src:'command-editor.html',title:'Конструктор команд',className:'command-editor-frame'}));
 }
 
 function render() {

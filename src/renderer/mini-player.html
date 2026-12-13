@@ -10,7 +10,7 @@
       <button type="button" id="radio-menu-pin">Закрепить поверх окон</button>
       <button type="button" id="radio-menu-auto">Отключить автооткрытие</button>
       <button type="button" id="radio-menu-browser">Открыть в браузере</button>
-      <button type="button" id="radio-menu-stop">Остановить и закрыть</button>
+      <button type="button" id="vinyl-queue-toggle" aria-controls="vinyl-queue" aria-expanded="false" hidden>Очередь треков</button><button type="button" id="vinyl-repeat" hidden>Повтор трека</button><button type="button" id="vinyl-shuffle" hidden>Перемешать</button><button type="button" id="radio-menu-stop">Остановить и закрыть</button>
     </div>
 
     <img id="radio-cover-img" class="radio-cover-hidden" src="../../assets/radioport-default.svg" alt="Обложка трека">
@@ -19,9 +19,38 @@
     <div class="radio-disc-wrap" title="Скретч — крутите диск вперёд и назад. Колесо — перемотка">
       <div class="radio-disc-stage" id="radio-disc" role="slider" aria-label="Осколочный диск (зажмите и крутите)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
         <canvas id="radio-disc-canvas" width="392" height="392"></canvas>
+        <svg class="vinyl-hud-overlay" viewBox="0 0 184 184" aria-hidden="true">
+              <circle class="vinyl-arc-groove" cx="92" cy="92" r="78" />
+              <circle class="vinyl-arc-groove" cx="92" cy="92" r="64" />
+              <circle class="vinyl-arc-groove" cx="92" cy="92" r="52" />
+              <!-- Asymmetric broken HUD arcs that make rotation super legible -->
+              <path class="vinyl-arc-accent" d="M 22 92 A 70 70 0 0 1 92 22" />
+              <path class="vinyl-arc-accent" d="M 162 92 A 70 70 0 0 1 92 162" />
+              <line class="vinyl-notch" x1="92" y1="6" x2="92" y2="14" />
+              <line class="vinyl-notch" x1="92" y1="170" x2="92" y2="178" />
+              <line class="vinyl-notch" x1="6" y1="92" x2="14" y2="92" />
+              <line class="vinyl-notch" x1="170" y1="92" x2="178" y2="92" />
+            </svg>
+        <div class="vinyl-label" id="vinyl-label" aria-hidden="true">
+          <img class="vinyl-art-layer" id="vinyl-art-a" alt="">
+          <img class="vinyl-art-layer" id="vinyl-art-b" alt="">
+          <svg class="vinyl-paused-ring" viewBox="0 0 78 78"><defs><path id="vinyl-text-ring" d="M39 39 m-28 0 a28 28 0 1 1 56 0 a28 28 0 1 1 -56 0"/></defs><text><textPath href="#vinyl-text-ring" id="vinyl-track-text"></textPath></text></svg>
+        </div>
+<button type="button" class="tonearm-assembly" id="vinyl-tonearm" aria-label="Снять или вернуть иглу">
+<svg class="tonearm-svg" viewBox="0 0 68 124">
+              <polygon points="40,4 58,4 60,18 54,24 38,24" fill="#171421" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+              <rect x="38" y="7" width="2.5" height="14" fill="var(--neon-green)"/>
+              <polygon points="48,18 51,18 49,92 46,92" fill="#262236" stroke="rgba(255,255,255,0.14)" stroke-width="0.8"/>
+              <polygon points="42,90 52,90 50,108 39,105" fill="#171421" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+              <polygon points="39,105 44,107 40,113" fill="var(--cover-accent)"/>
+            </svg></button>
       </div>
     </div>
 
+    <aside class="vinyl-queue-panel" aria-label="Очередь треков">
+      <header>ОЧЕРЕДЬ <span id="vinyl-queue-counter"></span></header>
+      <div class="vinyl-queue" id="vinyl-queue" hidden></div>
+    </aside>
     <div class="radio-win__bar-top">
       <div class="radio-win__track-meta">
         <span class="radio-win__station" id="radio-station">CAPRICORN FM // 98.4</span>

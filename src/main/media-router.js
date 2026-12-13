@@ -91,6 +91,7 @@ function mediaRouter(browser,windows){
        return;
      }
      if(active.external){
+       if(['queue','repeat','shuffle'].includes(action))throw Error('Источник не предоставляет управление очередью');
        if(action==='volume'){
          if(!Number.isFinite(value))throw Error('Некорректная громкость');
          const version=++volumeVersion;

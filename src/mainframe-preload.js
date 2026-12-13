@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('mf', {
   onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
   browserOpen: () => ipcRenderer.invoke('browser:open'),
   state: () => ipcRenderer.invoke('mf:state'),
+  widenCommands:(open=true)=>ipcRenderer.send('mf:widen-commands',open),
   expandWorkspace: () => ipcRenderer.invoke('mf:expand-workspace'),
   planWorkspace: () => ipcRenderer.invoke('mf:workspace-plan'),
   browser: (action, input) => ipcRenderer.invoke('browser:action', action, input),

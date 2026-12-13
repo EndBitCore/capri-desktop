@@ -105,7 +105,7 @@ function transition(){
 }
 function colors(dt,reduced){
  if(fade===1&&layers)return;
- fade=reduced?1:Math.min(1,fade+dt/.29);
+ fade=reduced?1:Math.min(1,fade+dt/(state.vinyl?.65:.29));
  const t=fade*fade*(3-2*fade);
  state.palette=fade===1?target:target.map((c,i)=>mixHex(from[i],c,t));
  const style=$('radio-win').style;
@@ -133,9 +133,11 @@ function extractCoverPalette(imgEl, fallback) {
     context.drawImage(imgEl,(imgEl.naturalWidth-size)/2,(imgEl.naturalHeight-size)/2,size,size,0,0,PALETTE_SIZE,PALETTE_SIZE);
     const data=context.getImageData(0,0,PALETTE_SIZE,PALETTE_SIZE).data;
     var buckets = {};
+    let totalR=0,totalG=0,totalB=0,total=0;
     for (var i = 0; i < data.length; i += 4) {
       var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
       if (a < 120) continue;
+      totalR+=r;totalG+=g;totalB+=b;total++;
       var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
       var lum = (mx + mn) / 2;
       if (lum < 28 || lum > 235) continue;
@@ -159,13 +161,14 @@ function extractCoverPalette(imgEl, fallback) {
     }).sort(function (x, y) { return y.score - x.score; });
 
     if (!list.length) {
-      applyPalette(fallback);
+      const tint=total&&rgbToHex(totalR/total,totalG/total,totalB/total);
+      applyPalette(state.vinyl&&tint?[tint,tint]:fallback);
       return;
     }
     var c1 = list[0];
     var c2 = list.find(function (c) {
       return (Math.abs(c.r - c1.r) + Math.abs(c.g - c1.g) + Math.abs(c.b - c1.b)) > 130;
-    }) || { hex: fallback[1] };
+    }) || (state.vinyl?c1:{hex:fallback[1]});
     applyPalette([c1,c2].map(c=>{
       const peak=Math.max(c.r,c.g,c.b);
       if(!peak||peak>=205)return c.hex;
@@ -240,8 +243,9 @@ function stopRotation(){
 function draw(now,dt,reduced=false){
  const canvas=$('radio-disc-canvas'),size=canvas.width,center=size/2;
  const ctx=canvas.getContext('2d'),live=isPlayerLive();
+ const vinyl=state.vinyl;
  const still=!live&&state.assemble<.001&&Math.abs(state.discVel)<.01&&fade===1&&blend===1&&layers;
- const cruising=isDiscCruising(state.playing,state.scratching,state.scrubbing,state.discVel)&&state.assemble>.99&&fade===1&&blend===1&&layers;
+ const cruising=!vinyl&&isDiscCruising(state.playing,state.scratching,state.scrubbing,state.discVel)&&state.assemble>.99&&fade===1&&blend===1&&layers;
  if(rotation&&(!cruising||reduced))stopRotation();
  if(rotation)return 'cruise';
  if(still&&settled===layers)return 'idle';
@@ -253,11 +257,20 @@ function draw(now,dt,reduced=false){
  const goal=live?1:0;
  state.assemble=reduced?goal:state.assemble+(goal-state.assemble)*(1-Math.exp(-7*dt));
  if(!reduced&&!state.scratching){
-   state.discVel=settleDiscVelocity(state.discVel,state.playing?35:0,dt);
+   state.discVel=settleDiscVelocity(state.discVel,state.playing?(vinyl?48:35):0,dt);
    state.discAngle=(state.discAngle+state.discVel*dt)%36000;
  }
+ if(vinyl){
+   const label=$('vinyl-label');
+   const rotationTransform='rotate('+state.discAngle+'deg)';
+   if(label)label.style.transform=rotationTransform;
+   const overlay=label?.previousElementSibling;
+   if(overlay?.classList.contains('vinyl-hud-overlay'))overlay.style.transform=rotationTransform;
+   if(!state.playing&&!state.scratching&&!state.scrubbing&&Math.abs(state.discVel)<.01&&fade===1)return 'idle';
+   return;
+ }
  state.scratchVel*=Math.exp(-8*dt);
- const t=state.assemble,scatter=1-t*t*(3-2*t);
+ const t=state.assemble,scatter=vinyl?0:1-t*t*(3-2*t);
  ctx.clearRect(0,0,size,size);
  ctx.save();ctx.translate(center,center);ctx.rotate(state.discAngle*Math.PI/180);
  const scale=1-.16*scatter;

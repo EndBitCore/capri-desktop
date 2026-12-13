@@ -1,0 +1,132 @@
+<!doctype html><html lang="ru" data-theme="capri"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<link rel="stylesheet" href="styles/theme-capri-tokens.css"><link rel="stylesheet" href="styles/command-editor.css">
+<title>Команды Капри</title></head><body>
+  <main class="workspace" id="editorWorkspace">
+    <!-- Flat Sharp Pull-out Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-heading"><span>Команды</span></div>
+        <div class="sidebar-actions">
+          <button class="flat-icon-btn" id="newGroupBtn" title="Создать группу">
+            <i data-lucide="folder-plus" style="width:14px;height:14px;"></i>
+          </button>
+          <button class="flat-icon-btn accent-mint" id="newCmdBtn" title="Новая команда">
+            <i data-lucide="plus" style="width:15px;height:15px;"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <i data-lucide="search"></i>
+        <input type="text" class="flat-input" id="searchInput" placeholder="Поиск команды..." />
+      </div>
+
+      <div class="command-list" id="commandList"></div>
+    </aside>
+
+    <!-- Main Stage -->
+    <section class="stage">
+      <button class="sidebar-pull-tab" id="sidebarPullTab" title="Скрыть / показать список команд">
+        <i data-lucide="chevron-left" id="sidebarPullIcon" style="width:14px;height:14px;"></i>
+      </button>
+
+      <!-- Seamless Top Bar -->
+      <div class="stage-top">
+        <div class="stage-title-group">
+          <div class="static-tag"><span>Сценарий</span></div>
+          <input type="text" class="cmd-title-input" id="cmdTitleInput" value="ИИ-резюме буфера" placeholder="Название команды..." />
+        </div>
+
+        <div class="stage-top-actions">
+          <button class="capri-btn" id="runGraph">▶ Пуск</button><button class="flat-icon-btn" id="importBtn" title="Импорт JSON">
+            <i data-lucide="download" style="width:14px;height:14px;"></i>
+          </button>
+          <button class="flat-icon-btn" id="exportBtn" title="Экспорт JSON">
+            <i data-lucide="upload" style="width:14px;height:14px;"></i>
+          </button>
+          <button class="capri-btn capri-btn-danger" id="deleteCmdBtn" title="Удалить команду" style="padding:7px 10px;">
+            <i data-lucide="trash-2" style="width:13px;height:13px;"></i>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Node Canvas -->
+      <div class="canvas-container" id="canvasContainer">
+        <div class="canvas-viewport" id="canvasViewport">
+          <svg class="connections-svg" id="connectionsSvg"></svg>
+          <div id="nodesLayer"></div>
+        </div>
+
+        <!-- Pull-out Node Palette -->
+        <div class="node-palette" id="nodePalette">
+          <div class="drawer-head">
+            <span>Добавить узел</span>
+            <button class="flat-icon-btn" id="closePaletteBtn" style="width:26px;height:26px;">
+              <i data-lucide="x" style="width:14px;height:14px;"></i>
+            </button>
+          </div>
+          <div class="palette-body" id="paletteBody"></div>
+        </div>
+
+        <!-- Pull-out Inspector Drawer -->
+        <div class="inspector-drawer" id="inspectorDrawer">
+          <div class="drawer-head">
+            <span id="inspectorTitle">Параметры узла</span>
+            <button class="flat-icon-btn" id="closeInspectorBtn" style="width:26px;height:26px;">
+              <i data-lucide="x" style="width:14px;height:14px;"></i>
+            </button>
+          </div>
+          <div class="inspector-body" id="inspectorBody"></div>
+          <div class="inspector-footer" id="inspectorFooter"></div>
+        </div>
+
+
+      </div>
+        <!-- Панель инструментов -->
+        <div class="floating-dock">
+          <button class="capri-btn capri-btn-mint" id="addNodesBtn">
+            <i data-lucide="plus" style="width:13px;height:13px;"></i>
+            <span>Узлы</span>
+          </button>
+          <button class="capri-btn" id="aiBuilderBtn" title="Собрать с ИИ">
+            <i data-lucide="sparkles" style="width:13px;height:13px;"></i>
+            <span>ИИ-сборка</span>
+          </button>
+          <div class="dock-sep"></div>
+          <button class="flat-icon-btn" id="undoBtn" title="Отменить">
+            <i data-lucide="undo-2" style="width:14px;height:14px;"></i>
+          </button>
+          <button class="flat-icon-btn" id="redoBtn" title="Повторить">
+            <i data-lucide="redo-2" style="width:14px;height:14px;"></i>
+          </button>
+          <div class="dock-sep"></div>
+          <button class="flat-icon-btn" id="zoomOutBtn" title="Отдалить">
+            <i data-lucide="minus" style="width:13px;height:13px;"></i>
+          </button>
+          <span class="zoom-readout" id="zoomReadout">100%</span>
+          <button class="flat-icon-btn" id="zoomInBtn" title="Приблизить">
+            <i data-lucide="plus" style="width:13px;height:13px;"></i>
+          </button>
+        </div>
+    </section>
+  </main>
+
+  <!-- Modals -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-box" id="modalBox">
+      <div class="modal-title">
+        <span id="modalTitle">Модальное окно</span>
+        <button class="flat-icon-btn" id="closeModalBtn" style="width:28px;height:28px;">
+          <i data-lucide="x" style="width:15px;height:15px;"></i>
+        </button>
+      </div>
+      <div id="modalContent"></div>
+      <div class="modal-actions" id="modalActions"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="vendor/lucide.js"></script><script src="js/command-editor.js"></script></body></html>

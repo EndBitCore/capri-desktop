@@ -577,3 +577,372 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 
 .radio-menu{top:auto;bottom:2px;gap:1px;width:232px;-webkit-app-region:no-drag}
 .radio-menu button{padding:5px 7px;font-size:12px;line-height:15px}
+/* Reference vinyl layout: raised turntable beside a single angled control card. */
+.radio-shell[data-player-style=vinyl]{--record-size:clamp(134px,39vw,196px);--deck-gutter:12px}
+.radio-shell[data-player-style=vinyl]:not(.island){height:100%;padding:12px 8px;box-sizing:border-box}
+.radio-shell[data-player-style=vinyl] .radio-win{
+ position:relative;display:grid;align-content:center;gap:12px;min-height:196px;height:auto;
+ box-sizing:border-box;padding:24px var(--deck-gutter) 16px calc(var(--record-size) + 22px);
+ background:linear-gradient(120deg,var(--rp-glow,#38234255),transparent 68%),#100b19;
+ border:0;border-right:2px solid var(--rp-c2,#26ff7a);
+ clip-path:none;overflow:visible;
+}
+.radio-shell[data-player-style=vinyl] .radio-win__top-hud{position:absolute;top:0;left:calc(var(--record-size) + 22px);right:auto;display:block}
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap{
+ position:absolute;top:7px;left:8px;width:var(--record-size);height:var(--record-size);z-index:2;
+}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage{
+ position:relative;display:block;width:100%;height:100%;border-radius:50%;
+ background:repeating-radial-gradient(circle,#08070b 0px,#26202c 1px,#09070c 2px,#141017 4px);
+ box-shadow:inset 0 0 0 2px #5a4968,0 6px 12px #0007;
+}
+.radio-shell[data-player-style=vinyl] #radio-disc-canvas{
+ position:absolute;left:50%;top:50%;width:67%;height:67%;translate:-50% -50%;
+ transform-origin:center;border-radius:50%;transform:none;
+}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage::after{
+ content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;translate:-50% -50%;
+ border-radius:50%;background:#cbb9d9;border:1px solid #1b1129;pointer-events:none;
+}
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap::after{
+ content:"";position:absolute;top:0;right:2%;width:6px;height:53%;transform:rotate(32deg);
+ transform-origin:top;pointer-events:none;z-index:3;border:2px solid #bcaecb;
+ background:#32243c;border-radius:5px;transition:rotate .35s;
+}
+.radio-shell[data-player-style=vinyl] .radio-win:not(.is-playing) .radio-disc-wrap::after{rotate:-16deg}
+.radio-shell[data-player-style=vinyl] :is(.radio-win__bar-top,.radio-win__controls,.radio-win__timeline,.radio-eq-wrap){
+ position:relative;inset:auto;margin:0;min-width:0;width:100%;
+}
+.radio-shell[data-player-style=vinyl] .radio-win__bar-top{display:flex;flex-wrap:wrap;gap:6px}
+.radio-shell[data-player-style=vinyl] .radio-win__track-meta{flex:1 0 100%;min-width:0}
+.radio-shell[data-player-style=vinyl] .radio-win__station{display:none}
+.radio-shell[data-player-style=vinyl] .radio-win__title{font-size:16px}
+.radio-shell[data-player-style=vinyl] .radio-win__controls{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
+.radio-shell[data-player-style=vinyl] .radio-win__timeline{display:flex}
+.radio-shell[data-player-style=vinyl] .radio-eq-wrap{height:12px}
+.radio-shell[data-player-style=vinyl].vinyl-queue-open .vinyl-queue-panel{
+ display:block;position:absolute;top:8px;left:8px;width:var(--record-size);z-index:5;
+ box-sizing:border-box;background:#151021;border-left:2px solid var(--rp-c2,#26ff7a);padding:8px;
+}
+.vinyl-queue-panel header{display:flex;justify-content:space-between;color:var(--rp-c2,#26ff7a);font-size:10px;margin-bottom:6px}
+.vinyl-queue{display:flex;flex-direction:column;gap:4px;max-height:calc(var(--record-size) - 39px);overflow:auto;overscroll-behavior:contain}
+.vinyl-queue-track{flex:none;padding:6px 8px;text-align:left;background:#251b32;color:#e5d7ee;border:0;border-left:2px solid #70528d;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vinyl-queue-track:hover,.vinyl-queue-track.selected{background:var(--rp-c2,#26ff7a);color:#0a0710}
+.radio-shell.island[data-player-style=vinyl]{--record-size:134px}
+.radio-shell[data-player-style=vinyl] .radio-win::before,
+.radio-shell[data-player-style=vinyl] .radio-win::after{content:none}
+.radio-shell[data-player-style=vinyl].island:not(.expanded) .radio-win{display:none}
+.radio-shell[data-player-style=vinyl].island.expanded .radio-win{padding:24px 12px 12px calc(var(--record-size) + 22px);gap:8px;background:linear-gradient(120deg,var(--rp-glow,#38234255),transparent 68%),#100b19}
+.radio-shell[data-player-style=vinyl] .radio-win{clip-path:polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%)}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage.is-scratching #radio-disc-canvas{transform:none}
+/* Vinyl deck proportions follow the reference independently of the compact player. */
+.radio-shell[data-player-style=vinyl]:not(.island){--record-size:clamp(128px,31.5vw,176px);--deck-gutter:20px;padding:12px 8px 8px 14px}
+.radio-shell[data-player-style=vinyl] .radio-win{
+ margin-top:29px!important;min-height:174px;gap:11px;
+ padding:13px var(--deck-gutter) 18px calc(var(--record-size) + 10px);
+ border-right:0;border-bottom:5px solid #812ad9;
+ clip-path:none;background:transparent;
+}
+.radio-shell[data-player-style=vinyl] .radio-win::before{
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:linear-gradient(112deg,color-mix(in srgb,var(--rp-c1,#f51657) 29%,#15101c),#15101b 57%,#14111a);
+ clip-path:polygon(0 24px,24px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%);
+}
+.radio-shell[data-player-style=vinyl] .radio-win__top-hud{top:-29px;left:auto;right:13px}
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap{top:-29px;left:-3px}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage{
+ box-shadow:inset 0 0 0 1px var(--rp-c1,#f51657),0 6px 12px #0007;
+ background:repeating-radial-gradient(circle,#0c0a10 0px,#26232b 1px,#100e15 2px,#111017 4px);
+}
+.radio-shell[data-player-style=vinyl] #radio-disc-canvas{width:63%;height:63%;max-width:none;max-height:none}
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap::after{right:7%;top:7%;height:49%;width:4px;box-shadow:0 -5px 0 3px var(--rp-c2,#26ff7a)}
+.radio-shell[data-player-style=vinyl] .radio-win__bar-top{flex-wrap:nowrap;align-items:flex-start}
+.radio-shell[data-player-style=vinyl] .radio-win__track-meta{flex:1 1 0;width:auto}
+.radio-shell[data-player-style=vinyl] .radio-win__controls{flex-wrap:nowrap;align-items:center}
+.radio-shell[data-player-style=vinyl] .radio-win__vol{flex:0 1 114px;min-width:52px}
+.radio-shell[data-player-style=vinyl] .radio-win__timeline .radio-win__track{flex:1;min-width:25px}
+.radio-shell[data-player-style=vinyl] .radio-eq-wrap{height:11px}
+.radio-shell[data-player-style=vinyl].vinyl-queue-open .vinyl-queue-panel{top:-29px}
+.vinyl-queue-track::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-2px;border-radius:50%;background:radial-gradient(circle,#15101b 0 15%,var(--rp-c1,#f51657) 16% 34%,#100b15 35% 66%,#51415e 67% 72%,#15101b 73%)}
+@media(max-width:425px){
+ .radio-shell[data-player-style=vinyl]{--deck-gutter:8px}
+ .radio-shell[data-player-style=vinyl] .radio-win__title{font-size:13px}
+ .radio-shell[data-player-style=vinyl] #sources summary{max-width:76px}
+}
+
+    .tonearm-assembly {
+      position: absolute;
+      top: 12px;
+      right: -2px;
+      width: 68px;
+      height: 36px;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .rail-track {
+      position: absolute;
+      top: 8px;
+      right: 0;
+      width: 64px;
+      height: 10px;
+      background: #171421;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-right: 2px solid var(--neon-green);
+      transform: skewX(-16deg);
+      transition: border-color 0.5s ease;
+    }
+
+    .rail-carriage {
+      position: absolute;
+      top: 3px;
+      left: 4px;
+      width: 24px;
+      height: 20px;
+      background: #231f33;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-left: 2.5px solid var(--cover-accent);
+      transform: skewX(-16deg) translate3d(var(--rail-x, 0px), 0px, 0);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.55s ease, opacity 0.35s ease;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-start;
+      padding: 2px;
+    }
+
+    .tonearm-assembly.lifted .rail-carriage {
+      transform: skewX(-16deg) translate3d(var(--rail-x, 0px), -6px, 0);
+      opacity: 0.72;
+    }
+
+    .rail-stylus-tip {
+      position: absolute;
+      bottom: -7px;
+      left: 2px;
+      width: 10px;
+      height: 7px;
+      background: var(--neon-green);
+      clip-path: polygon(0 0, 100% 0, 20% 100%);
+      transition: background 0.5s ease;
+    }
+
+@property --cover-accent{syntax:"<color>";inherits:true;initial-value:#6e6a82}
+@property --cover-glow{syntax:"<color>";inherits:true;initial-value:rgba(255,255,255,.04)}
+@property --cover-soft{syntax:"<color>";inherits:true;initial-value:rgba(255,255,255,.03)}
+.vinyl-label,.tonearm-assembly{display:none}
+.radio-shell[data-player-style=vinyl]:not(.island){--record-size:174px}
+.radio-shell[data-player-style=vinyl] .radio-win{
+ --neon-green:#1aff6c;--neon-green-glow:#1aff6c80;
+ --cover-accent:#6e6a82;--cover-glow:rgba(255,255,255,.04);--cover-soft:rgba(255,255,255,.03);
+ transition:--cover-accent .65s ease,--cover-glow .65s ease,--cover-soft .65s ease;
+ border:0;background:transparent;
+}
+.radio-shell[data-player-style=vinyl] .radio-win.is-playing{
+ --cover-accent:var(--rp-c1,#f51657);--cover-glow:var(--rp-glow,#f5165740);--cover-soft:color-mix(in srgb,var(--cover-accent) 15%,transparent);
+}
+.radio-shell[data-player-style=vinyl] .radio-win::before,
+.radio-shell[data-player-style=vinyl] .radio-win::after{
+ content:"";position:absolute;pointer-events:none;
+ clip-path:polygon(0 26px,26px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+}
+.radio-shell[data-player-style=vinyl] .radio-win::before{
+ inset:0;z-index:-1;background:radial-gradient(ellipse at 18% 44%,var(--cover-glow),transparent 74%),#121018;border-right:2px solid #1aff6c;
+}
+.radio-shell[data-player-style=vinyl] .radio-win::after{inset:5px -5px -5px 5px;z-index:-2;background:#8b2cf5;border:0}
+.radio-shell[data-player-style=vinyl] .radio-win{isolation:isolate;overflow:visible}
+.radio-shell[data-player-style=vinyl] .radio-win__pill{transform:skewX(-16deg);border-left:2px solid var(--cover-accent);color:var(--cover-accent);background:#191520}
+.radio-shell[data-player-style=vinyl] .radio-win__pill span{color:#f4edf8}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage{
+ box-sizing:border-box;box-shadow:inset 0 0 0 4px #0f0d16;
+ border:1.5px solid var(--cover-accent);overflow:visible;
+ background:conic-gradient(from 25deg,#bcb3d018,transparent 23%,#bcb3d01c 51%,transparent 75%,#bcb3d018),repeating-radial-gradient(circle,#13111a 0 1px,#09080d 2px 3px);
+}
+.radio-shell[data-player-style=vinyl] #radio-disc-canvas{display:none}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage::after,
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap::after{content:none;display:none}
+.radio-shell[data-player-style=vinyl] .vinyl-label{
+ display:block;position:absolute;left:50%;top:50%;translate:-50% -50%;width:78px;height:78px;border-radius:50%;overflow:hidden;
+ background:#d91e36;box-shadow:inset 0 0 0 2px #15101f;pointer-events:none;
+}
+.vinyl-art-layer,.vinyl-paused-ring{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.vinyl-art-layer{transform:scale(1.08);transition:opacity .55s ease,transform .55s ease}
+.is-playing .vinyl-art-layer.active{opacity:1;transform:scale(1)}
+.is-paused .vinyl-paused-ring{opacity:1;fill:#160b16;font-size:7px;font-weight:800}
+.vinyl-label::after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:10px;height:10px;border-radius:50%;background:#100c16;border:1px solid #c0809580}
+.radio-shell[data-player-style=vinyl] .tonearm-assembly{display:block}
+
+.radio-shell[data-player-style=vinyl] .radio-btn.is-play{background:#1aff6c;color:#0a0710;box-shadow:0 0 14px #1aff6c51}
+.radio-shell[data-player-style=vinyl] #radio-track-fill{background:linear-gradient(90deg,var(--cover-accent),#1aff6c)}
+.radio-shell[data-player-style=vinyl] .vinyl-queue-panel{border-left:2px solid #1aff6c;box-shadow:4px 4px #8b2cf5}
+@media(max-width:425px){.radio-shell[data-player-style=vinyl]:not(.island){--record-size:174px}}
+@media(prefers-reduced-motion:reduce){.radio-shell[data-player-style=vinyl] :is(.tonearm-assembly,.vinyl-art-layer){transition:none}}
+.radio-shell[data-player-style=vinyl] .vinyl-queue{position:relative;display:block;height:132px;overflow:hidden}
+.radio-shell[data-player-style=vinyl] .vinyl-queue[hidden]{display:none}
+.radio-shell[data-player-style=vinyl] .vinyl-queue-track{position:absolute;inset:2px 24px auto 0;height:39px;transform-origin:left center;transition:transform .28s ease,opacity .28s ease,background .18s ease}
+.radio-shell[data-player-style=vinyl]:not(.island){padding-left:calc(14px + var(--queue-extra,0px))}
+.radio-shell[data-player-style=vinyl].vinyl-queue-open:not(.island) .vinyl-queue-panel{
+ left:calc(-1 * var(--queue-extra,0px) + 2px);top:1px;
+ width:max(calc(var(--queue-extra,0px) - 13px),130px);
+ clip-path:polygon(0 13px,13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%);
+ border-left:2px solid #1aff6c;border-bottom:3px solid #8b2cf5;
+ animation:vinyl-queue-in .25s ease both;
+}
+@keyframes vinyl-queue-in{from{opacity:0;translate:12px 0}to{opacity:1;translate:0 0}}
+.radio-shell[data-player-style=vinyl] :is(#sources[open]>div,.radio-menu:not([hidden])){animation:vinyl-queue-in .2s ease both}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage#radio-disc{width:var(--record-size);height:var(--record-size)}
+.radio-shell[data-player-style=vinyl] .radio-win__vol{position:relative}
+.radio-shell[data-player-style=vinyl] .radio-win__vol::before{content:'ЗВУК';position:absolute;top:-3px;left:34px;font:8px var(--font-mono);pointer-events:none;color:#bbaac7}
+.radio-shell[data-player-style=vinyl] .radio-win__vol::after{content:'ПК';position:absolute;top:-3px;right:2px;font:8px var(--font-mono);pointer-events:none;color:#bbaac7}
+.radio-shell[data-player-style=vinyl] .radio-win__vol input{margin-top:7px}
+
+.radio-shell[data-player-style=vinyl]:not(.island){--record-size:174px;--deck-gutter:12px;padding-top:6px}
+.radio-shell[data-player-style=vinyl] .radio-win{min-height:145px;gap:8px;margin-top:24px!important;padding-top:10px;padding-bottom:10px}
+.radio-shell[data-player-style=vinyl] .radio-win__pill{clip-path:none;transform:skewX(-16deg);border-left:2px solid var(--cover-accent)}
+.radio-shell[data-player-style=vinyl] .radio-win__top-hud{top:-24px}
+.radio-shell[data-player-style=vinyl] .radio-disc-wrap{top:-22px}
+
+.radio-shell[data-player-style=vinyl] .vinyl-label{width:63px;height:63px}
+
+.vinyl-queue-panel{display:none}
+
+.radio-shell[data-player-style=vinyl] .radio-win::before{
+ background:linear-gradient(112deg,color-mix(in srgb,var(--cover-accent) 26%,#100b1b),color-mix(in srgb,var(--cover-accent) 11%,#100b1b) 53%,#080712);
+ border-right:1px solid var(--rp-c2,#26ff7a);
+}
+.radio-shell[data-player-style=vinyl] .radio-win::after{inset:2px -2px -2px 2px;background:#7527c8}
+.radio-shell[data-player-style=vinyl] .radio-win{border-bottom:0}
+.radio-shell[data-player-style=vinyl] .radio-btn.is-play{
+ background:var(--cover-accent);
+ color:#100b16;
+ box-shadow:0 0 11px var(--cover-glow);
+ transition:background .3s ease,box-shadow .3s ease;
+}
+.radio-shell[data-player-style=vinyl] .radio-btn:not(.is-play),
+.radio-shell[data-player-style=vinyl] :is(#sources summary,.radio-menu-btn){
+ background:color-mix(in srgb,var(--cover-accent) 20%,#191121);
+}
+.radio-shell[data-player-style=vinyl] :is(.radio-btn,#sources summary,.radio-menu-btn):not(:disabled):hover{
+ background:color-mix(in srgb,var(--cover-accent) 60%,#191121);
+}
+.radio-shell[data-player-style=vinyl].no-media .radio-win{
+ --cover-accent:#6e6a82;--cover-glow:transparent;--cover-soft:transparent;
+}
+.radio-shell[data-player-style=vinyl].no-media .radio-win::before{background:#121018;border-color:#393047}
+.radio-shell[data-player-style=vinyl].no-media .radio-win::after{background:#30243c}
+.radio-shell[data-player-style=vinyl].no-media :is(.radio-btn,.tonearm-pivot,.tonearm-pivot::after){box-shadow:none}
+.radio-shell[data-player-style=vinyl].no-media .tonearm-pivot::after{background:#494052;box-shadow:none}
+.radio-shell[data-player-style=vinyl].no-media .radio-eq-wrap{visibility:hidden}
+/* The left wash follows the reference, with a second cover color on controls. */
+.radio-shell[data-player-style=vinyl] .radio-win{
+ --cover-accent:#f51657;
+ --cover-secondary:#26ff7a;
+ --cover-glow:#f5165740;
+ --cover-soft:#8b2cf528;
+}
+.radio-shell[data-player-style=vinyl] .radio-win.is-playing{
+ --cover-secondary:var(--rp-c2,#26ff7a);
+ --cover-glow:color-mix(in srgb,var(--cover-accent) 46%,transparent);
+ --cover-soft:color-mix(in srgb,var(--cover-secondary) 20%,transparent);
+}
+.radio-shell[data-player-style=vinyl] .radio-win::before{
+ background:linear-gradient(108deg,var(--cover-glow) 0%,var(--cover-soft) 30%,transparent 62%),#121018;
+ border-right-color:var(--cover-secondary);
+}
+.radio-shell[data-player-style=vinyl] #radio-track-fill{background:linear-gradient(90deg,var(--cover-accent),var(--cover-secondary))}
+.radio-shell[data-player-style=vinyl] .radio-btn.is-play{
+ background:var(--cover-secondary);
+ box-shadow:0 0 11px color-mix(in srgb,var(--cover-secondary) 35%,transparent);
+}
+.radio-shell[data-player-style=vinyl].no-media .radio-win{
+ --cover-accent:#f51657;--cover-secondary:#26ff7a;--cover-glow:transparent;--cover-soft:transparent;
+}
+.radio-shell[data-player-style=vinyl].no-media .radio-win::before{border-right-color:#26ff7a}
+.radio-shell[data-player-style=vinyl].no-media .radio-win::after{background:#7527c8}
+.radio-shell[data-player-style=vinyl].no-media .radio-btn.is-play{box-shadow:none}
+
+
+.vinyl-hud-overlay{display:none}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage{background:#0a090e;box-shadow:none}
+.radio-shell[data-player-style=vinyl] .vinyl-label{
+ width:46.74%;height:46.74%;box-sizing:border-box;border:2px solid #191624;
+ outline:1px solid #ffffff1a;box-shadow:none;
+}
+.radio-shell[data-player-style=vinyl] .vinyl-label::after{
+ width:14px;height:14px;border:1.5px solid var(--cover-accent);background:#09080d;
+}
+.radio-shell[data-player-style=vinyl] .vinyl-hud-overlay{
+ display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+}
+.vinyl-arc-groove{fill:none;stroke:#ffffff14;stroke-width:1}
+.vinyl-arc-accent{fill:none;stroke:var(--cover-accent);stroke-width:1.5;opacity:.55}
+.vinyl-notch{stroke:#ffffff2e;stroke-width:1.2}
+.radio-shell[data-player-style=vinyl] .rail-carriage{box-sizing:border-box;pointer-events:auto;cursor:grab;touch-action:none}
+.radio-shell[data-player-style=vinyl] .is-paused .rail-carriage{translate:0 -6px;opacity:.72}
+.radio-shell[data-player-style=vinyl] .rail-carriage.is-dragging{
+ translate:none;transform:translate3d(var(--drag-x,0px),0,0) skewX(-16deg);transition:none;opacity:1;cursor:grabbing;
+}
+.radio-shell[data-player-style=vinyl].no-media .rail-carriage{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.rail-carriage{transition:none}}
+
+.radio-shell[data-player-style=vinyl] .radio-btn:not(.is-play),
+.radio-shell[data-player-style=vinyl] .radio-menu-btn{background:#1b1826;color:#e4e1ee;box-shadow:none}
+.radio-shell[data-player-style=vinyl] #sources summary{background:#1a1724;color:#fff}
+.radio-shell[data-player-style=vinyl] :is(.radio-btn:not(.is-play),.radio-menu-btn,#sources summary):not(:disabled):hover{
+ background:color-mix(in srgb,var(--cover-accent) 18%,#282338);color:#fff;
+}
+.radio-shell[data-player-style=vinyl] .radio-btn.is-play:not(:disabled):hover{background:var(--cover-secondary);filter:brightness(1.08)}
+.radio-shell[data-player-style=vinyl] .radio-btn:disabled{opacity:.35}
+.radio-win__track{touch-action:none}
+
+.radio-shell[data-player-style=vinyl] .tonearm-assembly{width:91px;right:-11px}
+.radio-shell[data-player-style=vinyl] .rail-track{width:87px}
+.radio-shell[data-player-style=vinyl] .is-paused .rail-carriage{translate:0 0}
+
+.radio-shell[data-player-style=vinyl] .vinyl-hud-overlay{display:none}
+.radio-shell[data-player-style=vinyl] .radio-disc-stage{
+ background:repeating-radial-gradient(circle,#0b0a10 0px,#0b0a10 4px,#201b29 4.5px,#0b0a10 5.5px,#0b0a10 9px);
+ box-shadow:inset 0 0 0 3px #100c17;border:1px solid var(--cover-accent);
+}
+.radio-shell[data-player-style=vinyl] .tonearm-assembly{
+ position:absolute;display:block;top:10px;right:4px;width:56px;height:106px;z-index:25;
+ transform-origin:42px 14px;transform:rotate(var(--arm-angle,17deg));
+ padding:0;border:0;background:transparent;pointer-events:none;
+ transition:transform .35s cubic-bezier(.22,1,.36,1);
+}
+.tonearm-svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tonearm-bracket{fill:#171421;stroke:#ffffff29;stroke-width:1;pointer-events:visiblePainted;cursor:grab}
+.arm-line{fill:none;stroke:#6f647e;stroke-width:3;pointer-events:stroke;cursor:grab}
+.arm-accent{stroke:#26ff7a;stroke-width:2.5;pointer-events:none}
+.radio-shell[data-player-style=vinyl] .tonearm-assembly.is-dragging{transform:rotate(var(--drag-angle,17deg));transition:none}
+.radio-shell[data-player-style=vinyl].no-media .tonearm-svg *{pointer-events:none}
+
+.radio-shell[data-player-style=vinyl] .tonearm-assembly{top:-6px;right:-13px;height:147px;transform-origin:42px 19.4px}
+.radio-shell[data-player-style=vinyl] .radio-win::before{
+ background:linear-gradient(90deg,transparent 24%,#100b1b 69%),linear-gradient(108deg,var(--cover-glow),var(--cover-soft) 30%,transparent 62%),#121018;
+}
+.radio-shell[data-player-style=vinyl] .radio-eq-wrap{opacity:1;filter:none}
+.radio-shell[data-player-style=vinyl] #radio-wave{filter:none;opacity:1}
+
+.radio-shell[data-player-style=vinyl] .radio-eq-wrap{border-color:var(--cover-accent)}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-wrap{top:-30px}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-win::before,
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-win::after{
+ clip-path:polygon(32px 28px,60px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,32px 100%);
+}
+
+.radio-shell[data-player-style=vinyl].island .tonearm-assembly{height:113px;transform-origin:42px 15px}
+
+
+/* The vinyl deck uses its own palette within the existing compact layout. */
+.radio-shell[data-player-style=vinyl] .radio-win{
+ --neon-green:var(--cover-secondary);
+ --neon-green-glow:color-mix(in srgb,var(--cover-secondary) 40%,transparent);
+}
+.radio-shell[data-player-style=vinyl] .tonearm-assembly{
+ top:-6px;right:-14px;width:68px;height:124px;transform-origin:50px 14px;
+}
+.radio-shell[data-player-style=vinyl] #radio-track-fill{
+ background:linear-gradient(90deg,var(--cover-secondary),var(--cover-accent) 52%,var(--neon-green));
+}
+
+.radio-shell[data-player-style=vinyl]:not(.island){padding-bottom:14px}

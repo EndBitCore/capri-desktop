@@ -1025,14 +1025,20 @@ meter::-webkit-meter-bar {background:#211735;border:0;border-radius:0}meter::-we
 #pane-desktop {position:relative;overflow:auto}.desk-header{padding-right:40px}
 .widget-menu-button {position:absolute;top:12px;right:12px;width:32px;height:30px;background:var(--c-slab-hi);color:var(--c-paper);border:0}
 .widget-pin-row{display:flex;align-items:center;gap:10px;padding:10px;background:var(--c-slab);cursor:pointer}.widget-pin-row input{accent-color:var(--c-green)}
+#capri-ctx:has(.widget-menu-row){width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:5px;border:1px solid #3c2b54;border-left:2px solid var(--c-pink);background:var(--c-void)}
+.widget-menu-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;margin-bottom:3px}
+.widget-menu-row .widget-pin-row{min-width:0;padding:7px 8px}
+.widget-menu-row .widget-menu-detach{width:32px;min-width:32px;justify-content:center;padding:0;color:var(--c-green)}
+.floating-widget #file-menu{width:min(250px,calc(100vw - 16px));padding:5px;border:1px solid #3c2b54;border-left:2px solid var(--c-pink);background:var(--c-void)}
 .widgets-grid {display:block!important;position:relative}.widgets-grid>.w-card{position:absolute!important}
 
 .floating-widget :is(.topbar,.desk-header,.win-footer,#widget-menu-button,.widget-resize,[data-wa="remove"],.w-act-del){display:none!important}
 .floating-widget #capri-window{display:flex;flex-direction:column;min-width:0;height:100%;padding:0;border:0;background:transparent;box-shadow:none}
 .floating-widget #pane-desktop{padding:0;flex:1;min-height:0;overflow:auto}
 .floating-widget #widgets-grid{height:100%!important;width:100%!important;min-width:0!important}
-.floating-widget #widgets-grid>.w-card{position:relative!important;inset:auto!important;width:100%!important;height:100%!important;animation-delay:0s}
-.floating-widget .w-drag-dots{-webkit-app-region:drag;cursor:grab}
+.floating-widget #widgets-grid>.w-card{position:relative!important;inset:auto!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-height:0!important;min-width:0!important;animation-delay:0s}
+.floating-widget .w-head{-webkit-app-region:no-drag;cursor:grab}
+.floating-widget .w-head :is(button,input,textarea,select,a){-webkit-app-region:no-drag}
 
 .floating-widget .imported-notes-card{border:0;background:transparent;padding:0!important}
 .floating-widget .imported-notes-card>.w-head{display:none!important}

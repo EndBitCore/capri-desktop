@@ -1,8 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fitWidgetLayout} from '../src/renderer/js/widget-layout.mjs';
+import {dockOffset,touchingWidgets} from '../src/renderer/js/widget-docking.mjs';
 
 const cards=[{id:'timer',x:0,y:0,width:420,height:320},{id:'queue',x:434,y:0,width:300,height:180},{id:'tasks',x:750,y:0,width:436,height:418},{id:'note',x:434,y:440,width:320,height:220}];
+test('docking closes a narrow gap and dragging away breaks the contact',()=>{
+ const first={x:0,y:0,width:420,height:300};
+ const next={x:10,y:312,width:300,height:180};
+ const dock=dockOffset(next,[first]);
+ assert.equal(dock.y,-12);
+ const joined={...next,y:next.y+dock.y};
+ assert.equal(touchingWidgets(joined,[first],item=>item).length,2);
+ assert.equal(touchingWidgets({...joined,y:joined.y+24},[first],item=>item).length,1);
+});
 test('a displaced widget uses the free space on the left without shifting its neighbours',()=>{
  const anchor={id:'anchor',x:120,y:0,width:100,height:140};
  const neighbour={id:'neighbour',x:234,y:0,width:100,height:140};
@@ -22,4 +32,11 @@ test('shrinking is a projection and does not erase the wider layout',()=>{
  fitWidgetLayout(cards,600);
  assert.deepEqual(cards,original);
  assert.deepEqual([...fitWidgetLayout(cards,1400).values()],cards);
+});
+
+test('desktop displacement uses a free side when the closest slot is below the screen',()=>{
+ const first={id:1,x:0,y:0,width:500,height:550};
+ const second={id:2,x:120,y:420,width:230,height:170};
+ const fitted=fitWidgetLayout([first,second],900,14,600);
+ assert.deepEqual(fitted.get(2),{...second,x:514});
 });

@@ -597,8 +597,8 @@ function keepUp(taskbarCovering = false) {
   const unpinned = !overlay.isAlwaysOnTop();
   if (missing) overlay.showInactive();
   if (unpinned) overlay.setAlwaysOnTop(true, 'screen-saver');
-  if (taskbarCovering) overlay.moveTop();
   if (taskbarCovering || missing || unpinned) backpack.raisePinned();
+  if (taskbarCovering || missing || unpinned) overlay.moveTop();
 }
 function stayOnTop() {
   if (!overlay) return;
@@ -606,6 +606,16 @@ function stayOnTop() {
   const back = () => setTimeout(() => { if (overlay && !overlay.isDestroyed() && !quitting()) keepUp(); }, 60);
   overlay.on('minimize', back);
   overlay.on('hide', back);
+  // Sibling windows can enter the same topmost band when shown or pinned.
+  // Restore the character's order without activating its click-through window.
+  app.on('browser-window-focus', (_event, current) => {
+    if (current !== overlay) keepUp(true);
+  });
+  app.on('browser-window-created', (_event, current) => {
+    if (current === overlay) return;
+    current.on('show', () => keepUp(true));
+    current.on('always-on-top-changed', () => keepUp(true));
+  });
 }
 let leaving = false; // quitting: her window goes for good
 app.on('before-quit', () => {
@@ -856,6 +866,9 @@ function mainframeState() {
   if (Date.now() - localScan > 5000) scanLocal().catch(() => {});
   return {
     lang: resolveLang(cfg.lang),
+    localCommands: cfg.localCommands || {},
+    commandGraphs: commandGraphs(),
+    commandApps: require('./command-graphs').windows,
     version: app.getVersion(),
     provider: cfg.provider,
     providers: Object.entries(llm.PROVIDERS).map(([id, p]) => ({ id, label: p.label, local: Boolean(p.local), keyed: Boolean(p.env), hasKey: Boolean(cfg.apiKeys?.[id] || (p.env && process.env[p.env])), keyPage: Boolean(setup.KEY_PAGES[id]), plan: Boolean(p.plan), winOnly: Boolean(p.winOnly) })),
@@ -884,7 +897,7 @@ function mainframeState() {
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
-      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
+      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false,
       llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: cfg.llmThinkingDisplay || 'collapsed',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
       replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
@@ -969,6 +982,97 @@ function startDownload(id) {
 function openPicker(options) {
   const owner = mainframe.owner();
   return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options);
+}
+
+const graphKeys=new Map();
+let graphClock;
+const {triggers:graphTriggers}=require('./command-graphs');
+async function fireGraph(id,entry){
+  const graph=commandGraphs().find(item=>item.id===id&&item.enabled);
+  if(!graph)return;
+  try{
+    const body=await runCommandGraph(graph,{query:'',entry});
+    new (require('electron').Notification)({title:graph.name,body}).show();
+  }catch(error){console.warn('[commands]',error.message);}
+}
+function syncGraphTriggers(){
+  for(const key of graphKeys.values())globalShortcut.unregister(key);
+  graphKeys.clear();
+  clearInterval(graphClock);
+  const schedules=new Map();
+  for(const graph of commandGraphs()){
+    if(!graph.enabled)continue;
+    for(const trigger of graphTriggers(graph)){
+      const {entry}=trigger;
+      if(trigger.type==='schedule')schedules.set(trigger,{id:graph.id,entry,at:trigger.data.cron});
+      if(trigger.type!=='hotkey')continue;
+      const key=trigger.data.key;
+      try{
+        if(globalShortcut.register(key,()=>fireGraph(graph.id,entry)))graphKeys.set(trigger,key);
+      }catch(error){console.warn('[commands]',error.message);}
+    }
+  }
+  if(!schedules.size)return;
+  let previous=new Date().toTimeString().slice(0,5);
+  graphClock=setInterval(()=>{
+    const time=new Date().toTimeString().slice(0,5);
+    if(time===previous)return;
+    previous=time;
+    for(const {id,entry,at} of schedules.values())if(time===at)fireGraph(id,entry);
+  },5000);
+  graphClock.unref();
+}
+function saveCommandGraphs(graphs){
+  const result=updateConfig({commandGraphs:graphs});
+  syncGraphTriggers();
+  return result;
+}
+function commandGraphs() {
+  return require('./command-graphs').compactLibrary(config.load().commandGraphs);
+}
+async function runCommandGraph(graph, input) {
+  return require('./command-graphs').run(graph,input,{
+    site: url=>require('./browser-routing').open(url),
+    speak:text=>sendCommand('commandVoice',{text}),
+    read:()=>clipboard.readText().slice(0,16000),
+    write:text=>clipboard.writeText(text),
+    media:action=>{
+      const key={'play/pause':'pause',pause:'pause',next:'next',previous:'previous'}[action.toLowerCase()];
+      if(!key)throw Error('Укажите Play/Pause, Next или Previous');
+      return launch.media(key);
+    },
+    app:async name=>{
+      if(path.isAbsolute(name)){
+        if(!config.load().commandPickedFiles?.includes(name))throw Error('Выберите файл через «Обзор»');
+        const error=await shell.openPath(name);
+        if(error)throw Error(error);
+        return;
+      }
+      const item=await launch.find(name);
+      if(!item||item.risky)throw Error('Программа недоступна для быстрого запуска');
+      await launch.launch(item);
+    },
+    ask:async(kind,value,input)=>{
+      const cfg=config.load();
+      const prompt=kind==='prompt'?value:(kind==='json'?'Extract JSON with schema ':'Choose one label from ')+value+'\n'+input;
+      return llm.chat(cfg.provider,llmConfig(cfg),{model:pickModel(cfg),messages:[{role:'user',content:prompt}],maxTokens:1200},()=>{},AbortSignal.timeout(60000));
+    },
+    lock: ()=>require('./system').act({action:'power',what:'lock'}),
+    clipboard: ()=>clipboard.clear(),
+    windows: async value=>{
+      if(value.startsWith('ms-settings:'))return shell.openExternal(value);
+      const winRoot=process.env.SystemRoot||'C:/Windows';
+      const error=await shell.openPath(path.isAbsolute(value)?value:path.join(winRoot,'System32',value));
+      if(error)throw Error(error);
+    },
+    keys: async value=>{
+      const allowed=require('./command-graphs').validKeys(value);
+      if(!allowed)throw Error('Это сочетание недоступно');
+      await focusUserWindow();
+      const result=await pctools.pressKeys(value,'',40,false);
+      if(result?.ok===false)throw Error(result.error||'Не удалось отправить клавиши');
+    }
+  });
 }
 
 async function mainframeAct(name, arg) {
@@ -1168,6 +1272,43 @@ async function mainframeAct(name, arg) {
       const { acceptsSetting } = require('./settings-contract');
       if (!acceptsSetting('role', arg?.role) || !acceptsSetting('character', arg?.character)) throw new Error('Invalid role or character');
       return updateConfig({ role: arg.role.trim(), character: arg.character.trim() });
+    }
+    case 'commandPickFile': {
+      const result=await openPicker({title:'Выберите файл или программу',properties:['openFile']});
+      const file=result.filePaths[0];
+      if(!file)return {};
+      const allowed=new Set(config.load().commandPickedFiles||[]);
+      allowed.add(file);
+      config.save({commandPickedFiles:[...allowed]});
+      return {file};
+    }
+    case 'commandGraphDelete': return saveCommandGraphs(commandGraphs().filter(g=>g.id!==arg));
+    case 'commandGraphSave': {
+      const graph=require('./command-graphs').validate(arg);
+      if(!graph.id)throw Error('Нет идентификатора команды');
+      const graphs=commandGraphs();
+      if(graphs.length>=150&&!graphs.some(g=>g.id===graph.id))throw Error('Достигнут предел команд');
+      for(const trigger of graphTriggers(graph))
+      if(graph.enabled&&trigger?.type==='schedule'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(trigger.data.cron))throw Error('Введите время в формате ЧЧ:ММ');
+      return saveCommandGraphs(graphs.some(g=>g.id===graph.id)?graphs.map(g=>g.id===graph.id?graph:g):[...graphs,graph]);
+    }
+    case 'commandGraphRun':
+      return {line:await runCommandGraph(require('./command-graphs').validate(arg.graph),{query:String(arg.query||'').slice(0,500)})};
+    case 'commandGraphAI': {
+      const cfg=config.load();
+      const model=pickModel(cfg);
+      const prompt='Create a draft command graph as JSON only. Schema: {name,phrases:[string],nodes:[{id,kind,value,next,otherwise}]}. First node is entry. Use only site (HTTP URL), message (text), wait (ms), if (substring of trigger query, next when true, otherwise when false). Links are node IDs or empty. No loops. Trigger phrase may end with {query}.';
+      const output=await llm.chat(cfg.provider,llmConfig(cfg),{model,messages:[{role:'system',content:prompt},{role:'user',content:String(arg||'').slice(0,2000)}],maxTokens:2200},()=>{},AbortSignal.timeout(60000));
+      const draft=JSON.parse(output.trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,''));
+      return {draft:require('./command-graphs').validate({...draft,enabled:false})};
+    }
+    case 'localCommands': {
+      const groups=['folders','web','timer','remind','media','volume','scroll','read','memory','capture','windows','system','apps','power'];
+      const enabled=Object.fromEntries(groups.map(group=>[group,arg?.enabled?.[group]!==false]));
+      const aliases=(Array.isArray(arg?.aliases)?arg.aliases:[]).slice(0,40).filter(row=>typeof row?.phrase==='string'&&typeof row?.command==='string')
+        .map(row=>({phrase:row.phrase.trim().slice(0,80),command:row.command.trim().slice(0,240),on:row.on!==false,voiceOnly:row.voiceOnly===true}))
+        .filter(row=>row.phrase&&row.command);
+      return updateConfig({localCommands:{enabled,aliases}});
     }
     case 'set': {
       const { key, value } = arg || {};
@@ -1433,6 +1574,8 @@ function registerShortcuts() {
         catch { console.log(`[capri] quick bind ${bind.key} is invalid`); }
       }
   }
+  graphKeys.clear();
+  syncGraphTriggers();
 }
 
 
@@ -3426,6 +3569,15 @@ function registerIpc() {
     const model = pickModel(cfg);
     const provider = cfg.provider === 'ollama' && ollama.isCloud(model) ? 'Ollama' : llm.PROVIDERS[cfg.provider]?.label || cfg.provider;
     return { local: llm.isLocal(cfg.provider, cfg, model), provider, model };
+  });
+  ipcMain.handle('commands:match',async(event,text,voice)=>{
+    if(event.sender!==overlay?.webContents||typeof text!=='string')return null;
+    const enabled=commandGraphs().filter(graph=>graph.enabled);
+    for(const exactOnly of [true,false])for(const graph of enabled){
+      const input=require('./command-graphs').match(graph,text,voice,exactOnly);
+      if(input)try{return await runCommandGraph(graph,input);}catch(error){return error.message;}
+    }
+    return null;
   });
   ipcMain.handle('chat:memory', () => { const state = readMemory(); const active = state.activeThread || 'original'; if (conversationThreads(state).find(thread => thread.id === active)?.remember === false) return []; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
   ipcMain.handle('chat:rememberFact', (_e, fact, sourceMessageId) => { rememberFact(fact, '', '', String(sourceMessageId || '')); return true; });

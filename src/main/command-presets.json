@@ -1,0 +1,1227 @@
+[
+  {
+    "id": "astra-0",
+    "name": "Блокнот",
+    "enabled": false,
+    "phrases": [
+      "блокнот",
+      "открой блокнот",
+      "запусти блокнот",
+      "открыть блокнот"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "notepad.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю блокнот.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-1",
+    "name": "Калькулятор",
+    "enabled": false,
+    "phrases": [
+      "калькулятор",
+      "открой калькулятор",
+      "запусти калькулятор",
+      "посчитай"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "calc.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю калькулятор.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-2",
+    "name": "Параметры Windows",
+    "enabled": false,
+    "phrases": [
+      "параметры windows",
+      "настройки windows",
+      "открой параметры системы",
+      "открой параметры",
+      "настройки системы",
+      "параметры системы"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры Windows.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-3",
+    "name": "Параметры экрана",
+    "enabled": false,
+    "phrases": [
+      "параметры экрана",
+      "настройки экрана",
+      "открой параметры экрана",
+      "настройки дисплея",
+      "параметры дисплея"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:display",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры экрана.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-4",
+    "name": "Диспетчер задач",
+    "enabled": false,
+    "phrases": [
+      "диспетчер задач",
+      "открой диспетчер задач",
+      "запусти диспетчер задач",
+      "покажи процессы"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "taskmgr.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю диспетчер задач.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-5",
+    "name": "Командная строка",
+    "enabled": false,
+    "phrases": [
+      "командная строка",
+      "открой командную строку",
+      "запусти командную строку",
+      "cmd",
+      "открой cmd"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "cmd.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю командную строку.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-6",
+    "name": "PowerShell",
+    "enabled": false,
+    "phrases": [
+      "пауэршелл",
+      "powershell",
+      "открой пауэршелл",
+      "повершелл",
+      "открой powershell",
+      "запусти powershell"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "powershell.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю PowerShell.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-7",
+    "name": "Экранная клавиатура",
+    "enabled": false,
+    "phrases": [
+      "экранная клавиатура",
+      "виртуальная клавиатура",
+      "открой экранную клавиатуру",
+      "открой виртуальную клавиатуру"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "osk.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю экранную клавиатуру.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-8",
+    "name": "Windows Terminal",
+    "enabled": false,
+    "phrases": [
+      "терминал",
+      "открой терминал",
+      "windows terminal",
+      "запусти терминал"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "wt.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю терминал.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-9",
+    "name": "Paint",
+    "enabled": false,
+    "phrases": [
+      "пейнт",
+      "открой paint",
+      "paint",
+      "нарисуй",
+      "открой рисовалку"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "mspaint.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю Paint.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-10",
+    "name": "Панель управления",
+    "enabled": false,
+    "phrases": [
+      "панель управления",
+      "открой панель управления"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "control.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю панель управления.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-11",
+    "name": "Диспетчер устройств",
+    "enabled": false,
+    "phrases": [
+      "диспетчер устройств",
+      "открой диспетчер устройств"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "devmgmt.msc",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю диспетчер устройств.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-12",
+    "name": "Микшер громкости",
+    "enabled": false,
+    "phrases": [
+      "микшер громкости",
+      "открой микшер",
+      "микшер звука"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "sndvol.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю микшер громкости.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-13",
+    "name": "Ночной свет",
+    "enabled": false,
+    "phrases": [
+      "ночной свет",
+      "ночной режим",
+      "настройки ночного света",
+      "открой ночной свет"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:nightlight",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю настройки ночного света.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-14",
+    "name": "Параметры сети",
+    "enabled": false,
+    "phrases": [
+      "параметры сети",
+      "настройки сети",
+      "открой настройки сети",
+      "сетевые подключения"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:network",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры сети.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-15",
+    "name": "Параметры Bluetooth",
+    "enabled": false,
+    "phrases": [
+      "параметры блютуз",
+      "настройки bluetooth",
+      "открой bluetooth",
+      "параметры bluetooth"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:bluetooth",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры Bluetooth.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-16",
+    "name": "Параметры звука",
+    "enabled": false,
+    "phrases": [
+      "параметры звука",
+      "настройки звука",
+      "открой параметры звука"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:sound",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры звука.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-17",
+    "name": "Центр обновлений",
+    "enabled": false,
+    "phrases": [
+      "центр обновлений",
+      "проверь обновления",
+      "обновление windows",
+      "открой центр обновлений"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:windowsupdate",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю центр обновлений.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-18",
+    "name": "Автозагрузка",
+    "enabled": false,
+    "phrases": [
+      "автозагрузка",
+      "программы в автозагрузке",
+      "открой автозагрузку",
+      "управление автозапуском"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "ms-settings:startupapps",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю параметры автозагрузки.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-19",
+    "name": "Очистить корзину",
+    "enabled": false,
+    "phrases": [
+      "очисти корзину",
+      "очистить корзину",
+      "опустоши корзину",
+      "удалить всё из корзины",
+      "очисти мусорку"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "execute: ",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Очищаю корзину.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-20",
+    "name": "Диск C",
+    "enabled": false,
+    "phrases": [
+      "диск c",
+      "диск ц",
+      "открой диск c",
+      "открой диск ц"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "C:\\",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю диск C.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-21",
+    "name": "Очистка диска",
+    "enabled": false,
+    "phrases": [
+      "очистка диска",
+      "очисти диск",
+      "освободи место на диске",
+      "запусти очистку диска"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "windows",
+        "value": "cleanmgr.exe",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю очистку диска.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-22",
+    "name": "Перезапустить Проводник",
+    "enabled": false,
+    "phrases": [
+      "перезапусти проводник",
+      "перезапусти explorer",
+      "перезапустить проводник"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "execute: ",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Перезапускаю проводник.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-23",
+    "name": "Очистить буфер обмена",
+    "enabled": false,
+    "phrases": [
+      "очисти буфер обмена",
+      "очисти буфер",
+      "очистить буфер обмена",
+      "сбрось буфер обмена"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "clipboard",
+        "value": "",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Буфер обмена очищен.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-24",
+    "name": "Поиск в Википедии",
+    "enabled": false,
+    "phrases": [
+      "найди в википедии {query}",
+      "поищи в википедии {query}",
+      "найди на wikipedia {query}",
+      "поиск в википедии {query}",
+      "статья в википедии {query}"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "site",
+        "value": "https://wikipedia.org/w/index.php?search={query}",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Ищу в Википедии.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-25",
+    "name": "Поиск на GitHub",
+    "enabled": false,
+    "phrases": [
+      "найди на гитхабе {query}",
+      "поищи на гитхабе {query}",
+      "найди на github {query}",
+      "поиск на github {query}",
+      "найди репозиторий {query}",
+      "поиск репозитория {query}"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "site",
+        "value": "https://github.com/search?q={query}",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Ищу на GitHub.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-26",
+    "name": "Напечатать текст",
+    "enabled": false,
+    "phrases": [
+      "напечатай {text}",
+      "введи текст {text}",
+      "набери текст {text}"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "type_text: ",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-27",
+    "name": "Новая вкладка",
+    "enabled": false,
+    "phrases": [
+      "новая вкладка",
+      "открой новую вкладку",
+      "создай вкладку",
+      "новая страница",
+      "создай новую вкладку"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+t",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открыла новую вкладку.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-28",
+    "name": "Закрыть вкладку",
+    "enabled": false,
+    "phrases": [
+      "закрой вкладку",
+      "закрыть вкладку",
+      "закрой эту вкладку",
+      "убери вкладку",
+      "удалить вкладку"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+w",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Закрыла вкладку.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-29",
+    "name": "Восстановить вкладку",
+    "enabled": false,
+    "phrases": [
+      "верни вкладку",
+      "восстанови вкладку",
+      "вернуть вкладку",
+      "открой закрытую вкладку",
+      "восстановить закрытую вкладку"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+shift+t",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Вернула вкладку.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-30",
+    "name": "Следующая вкладка",
+    "enabled": false,
+    "phrases": [
+      "следующая вкладка"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+tab",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-31",
+    "name": "Предыдущая вкладка",
+    "enabled": false,
+    "phrases": [
+      "предыдущая вкладка"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+shift+tab",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-32",
+    "name": "Обновить страницу",
+    "enabled": false,
+    "phrases": [
+      "обнови страницу",
+      "перезагрузи страницу",
+      "обнови сайт",
+      "перезагрузить страницу"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+r",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Обновляю страницу.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-33",
+    "name": "Назад",
+    "enabled": false,
+    "phrases": [
+      "страница назад",
+      "вернись на страницу назад",
+      "назад в браузере"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "alt+left",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-34",
+    "name": "Вперёд",
+    "enabled": false,
+    "phrases": [
+      "страница вперёд",
+      "страница вперед",
+      "вперёд в браузере",
+      "вперед в браузере"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "alt+right",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-35",
+    "name": "Адресная строка",
+    "enabled": false,
+    "phrases": [
+      "адресная строка",
+      "поиск в браузере"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+l",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-36",
+    "name": "Режим инкогнито",
+    "enabled": false,
+    "phrases": [
+      "инкогнито",
+      "режим инкогнито",
+      "приватный режим",
+      "открой инкогнито",
+      "приватное окно"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+shift+n",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Открываю режим инкогнито.",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-37",
+    "name": "Поиск по странице",
+    "enabled": false,
+    "phrases": [
+      "поиск по странице",
+      "найди на странице",
+      "поиск по тексту",
+      "найти на странице",
+      "поиск на странице"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+f",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-38",
+    "name": "Увеличить масштаб",
+    "enabled": false,
+    "phrases": [
+      "увеличь масштаб",
+      "масштаб больше"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+numadd",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-39",
+    "name": "Уменьшить масштаб",
+    "enabled": false,
+    "phrases": [
+      "уменьши масштаб",
+      "масштаб меньше"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+numsub",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-40",
+    "name": "Сбросить масштаб",
+    "enabled": false,
+    "phrases": [
+      "сбрось масштаб",
+      "обычный масштаб"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+0",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-41",
+    "name": "Полный экран",
+    "enabled": false,
+    "phrases": [
+      "полный экран",
+      "на весь экран",
+      "режим полного экрана",
+      "разверни на весь экран"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "f11",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-42",
+    "name": "Пролистать вверх",
+    "enabled": false,
+    "phrases": [
+      "пролистай вверх",
+      "страницу выше"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "pageup",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-43",
+    "name": "Пролистать вниз",
+    "enabled": false,
+    "phrases": [
+      "пролистай вниз",
+      "страницу ниже"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "pagedown",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-44",
+    "name": "История браузера",
+    "enabled": false,
+    "phrases": [
+      "история браузера",
+      "открой историю",
+      "история посещений",
+      "покажи историю браузера"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+h",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-45",
+    "name": "Загрузки в браузере",
+    "enabled": false,
+    "phrases": [
+      "загрузки в браузере",
+      "список скачиваний",
+      "открой загрузки в браузере"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "ctrl+j",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-46",
+    "name": "Предыдущий рабочий стол",
+    "enabled": false,
+    "phrases": [
+      "предыдущий рабочий стол",
+      "предыдущий виртуальный стол",
+      "рабочий стол влево"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "win+ctrl+left",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-47",
+    "name": "Закрыть рабочий стол",
+    "enabled": false,
+    "phrases": [
+      "закрой рабочий стол",
+      "закрыть рабочий стол",
+      "удали виртуальный стол",
+      "закрой виртуальный стол"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "win+ctrl+f4",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-48",
+    "name": "Представление задач",
+    "enabled": false,
+    "phrases": [
+      "представление задач",
+      "покажи рабочие столы",
+      "все рабочие столы",
+      "показать рабочие столы"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "keys",
+        "value": "win+tab",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-49",
+    "name": "Заблокировать компьютер",
+    "enabled": false,
+    "phrases": [
+      "заблокируй компьютер",
+      "блокировка компьютера",
+      "заблокируй экран",
+      "заблокируй пк",
+      "блокировка экрана"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "lock",
+        "value": "",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-50",
+    "name": "Спящий режим",
+    "enabled": false,
+    "phrases": [
+      "спящий режим",
+      "усыпи компьютер",
+      "переведи в спящий режим",
+      "режим сна",
+      "усыпи пк"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "system: sleep",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-51",
+    "name": "Гибернация",
+    "enabled": false,
+    "phrases": [
+      "гибернация",
+      "режим гибернации"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "system: hibernate",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-52",
+    "name": "Перезагрузить компьютер",
+    "enabled": false,
+    "phrases": [
+      "перезагрузить компьютер",
+      "перезагрузи компьютер",
+      "перезагрузка компьютера",
+      "перезагрузи пк",
+      "рестарт компьютера"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "system: restart",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-53",
+    "name": "Выключить компьютер",
+    "enabled": false,
+    "phrases": [
+      "выключить компьютер",
+      "выключи компьютер",
+      "заверши работу компьютера",
+      "выключи пк",
+      "выруби компьютер",
+      "выруби комп"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "system: shutdown",
+        "next": ""
+      }
+    ]
+  },
+  {
+    "id": "astra-54",
+    "name": "Выйти из системы",
+    "enabled": false,
+    "phrases": [
+      "выйди из системы",
+      "выход из системы"
+    ],
+    "nodes": [
+      {
+        "id": "1",
+        "kind": "unsupported",
+        "value": "system: logoff",
+        "next": "2"
+      },
+      {
+        "id": "2",
+        "kind": "message",
+        "value": "Выхожу из системы.",
+        "next": ""
+      }
+    ]
+  }
+]

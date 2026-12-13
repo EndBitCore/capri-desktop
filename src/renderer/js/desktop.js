@@ -225,7 +225,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       }
       /* Layout changes only positions and available width; card DOM stays intact. */
       let fitFrame=0;
-      const requestFit=()=>{if(fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
+      const requestFit=()=>{if(floating||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(floating||activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget')||document.body.classList.contains('workspace-transitioning'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
       new ResizeObserver(requestFit).observe($('pane-desktop'));
       document.addEventListener('capri:workspace-transition-end',requestFit);
       document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}});
@@ -238,8 +238,33 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         applyWidgetPositions(grid);
       }
       function wireWidgetDrag(card,w,grid,heading){
-        if(floating)return;
         const head=heading||card.querySelector('.w-head');head.draggable=false;head.ondragstart=e=>e.preventDefault();
+        if(floating){
+          head.style.touchAction='none';
+          head.onpointerdown=e=>{
+            if(e.button!==0||e.target.closest('button,input,textarea,select,a,[contenteditable]'))return;
+            e.preventDefault();
+            head.setPointerCapture(e.pointerId);
+            let active=false,frame=0,last=e;
+            const send=()=>{frame=0;host.widgetDrag('move',last.screenX,last.screenY);};
+            head.onpointermove=m=>{
+              if(m.pointerId!==e.pointerId)return;
+              if(!active){
+                if(Math.hypot(m.screenX-e.screenX,m.screenY-e.screenY)<4)return;
+                active=true;
+                host.widgetDrag('start',e.screenX,e.screenY);
+              }
+              last=m;
+              if(!frame)frame=requestAnimationFrame(send);
+            };
+            head.onpointerup=head.onpointercancel=head.onlostpointercapture=()=>{
+              head.onpointermove=head.onpointerup=head.onpointercancel=head.onlostpointercapture=null;
+              if(frame){cancelAnimationFrame(frame);send();}
+              if(active)host.widgetDrag('end',last.screenX,last.screenY);
+            };
+          };
+          return;
+        }
         head.onpointerdown=e=>{
           if(e.button!==0 || e.target.closest('button') || document.querySelector('.imported-notes-expanded'))return;e.preventDefault();e.stopPropagation();
           const startX=e.clientX,startY=e.clientY,startRect=card.getBoundingClientRect();
@@ -247,15 +272,16 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           head.setPointerCapture(e.pointerId);
           const scrollParents=[];for(let el=grid.parentElement;el;el=el.parentElement)if(/auto|scroll/.test(getComputedStyle(el).overflowX+' '+getComputedStyle(el).overflowY))scrollParents.push(el);
           const initialPositions=new Map(widgets.map(w=>[w.id,{x:w.x,y:w.y}]));
-          const group=e.altKey?[w]:touchingWidgets(w,widgets,item=>item);
+          const wasDocked=touchingWidgets(w,widgets,item=>item).length>1;
           function reorder(){
             const base=grid.getBoundingClientRect(),origin=initialPositions.get(w.id),width=$('pane-desktop').clientWidth-6;
+            const group=[w];
             const left=Math.min(...group.map(item=>initialPositions.get(item.id).x));
             const top=Math.min(...group.map(item=>initialPositions.get(item.id).y));
             const right=Math.max(...group.map(item=>initialPositions.get(item.id).x+item.width));
             let dx=Math.max(-left,Math.min(width-right,Math.round((startRect.left-base.left+px-startX)/8)*8-origin.x));
             let dy=Math.max(-top,Math.round((startRect.top-base.top+py-startY)/8)*8-origin.y);
-            if(!e.altKey){
+            if(!e.altKey&&!wasDocked){
               const neighbours=widgets.filter(item=>!group.includes(item)).map(item=>({...item,...initialPositions.get(item.id)}));
               const offset=dockOffset({...w,x:origin.x+dx,y:origin.y+dy},neighbours);
               if(offset&&left+dx+offset.x>=0&&right+dx+offset.x<=width&&top+dy+offset.y>=0){dx+=offset.x;dy+=offset.y;}
@@ -358,7 +384,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               if(floating){
                 const head=e.detail.head;
                 for(const button of head.querySelectorAll('.head-min-btn'))button.style.display='none';
-                head.querySelector('.drag-dots')?.style.setProperty('-webkit-app-region','drag');
+                wireWidgetDrag(card,w,grid,head);
               }else wireWidgetDrag(card,w,grid,e.detail.head);
             });
             let restore=null,finishTimer=0;
@@ -367,12 +393,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               const {expanded,minimized}=e.detail;
               if(floating){
                 floatingExpanded=expanded;
-                const before=card.getBoundingClientRect();
                 void host.widgetExpand(expanded).then(()=>requestAnimationFrame(()=>{
-                  const after=card.getBoundingClientRect();
-                  if(after.width&&after.height&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-                    card.animate([{transform:`scale(${before.width/after.width},${before.height/after.height})`,transformOrigin:'top left'},{transform:'none',transformOrigin:'top left'}],{duration:460,easing:'cubic-bezier(.16,1,.3,1)'});
-                  }
                   if(!floatingExpanded&&pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}
                 }));
                 return;
@@ -1277,12 +1298,13 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       function showWidgetMenu(){
         const ctx=$('capri-ctx'),button=$('widget-menu-button');ctx.replaceChildren();
         for(const definition of DEFAULT_WIDGETS){
+          const row=document.createElement('div');row.className='widget-menu-row';ctx.append(row);
           const label=document.createElement('label');label.className='widget-pin-row';
           const input=document.createElement('input');input.type='checkbox';input.dataset.pinWidget=definition.type;input.checked=widgets.some(w=>w.type===definition.type);
-          const text=document.createElement('span');text.textContent=definition.title;label.append(input,text);ctx.append(label);
+          const text=document.createElement('span');text.textContent=definition.title;label.append(input,text);row.append(label);
           input.onchange=()=>{if(input.checked)widgets.push({...definition,id:'w-'+definition.type+'-'+Date.now()});else widgets=widgets.filter(w=>w.type!==definition.type);renderWidgets();};
           if(embedded){
-            const pin=document.createElement('button');pin.type='button';pin.textContent='На рабочий стол';
+            const pin=document.createElement('button');pin.type='button';pin.className='ctx-btn widget-menu-detach';pin.textContent='↗';pin.title='На рабочий стол';pin.setAttribute('aria-label',`Вынести: ${definition.title}`);
             pin.onclick=async event=>{
               event.preventDefault();
               const widget=widgets.find(w=>w.type===definition.type);
@@ -1293,11 +1315,15 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               const size=widgetLimits[definition.type];
               if(await host.detach(definition.type,{x,y,width:bounds?.width||size.width,height:bounds?.height||size.height}))playPinSound(true);
             };
-            label.after(pin);
+            row.append(pin);
           }
         }
         const reset=document.createElement('button');reset.className='ctx-btn';reset.dataset.widgetReset='';reset.textContent='Сбросить порядок и размеры';reset.onclick=()=>{responsiveLayout=new Map();widgets=DEFAULT_WIDGETS.map(w=>({...w}));renderWidgets();ctx.hidden=true;button.setAttribute('aria-expanded','false');};ctx.append(reset);
-        ctx.hidden=false;const r=button.getBoundingClientRect();ctx.style.left=Math.max(4,Math.min(innerWidth-300,r.right-300))+'px';ctx.style.top=Math.min(innerHeight-ctx.offsetHeight-8,r.bottom+6)+'px';button.setAttribute('aria-expanded','true');
+        ctx.hidden=false;
+        const r=button.getBoundingClientRect(),width=ctx.offsetWidth,height=ctx.offsetHeight;
+        ctx.style.left=Math.max(8,Math.min(innerWidth-width-8,r.right-width))+'px';
+        ctx.style.top=Math.max(8,Math.min(innerHeight-height-8,r.bottom+6))+'px';
+        button.setAttribute('aria-expanded','true');
       }
       $('widget-menu-button').onclick=e=>{e.stopPropagation();if(!$('capri-ctx').hidden){$('capri-ctx').hidden=true;e.currentTarget.setAttribute('aria-expanded','false');}else showWidgetMenu();};
 

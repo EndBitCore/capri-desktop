@@ -365,6 +365,7 @@ async function boot() {
   const guide = new Guide({ capri, panel, host, brain });
   // Talking to her (chat.js): "Talk to her" in her menu, or the button when you click her idle.
   const chat = new Chat({ capri, panel, voice, host, brain });
+  chat.localCommands = config.localCommands;
   panel.onBackpackTake = async item => {
     if (item.kind === 'text' || item.kind === 'link') {
       if (!chat.open) await chat.start();
@@ -418,7 +419,7 @@ async function boot() {
       display = { ...msg, mini: true };
     }
     const shown = sayShown(display);
-    if (shown && msg?.line && !msg.ambient && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
+    if (shown && msg?.line && msg.speak !== false && !msg.ambient && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
       try { chat.scripted(msg.line, msg.face || ''); } catch { /* the bubble still appears */ }
     }
     return shown;
@@ -810,6 +811,7 @@ async function boot() {
   host.onConfig((cfg) => {
     const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
     liveCfg = cfg;
+    chat.localCommands = cfg.localCommands;
     panel.setAmbientMode(cfg.ambientChatter || 'off');
     chip.dvd = Boolean(cfg.miniDvd);
     chip.uyu = Boolean(cfg.miniUyu);
@@ -968,6 +970,9 @@ async function boot() {
         chat.history = await host.chatMemory().catch(() => []);
         chat.summary = await host.chatSummary().catch(() => null);
         chat.earlier = [];
+        break;
+      case 'commandVoice':
+        vc.speaker.say(String(cmd.text || ''), 'calm');
         break;
       case 'voiceTest': { // (v59) her Mainframe › Voice › Try: a line said aloud, even with her voice off
         const ru = (cfg0().voiceLang === 'ru') || (cfg0().voiceLang !== 'en' && brain.lang === 'ru');

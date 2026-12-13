@@ -1,7 +1,6 @@
 'use strict';
 
-// Local HTTP bridge. Claude Code hooks POST their event JSON to /event,
-// we hand it to the overlay. Bound to 127.0.0.1 only.
+// Development-only HTTP bridge for UI checks. Bound to 127.0.0.1 only.
 
 const http = require('node:http');
 
@@ -37,7 +36,7 @@ function readJson(req) {
   });
 }
 
-function createBridge({ port, onEvent, onDebug }) {
+function createBridge({ port, onDebug }) {
   const server = http.createServer(async (req, res) => {
     // Browsers always send an Origin header on cross-site requests; hooks never do.
     // Refusing those keeps random web pages from puppeting Capri.
@@ -47,19 +46,6 @@ function createBridge({ port, onEvent, onDebug }) {
 
     if (req.method === 'GET' && url.pathname === '/health') {
       return send(res, 200, { ok: true, name: 'capri', pid: process.pid });
-    }
-
-    if (req.method === 'POST' && url.pathname === '/event') {
-      try {
-        const evt = await readJson(req);
-        if (!evt || typeof evt !== 'object' || typeof evt.hook_event_name !== 'string') {
-          return send(res, 400, { ok: false, error: 'missing hook_event_name' });
-        }
-        onEvent(evt);
-        return send(res, 200, { ok: true });
-      } catch (err) {
-        return send(res, 400, { ok: false, error: err.message });
-      }
     }
 
     if (onDebug && url.pathname.startsWith('/debug/')) {

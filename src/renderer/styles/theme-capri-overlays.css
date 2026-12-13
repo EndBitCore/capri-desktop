@@ -643,16 +643,19 @@ html[data-theme="capri"] #box.box::after {
 html[data-theme="capri"] #box header.row {
   background: transparent !important;
   border-bottom: 0 !important;
-  padding: 0 2px !important;
+  padding: 0 40px 0 2px !important;
+  min-height: 28px;
   grid-row: 1;
 }
 
 html[data-theme="capri"] #box :is(header img, .brand) { display: none; }
 
 html[data-theme="capri"] #box .x {
-  align-self: flex-start;
+  position: absolute;
+  top: 10px;
+  right: 10px;
   width: 34px !important;
-  height: 28px !important;
+  height: 32px !important;
   display: grid !important;
   place-items: center !important;
   padding: 0 !important;
@@ -661,14 +664,14 @@ html[data-theme="capri"] #box .x {
   background: var(--c-slab-hi) !important;
   color: var(--c-pink-hot) !important;
   font-weight: 700 !important;
-  clip-path: polygon(5px 0, 24px 0, 32.5px 8.5px, calc(100% - 5px) 100%, 0 100%) !important;
+  clip-path: polygon(4px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 4px) !important;
   box-shadow: none !important;
   transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] #box .x:hover {
-  background: var(--c-green) !important;
-  color: var(--c-void) !important;
+html[data-theme="capri"] #box .x:is(:hover, :focus-visible) {
+  background: var(--c-pink) !important;
+  color: var(--c-paper) !important;
 }
 
 html[data-theme="capri"] #box .x:active {

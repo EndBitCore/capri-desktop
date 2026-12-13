@@ -1,0 +1,59 @@
+.timer-dials-widget {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;margin:0;padding:0}
+.timer-dials-widget .timer-dial {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  --dial-number-font: var(--cp-font);
+  --dial-center: #0a131c;
+  --dial-active: var(--ns-cyan);
+  --dial-neighbor: var(--ns-red-soft);
+  --dial-hover: #203239;
+  --dial-cut: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.timer-dials-widget .timer-dial small {
+  padding: 2px 0 4px;
+  font: 600 12px/1 var(--cp-font);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ns-red-soft);
+}
+
+.timer-dials-widget .timer-dial .timer-dial-step {
+  min-width: 0;
+  min-height: 30px;
+  padding: 2px 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--dial-neighbor) !important;
+  font: 600 18px/1 var(--dial-number-font) !important;
+  clip-path: var(--dial-cut) !important;
+  box-shadow: none !important;
+}
+
+.timer-dials-widget .timer-dial .timer-dial-step:is(:hover, :focus-visible) {
+  background: var(--dial-hover) !important;
+  color: var(--dial-active) !important;
+  outline: 0 !important;
+}
+
+.timer-dials-widget .timer-dial .timer-dial-value {
+  display: grid;
+  min-width: 0;
+  min-height: 50px;
+  overflow: hidden;
+  place-items: center;
+  background: var(--dial-center);
+  color: var(--dial-active);
+  clip-path: var(--dial-cut);
+  font: 700 var(--dial-size, 32px)/1 var(--dial-number-font);
+}
+
+.timer-dials-widget .timer-dial:focus-visible .timer-dial-value {
+  background: var(--dial-hover);
+}
+.timer-dials-widget .timer-dial {padding:8px;background:var(--c-ink);--dial-number-font:var(--font-mono);--dial-center:var(--c-void);--dial-active:var(--c-green);--dial-neighbor:var(--c-muted);--dial-hover:var(--c-slab-hi);--dial-size:32px;--dial-cut:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);touch-action:pan-x}
+.timer-dials-widget .timer-dial small {color:var(--c-pink-hot);font:700 11px var(--font-mono)}
+.timer-dials-widget .timer-dial-step {width:100%!important;height:26px!important;min-height:26px!important}

@@ -63,7 +63,7 @@ export function showToast(shellEl, message, isErrorOrOpts = false) {
     : { isError: Boolean(isErrorOrOpts) };
   const isError = Boolean(opts.isError);
   const duration = Number(opts.duration) || (isError ? 2600 : 1700);
-  let toast = shellEl.querySelector('.bp-toast');
+  let toast = document.getElementById('capri-toast') || shellEl.querySelector('.bp-toast');
   if (!toast) {
     toast = document.createElement('div');
     toast.className = 'bp-toast';

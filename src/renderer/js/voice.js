@@ -9,6 +9,8 @@ const BLIP_NOTES = [62, 65, 67, 69, 72, 74, 77, 79];
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
 export const CUES = ['teleport-out', 'teleport-in', 'done', 'alert', 'error', 'hello', 'blip', 'tick', 'star', 'land', 'rise', 'bolt', 'charge', 'possess', 'throw', 'crash', 'remind', 'jealous', 'purr'];
+const samples={done:'done',error:'error',alert:'done',remind:'done'};
+const sampleData=new Map();
 
 export class Voice {
   constructor() {
@@ -73,6 +75,24 @@ export class Voice {
       src.start();
       return;
     }
+    const sample=cue==='blip'?pick(['voice-1','voice-2']):samples[cue];
+    if(sample){
+      if(!sampleData.has(sample))sampleData.set(sample,fetch(new URL(`../../../assets/capri-sounds/${sample}.mp3`,import.meta.url))
+        .then(response=>response.arrayBuffer()).then(data=>ctx.decodeAudioData(data)).catch(()=>null));
+      void sampleData.get(sample).then(buffer=>{
+        if(!buffer||this.muted)return;
+        const source=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime;
+        const duration=Math.min(buffer.duration,cue==='blip'?.095:.42);
+        source.buffer=buffer;
+        gain.gain.setValueAtTime(0,now);
+        gain.gain.linearRampToValueAtTime(cue==='blip'?.17:.38,now+.012);
+        gain.gain.setValueAtTime(cue==='blip'?.17:.38,now+Math.max(.012,duration-.045));
+        gain.gain.linearRampToValueAtTime(0,now+duration);
+        source.connect(gain).connect(this.master);
+        source.start(now,0,duration);
+      });
+      return;
+    }
     const fn = {
       'teleport-out': () => this.zap(false),
       'teleport-in': () => this.zap(true),
@@ -85,7 +105,7 @@ export class Voice {
       star: () => this.star(),
       land: () => this.land(),
       rise: () => this.rise(),
-      bolt: () => this.bolt(opts.soft),
+      bolt: () => this.osc('sine', 330, ctx.currentTime, .12, opts.soft?.045:.08),
       charge: () => this.charge(),
       possess: () => this.possess(),
       throw: () => this.whoosh(opts.power ?? 0.6),
@@ -140,15 +160,15 @@ export class Voice {
     src.stop(t + dur + 0.05);
   }
 
-  // teleport: saw sweep + filtered noise, upward when leaving, downward when landing
+  // Two arcade notes and a short pitch bend mark the direction of the jump.
   zap(arriving) {
     const t = this.ctx.currentTime;
-    const o = this.osc('sawtooth', arriving ? 1600 : 180, t, 0.22, 0.12);
-    o.frequency.exponentialRampToValueAtTime(arriving ? 140 : 2400, t + 0.2);
-    this.noiseBurst(t, 0.2, 0.22, arriving ? 6000 : 400, arriving ? 500 : 7000, 3);
-    // bit-crushy stutter
-    for (let i = 0; i < 4; i++) this.osc('square', rand(800, 3200), t + 0.02 + i * 0.035, 0.02, 0.05);
-    if (arriving) this.osc('triangle', 70, t + 0.16, 0.18, 0.3);
+    const first = arriving ? 74 : 62;
+    const second = arriving ? 67 : 69;
+    this.osc('triangle', midi(first), t, 0.045, 0.085);
+    const tail = this.osc('triangle', midi(second), t + 0.048, 0.10, 0.07);
+    tail.frequency.exponentialRampToValueAtTime(midi(second + (arriving ? -3 : 3)), t + 0.125);
+    this.osc('sine', midi(second - 12), t + 0.048, 0.095, 0.035);
   }
 
   blip(mood = 'talk') {

@@ -1,0 +1,18 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');
+test('wheel settings dispatch opens the settings page',()=>{
+ const start=source.indexOf('  wheel.init({'),end=source.indexOf('\n  });',start)+7;
+ let deps,page;
+ vm.runInNewContext(source.slice(start,end),{wheel:{init:value=>deps=value},mainframe:{open:value=>page=value}});
+ deps.run('settings');assert.equal(page,'settings');
+});
+test('overlay raises without focus and respects hidden, quitting and capture states',()=>{
+ const start=source.indexOf('function keepUp('),end=source.indexOf('\nfunction stayOnTop',start);
+ let shown=0,raised=0,focus=0,pinned=0,hidden=false,quitting=false,capture=false;
+ const context={overlay:{isDestroyed:()=>false,isMinimized:()=>false,isVisible:()=>true,isAlwaysOnTop:()=>true,showInactive:()=>shown++,moveTop:()=>raised++,focus:()=>focus++},
+  config:{load:()=>({screenHidden:hidden})},quitting:()=>quitting,farewelling:false,snip:{active:()=>capture},backpack:{raisePinned:()=>pinned++}};
+ vm.runInNewContext(source.slice(start,end),context);
+ context.keepUp(true);assert.equal(raised,1);assert.equal(focus,0);assert.equal(pinned,1);
+ hidden=true;context.keepUp(true);hidden=false;quitting=true;context.keepUp(true);quitting=false;capture=true;context.keepUp(true);assert.equal(raised,1);
+ capture=false;context.overlay.isVisible=()=>false;context.keepUp();assert.equal(shown,1);
+});

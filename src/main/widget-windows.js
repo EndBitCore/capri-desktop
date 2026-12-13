@@ -1,0 +1,230 @@
+'use strict';
+const {BrowserWindow,ipcMain,app,screen}=require('electron');
+const path=require('node:path'),config=require('./config');
+const desktopOrder=require('./window-pin');
+const {fitWidgetLayout}=require('../renderer/js/widget-layout.mjs');
+const {dockOffset,touchingWidgets}=require('../renderer/js/widget-docking.mjs');
+const windows=new Map(),types=['timer','queue','note','tasks','sys'];
+const minimums={timer:[360,300],queue:[260,140],note:[260,160],tasks:[436,250],sys:[300,240]};
+let quitting=false;
+const GRID=8;
+let guide=null,guideOwner=null,guideDisplay=null,guideTimer=null;
+const boundsAnimations=new Map();
+
+function animateBounds(win,to){
+ clearInterval(boundsAnimations.get(win));
+ boundsAnimations.delete(win);
+ if(win.isDestroyed())return;
+ if(config.load().motion==='reduced'){win.setBounds(to);return;}
+ const from=win.getBounds(),start=Date.now();
+ const timer=setInterval(()=>{
+   const t=Math.min(1,(Date.now()-start)/230),ease=1-(1-t)**3;
+   if(!win.isDestroyed())win.setBounds({...to,x:Math.round(from.x+(to.x-from.x)*ease),y:Math.round(from.y+(to.y-from.y)*ease)});
+   if(t===1||win.isDestroyed()){clearInterval(timer);boundsAnimations.delete(win);}
+ },16);
+ boundsAnimations.set(win,timer);
+}
+
+function makeRoom(win,target,area){
+ const neighbours=[...windows.values()].filter(other=>other!==win&&!other.isDestroyed()&&!other.isAlwaysOnTop())
+   .map(other=>({other,rect:other.getBounds()}))
+   .filter(({rect})=>rect.x>=area.x&&rect.y>=area.y&&rect.x+rect.width<=area.x+area.width&&rect.y+rect.height<=area.y+area.height);
+ const local=rect=>({...rect,x:rect.x-area.x,y:rect.y-area.y});
+ const placed=fitWidgetLayout([{id:win,...local(target)},...neighbours.map(({other,rect})=>({id:other,...local(rect)}))],area.width,14);
+ const displaced=new Map();
+ for(const {other,rect} of neighbours){
+   const next=placed.get(other);
+   if(next.y+next.height>area.height)continue;
+   const to={...rect,x:next.x+area.x,y:next.y+area.y};
+   if(to.x===rect.x&&to.y===rect.y)continue;
+   displaced.set(other,{from:rect,to});
+   animateBounds(other,to);
+ }
+ return displaced;
+}
+
+function hideGrid(){
+ clearTimeout(guideTimer);
+ guideOwner=null;
+ if(guide&&!guide.isDestroyed())guide.hide();
+}
+
+function showGrid(widget,rect){
+ if(quitting||!widget.widgetOnDesktop)return;
+ const display=screen.getDisplayNearestPoint({x:rect.x+rect.width/2,y:rect.y+rect.height/2});
+ const firstMove=guideOwner!==widget||guideDisplay!==display.id;
+ guideOwner=widget;
+ guideDisplay=display.id;
+ if(!guide||guide.isDestroyed()){
+   guide=new BrowserWindow({...display.workArea,show:false,frame:false,transparent:true,focusable:false,
+     skipTaskbar:true,resizable:false,hasShadow:false,backgroundColor:'#00000000',
+     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+   guide.setIgnoreMouseEvents(true);
+   guide.once('ready-to-show',()=>{
+     if(!guideOwner||quitting)return;
+     guide.showInactive();
+     desktopOrder.belowWindow(guide,guideOwner);
+   });
+   guide.loadURL('capri://app/src/renderer/widget-grid.html').catch(()=>hideGrid());
+ }else if(firstMove){
+   guide.setBounds(display.workArea);
+   if(!guide.webContents.isLoading()){
+     guide.showInactive();
+     desktopOrder.belowWindow(guide,widget);
+   }
+ }
+ clearTimeout(guideTimer);
+ guideTimer=setTimeout(hideGrid,15000);
+}
+function remember(type,bounds){
+ const saved={...config.load().desktopFloaters};
+ if(bounds)saved[type]=bounds;else delete saved[type];
+ config.save({desktopFloaters:saved});
+}
+function show(type,rect){
+ if(!types.includes(type))return;
+ const area=screen.getDisplayNearestPoint({x:Math.round(rect.x),y:Math.round(rect.y)}).workArea;
+ const [minWidth,minHeight]=minimums[type];
+ const width=Math.min(area.width,Math.max(minWidth,Math.round(rect.width||460)));
+ const height=Math.min(area.height,Math.max(minHeight,Math.round(rect.height||380)));
+ const x=Math.max(area.x,Math.min(area.x+area.width-width,Math.round(rect.x)));
+ const y=Math.max(area.y,Math.min(area.y+area.height-height,Math.round(rect.y)));
+ const old=windows.get(type);
+ if(old){placeOnDesktop(old,true);return;}
+ const pinned=rect.pinned===true;
+ const win=new BrowserWindow({x,y,width,height,minWidth:Math.min(minWidth,area.width),minHeight:Math.min(minHeight,area.height),show:false,frame:false,transparent:true,hasShadow:false,
+   skipTaskbar:true,resizable:true,alwaysOnTop:pinned,title:'Capri · '+type,
+   webPreferences:{preload:path.join(__dirname,'../backpack-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ windows.set(type,win);
+ if(pinned)win.setAlwaysOnTop(true,'screen-saver');
+ let timer;
+ const save=()=>{if(!win.isDestroyed())remember(type,{...(win.widgetCompactBounds||win.getBounds()),pinned:win.isAlwaysOnTop()});};
+ const changed=()=>{clearTimeout(timer);timer=setTimeout(save,180);};
+ let drag=null;
+ win.on('move',()=>{
+   changed();
+   if(!drag)return;
+   const {x,y}=win.getBounds();
+   for(const [other,rect] of drag.members)if(other!==win&&!other.isDestroyed()){
+     other.setBounds({...rect,x:rect.x+x-drag.origin.x,y:rect.y+y-drag.origin.y});
+   }
+ });
+ win.on('resize',changed);
+ win.on('will-move',(_event,bounds)=>{
+   clearInterval(boundsAnimations.get(win));boundsAnimations.delete(win);
+   if(!drag&&win.widgetOnDesktop){
+     const members=desktopOrder.altPressed?.()?[win]:touchingWidgets(win,[...windows.values()].filter(other=>!other.isAlwaysOnTop()&&!other.isDestroyed()),other=>other.getBounds());
+     drag={origin:win.getBounds(),members:new Map(members.map(other=>[other,other.getBounds()]))};
+   }
+   showGrid(win,bounds);
+ });
+ win.on('moved',()=>{
+   if(guideOwner===win)hideGrid();
+   const rect=win.getBounds();
+   const area=screen.getDisplayNearestPoint({x:rect.x+rect.width/2,y:rect.y+rect.height/2}).workArea;
+   const snap=(value,origin,size,length)=>{
+     const last=Math.max(0,Math.floor((size-length)/GRID)*GRID);
+     return origin+Math.max(0,Math.min(last,Math.round((value-origin)/GRID)*GRID));
+   };
+   let x=snap(rect.x,area.x,area.width,rect.width),y=snap(rect.y,area.y,area.height,rect.height);
+   if(drag){
+     const neighbours=[...windows.values()].filter(other=>!drag.members.has(other)&&!other.isAlwaysOnTop()&&!other.isDestroyed());
+     const offset=desktopOrder.altPressed?.()?null:dockOffset({...rect,x,y},neighbours.map(other=>other.getBounds()));
+     if(offset){x+=offset.x;y+=offset.y;}
+     const relative=[...drag.members.values()].map(member=>({...member,x:member.x-drag.origin.x,y:member.y-drag.origin.y}));
+     x=Math.max(area.x-Math.min(...relative.map(r=>r.x)),Math.min(x,area.x+area.width-Math.max(...relative.map(r=>r.x+r.width))));
+     y=Math.max(area.y-Math.min(...relative.map(r=>r.y)),Math.min(y,area.y+area.height-Math.max(...relative.map(r=>r.y+r.height))));
+     const finished=drag;drag=null;
+     for(const [other,member] of finished.members)if(other!==win&&!other.isDestroyed()){
+       other.setBounds({...member,x:member.x+x-finished.origin.x,y:member.y+y-finished.origin.y});
+       other.widgetSave();
+     }
+   }
+   if(x!==rect.x||y!==rect.y)win.setBounds({...rect,x,y});
+   clearTimeout(timer);
+   save();
+ });
+ win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win);save();});
+ win.on('blur',()=>{if(guideOwner===win)hideGrid();placeOnDesktop(win,true);});
+ win.on('close',()=>{clearTimeout(timer);if(win.widgetRemoved)remember(type,null);else save();});
+ win.on('closed',()=>{if(guideOwner===win)hideGrid();windows.delete(type);});
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.loadURL('capri://app/src/renderer/new_datachip.html?widget='+type).catch(()=>win.destroy());
+ win.widgetSave=save;
+}
+function placeOnDesktop(win,refresh=false){
+ if(win.isDestroyed()||!win.widgetReady||quitting)return;
+ if(win.isAlwaysOnTop()){
+   win.widgetOnDesktop=false;
+   if(win.isMinimized?.())win.restore();
+   if(!win.isVisible?.())win.showInactive();
+   return;
+ }
+ const onDesktop=process.platform!=='win32'||desktopOrder.desktopFocused();
+ if(!onDesktop&&win.isFocused?.())return;
+ if(onDesktop){
+   if(win.isMinimized?.())win.restore();
+   if(!win.isVisible?.())win.showInactive();
+   if(!win.widgetOnDesktop)win.moveTop?.();
+ }else if(!win.isFocused?.()){
+   if(!win.isVisible?.()&&!win.isMinimized?.()){win.showInactive();refresh=true;}
+   if(refresh||win.widgetOnDesktop!==false)desktopOrder.desktop?.(win);
+ }
+ win.widgetOnDesktop=onDesktop;
+}
+function register(){
+ const visibility=setInterval(()=>{for(const win of windows.values())placeOnDesktop(win);},180);
+ visibility.unref?.();
+ app.on('before-quit',()=>{freeze();clearInterval(visibility);});
+ ipcMain.handle('widget:detach',(e,type,rect)=>{
+   if(e.sender!==require('./mainframe').workspaceOwner()?.webContents||!types.includes(type)||!['x','y','width','height'].every(k=>Number.isFinite(rect?.[k])))return false;
+   show(type,rect);return true;
+ });
+ ipcMain.handle('widget:control',(e,action)=>{
+   const win=[...windows.values()].find(w=>w.webContents===e.sender);
+   if(!win)return;
+   if(action==='close'){win.widgetRemoved=true;win.close();return;}
+   if(action==='pin-top'){
+     const pinned=!win.isAlwaysOnTop();
+     win.setAlwaysOnTop(pinned,pinned?'screen-saver':'normal');
+     placeOnDesktop(win,true);
+     win.widgetSave();
+   }
+   return {ok:true,pinned:win.isAlwaysOnTop()};
+ });
+ ipcMain.handle('widget:expand',(event,expanded)=>{
+   const entry=[...windows].find(([,win])=>win.webContents===event.sender);
+   if(!entry||typeof expanded!=='boolean')return;
+   const [type,win]=entry;
+   if(type!=='tasks'&&type!=='note')return;
+   if(!expanded){
+     if(win.widgetCompactBounds)win.setBounds(win.widgetCompactBounds);
+     for(const [other,{from,to}] of win.widgetDisplaced||[]){
+       if(other.isDestroyed())continue;
+       const current=other.getBounds();
+       if(boundsAnimations.has(other)||(current.x===to.x&&current.y===to.y))animateBounds(other,from);
+     }
+     win.widgetDisplaced=null;
+     win.widgetCompactBounds=null;
+     win.widgetSave();
+     return;
+   }
+   if(win.widgetCompactBounds)return;
+   const compact=win.widgetCompactBounds=win.getBounds();
+   const area=screen.getDisplayNearestPoint({x:compact.x+compact.width/2,y:compact.y+compact.height/2}).workArea;
+   const width=Math.min(area.width,Math.max(compact.width,type==='tasks'?880:920));
+   const height=Math.min(area.height,Math.max(compact.height,type==='tasks'?565:560));
+   const x=Math.max(area.x,Math.min(compact.x,area.x+area.width-width));
+   const y=Math.max(area.y,Math.min(compact.y,area.y+area.height-height));
+   const target={x,y,width,height};
+   if(!win.isAlwaysOnTop())win.widgetDisplaced=makeRoom(win,target,area);
+   win.setBounds(target);
+ });
+ const saved=config.load().desktopFloaters||{};
+ if(Object.hasOwn(saved,'stash'))remember('stash',null);
+ for(const [type,rect] of Object.entries(saved)){
+   if(Number.isFinite(rect?.x)&&Number.isFinite(rect.y))show(type,rect);
+ }
+}
+function freeze(){quitting=true;hideGrid();for(const timer of boundsAnimations.values())clearInterval(timer);boundsAnimations.clear();for(const win of windows.values())win.widgetSave();}
+module.exports={register,freeze};

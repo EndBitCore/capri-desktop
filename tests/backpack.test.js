@@ -123,6 +123,34 @@ test('togglePin persists and deleteTab transfers items safely while guarding the
   assert.throws(() => store.deleteTab('main'), /последнюю/);
 });
 
+test('import falls back to main tab when the requested tab was removed', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-stale-import-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = createBackpackStore(() => path.join(root, 'Capri-chip'));
+  const stale = store.createTab('Временная');
+  store.deleteTab(stale.id);
+  const source = path.join(root, 'import.txt');
+  fs.writeFileSync(source, 'imported');
+  const [item] = store.add({ files: [source], tabId: stale.id, move: true });
+  assert.equal(item.tabId, 'main');
+  assert.equal(fs.readFileSync(store.file(item), 'utf8'), 'imported');
+  assert.throws(() => store.moveToTab(item.id, stale.id), /Вкладка не найдена/);
+});
+
+test('inventory rejects nested creation and moves without changing files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-flat-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = createBackpackStore(() => path.join(root, 'Capri-chip'));
+  const parent = store.createTab('Work');
+  const sibling = store.createTab('Project');
+  const [item] = store.add({text:'Preserve content',tabId:sibling.id});
+  assert.throws(() => store.createTab('Nested', parent.id), /вложенные/);
+  assert.throws(() => store.moveTab(sibling.id, parent.id), /вложенные/);
+  assert.equal(store.load().tabs.length, 3);
+  assert.equal(store.load().items[0].id, item.id);
+  assert.equal(fs.readFileSync(store.file(item), 'utf8'), 'Preserve content');
+});
+
 test('Explorer changes in chip folders appear in inventory', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-explorer-sync-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -150,7 +178,7 @@ test('reconciliation ignores staging/system files and rename persists on disk', 
   const source = path.join(root, 'draft.txt');
   fs.writeFileSync(source, 'hello rename');
   const [chip] = store.add({ files: [source] });
-  const tabFolder = path.join(dir, 'Основное');
+  const tabFolder = dir;
   fs.writeFileSync(path.join(tabFolder, 'desktop.ini'), '[ViewState]');
   fs.writeFileSync(path.join(tabFolder, 'Thumbs.db'), 'thumb');
   fs.writeFileSync(path.join(tabFolder, '.capri-transfer-temp'), 'staging');
@@ -179,4 +207,60 @@ test('reconciliation ignores staging/system files and rename persists on disk', 
   ignored.delete(savedPath);
   assert.equal(guardedStore.restore(savedItem), true);
   assert.equal(guardedStore.load().items[0].id, savedItem.id);
+});
+
+test('manual shelf order persists for chips and folders including last position', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-shelf-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  let store = createBackpackStore(() => root);
+  const [a] = store.add({text:'Shelf A'});
+  const [b] = store.add({text:'Shelf B'});
+  store.move(a.id, b.id);
+  assert.equal(store.load().items[0].id, a.id);
+  store.move(a.id, null);
+  assert.equal(store.load().items.at(-1).id, a.id);
+  const first = store.createTab('First');
+  const second = store.createTab('Second');
+  store.reorderTab(second.id, first.id);
+  let tabs = store.load().tabs;
+  assert.equal(tabs[tabs.findIndex(tab => tab.id === first.id)-1].id, second.id);
+  store.reorderTab(second.id, null);
+  store = createBackpackStore(() => root);
+  assert.equal(store.load().tabs.at(-1).id, second.id);
+  assert.equal(store.load().items.at(-1).id, a.id);
+});
+
+
+test('Capri-chip root discovers existing folders and files and preserves the former default folder', t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'capri-root-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const storage=path.join(root,'Capri-chip');
+  for(const name of ['Основное','Бубылда','Программы']) fs.mkdirSync(path.join(storage,name),{recursive:true});
+  fs.writeFileSync(path.join(storage,'Основное','kept.txt'),'kept');
+  fs.writeFileSync(path.join(storage,'Бубылда','image.txt'),'image');
+  fs.writeFileSync(path.join(storage,'Программы','shortcut.lnk'),'shortcut');
+  fs.writeFileSync(path.join(storage,'loose.txt'),'loose');
+  fs.writeFileSync(path.join(storage,'inventory.json'),JSON.stringify({
+    tabs:[{id:'main',name:'Основное',folder:'Основное'},{id:'b',name:'Бубылда',folder:'Бубылда'}],
+    items:[{id:'kept',name:'kept.txt',asset:'kept.txt',folder:'Основное',tabId:'main',kind:'text',text:'kept'}]
+  }));
+  let store=createBackpackStore(()=>storage);
+  const state=store.load();
+  assert.equal(state.tabs.find(folder=>folder.id==='main').folder,'');
+  assert.equal(state.tabs.find(folder=>folder.id==='main').name,'Capri-chip');
+  assert.equal(state.tabs.length,4);
+  assert.equal(state.items.length,4);
+  const kept=state.items.find(item=>item.id==='kept');
+  assert.notEqual(kept.tabId,'main');
+  assert.equal(fs.readFileSync(store.file(kept),'utf8'),'kept');
+  assert.equal(state.items.find(item=>item.name==='loose.txt').tabId,'main');
+  assert.ok(state.tabs.some(folder=>folder.name==='Программы'));
+  assert.ok(!state.items.some(item=>item.name.startsWith('inventory.json')));
+  const added=store.add({text:'new'});
+  assert.equal(path.dirname(store.file(added[0])),storage);
+  assert.throws(()=>store.deleteTab('main'));
+  assert.throws(()=>store.renameTab('main','oops'));
+  store=createBackpackStore(()=>storage);
+  assert.deepEqual(store.load().tabs,state.tabs);
+  assert.equal(store.load().items.length,5);
 });

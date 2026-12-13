@@ -18,7 +18,6 @@ const ON_SIXTY = 1000 / 60;
 const LEDGE_G = 0.0042; // (v57) her fall back onto a window tossed up under her, px/ms² // riding a window that's moving: she keeps up with it every screen refresh
 const ASLEEP = 1000 / 6;
 const SLEEP_AFTER = 10 * 60 * 1000;
-const DOZE_AFTER = 20 * 1000; // asleep this long, she comes apart down to her mask
 const GRAVITY = 2600; // px/s²
 const THIGH = 73;     // hip to knee, sprite px (see sprite.js)
 const DEG = Math.PI / 180;
@@ -95,10 +94,17 @@ export class Capri {
     this.possessWindows = true; // tray: "Possess my windows"
     this.restOn = 'auto'; // where she rests when nothing's going on: her corner, or 'taskbar' (her menu)
     this.nextHome = 0;
+    this.manuallyPlaced = false;
     this.dragging = false;
     this.track = [];      // where the pointer was lately while it holds her: [{ x, y, t }]
     this.spin = 0;        // degrees she's turned while held, flying or knocked down
     this.held = null;     // { at: the sprite point you're holding her by, w: how fast she swings }
+    this.heldAt = 0;
+    this.heldLongSaid = false;
+    this.heldUpsideSaid = false;
+    this.rapidMoveSince = 0;
+    this.rapidMoveUntil = 0;
+    this.rapidStars = null;
     this.flight = null;   // thrown, or jumping to another screen (see throwHer)
     this.lying = null;    // knocked down: { c: her middle on screen, side }
     this.lounge = null;   // lying back on her ledge: { side, angle, rising }
@@ -113,7 +119,7 @@ export class Capri {
       if (!free) { this.satSince = 0; return; }
       if (!this.satSince) { this.satSince = Date.now(); return; }
       // (v81) sitting there with nothing to do, she lies back (no more sitting poses: no legs dangling, no seated drawing)
-      if (Date.now() - this.satSince > 1400) { this.satSince = 0; this.lieDown(); }
+      if (Date.now() - this.satSince > 20000) { this.satSince = 0; this.lieDown(); }
     }, 1500);
     this.restFig = null;  // (v70) her resting drawing on her ledge (fx.lying), while she lies there
     this.restHidden = false; // her sprite is out of it (alpha 0) while that drawing is on
@@ -162,6 +168,7 @@ export class Capri {
     this.chipAt = null;   // () => the biochip's middle on screen
     this.onDoze = null;   // ('start', face) | 'waking' | 'end': down to her mask and back
     this.onThrown = null; // ({ how: 'ko' | 'feet' | 'ledge' | 'leap', hard, hits }) once she's back to herself
+    this.onHeld = null;   // ('long' | 'upside'): a rare ambient line while she is being held
     this.onDodge = null;  // she got away from your pointer instead of letting you pick her up
     this.canCross = null; // (side, y) => is there another screen past that side's edge, at that height
     this.onCross = null;  // async (side, at) => moves her window over to it: { y } there, or null
@@ -440,7 +447,7 @@ export class Capri {
     const dx = win ? clamp(this.perch.dx, 50, win.w - 60) : 0;
     const to = win ? this.seat(win, dx) : null;
     // (v57) her window dragged over to another of your screens: she goes along with it, still sitting on it
-    if (this.perch.id !== 'taskbar' && this.onLedgeCross) {
+    if (this.perch.id !== 'radio' && this.perch.id !== 'taskbar' && this.onLedgeCross) {
       const out = to ? (to.x < 0 || to.x > this.view.w) : null;
       // gone from this screen's list at once (flung over): where she was last, a little past the edge she was nearest
       const last = this.lastSeat;
@@ -560,6 +567,7 @@ export class Capri {
   }
 
   canSit(win) {
+    if (win.id === 'radio') return false;
     if (win.id === 'taskbar') return true;
     const roomAbove = SPRITE.hip * this.scale + 12;
     return !win.max && win.w > 260 && win.y > roomAbove && win.y < this.view.floor - 80;
@@ -567,7 +575,7 @@ export class Capri {
 
   // Is her spot on that ledge hidden under a window that's above it?
   covered(win, x) {
-    if (win.id === 'taskbar') return false; // nothing goes over the taskbar
+    if (win.id === 'radio'||win.id === 'taskbar') return false; // nothing goes over the taskbar
     const half = 34 * this.scale;
     const { wins } = this.windows;
     for (const o of wins) {
@@ -586,6 +594,7 @@ export class Capri {
 
   // What she's perched on, from its id: a window, or the taskbar.
   perchWin(id) {
+    if(id==='radio')return this.playerLedge;
     return id === 'taskbar' ? this.ledge() : this.windows.wins.find((w) => w.id === id);
   }
 
@@ -593,6 +602,7 @@ export class Capri {
 
   // Back to where she rests: her corner, or sitting on the taskbar below it.
   goHome() {
+    if (this.manuallyPlaced) return Promise.resolve();
     const post = this.spot('post');
     if (!this.restOnTaskbar()) return this.teleport(post);
     if (this.stance === 'sit' && this.perch?.id === 'taskbar') return Promise.resolve();
@@ -603,7 +613,8 @@ export class Capri {
   pickSeat({ frontOnly = false, except = null } = {}) {
     const options = [];
     for (const win of this.windows.wins) {
-      if (win.id === except || !this.canSit(win)) continue;
+      // The player is a ledge only when the user drops Capri onto it; never pick it as an idle seat.
+      if (win.id === 'radio' || win.id === except || !this.canSit(win)) continue;
       const dx = clamp(rand(win.w * 0.18, win.w * 0.6), 60, Math.max(60, win.w - 190));
       if (this.covered(win, win.x + dx)) continue;
       options.push({ win, dx });
@@ -619,7 +630,7 @@ export class Capri {
     // (v101) her frame rate (Settings › Look › Frames): 60 or 30 drawn smoothly (her moves follow the clock, her drawings
     // still change at their own pace); 'anime' keeps the old way, on twos and ones
     const riding = this.stance === 'sit' && performance.now() - (this.riding ?? -Infinity) < 800;
-    const urgent = this.busy || this.dragging || this.air || this.stance === 'fall' || SPUN.has(this.stance)
+    const urgent = this.busy || (this.dragging && this.stance !== 'sit') || this.stance === 'held' || this.air || this.stance === 'fall' || SPUN.has(this.stance)
       || this.skid || this.act?.player.act.fps === 24 || riding;
     let ms = this.frameMs || (riding ? ON_SIXTY : urgent ? ON_ONES : this.mode === 'sleep' ? ASLEEP : ON_TWOS);
     if (this.mode === 'sleep') ms = Math.max(ms, ASLEEP);
@@ -738,6 +749,31 @@ export class Capri {
     }
     if (this.stance === 'held') {
       this.swing(now);
+      const points = this.track || [];
+      let distance = 0;
+      for (let i = 1; i < points.length; i++) distance += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      const span = points.length > 1 ? Math.max(12, points.at(-1).t - points[0].t) : 0;
+      const rapid = span > 0 && now - points.at(-1).t < 100 && distance * 1000 / span > 2200;
+      if (rapid) this.rapidMoveUntil = now + 180;
+      if (now < this.rapidMoveUntil) {
+        if (!this.rapidMoveSince) this.rapidMoveSince = now;
+        if (now - this.rapidMoveSince >= 2000) {
+          if (!this.rapidStars || now - this.rapidStars.born >= this.rapidStars.life) {
+            this.rapidStars = this.fx.dizzy(() => { const h = this.head(); return { x: h.x, y: h.top + 10 }; }, { life: 3200 });
+          }
+          this.rapidStars.life = now - this.rapidStars.born + 3200;
+          if (!this.heldUpsideSaid) {
+            this.heldUpsideSaid = true;
+            this.onHeld?.('upside');
+          }
+        }
+      } else {
+        this.rapidMoveSince = 0;
+      }
+      if (!this.heldLongSaid && this.heldAt && now - this.heldAt >= 9000) {
+        this.heldLongSaid = true;
+        this.onHeld?.('long');
+      }
       return;
     }
     if (this.skid) this.updateSkid(now);
@@ -765,10 +801,7 @@ export class Capri {
     }
 
     if (this.mode === 'idle' && now - this.lastActivity > SLEEP_AFTER) this.setMode('sleep');
-    if (this.mode === 'sleep' && now - this.sleptAt > DOZE_AFTER) {
-      this.doze();
-      return;
-    }
+    // Keep the sleeping figure visible instead of replacing it with a floating mask.
 
     if (this.stance === 'peek' && now > this.peekUntil) {
       this.unpeek();
@@ -776,7 +809,7 @@ export class Capri {
     }
 
     // resting on the taskbar: a little while after anything happens, she goes back to sit on it
-    if (this.restOnTaskbar() && this.mode === 'idle' && this.stance === 'stand'
+    if (!this.manuallyPlaced && this.restOnTaskbar() && this.mode === 'idle' && this.stance === 'stand'
       && now - this.lastActivity > 6000 && now > this.nextHome) {
       this.nextHome = now + 8000;
       this.goHome();
@@ -804,7 +837,7 @@ export class Capri {
 
   // What she does with herself when nobody needs her.
   wanderStep() {
-    if (!this.wander || this.stance === 'peek') {
+    if (this.manuallyPlaced || !this.wander || this.stance === 'peek') {
       if (this.stance !== 'peek') this.flourish();
       return;
     }
@@ -846,6 +879,7 @@ export class Capri {
   }
 
   flourish() {
+    if(this.perch?.id==='radio')return;
     if (this.lounge?.art && this.lounge.layout === LEDGE_REST && Math.random() < 0.25) {
       // (v86) lying there as her ledge drawing: now and then she turns over, into her other one (arm hanging / hand on
       // her chest)
@@ -862,9 +896,7 @@ export class Capri {
   // Bored on her ledge (the taskbar, a window), she rests (v70): one flat drawing of her, and she's a hard bolt of lightning
   // that strikes the spot, where she lies back as her own drawing (fx.lying: four faces, her mane speckled), her sprite
   // out of it. She stays like that (the 'lounge' cycle, lounge.art) until something calls her up (getUp: the same way back).
-  // (v88) her ways of lying there, as before: her ledge drawing (in two drawings of it, hand on her chest or her arm
-  // hanging, picked at random) or the old one with her legs swinging ('classic'), as likely as each other
-  async lieDown({ pose = Math.random() < 0.5 ? 'ledge' : 'classic', force = false, quick = false } = {}) {
+  async lieDown({ pose = this.perch?.id === 'radio' ? 'classic' : 'ledge', force = false, quick = false } = {}) {
     if (this.lounge || this.stance !== 'sit' || (this.busy && !force) || this.act || this.pointing) return;
     if (force) this.p.alpha = 0; // (v84) her sprite is never seen on its way into a drawing
     if (LEDGE_POSES[pose]) {
@@ -978,7 +1010,9 @@ export class Capri {
   }
 
   restK() {
-    return this.scale / (this.lounge?.layout || REST).unit;
+    const art=this.lounge?.layout || REST;
+    const k=this.scale/art.unit;
+    return this.perch?.id==='radio'&&this.playerLedge?Math.min(k,(this.playerLedge.w-8)/art.w):k;
   }
 
   // The middle of its bottom edge: on her ledge, where she sits (kept inside her window).
@@ -987,6 +1021,7 @@ export class Capri {
     const s = this.scale, w = art.w * this.restK();
     let x = this.pos.x;
     const win = this.perch ? this.perchWin(this.perch.id) : null;
+    if(win?.id==='radio')return {x:win.x+win.w/2,y:win.y+Math.round(115*this.restK())};
     if (win && win.id !== 'taskbar' && win.w > w + 8) x = clamp(x, win.x + w / 2 + 4, win.x + win.w - w / 2 - 4);
     return { x: clamp(x, w / 2 + 4, this.view.w - w / 2 - 4), y: this.pos.y - (SPRITE.feet.y - SPRITE.hip) * s + (art === LEDGE_REST ? -2 : 16 * (s / 0.6)) };
   }
@@ -1193,7 +1228,7 @@ export class Capri {
     const prev = this.mode;
     this.mode = mode;
     if (mode === 'sleep') this.sleptAt = now;
-    if (mode !== 'idle' && mode !== 'sleep') this.getUp(); // something's going on: no lying around
+    if (mode !== 'idle' && mode !== 'sleep' && this.perch?.id !== 'radio') this.getUp(); // something's going on: no lying around
     this.onMode?.(mode, prev);
     if (this.stance === 'stand') this.base = this.restBase();
     const p = this.p;
@@ -1236,6 +1271,7 @@ export class Capri {
   // Somewhere to be while Claude works: on the window in front if she can sit on it, else her corner.
   goToWork() {
     this.setMode('work');
+    if (this.manuallyPlaced) return;
     const seat = this.pickSeat({ frontOnly: true });
     if (seat) {
       if (this.stance === 'sit' && this.perch?.id === seat.win.id) return;
@@ -1766,6 +1802,9 @@ export class Capri {
   }
 
   sitOn({ win, dx }) {
+    if(win.id==='radio'){
+      return Promise.resolve();
+    }
     return this.teleport(this.seat(win, dx), { stance: 'sit', perch: { id: win.id, dx }, face: this.facing })
       .then(() => (this.stance === 'sit' && !this.lounge ? this.lieDown() : null));
   }
@@ -2284,6 +2323,7 @@ export class Capri {
 
   // Show up next to the mouse pointer (used when Claude needs you).
   async summon(cursor) {
+    this.manuallyPlaced = false;
     const to = this.summonSpot(cursor);
     if (this.stance === 'stand' && Math.hypot(to.x - this.pos.x, to.y - this.pos.y) < 160) {
       this.facing = cursor.x < this.pos.x ? 1 : -1;
@@ -2316,12 +2356,20 @@ export class Capri {
     // The resting art is on the full-screen FX canvas, outside the sprite's
     // DOM rectangle. Listen on the window and use the same hit test for both.
     const onControl = (e) => e.target.closest?.('.panel, .chip, .ticker');
-    window.addEventListener('contextmenu', (e) => {
-      if (onControl(e) || !this.hit(e.clientX, e.clientY)) return;
+    let menuFromPress = false;
+    const openMenu = e => {
+      if (onControl(e) || !this.hit(e.clientX, e.clientY)) return false;
       e.preventDefault();
+      // Open on press: click-through can resume before Windows sends contextmenu.
       this.onMenu?.();
+      return true;
+    };
+    window.addEventListener('contextmenu', (e) => {
+      if (menuFromPress) { menuFromPress = false; e.preventDefault(); return; }
+      openMenu(e);
     });
     window.addEventListener('mousedown', (e) => {
+      if (e.button === 2) { menuFromPress = openMenu(e); return; }
       if (e.button !== 0 || onControl(e) || !this.hit(e.clientX, e.clientY)) return;
       // thrown: you can catch her on the fly, or pick her up off the floor
       const thrown = this.stance === 'fly' || this.stance === 'down';
@@ -2408,13 +2456,8 @@ export class Capri {
   async dragCross(side, y, down) {
     this.dragCrossing = true;
     const s = this.scale;
-    const h = 260 * s + 60;
-    // uploaded out like a virus: the edge infected, she crumbles into pixels streaming into it
-    const ex = side > 0 ? this.view.w : 0;
-    this.fx.infect(ex, y, { h, dir: -side, leaving: true });
+    this.fx.infect(side > 0 ? this.view.w + 14 : -14, y, { h: 260 * s + 60, dir: -side, leaving: true, clean: true });
     this.fx.strike(side > 0 ? this.view.w - 30 : 30, y, { reach: 120 * s + 40, count: 3, cross: 1, life: 260 });
-    const box = this.screenPoint(MID.x, MID.y);
-    this.fx.pixels(box.x - 70 * s, box.y - 200 * s, 140 * s, 400 * s, { count: 70, life: 520, rise: 0.2, push: side });
     this.voice.play('teleport-out');
     this.p.glitch = 0.6;
     this.p.split = 3;
@@ -2429,11 +2472,8 @@ export class Capri {
     const at = this.held?.at || { x: MID.x, y: MID.y };
     this.pos = { x: clamp(edge + (side > 0 ? 50 : -50) * (there ? 1 : -1) - (at.x - SPRITE.feet.x) * s * this.facing, 40, this.view.w - 40), y: inY - (at.y - SPRITE.feet.y) * s };
     if (there) {
-      // injected into the next screen: its edge infected, her pixels flying in and building her back up
-      this.fx.infect(edge, inY, { h, dir: side, leaving: false });
+      this.fx.infect(edge - side * 14, inY, { h: 260 * s + 60, dir: side, leaving: false, clean: true });
       this.fx.strike(edge + side * 40, inY, { reach: 120 * s + 40, count: 3, cross: 1, life: 300, inward: true, follow: () => this.screenPoint(MID.x, MID.y) });
-      const box = { x: this.pos.x, y: this.pos.y - 200 * s };
-      this.fx.pixels(box.x - 70 * s, box.y - 200 * s, 140 * s, 400 * s, { count: 60, life: 480, inward: true, rise: 0.2, push: -side });
       this.voice.play('teleport-in');
     }
     tween(this.p, { pix: 0 }, 320, ease.out);
@@ -2464,6 +2504,13 @@ export class Capri {
     this.override = null;
     this.busy = false;
     this.dragging = true;
+    this.manuallyPlaced = true;
+    this.heldAt = performance.now();
+    this.heldLongSaid = false;
+    this.heldUpsideSaid = false;
+    this.rapidMoveSince = 0;
+    this.rapidMoveUntil = 0;
+    this.rapidStars = null;
     if (this.upside) down.at = { x: SPRITE.head.x, y: SPRITE.head.y }; // hanging from the top: upright again, by the head
     this.endAct(false);
     const at = { x: clamp(down.at.x, 24, SPRITE.width - 24), y: clamp(down.at.y, 24, SPRITE.height - 24) };
@@ -2929,7 +2976,7 @@ export class Capri {
     }
     // just outside the edge she comes in by, on the other screen
     f.c = { x: side > 0 ? -r.maxX - 4 : this.view.w - r.minX + 4, y: clamp(there.y, 80, this.view.floor - 80) };
-    this.fx.infect(side > 0 ? 0 : this.view.w, f.c.y, { h: 260 * this.scale + 60, dir: side, leaving: false });
+    this.fx.infect(side > 0 ? -14 : this.view.w + 14, f.c.y, { h: 260 * this.scale + 60, dir: side, leaving: false, clean: true });
     this.voice.play('teleport-in');
     this.setMid(f.c);
     this.place();

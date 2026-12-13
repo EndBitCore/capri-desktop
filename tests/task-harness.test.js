@@ -4,6 +4,44 @@ const {TaskHarness,TaskLedger}=require('../src/main/task-harness');
 const {Extensions}=require('../src/main/extensions');
 const tools=['create_file','read_file','list_folder','open_app','set_volume','search_internet','read_webpage','run_command','install_app'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{}}}}));
 function make(extra={}) {const ctl=new AbortController();const ext={tools:x=>x,list:()=>({skills:[],plugins:[]}),enabled:()=>true,skill:()=>({text:'skill'})};const h=new TaskHarness({goal:'Проверь файл',model:'fixture',provider:'capri',signal:ctl.signal,abort:()=>ctl.abort(),extensions:ext,ledger:new TaskLedger(null),runTool:async()=>({ok:true}),confirm:async()=>true,choose:async ask=>ask.options[1],capabilities:async()=>({ok:true,hearing:{ready:false}}),...extra});h.configure(tools);return h;}
+
+test('desktop note commands load note tools and verify writes without creating loose files',async()=>{
+ const {taskIntent}=require('../src/main/task-intent');
+ const names=['list_notes','read_note','save_note','delete_note'];
+ for(const goal of ['Запиши в заметки купить молоко','Добавь в заметку Покупки чай','Удали заметку Покупки','Create a note Shopping']){
+  const intent=taskIntent(goal);assert.equal(intent.toolRelevant,true,goal);assert.equal(intent.mutationRequired,true,goal);assert.equal(intent.artifact,false,goal);
+  const h=make({goal});h.configure([...tools,...names.map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{}}}}))]);
+  for(const name of names)assert.ok(h.tools.some(t=>t.function.name===name),goal+': '+name);
+  await h.run('save_note',{title:'Shopping',text:'Tea'});const observed=await h.run('read_note',{id:'fixture'});
+  assert.equal((await h.run('finish_task',{success:true,summary:'Saved',verifiedBy:[observed.agentStep]})).ok,true);
+ }
+ assert.equal(taskIntent('Что у меня в заметках?').toolRelevant,true);
+ assert.equal(taskIntent('Найди заметку Покупки').research,false);
+});
+
+test('empty file search ends with the clarification question, not task failure', async () => {
+ const question='Какой файл нужно найти?';
+ const h=make({goal:'Найди файл',runTool:async()=>({ok:false,needsClarification:true,error:'Не указаны слова для поиска.',question})});
+ h.configure([...tools,{type:'function',function:{name:'find_files',parameters:{type:'object',properties:{}}}}]);
+ await h.run('find_files',{});
+ assert.equal(h.complete('Не удалось выполнить поиск.'),question);
+});
+test('drafting a prompt about files or apps stays a chat response', () => {
+ const {taskIntent}=require('../src/main/task-intent');
+ for(const goal of [
+  'привет, тут гемини и чат гпт не могут придумать нормальный дизайн для хранилища файлов как deskbox в твой интерфейс. накидай промпт для сохранения визуала интерфейса который уже сделан и в его подобии сделать хранилище',
+  'Напиши промпт для создания приложения и папки с файлами',
+  'Write a prompt to create a desktop app and delete files',
+ ]) {
+  const intent=taskIntent(goal);
+  assert.equal(intent.actionRequired,false,goal);
+  assert.equal(intent.artifact,false,goal);
+  const h=make({goal});
+  assert.equal(h.complete('Вот промпт: ...'),'Вот промпт: ...');
+ }
+ assert.equal(taskIntent('Напиши промпт и сохрани его в файл prompt.txt').actionRequired,true);
+});
+
 test('automatic harness verifies after mutation, preserves plan and rejects false completion',async()=>{
  const h=make();await h.run('plan_task',{steps:[{text:'Создать',status:'running'},{text:'Проверить',status:'pending'}]});
  await h.run('create_file',{path:'a'});assert.equal((await h.run('finish_task',{success:true,summary:'Done',verifiedBy:[1]})).ok,false);

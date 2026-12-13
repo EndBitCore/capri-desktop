@@ -98,7 +98,7 @@ function stop() {
   if (s) s.stopping = true;
   server = null;
   if (!s?.child || s.child.exitCode !== null) return;
-  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(s.child.pid), '/t', '/f'], () => {});
+  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(s.child.pid), '/t', '/f'], { windowsHide: true }, () => {});
   else s.child.kill();
 }
 

@@ -58,7 +58,7 @@ function startWindowWatch({ overlay, onUpdate }) {
 
   const start = () => {
     child = spawn('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass',
       '-File', SCRIPT, String(self), String(process.pid),
     ], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 

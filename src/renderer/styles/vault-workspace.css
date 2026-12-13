@@ -1,0 +1,850 @@
+/* Original inventory styling scoped to its tab. */
+#pane-vault {
+      /* Exact CAPRI // CONSTRUCT Design System (tokens.css) */
+      --c-void: #07050B;
+      --c-ink: #0E0916;
+      --c-slab: #171024;
+      --c-slab-hi: #221836;
+      --c-paper: #F8EEF3;
+      --c-paper-2: #D4C2CE;
+      --c-muted: #A48FA2;
+
+      --c-pink: #F51657;
+      --c-pink-hot: #FF3B74;
+      --c-pink-deep: #A60B3B;
+      --c-pink-tint: #280D1B;
+
+      --c-green: #26FF7A;
+      --c-green-hot: #66FF9F;
+      --c-green-deep: #11B854;
+      --c-green-tint: #0C2418;
+
+      --c-violet: #6E2BFF;
+      --c-cyan: #38BDF8;
+      --c-amber: #F59E0B;
+
+      --font-display: 'Chakra Petch', 'Bahnschrift', 'Segoe UI', sans-serif;
+      --font-ui: 'Segoe UI', 'Bahnschrift', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
+
+      --cut-wedge: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+      --cut-slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+      --cut-slant-sm: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+      --cut-corner: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+      --cut-asym: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px));
+
+      --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --cell-w: 108px;
+      --cell-h: 118px;
+      --gap: 10px;
+    }
+
+
+@scope (#pane-vault) {
+    /* Native CAPRI clip-path slanted buttons (upright text!) */
+    .c-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 16px;
+      border: 0;
+      background: var(--c-slab-hi);
+      color: var(--c-paper-2);
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      clip-path: var(--cut-slant-sm);
+      transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+      flex-shrink: 0;
+    }
+
+    .c-btn:hover {
+      background: #2c2046;
+      color: var(--c-paper);
+    }
+
+    .c-btn:active {
+      transform: scale(0.96);
+    }
+
+    .c-btn.primary {
+      background: var(--c-green);
+      color: var(--c-void);
+    }
+
+    .c-btn.primary:hover {
+      background: var(--c-green-hot);
+      color: var(--c-void);
+    }
+
+    .c-btn.active {
+      background: var(--c-pink);
+      color: var(--c-paper);
+    }
+
+    /* Main Workspace */
+    #desktop-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 68px 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #vault-grid {
+      position: relative;
+    }
+
+    /* Smoothly appearing CAPRI inventory grid */
+    #grid-layer {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      gap: var(--gap);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 240ms var(--ease-snap);
+    }
+
+    #vault-grid.is-inventory-dragging #grid-layer {
+      opacity: 1;
+    }
+
+    .grid-cell {
+      width: var(--cell-w);
+      height: var(--cell-h);
+      background: var(--c-ink);
+      border: 1px dashed #2e2047;
+      transition:
+        background 150ms ease,
+        border-color 150ms ease,
+        transform 180ms var(--ease-snap);
+    }
+
+    .grid-cell.hover-empty {
+      border-style: solid;
+      border-color: var(--c-pink);
+      background: var(--c-pink-tint);
+      transform: scale(0.98);
+    }
+
+    .grid-cell.hover-shift {
+      border-style: solid;
+      border-color: var(--c-cyan);
+      background: #0d1d2e;
+      transform: scale(0.98);
+    }
+
+    .grid-cell.hover-folder {
+      border-style: solid;
+      border-color: var(--c-green);
+      background: var(--c-green-tint);
+    }
+
+    #items-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .desk-item {
+      position: absolute;
+      width: var(--cell-w);
+      height: var(--cell-h);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 10px 6px 8px;
+      cursor: grab;
+      transition:
+        left 260ms var(--ease-snap),
+        top 260ms var(--ease-snap),
+        transform 180ms var(--ease-snap),
+        background 150ms ease,
+        box-shadow 150ms ease,
+        opacity 150ms ease;
+      z-index: 2;
+    }
+
+    .desk-item:hover {
+      background: var(--c-slab);
+      box-shadow: inset 3px 0 0 var(--c-pink);
+      z-index: 20;
+    }
+
+    .desk-item.is-being-dragged {
+      opacity: 0.16;
+      transform: scale(0.9);
+      pointer-events: none;
+    }
+
+    .desk-item.drop-target-folder {
+      background: var(--c-green-tint);
+      box-shadow: inset 3px 0 0 var(--c-green);
+      transform: scale(1.05);
+      z-index: 25;
+    }
+
+    .icon-box {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      transition: transform 220ms var(--ease-snap);
+    }
+
+    .desk-item:hover .icon-box {
+      transform: translateY(-3px);
+    }
+
+    /* --- Normal Clean Desktop Icons + Simple Flat 2D CAPRI Folders --- */
+    .thumb-normal {
+      width: 56px;
+      height: 56px;
+      overflow: hidden;
+      background: var(--c-ink);
+      border: 1px solid var(--c-slab-hi);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .thumb-normal svg.art-fill {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .video-play-simple {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(7, 5, 11, 0.78);
+      border: 1.5px solid var(--c-paper);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-dur-simple {
+      position: absolute;
+      bottom: 2px;
+      right: 3px;
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1px 3px;
+      background: rgba(7, 5, 11, 0.85);
+      color: var(--c-paper);
+    }
+
+    .icon-normal {
+      width: 52px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .shortcut-badge {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 16px;
+      height: 16px;
+      background: var(--c-slab);
+      border: 1px solid var(--c-paper-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--c-paper);
+    }
+
+    /* Simple Flat 2D CAPRI Folder (no 3D!) */
+    .folder-flat {
+      position: relative;
+      width: 60px;
+      height: 48px;
+      margin-top: 4px;
+    }
+
+    .folder-flat-tab {
+      position: absolute;
+      top: -6px;
+      left: 0;
+      width: 26px;
+      height: 7px;
+      background: var(--c-pink);
+      transition: background 180ms ease;
+    }
+
+    .folder-flat-body {
+      position: absolute;
+      inset: 0;
+      background: var(--c-slab-hi);
+      border: 1px solid #382857;
+      border-top: 2px solid var(--c-pink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 180ms ease, border-color 180ms ease;
+    }
+
+    .folder-flat-slot {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 0;
+      background: var(--c-ink);
+      transition: height 200ms var(--ease-snap);
+    }
+
+    .folder-flat-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--c-paper-2);
+      transition: color 180ms ease;
+    }
+
+    .desk-item.folder-open .folder-flat-tab,
+    .desk-item.drop-target-folder .folder-flat-tab {
+      background: var(--c-green);
+    }
+
+    .desk-item.folder-open .folder-flat-body,
+    .desk-item.drop-target-folder .folder-flat-body {
+      background: #2b1f47;
+      border-color: var(--c-green);
+      border-top-color: var(--c-green);
+    }
+
+    .desk-item.folder-open .folder-flat-slot,
+    .desk-item.drop-target-folder .folder-flat-slot {
+      height: 6px;
+    }
+
+    .desk-item.folder-open .folder-flat-count,
+    .desk-item.drop-target-folder .folder-flat-count {
+      color: var(--c-green);
+      transform: translateY(2px);
+    }
+
+    .item-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--c-paper);
+      text-align: center;
+      line-height: 1.25;
+      max-width: 98px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    /* Smooth CAPRI Settings-styled Folder Window (expands adaptively for media!) */
+    #vault-folder-preview {
+      position: fixed;
+      z-index: 60;
+      width: 300px;
+      max-width: calc(100vw - 24px);
+      background: var(--c-slab);
+      box-shadow: inset 3px 0 0 var(--c-pink), 0 18px 40px rgba(0, 0, 0, 0.72);
+      padding: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transform-origin: bottom center;
+      transform: translateY(14px) scale(0.95);
+      transition:
+        opacity 260ms var(--ease-snap),
+        transform 340ms var(--ease-snap),
+        width 260ms var(--ease-snap),
+        left 220ms var(--ease-snap),
+        top 220ms var(--ease-snap);
+    }
+
+    #vault-folder-preview::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -16px;
+      height: 16px;
+    }
+
+    #vault-folder-preview.open-below {
+      transform-origin: top center;
+      transform: translateY(-14px) scale(0.95);
+    }
+
+    #vault-folder-preview.open-below::after {
+      bottom: auto;
+      top: -16px;
+    }
+
+    #vault-folder-preview.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .popup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--c-slab-hi);
+      margin-bottom: 8px;
+    }
+
+    .popup-title {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--c-paper);
+      padding: 4px 16px 4px 10px;
+      background: var(--c-slab-hi);
+      clip-path: var(--cut-wedge);
+    }
+
+    .popup-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--c-green);
+    }
+
+    .popup-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 390px;
+      overflow-y: auto;
+    }
+
+    .popup-list.is-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--pop-cols, 3), minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .popup-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      background: var(--c-ink);
+      cursor: pointer;
+      opacity: 0;
+      animation: capriInventoryRowIn 260ms var(--ease-snap) forwards;
+      transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+    }
+
+    .popup-tile:hover {
+      background: var(--c-slab-hi);
+      box-shadow: inset 0 -2px 0 var(--c-pink);
+      transform: translateY(-2px);
+    }
+
+    .popup-tile-thumb {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: var(--c-void);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .popup-tile-thumb svg.art-fill {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .popup-tile-name {
+      width: 100%;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--c-paper);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* CAPRI Media Viewer Modal */
+    #file-preview {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(7, 5, 11, 0.86);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms var(--ease-snap);
+    }
+
+    #file-preview[open] {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .media-dialog {
+      width: min(560px, 100%);
+      background: var(--c-slab);
+      box-shadow: inset 4px 0 0 var(--c-pink), 0 24px 64px rgba(0, 0, 0, 0.85);
+      padding: 16px;
+      transform: translateY(14px) scale(0.96);
+      transition: transform 280ms var(--ease-snap);
+    }
+
+    #file-preview[open] .media-dialog {
+      transform: translateY(0) scale(1);
+    }
+
+    .media-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--c-slab-hi);
+      margin-bottom: 12px;
+    }
+
+    .media-title-wrap {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .media-badge {
+      padding: 3px 12px 3px 9px;
+      background: var(--c-pink);
+      color: var(--c-paper);
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      clip-path: var(--cut-wedge);
+      flex-shrink: 0;
+    }
+
+    .media-badge.video { background: var(--c-violet); }
+
+    .media-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--c-paper);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .media-stage {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--c-void);
+      border: 1px solid var(--c-slab-hi);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .media-stage svg.art-fill {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .media-video-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--c-ink);
+      margin-top: 8px;
+    }
+
+    .media-progress {
+      flex: 1;
+      height: 6px;
+      background: var(--c-slab-hi);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .media-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--c-green);
+      transition: width 120ms linear;
+    }
+
+    #media-seek {
+      position:absolute;inset:-9px 0;width:100%;height:24px;margin:0;
+      opacity:0;cursor:pointer;
+    }
+    .media-progress:focus-within {outline:1px solid var(--c-green);outline-offset:3px}
+    #media-seek:disabled {cursor:default}
+
+    .media-time {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--c-green);
+      flex-shrink: 0;
+    }
+
+    .media-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      gap: 10px;
+    }
+
+    .media-sub {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--c-muted);
+    }
+
+    .media-nav {
+      display: flex;
+      gap: 6px;
+    }
+
+    @keyframes capriInventoryRowIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .popup-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--c-ink);
+      cursor: grab;
+      opacity: 0;
+      animation: capriInventoryRowIn 260ms var(--ease-snap) forwards;
+      transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+    }
+
+    .popup-item:hover {
+      background: var(--c-slab-hi);
+      box-shadow: inset 3px 0 0 var(--c-pink);
+      transform: translateX(2px);
+    }
+
+    .popup-item:active {
+      transform: scale(0.98);
+    }
+
+    .popup-item-icon {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      position: relative;
+      background: var(--c-void);
+    }
+
+    .popup-item-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .popup-item-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--c-paper);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .popup-item-sub {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--c-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .popup-type-tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      background: var(--c-slab-hi);
+      color: var(--c-paper-2);
+      clip-path: var(--cut-slant-sm);
+      flex-shrink: 0;
+    }
+
+    .popup-empty {
+      padding: 18px 10px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--c-muted);
+    }
+
+    @media (max-width: 600px) {
+      :root {
+        --cell-w: 88px;
+        --cell-h: 100px;
+        --gap: 8px;
+      }
+      .icon-box { width: 54px; height: 54px; margin-bottom: 6px; }
+      .file-card { width: 54px; height: 52px; }
+      .exe-card { width: 52px; height: 52px; }
+      .folder-visual { width: 54px; height: 46px; }
+      .folder-front { height: 35px; }
+    }
+}
+
+/* The prototype fills a page. Capri hosts it inside the settings window. */
+#pane-vault:not([hidden]) {display:flex;flex-direction:column;min-height:0;background:#0E0916}
+#pane-vault #desktop-wrap {
+  min-height:0;flex:1;padding:16px 8px 8px;display:block;
+  background:transparent;
+}
+#pane-vault #vault-grid {
+  display:block;width:100%;height:100%;min-height:0;padding:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#32273f transparent;
+  background:none;
+}
+#pane-vault #grid-layer,#pane-vault #items-layer {
+  position:absolute;inset:0 0 auto;display:grid;align-content:start;
+  grid-template-columns:repeat(var(--inventory-columns,1),minmax(0,1fr));
+  grid-auto-rows:calc(var(--cell-h) + var(--gap));gap:0;pointer-events:none;
+}
+#pane-vault #grid-layer {min-height:100%}
+#pane-vault .grid-cell {width:calc(100% - var(--gap));height:var(--cell-h);margin:0 auto}
+#pane-vault .v-card-wrap {min-width:0;height:auto;margin:0;padding:0;pointer-events:auto}
+#pane-vault .desk-item {
+  position:relative;left:auto;top:auto;width:calc(100% - var(--gap));margin:auto;
+  border:0;clip-path:none;box-sizing:border-box;color:var(--c-paper);background:transparent;
+  font:500 14px/1.4 var(--font-ui);text-transform:none;letter-spacing:normal;
+}
+#pane-vault .desk-item:hover {background:var(--c-slab);box-shadow:inset 3px 0 0 var(--c-pink)}
+#pane-vault .is-selected .desk-item {box-shadow:none;background:#382d5480;outline:1px solid #78638f;outline-offset:-1px;border-radius:3px}
+#pane-vault .is-vault-drop-folder .desk-item {box-shadow:inset 3px 0 0 var(--c-green);background:var(--c-green-tint);transform:scale(1.05)}
+#pane-vault .is-vault-drag-source .desk-item {opacity:.25;transform:scale(.9)}
+#pane-vault .file-visual {min-height:0;pointer-events:none}
+#pane-vault .file-visual.icon-normal {background:none}
+#pane-vault .icon-box .shortcut-badge {pointer-events:none}
+#pane-vault .file-visual img {width:100%;height:100%;object-fit:contain}
+#pane-vault .file-visual>.lucide {width:45px;height:45px}
+#pane-vault .icon-box {flex:none}
+#pane-vault .item-label {min-width:0}
+#pane-vault .vault-empty {grid-column:1/-1;align-self:start;padding:28px 16px}
+#pane-vault #vault-folder-preview {inset:auto;margin:0;border:0;color:var(--c-paper);box-sizing:border-box;overflow:visible}
+#pane-vault #vault-folder-preview:popover-open {transition:opacity 260ms var(--ease-snap),transform 340ms var(--ease-snap)}
+@starting-style {
+  #pane-vault #vault-folder-preview:popover-open.visible {opacity:0;transform:translateY(-14px) scale(.95)}
+}
+#pane-vault #vault-folder-preview .popup-list {max-height:min(390px,52vh)}
+#pane-vault #vault-folder-preview button {border:0;clip-path:none;color:inherit;text-align:left}
+#pane-vault #vault-folder-preview .popup-item-name {min-width:0}
+#pane-vault :is(.popup-item-icon,.popup-tile-thumb) img {width:100%;height:100%;object-fit:contain}
+#pane-vault .folder-flat-slot {pointer-events:none}
+#pane-vault #file-preview {
+  width:min(820px,calc(100vw - 48px));height:auto;max-width:none;max-height:calc(100vh - 48px);
+  box-sizing:border-box;border:1px solid var(--c-slab-hi);margin:auto;padding:0;
+  color:var(--c-paper);background:var(--c-slab);overflow:auto;
+}
+#pane-vault #file-preview::backdrop {background:#07050b99}
+#pane-vault #file-preview:not([open]) {display:none}
+#pane-vault #file-preview[open] {display:block;animation:inventory-media-in 180ms var(--ease-snap)}
+#pane-vault #file-preview .media-dialog {width:100%;max-height:none;overflow:visible;transform:none;box-shadow:none}
+#pane-vault .media-stage {height:min(52vh,440px);aspect-ratio:auto}
+#pane-vault .media-stage.is-file-info {height:170px}
+#pane-vault .inventory-file-info {display:grid;justify-items:center;gap:12px;padding:20px;min-width:0}
+#pane-vault .inventory-file-info p {margin:0;overflow-wrap:anywhere}
+#pane-vault .media-stage img {max-width:100%;max-height:100%;object-fit:contain}
+#pane-vault .media-stage .preview-image {min-height:0;width:100%;height:100%;display:grid;place-items:center}
+#pane-vault .inventory-video {width:100%;height:100%;object-fit:contain}
+#pane-vault #media-progress {cursor:pointer}
+#pane-vault .media-foot {flex-wrap:wrap;gap:8px}
+#pane-vault .inventory-preview-actions {display:flex;flex-wrap:wrap;gap:5px}
+#pane-vault .inventory-text {width:100%;height:100%;padding:12px;border:0;resize:none;background:var(--c-ink);color:var(--c-paper);user-select:text;font:14px/1.5 var(--font-mono)}
+#pane-vault [hidden] {display:none!important}
+@keyframes inventory-media-in {from {opacity:0;transform:scale(.98)} to {opacity:1;transform:none}}
+html[data-motion="reduced"] #pane-vault :is(#grid-layer,.desk-item,#vault-folder-preview,#file-preview,.popup-item,.popup-tile) {animation:none!important;transition:none!important}
+
+#pane-vault .inventory-cell {position:absolute;margin:0;pointer-events:none;z-index:1}
+#pane-vault .popup-title {cursor:pointer}
+
+
+#pane-vault .inventory-header {
+  display:flex;align-items:center;gap:6px;min-height:38px;flex:none;padding:0 6px 6px;
+  border-bottom:1px solid var(--c-slab-hi);color:var(--c-paper-2);
+}
+#pane-vault .inventory-header>button {
+  display:grid;place-items:center;flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;
+  padding:0;border:1px solid var(--c-slab-hi);border-radius:0;clip-path:none;box-shadow:none;background:var(--c-slab);
+  color:var(--c-paper-2);cursor:pointer;
+}
+#pane-vault .inventory-header>button:hover {background:var(--c-slab-hi);color:var(--c-green)}
+#pane-vault .inventory-header>button:disabled {opacity:.3;cursor:default}
+html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header>button {
+  width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;
+  padding:0!important;border:1px solid var(--c-slab-hi)!important;border-radius:0!important;
+  clip-path:none!important;background:var(--c-slab)!important;
+}
+html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header>button:hover {background:var(--c-slab-hi)!important}
+#pane-vault .inventory-header svg {width:16px;height:16px}
+#pane-vault #inventory-path {display:flex;align-items:center;gap:2px;min-width:0;overflow:auto;scrollbar-width:none;flex:1}
+#pane-vault #inventory-path button {
+  min-width:0;border:0;clip-path:none;box-shadow:none;background:none;padding:5px 7px;
+  font:600 12px var(--font-display);color:var(--c-muted);white-space:nowrap;cursor:pointer;
+}
+#pane-vault #inventory-path button+button::before {content:'›';margin-right:9px;color:var(--c-muted)}
+#pane-vault #inventory-path button[aria-current] {color:var(--c-paper)}
+#pane-vault #inventory-count {font:11px var(--font-ui);color:var(--c-muted);white-space:nowrap}
+#pane-vault .inventory-selection-box {position:absolute;z-index:50;pointer-events:none;border:1px solid #987fc5;background:#8063b033}
+#pane-vault #vault-grid {user-select:none;touch-action:none}
+@media(max-width:600px){
+  #pane-vault .inventory-header {flex-wrap:wrap}
+  #pane-vault #inventory-path {min-width:100px}
+  #pane-vault #inventory-count {font-size:10px}
+}

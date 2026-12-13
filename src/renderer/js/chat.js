@@ -9,7 +9,6 @@ import { VOICE_BRIEF_RULE, voiceTag, spokenReply, explicitReadAloud } from './re
 
 import { DIALOG_STYLES, selectedRole, selectedCharacter, expressiveStyle, deliveryRules, effortRules, imageRules } from './role.js';
 import { pick, fmt } from './util.js';
-import { ASSISTANT_NAMES } from './lines.js';
 import { parseReminder, parseWhen, clock } from './reminders.js';
 import { findAppKey } from './appkeys.js';
 import { wrongLayout } from './layout.js';
@@ -812,7 +811,7 @@ export class Chat {
     const browserCommand = /(?:^|\s)(?:открой|открыть|покажи|включи|поставь|open|play)/iu.test(text)
       && /в\s+(?:(?:системном|внешнем|обычном|мо[её]м|личном|встроенном)\s+)?браузере(?:\s+(?:Capri|Капри|по умолчанию))?[.!?\s]*$/iu.test(text)
       && /(?:песню|трек|\bsong\b|\btrack\b|https?:\/\/|\b[\w-]+\.[a-z]{2,}\b|\s[/—–-]\s)/iu.test(text);
-    const explicitLook = !analysisOnly && this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
+    const explicitLook = !/не (?:смотри|гляди|снимай)|do not look|don't look/iu.test(text) && !analysisOnly && this.look && (LOOK_ASK.test(text) || /(?:посмотри|взгляни|глянь)\s+(?:на\s+)?(?:это\s+)?(?:изображение|картинку|фото)/iu.test(text)) && !/перев[её]д|перевод|прочитай|прочти|зачитай|translate|read\b/iu.test(text) && !/\(Files: /i.test(text);
     if (explicitLook) return this.sendLook(text, id);
     const web = webAsked(text);
     if (!analysisOnly && web && /(?:открой|покажи|open|show)[\s\S]*(?:поиск|результат|search)/iu.test(text)) return this.sendWebSearch(web, id);
@@ -1263,7 +1262,7 @@ export class Chat {
     if (name) return { kind: 'name', name };
     const memo = MEMO_ASK.exec(text)?.[1]?.trim();
     if (memo) return { kind: 'memo', text: memo };
-    if (this.look && LOOK_ASK.test(text)) return { kind: 'look' };
+    if (this.look && !/не (?:смотри|гляди|снимай)|do not look|don't look/iu.test(text) && LOOK_ASK.test(text)) return { kind: 'look' };
     // a program in or out first ("установи дискорд" is not a question about the disk)
     const said = text.trim().replace(/[.!?]+$/, '');
     const install = INSTALL_ASK.exec(said)?.[1];
@@ -1972,9 +1971,12 @@ export class Chat {
   // Prepared ambient lines are spoken without becoming conversation history.
   scripted(line, face = '') {
     const text = clean(String(line || '')).trim();
-    if (!text || text.length < 2) return;
+    if (!text || text.length < 2 || !this.vc?.voiceOn || this.turn || this.vc.speaking || this.vc.hushed?.()) return;
     const now = Date.now();
-    if (text === this.lastScripted?.text && now - this.lastScripted.at < 60000) return; // the same line again: once
+    const key = text.replace(/\s+/g, ' ').toLocaleLowerCase();
+    const recent = (this.scriptedHistory || []).filter(entry => now - entry.at < 30 * 60000);
+    if (this.lastScripted && now - this.lastScripted.at < 30000 || recent.some(entry => entry.key === key)) return;
+    this.scriptedHistory = [...recent, { key, at: now }].slice(-64);
     this.lastScripted = { text, at: now };
     this.speak(text, face);
   }
@@ -1989,11 +1991,8 @@ export class Chat {
   // What the user made her (custom.js): their name, how they want her, what to remember.
   personal() {
     const { userName, persona } = this.brain.custom || {};
-    // small models mix the user up with the assistant she watches: said plainly
-    const watched = this.brain.watching ? (this.brain.assistant === 'claude' ? 'Claude' : ASSISTANT_NAMES[this.brain.assistant]) : '';
-    const notThem = watched ? ` Never call them "${watched}", that's their coding assistant.` : '';
     return [
-      userName ? `The user's name is ${userName}: call them that now and then.${notThem}` : `You do not know the user's name. Never guess it from a Windows account, file path, workspace folder or tool output.${notThem}`,
+      userName ? `The user's name is ${userName}: call them that now and then.` : `You do not know the user's name. Never guess it from a Windows account, file path, workspace folder or tool output.`,
       persona && this.brain.custom?.dialogStyle !== 'none' ? `How the user wants you to be, in their own words (follow the selected role and character): ${persona}` : '',
     ].filter(Boolean);
   }
@@ -2054,15 +2053,12 @@ export class Chat {
 
   // Who she is, how she talks, and what's going on right now.
   persona() {
-    const assistant = ASSISTANT_NAMES[this.brain.assistant] || 'Claude Code';
-    const watching = this.brain.watching; // else Claude Code isn't part of her life here
     const lang = IN_LANGUAGE[this.brain.lang] || IN_LANGUAGE.en;
     // who she plays and how she is: yours if you wrote them (Mainframe › Role), else hers
     const role = selectedRole(this.brain.custom);
     const character = selectedCharacter(this.brain.custom);
     return [
       role,
-      ...(watching ? [`You also keep an eye on ${assistant}, the user's AI coding assistant, for them. Only talk about ${assistant} when the user asks about it or about their work.`] : []),
       ...(!this.agent ? [] : [`Right now it's ${new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date())}, the user's time.`]),
       'Talk about what the user talks about. Treat this as one continuing conversation: use earlier turns to understand short follow-ups, pronouns, callbacks and unfinished thoughts; answer the latest message in context, keep your opinions and facts consistent, and do not restart with a generic introduction.',
       character,
@@ -2108,15 +2104,12 @@ export class Chat {
     ].filter(Boolean).join('\n');
   }
 
-  // What she knows right now that changes between messages: how close you are, your other AIs today, what she
-  // saw on your screen, what the coding assistant is doing, her mood.
+  // What she knows right now that changes between messages: closeness, screen requests and mood.
   dynamicLines(withMood = false) {
-    const assistant = ASSISTANT_NAMES[this.brain.assistant] || 'Claude Code';
     return [
       expressiveStyle(this.brain.custom) ? this.bond?.persona() : '',
       expressiveStyle(this.brain.custom) ? this.jealousy?.context() : '',
 
-      this.brain.watching ? `If the user asks what ${assistant} is doing, here is all you know (never make anything up): ${this.brain.context()}` : '',
       withMood && expressiveStyle(this.brain.custom) ? this.bond?.moodLine() : '',
     ].filter(Boolean);
   }

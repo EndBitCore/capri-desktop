@@ -59,11 +59,40 @@ export const isInterjection = (word) => INTERJECTIONS.has(String(word || '').toL
  * Her shown answer, ready for a voice: { text, feel, voice } — the text with what a voice can't say taken out
  * (emoji, symbols, links shortened), her pauses kept as commas, her feeling and how to say it.
  */
+// Keep file details on screen; speech only needs a readable name.
+const FILE_EXT = '(?:exe|msi|msix|msixbundle|appx|dmg|pkg|deb|rpm|zip|7z|rar|tar(?:\\.gz)?|gz|pdf|docx?|xlsx?|pptx?|txt|md|csv|json|ya?ml|js|mjs|ts|py|html|css|png|jpe?g|webp|gif|svg|mp[34]|wav|ogg|flac|mkv|avi|gguf|onnx|bin)';
+const FILE_NAME = new RegExp(`(?<![\\p{L}\\p{N}])([\\p{L}\\p{N}_][\\p{L}\\p{N}_.+() -]*?)\\.${FILE_EXT}(?![\\p{L}\\p{N}])`, 'giu');
+
+function spokenFileName(value) {
+  return value
+    .replace(new RegExp(`\\.${FILE_EXT}$`, 'i'), '')
+    .replace(/(?:[-_. ]*(?:user[-_ ]?setup|setup|installer|install|portable))?(?:[-_. ]+(?:v?\d[\w.-]*|x64|x86|arm64|win32|win64|windows|amd64))+$/i, '')
+    .replace(/(?:user[-_ ]?setup|Setup|[-_ ]+(?:setup|installer|install|portable))$/, '')
+    .replace(/[_]+/g, ' ')
+    .trim();
+}
+
 export function forVoice(shown, raw = '') {
   const feel = feelOf(raw) || '';
   const text = String(shown || '')
     .replace(/!?\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, '$1') // speak the readable link label
     .replace(/https?:\/\/(?:www\.)?([^/\s]+)\S*/gi, '$1') // a link: just its site
+    .replace(/(?:[A-Za-z]:\\|\\\\)[^\r\n"`<>|?*]+/g, path => {
+      // Stop at the file extension so the rest of the sentence survives.
+      const end = new RegExp(`\\.${FILE_EXT}(?=$|[\\s"'.,!?:;)])`, 'i').exec(path);
+      if (!end) return path;
+      const at = end.index + end[0].length;
+      return spokenFileName(path.slice(0, at).split(/[/\\]/).pop()) + path.slice(at);
+    })
+    .replace(FILE_NAME, value => {
+      // Unquoted names with spaces can include prose: shorten each filename token,
+      // preserving the preceding words verbatim.
+      const split = value.lastIndexOf(' ');
+      if (split >= 0 && !/\([^)]*$/.test(value.slice(0, split))) {
+        return value.slice(0, split + 1) + spokenFileName(value.slice(split + 1));
+      }
+      return spokenFileName(value);
+    })
     .replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, '')
     .replace(/\s+[—–]\s+/g, ', ') // her pause
     .replace(/[[(]{1,2}\s*(?:feel|mood|emotion|чувство|настроение)\s*[:=][^\])\n]{0,30}[\])]{0,2}/gi, '') // (v61) never read out

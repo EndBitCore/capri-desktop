@@ -213,4 +213,4 @@ function act(req = {}, { display } = {}) {
   }
 }
 
-module.exports = { act, SETTINGS };
+module.exports = { act, SETTINGS, volume };

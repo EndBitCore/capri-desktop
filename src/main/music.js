@@ -11,14 +11,20 @@ const EVERY_MS = 15000;
 
 const NOW = `Add-Type -AssemblyName System.Runtime.WindowsRuntime
 if (-not $global:CapriAsTask) { $global:CapriAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0] }
-function CapriAwait($op, $type) { $t = $global:CapriAsTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$t.Wait(4000); $t.Result }
+function CapriAwait($op, $type) { $t = $global:CapriAsTask.MakeGenericMethod($type).Invoke($null, @($op)); if(-not $t.Wait(1800)){throw 'Media timeout'}; $t.Result }
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $mgr = CapriAwait ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-$out = @()
+`;
+const NOW_LIST = NOW + `$out = @()
 foreach ($s in $mgr.GetSessions()) {
   try {
     $p = CapriAwait ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-    $out += [ordered]@{ app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle }
+    $info=$s.GetPlaybackInfo()
+    $c=$info.Controls
+    $time=$s.GetTimelineProperties()
+    $updated=0
+    try { $updated=([DateTimeOffset]$time.LastUpdatedTime).ToUnixTimeMilliseconds() } catch {}
+    $out += [ordered]@{ rate=$info.PlaybackRate; position=$time.Position.TotalSeconds; duration=[Math]::Max($time.EndTime.TotalSeconds,$time.MaxSeekTime.TotalSeconds); updated=$updated; seek=$c.IsPlaybackPositionEnabled; previous=$c.IsPreviousEnabled; next=$c.IsNextEnabled; toggle=$c.IsPlayPauseToggleEnabled; pause=$c.IsPauseEnabled; play=$c.IsPlayEnabled; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle }
   } catch {}
 }
 ConvertTo-Json -InputObject @($out) -Compress`;
@@ -40,7 +46,7 @@ function parse(raw) {
 async function now() {
   if (!WIN) return null;
   try {
-    return parse(await apps.powershell(NOW, 9000))[0] || null;
+    return parse(await apps.powershell(NOW_LIST, 9000))[0] || null;
   } catch {
     return null;
   }
@@ -75,4 +81,106 @@ function watch(onChange, enabled = () => true) {
   firstTimer.unref?.();
 }
 
-module.exports = { now, watch, parse, stop: () => { clearInterval(timer); clearTimeout(firstTimer); timer = null; firstTimer = null; } };
+const covers=new Map();
+const quote=s=>"([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Buffer.from(String(s)).toString('base64')+"')))";
+function coverFor(m){
+ const key=JSON.stringify([m.app,m.title,m.artist,m.album]);
+ const existing=covers.get(key);
+ if(existing&&existing.until>Date.now())return existing.url;
+ const entry={url:'',until:Infinity};
+ if(covers.size>=16)covers.delete(covers.keys().next().value);
+ covers.set(key,entry);
+ // Read bytes independently of the timeline. Browsers can supply a blank MIME type.
+ apps.powershell(NOW+`
+ foreach($s in $mgr.GetSessions()){
+   if($s.SourceAppUserModelId -ne ${quote(m.app)}){continue}
+   $item=CapriAwait ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+   if($item.Title -ne ${quote(m.title)} -or $item.Artist -ne ${quote(m.artist||'')} -or $item.AlbumTitle -ne ${quote(m.album||'')} -or !$item.Thumbnail){continue}
+   $stream=CapriAwait ($item.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime])
+   try {
+     $convert=[System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsStream' -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1
+     $inputStream=$convert.Invoke($null,@($stream))
+     try {
+       $bytes=New-Object byte[] 16384
+       $memory=New-Object System.IO.MemoryStream
+       try {
+         while(($size=$inputStream.Read($bytes,0,$bytes.Length)) -gt 0){
+           $memory.Write($bytes,0,$size)
+           if($memory.Length -gt 8388608){throw 'Cover too large'}
+         }
+         [Convert]::ToBase64String($memory.ToArray())
+       } finally { $memory.Dispose() }
+     } finally { $inputStream.Dispose() }
+   } finally { if ([Runtime.InteropServices.Marshal]::IsComObject($stream)) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($stream) } }
+   break
+ }`,4500).then(raw=>{
+   if(!raw)return;
+   const bytes=Buffer.from(raw,'base64');
+   const image=require('electron').nativeImage.createFromBuffer(bytes);
+   if(!image.isEmpty()){
+     const {width,height}=image.getSize();
+     const side=Math.min(width,height);
+     const square=image.crop({x:Math.floor((width-side)/2),y:Math.floor((height-side)/2),width:side,height:side});
+     entry.url=(side>160?square.resize({width:160,quality:'good'}):square).toDataURL();
+   }else if(bytes.toString('ascii',8,12)==='WEBP'){
+     entry.url='data:image/webp;base64,'+raw;
+   }
+ }).catch(error=>{
+   console.warn('[capri] Cover read failed',error.message.split('\n')[0]);
+ }).finally(()=>{entry.until=Date.now()+(entry.url?300000:1500);});
+ return '';
+}
+
+function sessionState(m,stamp=Date.now()){
+ const duration=Math.max(0,Number(m.duration)||0);
+ const playbackRate=Number(m.rate)>0?Number(m.rate):1;
+ const age=stamp-Number(m.updated);
+ const elapsed=m.playing&&m.updated>0&&age>=0&&age<86400000?age*playbackRate/1000:0;
+ const position=Math.min(duration||Infinity,Math.max(0,(Number(m.position)||0)+elapsed));
+ return {...m,external:true,hasMedia:true,sourceId:'win:'+m.app,mediaId:m.app+'|'+m.title,
+   sampledAt:stamp,duration,position,playbackRate,
+   canSeek:Boolean(m.seek&&duration),canPlay:Boolean(m.toggle||(m.playing?m.pause:m.play)),advancing:m.playing};
+}
+let cached=[],until=0,pending,revision=0;
+async function sessions({artwork=true}={}){
+ if(!WIN)return [];
+ if(Date.now()>=until&&!pending){
+   const ticket=revision;
+   pending=apps.powershell(NOW_LIST,5000).then(raw=>{
+     if(ticket!==revision)return;
+     const list=JSON.parse(raw.slice(raw.indexOf('[')));
+     cached=list.filter(m=>m.app&&m.title).map(m=>{
+       const previous=cached.find(row=>row.app===m.app&&row.title===m.title);
+       // Some browsers publish the old timeline while an accepted seek is buffering.
+       if(previous?.seekUntil>Date.now()&&m.updated<previous.updated&&previous.playing===m.playing)
+         return {...m,position:previous.position,updated:previous.updated,seekUntil:previous.seekUntil};
+       const unchanged=previous&&previous.position===m.position&&previous.playing===m.playing;
+       const updated=Number(m.updated)|| (unchanged?previous.updated:Date.now());
+       return {...m,updated};
+     });
+     until=Date.now()+150;
+   }).catch(()=>{until=Date.now()+2000;}).finally(()=>pending=null);
+ }
+ await pending;
+ return cached.map(m=>({...sessionState(m),artwork:artwork?coverFor(m):undefined}));
+}
+async function control(m,action,value){
+ const methods={play:'TryPlayAsync()',pause:'TryPauseAsync()',stop:'TryPauseAsync()',previous:'TrySkipPreviousAsync()',next:'TrySkipNextAsync()',toggle:m.toggle?'TryTogglePlayPauseAsync()':m.playing?'TryPauseAsync()':'TryPlayAsync()'};
+ if(action==='seek'&&m.duration>0&&Number.isFinite(value))methods.seek='TryChangePlaybackPositionAsync([long]'+Math.round(Math.max(0,Math.min(m.duration,value))*1e7)+')';
+ if(!Object.hasOwn(methods,action))throw Error(action==='seek'?'У записи нет шкалы времени':'Неизвестная команда');
+ const raw=await apps.powershell(NOW+`
+ foreach($s in $mgr.GetSessions()){
+   if($s.SourceAppUserModelId -ne ${quote(m.app)}){continue}
+   $item=CapriAwait ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+   if($item.Title -ne ${quote(m.title)}){continue}
+   CapriAwait ($s.${methods[action]}) ([bool])
+   break
+ }`,4500,{interactive:true});
+ if(!/true/i.test(raw))throw Error('Windows не выполнила команду');
+ revision++;
+ if(action==='seek'){
+   const entry=cached.find(row=>row.app===m.app&&row.title===m.title);
+   if(entry){entry.position=Math.max(0,Math.min(m.duration,value));entry.updated=Date.now();entry.seekUntil=entry.updated+1200;}
+ }else until=0;
+}
+module.exports = { coverFor,volume:options=>require('./app-volume').volume(options),sessionState,sessions,control,now, watch, parse, stop: () => { clearInterval(timer); clearTimeout(firstTimer); timer = null; firstTimer = null; } };

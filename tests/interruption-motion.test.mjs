@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false });
+globalThis.document = { documentElement: { dataset: { theme: 'default' } } };
 globalThis.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 8);
 const { Hear, stopRequest } = await import('../src/renderer/js/hear.js');
 const { Listen } = await import('../src/renderer/js/listen.js');
@@ -207,7 +208,7 @@ test('chat uses the current anchor and recalculates its normal layout', () => {
   Object.assign(panel, { current: { chat: {} }, anchor: { x: 200, y: 300 },
     view: { w: 1920, h: 1080 }, tickerEl: { hidden: true },
     el: { hidden: false, offsetWidth: 400, offsetHeight: 250, dataset: {},
-      style: { setProperty() {} } } });
+      style: { setProperty() {}, getPropertyValue() { return '200px'; } } } });
   panel.setAnchor({ x: 400, y: 350 }, { w: 1920, h: 1080 });
   assert.equal(panel.el.style.transform, 'translate3d(354px, 34px, 0)');
   panel.setAnchor({ x: 600, y: 350 }, { w: 1920, h: 1080 });

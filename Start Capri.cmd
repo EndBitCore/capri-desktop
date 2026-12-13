@@ -1,4 +1,8 @@
 @echo off
+if /i not "%~1"=="--background" (
+  wscript.exe "%~dp0tools\start-hidden.vbs"
+  exit /b
+)
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
@@ -21,7 +25,6 @@ if errorlevel 1 (
   echo.
   echo Не получилось поставить Node.js. Проверьте интернет/VPN/антивирус и запустите файл снова,
   echo или установите Node.js LTS вручную: https://nodejs.org
-  pause
   exit /b 1
 )
 echo Node.js: готов.
@@ -38,7 +41,6 @@ if not "!NEED!"=="0" (
   echo.
   echo Не получилось скачать: !MISSING!
   echo Проверьте интернет/VPN/антивирус и запустите файл снова: скачанное не пропадёт.
-  pause
   exit /b 1
 )
 

@@ -24,10 +24,14 @@
   <link rel="stylesheet" href="styles/settings-search.css">
   <link rel="stylesheet" href="styles/dropdown.css">
   <link rel="stylesheet" href="styles/backpack-drawer.css">
+<link rel="stylesheet" href="styles/settings-workspace.css">
+<link rel="stylesheet" href="styles/timer-dials.css">
+<link rel="stylesheet" href="styles/desktop-notes.css">
+  <link rel="stylesheet" href="styles/vault-workspace.css">
 </head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
-  <div class="frame glitch cp-pre"><i class="scan"></i>
+  <div class="frame glitch cp-pre" id="capri-shell"><i class="scan"></i>
     <!-- the little print around the edges, as on Cyberpunk's screens -->
     <div class="hud hud-tl" aria-hidden="true"><i></i><b>PROTOCOL<br>6520-A44</b><small>ONLY CERTIFIED NETRUNNERS MAY ACCESS. OPERATE OR DISABLE THIS DEVICE.</small><u>JHN 102 CKC 151 CC10 A55</u></div>
     <div class="hud hud-rail" aria-hidden="true">00 210.000000 210.000000 210.000000</div>
@@ -44,95 +48,24 @@
       <div class="bar-tools">
         <button type="button" id="open-search" class="quick-open" title="Поиск настроек (/)" aria-label="Поиск настроек" aria-haspopup="dialog" aria-controls="search-modal" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="search-group"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></g><path class="search-spark" d="M20 2v4M18 4h4"/></svg></button>
         <button type="button" id="browser-open" class="quick-open" title="Браузер" aria-label="Браузер"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
-        <button type="button" id="file-search-open" class="quick-open" title="Проводник Capri" aria-label="Проводник Capri"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M5 3h10l5 5v13H5Z M15 3v6h5 M8 13h9 M8 17h7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
         <button type="button" class="x" id="x" aria-label="Close">✕</button>
       </div>
     </div>
     <i class="tab-ink" id="tab-ink" aria-hidden="true" hidden></i>
-    <main>
+    <main id="capri-window">
       <!-- the Mainframe page -->
-      <div class="page" data-page="main">
-        <aside class="capri-home-stage" id="capri-home-stage">
-          <div class="capri-home-stage__wedge" aria-hidden="true"></div>
-          <div class="capri-home-stage__top">
-            <span class="capri-home-mood-pill"><i></i><span id="home-mood-label">Спокойствие</span></span>
-            <span class="capri-home-hotkey-tag" id="home-hotkey-tag">Ctrl+Alt+C</span>
-          </div>
-          <div class="capri-home-stage__sprite-wrap">
-            <img src="../../assets/capri/capri-cutout.png" alt="Капри" class="capri-home-stage__img">
-          </div>
-          <div class="capri-home-stage__actions">
-            <button type="button" class="capri-home-cta-chat" id="home-open-chat">
-              <span id="home-open-chat-label">Открыть чат</span>
-              <span aria-hidden="true">→</span>
-            </button>
-            <div class="capri-home-quick-row">
-              <button type="button" id="home-quick-bring">Позвать</button>
-              <button type="button" id="home-quick-hide">Скрыть</button>
-              <button type="button" id="home-quick-talk">Говорить</button>
-            </div>
-          </div>
-        </aside>
-        <div class="capri-home-deck">
-        <section class="capri-home-brain">
-          <div class="capri-home-brain__head">
-            <div class="capri-home-brain__info">
-              <h2 id="h-brain"></h2>
-              <p class="now" id="brain-now"></p>
-              <p class="sub" id="brain-sub"></p>
-            </div>
-            <div class="brain-connect"><button type="button" id="brain-local">Локальный</button><button type="button" id="key" aria-haspopup="dialog" aria-controls="api-key-modal">API-КЛЮЧИ</button><small id="key-status"></small></div>
-          </div>
-          <div class="row" id="local-model-row"><select id="model"></select><button type="button" id="brain-folder" aria-label="Open model folder" title="Open model folder" data-icon="folder"></button><button type="button" id="refresh"></button></div>
-          <p class="hint" id="brain-hint"></p>
-          <p class="hint" id="brain-dl" hidden></p>
-          <div class="row" id="prov-row" hidden><select id="provider" aria-label="Источник модели"></select></div>
-        </section>
-        <section class="capri-home-plate capri-home-ears">
-          <div class="capri-home-plate__head">
-            <h2 id="h-ears"></h2>
-            <span class="capri-home-plate__badge capri-only" id="home-ears-badge">GIGAAM V3</span>
-          </div>
-          <div class="radios" id="listen"></div>
-          <div class="row"><select id="mic"></select><button type="button" id="mic-test"></button></div>
-          <div class="meter" id="meter" hidden><i></i></div>
-          <p class="hint" id="ears-note"></p>
-        </section>
-        <section class="capri-home-plate capri-home-voice">
-          <div class="capri-home-plate__head">
-            <h2 id="h-voice-quick"></h2>
-            <span class="capri-home-plate__badge capri-only">FISH AUDIO</span>
-          </div>
-          <div id="voice-quick"></div>
-        </section>
-        <section class="capri-home-plate capri-home-watch">
-          <div class="capri-home-plate__head">
-            <h2 id="h-watch"></h2>
-            <span class="capri-home-plate__badge capri-only">VISION</span>
-          </div>
-          <div class="radios" id="watch-quick"></div>
-          <p class="hint note" id="watch-note"></p>
-        </section>
-        <section class="capri-home-plate capri-home-hands capri-only">
-          <div class="capri-home-plate__head">
-            <h2 id="h-hands-quick">Руки на ПК</h2>
-            <span class="capri-home-plate__badge">AGENT</span>
-          </div>
-          <div id="home-hands-quick"></div>
-          <p class="hint note" id="hands-quick-note"></p>
-        </section>
-        <section class="capri-home-strip capri-only">
-          <button type="button" class="is-pink" id="home-open-keys">Клавиши →</button>
-        </section>
-        <section class="capri-home-legacy">
-          <h2 id="h-capri"></h2>
-          <div class="row three"><button type="button" id="hide"></button><button type="button" id="bring"></button><button type="button" id="talk"></button></div>
-          <p class="hint" id="capri-keys"></p>
-          <div id="conversation-permissions"></div>
-        </section>
+<div class="page embedded-workspace" data-page="main">      <div class="view-pane" id="pane-desktop">
+        <div class="desk-header">
+          <div class="capri-heading">Рабочий стол и виджеты</div>
+          <span class="capri-pill-hint">Тяни за заголовок, чтобы переставить</span>
         </div>
+        <button id="widget-menu-button" class="widget-menu-button" type="button" title="Закрепить виджеты" aria-label="Закрепить виджеты" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="widgets-grid" id="widgets-grid"></div>
       </div>
 
+</div><div class="page embedded-workspace" data-page="vault" hidden>      <!-- РЕЖИМ 2: ХРАНИЛИЩЕ (ДЕРЕВО КАК НА ФОТО 1 + МЕНЮ ••• КАК НА ФОТО 2) -->
+      <div class="view-pane" id="pane-vault" hidden></div>
+
+</div>
       <!-- the Chat page: the whole conversation with her -->
       <div class="page chatpage" data-page="chat">
         <header class="chat-heading">
@@ -502,6 +435,95 @@
     <button type="button" id="window-resize" title="Изменить ширину и высоту окна" aria-label="Изменить размер окна">◢</button>
 
   </div>
+<div class="embedded-workspace workspace-overlays"><dialog id="workspace-quick-settings" class="workspace-quick-settings"><form method="dialog"><button type="submit" class="workspace-quick-close" aria-label="Закрыть">×</button></form><h2>Модель и быстрые настройки</h2><div class="workspace-original-controls">
+        <aside class="capri-home-stage" id="capri-home-stage">
+          <div class="capri-home-stage__wedge" aria-hidden="true"></div>
+          <div class="capri-home-stage__top">
+            <span class="capri-home-mood-pill"><i></i><span id="home-mood-label">Спокойствие</span></span>
+            <span class="capri-home-hotkey-tag" id="home-hotkey-tag">Ctrl+Alt+C</span>
+          </div>
+          <div class="capri-home-stage__sprite-wrap">
+            <img src="../../assets/capri/capri-cutout.png" alt="Капри" class="capri-home-stage__img">
+          </div>
+          <div class="capri-home-stage__actions">
+            <button type="button" class="capri-home-cta-chat" id="home-open-chat">
+              <span id="home-open-chat-label">Открыть чат</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <div class="capri-home-quick-row">
+              <button type="button" id="home-quick-bring">Позвать</button>
+              <button type="button" id="home-quick-hide">Скрыть</button>
+              <button type="button" id="home-quick-talk">Говорить</button>
+            </div>
+          </div>
+        </aside>
+        <div class="capri-home-deck">
+        <section class="capri-home-brain">
+          <div class="capri-home-brain__head">
+            <div class="capri-home-brain__info">
+              <h2 id="h-brain"></h2>
+              <p class="now" id="brain-now"></p>
+              <p class="sub" id="brain-sub"></p>
+            </div>
+            <div class="brain-connect"><button type="button" id="brain-local">Локальный</button><button type="button" id="key" aria-haspopup="dialog" aria-controls="api-key-modal">API-КЛЮЧИ</button><small id="key-status"></small></div>
+          </div>
+          <div class="row" id="local-model-row"><select id="model"></select><button type="button" id="brain-folder" aria-label="Open model folder" title="Open model folder" data-icon="folder"></button><button type="button" id="refresh"></button></div>
+          <p class="hint" id="brain-hint"></p>
+          <p class="hint" id="brain-dl" hidden></p>
+          <div class="row" id="prov-row" hidden><select id="provider" aria-label="Источник модели"></select></div>
+        </section>
+        <section class="capri-home-plate capri-home-ears">
+          <div class="capri-home-plate__head">
+            <h2 id="h-ears"></h2>
+            <span class="capri-home-plate__badge capri-only" id="home-ears-badge">GIGAAM V3</span>
+          </div>
+          <div class="radios" id="listen"></div>
+          <div class="row"><select id="mic"></select><button type="button" id="mic-test"></button></div>
+          <div class="meter" id="meter" hidden><i></i></div>
+          <p class="hint" id="ears-note"></p>
+        </section>
+        <section class="capri-home-plate capri-home-voice">
+          <div class="capri-home-plate__head">
+            <h2 id="h-voice-quick"></h2>
+            <span class="capri-home-plate__badge capri-only">FISH AUDIO</span>
+          </div>
+          <div id="voice-quick"></div>
+        </section>
+        <section class="capri-home-plate capri-home-watch">
+          <div class="capri-home-plate__head">
+            <h2 id="h-watch"></h2>
+            <span class="capri-home-plate__badge capri-only">VISION</span>
+          </div>
+          <div class="radios" id="watch-quick"></div>
+          <p class="hint note" id="watch-note"></p>
+        </section>
+        <section class="capri-home-plate capri-home-hands capri-only">
+          <div class="capri-home-plate__head">
+            <h2 id="h-hands-quick">Руки на ПК</h2>
+            <span class="capri-home-plate__badge">AGENT</span>
+          </div>
+          <div id="home-hands-quick"></div>
+          <p class="hint note" id="hands-quick-note"></p>
+        </section>
+        <section class="capri-home-strip capri-only">
+          <button type="button" class="is-pink" id="home-open-keys">Клавиши →</button>
+        </section>
+        <section class="capri-home-legacy">
+          <h2 id="h-capri"></h2>
+          <div class="row three"><button type="button" id="hide"></button><button type="button" id="bring"></button><button type="button" id="talk"></button></div>
+          <p class="hint" id="capri-keys"></p>
+          <div id="conversation-permissions"></div>
+        </section>
+        </div>
+      </div></dialog>  <div id="file-menu" class="capri-ctx" hidden></div>
+  <dialog id="text-dialog"><form method="dialog"><label><span id="text-label"></span><input id="text-value" class="capri-input" required maxlength="200"></label><div class="timer-row"><button value="cancel" formnovalidate>Отмена</button><button value="save" class="btn-slanted-green">Сохранить</button></div></form></dialog>
+  <div class="capri-ctx" id="capri-ctx" hidden></div>
+
+  <div class="capri-toast" id="capri-toast"></div>
+
+</div>
+  <script src="vendor/lucide.js"></script>
+  <script type="module" src="js/desktop.js"></script>
   <script src="js/jsqr-vendor.js"></script>
   <script type="module" src="js/mainframe.js"></script>
 </body>

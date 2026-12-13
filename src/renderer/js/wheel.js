@@ -38,6 +38,40 @@ let converting = false;
 let effectsTimer = 0;
 
 function polar(angle, radius) { return [C + radius * Math.sin(angle), C - radius * Math.cos(angle)]; }
+function fitSectorText(group, midpoint) {
+  const shape = group.querySelector('path');
+  const title = group.querySelector('text:not(.sub)');
+  const lines = [...title.querySelectorAll('tspan')];
+  const sub = group.querySelector('.sub');
+  const inside = element => {
+    const box = element.getBBox(), pad = 5;
+    return [box.x - pad, box.x + box.width + pad].every(x =>
+      [box.y - pad, box.y + box.height + pad].every(y => shape.isPointInFill(new DOMPoint(x, y))));
+  };
+  for (let size = capri ? 19 : 17; size >= 12; size -= .5) {
+    title.style.fontSize = `${size}px`;
+    sub.style.fontSize = `${Math.max(12, Math.min(14, size - 4))}px`;
+    for (const radius of [142, 150, 134, 158, 126]) {
+      const [x, y] = polar(midpoint, radius), spacing = size + 4;
+      lines.forEach((line, index) => {
+        line.removeAttribute('dy');
+        line.setAttribute('x', x);
+        line.setAttribute('y', y + (index - lines.length / 2) * spacing);
+      });
+      sub.setAttribute('x', x);
+      sub.setAttribute('y', y + lines.length * spacing / 2);
+      if ([...lines, sub].every(inside)) return;
+    }
+  }
+}
+function fitHint() {
+  hint.removeAttribute('textLength');
+  hint.removeAttribute('lengthAdjust');
+  if (hint.getComputedTextLength() > 104) {
+    hint.setAttribute('textLength', '104');
+    hint.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  }
+}
 function draw() {
   sectors.replaceChildren();
   hot = null;
@@ -79,7 +113,11 @@ function draw() {
     }
     const sub = document.createElementNS(NS,'text'); sub.classList.add('sub'); sub.setAttribute('x',tx); sub.setAttribute('y',ty+(words.length > 1 ? 21 : 13)); sub.textContent=action.sub;
     group.append(shape,label,sub); sectors.append(group);
+    fitSectorText(group, midpoint);
+    document.fonts.ready.then(() => { if (group.isConnected) fitSectorText(group, midpoint); });
   });
+  fitHint();
+  document.fonts.ready.then(fitHint);
 }
 
 function sound(cue, options) {
@@ -161,6 +199,7 @@ function highlight(sector, event) {
   hot = sector;
   hot?.classList.add('hot');
   hint.textContent = hot?.dataset.label || idleHint;
+  fitHint();
   if (hot) {
     sound('tick');
     if (!still && event) fx.crackle({ x: event.clientX, y: event.clientY }, { life: 220, radius: 16, count: 2 });

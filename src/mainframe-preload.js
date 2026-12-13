@@ -2,6 +2,38 @@
 // Her Mainframe (mainframe.js): its state, and what its buttons do.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// Reuse the chip window's public API in settings; its IPC is authorized by the
+// main process only for this trusted mainframe webContents.
+contextBridge.exposeInMainWorld('chip', {
+  detach: (type,rect)=>ipcRenderer.invoke('widget:detach',type,rect),
+  notes: (command, input) => ipcRenderer.invoke('backpack:notes', command, input),
+  onNotesChanged: callback => ipcRenderer.on('notes:changed', () => callback()),
+  state: () => ipcRenderer.invoke('backpack:state'),
+  diskUsage: () => ipcRenderer.invoke('backpack:diskUsage'),
+  systemUsage: () => ipcRenderer.invoke('backpack:systemUsage'),
+  timer: (command, input) => ipcRenderer.invoke('backpack:timer', command, input),
+  action: (name, input) => ipcRenderer.invoke('backpack:action', name, input),
+  add: input => ipcRenderer.invoke('backpack:add', input),
+  drag: input => ipcRenderer.send('backpack:drag', input),
+  finishDrag: result => ipcRenderer.send('backpack:dragFinish', result),
+  pickFiles: () => ipcRenderer.invoke('backpack:pickFiles'),
+  pickFolder: () => ipcRenderer.invoke('backpack:pickFiles', true),
+  preview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
+  pathForFile: file => webUtils.getPathForFile(file),
+  onChanged: callback => ipcRenderer.on('backpack:changed', () => callback()),
+  onVisibility: callback => ipcRenderer.on('backpack:visibility', (_event, visible, motion, origin) => callback(visible, motion, origin)),
+  onError: callback => ipcRenderer.on('backpack:error', (_event, error) => callback(error)),
+  onDragDone: callback => ipcRenderer.on('backpack:dragDone', (_event, effect) => callback(effect)),
+  onUndoReady: callback => ipcRenderer.on('backpack:undoReady', (_event, payload) => callback(payload)),
+  close: () => ipcRenderer.send('backpack:window', 'close'),
+  windowControl: action => ipcRenderer.invoke('backpack:windowControl', action),
+  toggle: () => ipcRenderer.invoke('backpack:toggle'),
+  minimize: () => ipcRenderer.send('backpack:window', 'minimize'),
+  maximize: () => ipcRenderer.send('backpack:window', 'maximize'),
+  resize: size => ipcRenderer.send('backpack:resize', size),
+});
+
+
 contextBridge.exposeInMainWorld('mf', {
   openBackpack: () => ipcRenderer.invoke('backpack:openWindow'),
   backpackState: () => ipcRenderer.invoke('backpack:state'),
@@ -12,9 +44,10 @@ contextBridge.exposeInMainWorld('mf', {
   onBackpackDragDone: fn => ipcRenderer.on('backpack:dragDone', (_event, effect) => fn(effect)),
   onBackpackChanged: fn => ipcRenderer.on('backpack:changed', () => fn()),
   onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
-  explorerOpen: () => ipcRenderer.invoke('explorer:open'),
   browserOpen: () => ipcRenderer.invoke('browser:open'),
   state: () => ipcRenderer.invoke('mf:state'),
+  expandWorkspace: () => ipcRenderer.invoke('mf:expand-workspace'),
+  planWorkspace: () => ipcRenderer.invoke('mf:workspace-plan'),
   browser: (action, input) => ipcRenderer.invoke('browser:action', action, input),
   vpn: (action, input) => ipcRenderer.invoke('vpn:action', action, input),
   agentState: () => ipcRenderer.invoke('local-agent:state'),
@@ -46,6 +79,7 @@ contextBridge.exposeInMainWorld('mf', {
   prepareClose: () => ipcRenderer.invoke('mf:prepare-close'),
   close: () => ipcRenderer.send('mf:close'),
   resize: (size) => ipcRenderer.send('mf:resize', size),
+  move: (point) => ipcRenderer.send('mf:move', point),
   onChanged: (fn) => ipcRenderer.on('mf:changed', () => fn()),
   onOpened: (fn) => ipcRenderer.on('mf:opened', () => fn()),
   ready: () => ipcRenderer.send('mf:ready'), // (v102) drawn and folded away: it can be shown now

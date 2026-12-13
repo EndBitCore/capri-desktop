@@ -28,6 +28,15 @@ app.whenReady().then(async () => {
   assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.querySelector('.w-core-poly')).stroke"), 'rgb(38, 255, 122)');
   await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(await win.webContents.executeJavaScript(`(() => {
+    return [...document.querySelectorAll('.sector')].every(sector => {
+      const path = sector.querySelector('path');
+      return [...sector.querySelectorAll('tspan, text.sub')].every(text => {
+        const b = text.getBBox();
+        return [b.x - 4, b.x + b.width + 4].every(x => [b.y - 4, b.y + b.height + 4].every(y => path.isPointInFill(new DOMPoint(x, y))));
+      });
+    });
+  })()`), true, 'all labels fit inside their sector with a margin');
+  assert.equal(await win.webContents.executeJavaScript(`(() => {
     const sector = document.querySelector('.sector');
     sector.querySelector('path').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
     return sector.classList.contains('hot') && document.getElementById('hint').textContent === sector.dataset.label;
@@ -66,6 +75,10 @@ app.whenReady().then(async () => {
   assert.equal(win.isVisible(), false);
 
   theme = 'nightcity';
+  wheel.open();
+  assert.equal(await win.webContents.executeJavaScript("wheel.run('settings')"), true);
+  assert.equal(ran, 'settings');
+  assert.equal(win.isVisible(), false);
   wheel.open();
   assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 7);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('wheel-mode').textContent"), 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ');

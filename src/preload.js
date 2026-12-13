@@ -32,7 +32,6 @@ contextBridge.exposeInMainWorld('host', {
         .map((w) => [w, (webFrame.getWordSuggestions(w) || [])[0] || '']);
     } catch { return []; }
   },
-  onClaudeEvent: on('claude:event'),
   onCommand: on('capri:command'),
   onConfig: on('capri:config'),
   mood: (kind, source = 'dialogue') => ipcRenderer.send('capri:mood', { kind, source }),
@@ -41,6 +40,8 @@ contextBridge.exposeInMainWorld('host', {
   localAgentStart: request => ipcRenderer.invoke('local-agent:start', request),
   localAgentStop: () => ipcRenderer.invoke('local-agent:stop'),
   onResize: on('overlay:resize'),
+  onRadioLedge:on('radio:ledge'),
+  radioLedge:()=>ipcRenderer.invoke('radio:ledge'),
   onWindows: on('windows:update'),
   onFilesChanged: on('files:changed'), // a download finished, a file deleted (watch.js)
   setInteractive: (on) => ipcRenderer.send('overlay:interactive', Boolean(on)),
@@ -50,11 +51,7 @@ contextBridge.exposeInMainWorld('host', {
   moveScreen: (id) => ipcRenderer.invoke('screens:move', id),
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
-  hooksStatus: () => ipcRenderer.invoke('hooks:status'),
   openMenu: () => ipcRenderer.send('menu:open'),
-  installHooks: () => ipcRenderer.invoke('hooks:install'),
-  claudeFound: () => ipcRenderer.invoke('claude:found'),
-  openClaudeHelp: () => ipcRenderer.send('claude:help'),
   windowsNow: () => ipcRenderer.invoke('windows:get'),
   voiceSay: (text, feel, lang) => ipcRenderer.invoke('voice:say', { text, feel, lang }), // (v59) her voice: Fish Audio
   // (v61) her voice streamed: a line asked for, its pieces of sound as they come, its end; or stopped
@@ -96,7 +93,6 @@ contextBridge.exposeInMainWorld('host', {
   pcHeard: (text) => ipcRenderer.send('pcears:heard', String(text)),
   lookSnap: () => ipcRenderer.invoke('look:snap'),
   lookSay: (request) => ipcRenderer.invoke('look:say', request),
-  lookWatch: (request) => ipcRenderer.invoke('look:watch', request || {}), // (v82) the screen for her commentary, only when it changed
   lookWhere: () => ipcRenderer.invoke('look:where'),
   cpu: () => ipcRenderer.invoke('pc:cpu'),
   pcDo: (req) => ipcRenderer.invoke('pc:do', req),

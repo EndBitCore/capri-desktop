@@ -77,7 +77,7 @@ function known(text) {
 
 const isEdge = (text) => known(text)?.id === 'Microsoft.Edge';
 
-// A visible console window running a PowerShell script (as administrator if asked: Windows' own prompt), what it
+// A hidden PowerShell script (as administrator if asked: Windows' own prompt), what it
 // printed kept in a file. { ok, exitCode, output, declined }
 async function consoleJob(title, script, { asAdmin = false, timeout = 40 * 60000 } = {}) {
   if (!WIN) return { ok: false, output: 'only on Windows' };
@@ -94,15 +94,13 @@ async function consoleJob(title, script, { asAdmin = false, timeout = 40 * 60000
     `& {\n${script}\n} *>&1 | Tee-Object -FilePath '${q(out)}'`,
     "Write-Host ''",
     "if ($global:CapriCode -eq 0) { Write-Host 'Готово.' -ForegroundColor Green } else { Write-Host \"Не вышло (код $global:CapriCode).\" -ForegroundColor Red }",
-    // the window stays a moment so the result can be read (longer when it failed); she answers only once it closes
-    'if ($global:CapriCode -eq 0) { Start-Sleep -Milliseconds 1200 } else { Start-Sleep -Seconds 6 }',
     'exit $global:CapriCode',
   ].join('\r\n');
   fs.writeFileSync(file, `﻿${body}`, 'utf8');
   const verb = asAdmin ? '-Verb RunAs ' : '';
   // waited for itself only (WaitForExit), not with -Wait: that one also waits for whatever the job started and left
   // running (Edge's setup leaves its updater behind), and she would think forever
-  const launcher = `try { $p = Start-Process powershell.exe ${verb}-PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File','"${q(file)}"'); $null = $p.Handle; $p.WaitForExit(); "EXIT:$($p.ExitCode)" } catch { "DECLINED" }`;
+  const launcher = `try { $p = Start-Process powershell.exe ${verb}-WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-File','"${q(file)}"'); $null = $p.Handle; $p.WaitForExit(); "EXIT:$($p.ExitCode)" } catch { "DECLINED" }`;
   try {
     const res = await ps(launcher, timeout);
     if (/DECLINED/.test(res.output)) return { ok: false, declined: true, output: 'the user said no to administrator rights (Windows prompt)' };

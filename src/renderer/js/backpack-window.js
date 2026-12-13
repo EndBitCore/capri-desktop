@@ -11,22 +11,25 @@ const TYPES = [
   { value: 'file', label: 'Файлы' },
 ];
 
-const shell = document.getElementById('ct-shell');
-const countEl = document.getElementById('ct-count');
+const shell = document.getElementById('chip-window');
+const countEl = document.getElementById('chip-total-badge');
 const folderStepperEl = document.getElementById('ct-folder-stepper');
 const folderPrevBtn = folderStepperEl.querySelector('[data-step="prev"]');
 const folderNextBtn = folderStepperEl.querySelector('[data-step="next"]');
 const folderValBtn = folderStepperEl.querySelector('.bp-stepper__val');
 const folderPipsEl = folderStepperEl.querySelector('.bp-stepper__pips');
-const openFolderBtn = document.getElementById('ct-open-folder');
-const pinTopBtn = document.getElementById('ct-pin-top');
-const addFileBtn = document.getElementById('ct-add-file');
-const captureBtn = document.getElementById('ct-capture');
-const closeBtn = document.getElementById('ct-close');
-const searchEl = document.getElementById('ct-search');
+const openFolderBtn = document.getElementById('btn-open-folder');
+const createFolderBtn = document.getElementById('btn-add-fence');
+const pinTopBtn = document.getElementById('btn-pin');
+const captureBtn = document.getElementById('btn-clipboard');
+const closeBtn = document.getElementById('btn-close');
+const searchEl = document.getElementById('chip-search');
 const searchClearEl = document.getElementById('ct-search-clear');
-const typesEl = document.getElementById('ct-types');
-const deckEl = document.getElementById('ct-deck');
+const typesEl = document.getElementById('filter-pills');
+const deckEl = document.getElementById('deskbox-grid');
+const navTreeEl = document.getElementById('nav-tree');
+const breadcrumbsEl = document.getElementById('breadcrumbs');
+const navUpBtn = document.getElementById('nav-up');
 const scrollLeftBtn = document.getElementById('ct-scroll-left');
 const scrollRightBtn = document.getElementById('ct-scroll-right');
 const readerEl = document.getElementById('ct-reader');
@@ -70,21 +73,25 @@ async function updatePin(action) {
     pinTopBtn.setAttribute('aria-pressed', String(result.pinned));
     pinTopBtn.classList.toggle('is-pinned', result.pinned);
     pinTopBtn.title = result.pinned ? 'Открепить чип' : 'Закрепить чип поверх окон';
-  } catch (error) { showToast(error.message || 'Не удалось изменить закрепление'); }
+  } catch (error) { showToast(shell, error.message || 'Не удалось изменить закрепление', true); }
   finally { pinTopBtn.disabled = false; }
 }
 pinTopBtn.onclick = () => updatePin('pin-top');
 updatePin('pin-state');
-addFileBtn.innerHTML = icons.plus();
 captureBtn.innerHTML = icons.clipboard();
 closeBtn.innerHTML = icons.close();
-document.getElementById('ct-search-icon').innerHTML = icons.search();
+
 scrollLeftBtn.innerHTML = icons.chevLeft();
 scrollRightBtn.innerHTML = icons.chevRight();
 
 let state = { tabs: [], items: [] };
 let activeFolderId = new URLSearchParams(location.search).get('tab');
+let viewFolderId = null;
+let createParentId = null;
+let folderContextId = null;
+let draggedTabId = null;
 let activeType = 'all';
+const collapsedSections = new Set();
 let selectedId = null;
 let lastAnchorId = null;
 let lastUndoId = null;
@@ -128,12 +135,22 @@ function folderItems(folderId = activeFolderId) {
 
 function visibleItems() {
   const query = searchEl.value.toLocaleLowerCase().trim();
-  const filtered = folderItems().filter(item => {
+  const filtered = state.items.filter(item => {
+    if (viewFolderId && !isInFolderTree(folderIdOf(item), viewFolderId)) return false;
     if (!matchesKind(item, activeType)) return false;
     if (!query) return true;
-    return [item.name, item.text, ...(item.tags || [])].some(v => v?.toLocaleLowerCase().includes(query));
+    const section = state.tabs.find(tab => tab.id === folderIdOf(item));
+    return [item.name, item.text, section?.name, ...(item.tags || [])].some(v => v?.toLocaleLowerCase().includes(query));
   });
   return filtered.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+}
+
+function isInFolderTree(id, ancestorId) {
+  while (id) {
+    if (id === ancestorId) return true;
+    id = state.tabs.find(tab => tab.id === id)?.parentId || null;
+  }
+  return false;
 }
 
 function activeSelectionIds(fallbackId) {
@@ -163,6 +180,7 @@ function syncCardClasses() {
 }
 
 function closePopovers() {
+  folderContextId = null;
   folderMenuOpen = false;
   editingFolderId = null;
   ctxState = null;
@@ -173,6 +191,61 @@ function closePopovers() {
   renamePopoverEl.hidden = true;
   folderStepperEl.classList.remove('is-open');
   folderValBtn.setAttribute('aria-expanded', 'false');
+}
+
+const folderDialog = document.createElement('dialog');
+folderDialog.className = 'folder-dialog';
+folderDialog.innerHTML = '<form><h2></h2><label>Название папки<input name="name" required maxlength="64" autocomplete="off"></label><p class="folder-dialog__error" role="alert"></p><div><button type="button" data-cancel>Отмена</button><button type="submit">Создать</button></div></form>';
+document.body.append(folderDialog);
+folderDialog.querySelector('[data-cancel]').onclick = () => folderDialog.close();
+let folderDialogAction = null;
+folderDialog.querySelector('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = folderDialog.querySelector('input').value.trim();
+  if (!name || !folderDialogAction) return;
+  const submit = folderDialog.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    const result = await folderDialogAction(name);
+    if (!result?.ok) throw Error(result?.error || 'Не удалось сохранить папку');
+    folderDialog.close();
+    await refresh(undefined, { force: true });
+  } catch (error) { folderDialog.querySelector('.folder-dialog__error').textContent = error.message; }
+  finally { submit.disabled = false; }
+});
+function editFolderDialog(parentId = null, folder = null) {
+  closePopovers();
+  folderDialog.querySelector('h2').textContent = folder ? 'Переименовать папку' : `Создать папку${parentId ? ` в «${state.tabs.find(tab => tab.id === parentId)?.name || ''}»` : ''}`;
+  folderDialog.querySelector('input').value = folder?.name || 'Новая папка';
+  folderDialog.querySelector('[type="submit"]').textContent = folder ? 'Сохранить' : 'Создать';
+  folderDialog.querySelector('.folder-dialog__error').textContent = '';
+  folderDialogAction = name => host.action(folder ? 'renameTab' : 'createTab', folder ? { id: folder.id, name } : { name, parentId });
+  if (!folderDialog.open) folderDialog.showModal();
+  folderDialog.querySelector('input').focus();
+  folderDialog.querySelector('input').select();
+}
+function showFolderContext(event, id) {
+  event.preventDefault();
+  event.stopPropagation();
+  closePopovers();
+  folderContextId = id;
+  const folder = state.tabs.find(tab => tab.id === id);
+  ctxMenuEl.innerHTML = '<button type="button" class="ct-ctx-item" data-folder="open">Открыть папку</button><button type="button" class="ct-ctx-item" data-folder="reveal">Показать в Проводнике</button><button type="button" class="ct-ctx-item" data-folder="create">Создать вложенную папку</button><button type="button" class="ct-ctx-item" data-folder="rename">Переименовать</button><button type="button" class="ct-ctx-item is-del" data-folder="delete">Удалить папку</button>';
+  ctxMenuEl.hidden = false;
+  const rect = shell.getBoundingClientRect();
+  ctxMenuEl.style.left = `${Math.max(12, Math.min(event.clientX - rect.left, rect.width - ctxMenuEl.offsetWidth - 12))}px`;
+  ctxMenuEl.style.top = `${Math.max(24, Math.min(event.clientY - rect.top, rect.height - ctxMenuEl.offsetHeight - 24))}px`;
+  ctxMenuEl.querySelector('[data-folder="delete"]').disabled = state.tabs.length <= 1;
+  ctxMenuEl.querySelectorAll('[data-folder]').forEach(button => button.onclick = async () => {
+    closePopovers();
+    switch (button.dataset.folder) {
+      case 'open': selectFolder(id); break;
+      case 'reveal': await runAction('folder', { tabId: id }); break;
+      case 'create': editFolderDialog(id); break;
+      case 'rename': editFolderDialog(null, folder); break;
+      case 'delete': if (await runAction('deleteTab', { id })) await refresh(undefined, { force: true }); break;
+    }
+  });
 }
 
 async function runAction(name, input, toastMsg) {
@@ -187,10 +260,10 @@ async function runAction(name, input, toastMsg) {
   }
 }
 
-async function importInput(input, move = false) {
+async function importInput(input, move = false, targetTabId = activeFolderId) {
   if (!input.files?.length && !input.text?.trim()) return;
   try {
-    const res = await host.add({ ...input, tabId: activeFolderId, move });
+    const res = await host.add({ ...input, tabId: targetTabId, move });
     if (!res?.ok) throw Error(res?.error || 'Не удалось добавить.');
     if (res.items?.[0]?.id) {
       selectedId = res.items[0].id;
@@ -219,6 +292,7 @@ async function refresh(preferredTabId, { force = false } = {}) {
     const nextKey = stateFingerprint(next);
     state = next;
     document.documentElement.dataset.motion = state.motion || 'auto';
+    if (viewFolderId && !state.tabs.some(tab => tab.id === viewFolderId)) viewFolderId = null;
 
     const validTab = state.tabs.some(t => t.id === (preferredTabId || activeFolderId));
     activeFolderId = (preferredTabId && state.tabs.some(t => t.id === preferredTabId) && preferredTabId)
@@ -245,14 +319,17 @@ function getPreview(id) {
 }
 
 function stepFolder(delta) {
-  if (!state.tabs.length) return;
-  const idx = Math.max(0, state.tabs.findIndex(f => f.id === activeFolderId));
-  selectFolder(state.tabs[(idx + delta + state.tabs.length) % state.tabs.length].id);
+  const views = [null, ...state.tabs.map(tab => tab.id)];
+  const idx = Math.max(0, views.indexOf(viewFolderId));
+  selectFolder(views[(idx + delta + views.length) % views.length]);
 }
 
 function selectFolder(id) {
+  viewFolderId = id || null;
+  if (!id) { render(); return; }
   if (id !== activeFolderId) folderTransition = true;
   activeFolderId = id;
+  collapsedSections.delete(id);
   selectedIds.clear();
   readerOpen = false;
   closePopovers();
@@ -261,6 +338,7 @@ function selectFolder(id) {
   folderValBtn.classList.add('is-step');
   scroller.reset();
   render();
+  deckEl.querySelector(`.persona-zone[data-tab-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
 async function takeItem(item) {
@@ -343,10 +421,66 @@ function openRename(item) {
 function renderFolderStepper() {
   const current = state.tabs.find(f => f.id === activeFolderId) || state.tabs[0];
   activeFolderId = current?.id || null;
-  folderValBtn.textContent = current ? current.name : 'Папка';
-  folderPipsEl.innerHTML = state.tabs
-    .map(f => `<i class="${f.id === activeFolderId ? 'is-on' : ''}"></i>`)
+  const viewed = state.tabs.find(f => f.id === viewFolderId);
+  document.getElementById('footer-deck').textContent = document.getElementById('deck-name').textContent = viewed?.name || 'Все папки';
+  folderPipsEl.innerHTML = [{ id: null }, ...state.tabs]
+    .map(f => `<i class="${f.id === viewFolderId ? 'is-active' : ''}"></i>`)
     .join('');
+  const chain = [];
+  let cursor = state.tabs.find(tab => tab.id === viewFolderId);
+  while (cursor && chain.length < state.tabs.length) {
+    chain.unshift(cursor);
+    cursor = state.tabs.find(tab => tab.id === cursor.parentId);
+  }
+  breadcrumbsEl.replaceChildren();
+  const crumb = (label, id) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'deck-title-btn';
+    button.textContent = label;
+    button.addEventListener('click', () => selectFolder(id));
+    breadcrumbsEl.append(button);
+  };
+  crumb('Все папки', null);
+  for (const tab of chain) { breadcrumbsEl.append(' › '); crumb(tab.name, tab.id); }
+  navUpBtn.disabled = !viewFolderId;
+  navTreeEl.innerHTML = '<span class="tree-group-label">Проводник</span>';
+  const addTree = (parentId, depth = 0) => {
+    for (const tab of state.tabs.filter(entry => (entry.parentId || null) === parentId)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `tree-item${viewFolderId === tab.id ? ' is-active' : ''}`;
+      button.dataset.tabId = tab.id;
+      button.style.paddingLeft = `${14 + depth * 16}px`;
+      button.innerHTML = `<span class="tree-item__left">${icons.folderOpen()}<span class="tree-item__name">${escapeHtml(tab.name)}</span></span><span class="tree-item__cnt">${folderItems(tab.id).length}</span>`;
+      button.addEventListener('click', () => selectFolder(tab.id));
+      button.addEventListener('contextmenu', event => showFolderContext(event, tab.id));
+      button.addEventListener('dragover', event => { event.preventDefault(); button.classList.add('is-drop-target'); scrollDuringDrag(event); });
+      button.addEventListener('dragleave', () => button.classList.remove('is-drop-target'));
+      button.addEventListener('drop', async event => {
+        event.preventDefault(); event.stopPropagation(); button.classList.remove('is-drop-target'); stopDragScroll();
+        if (draggedTabId) {
+          const id = draggedTabId; draggedTabId = null;
+          if (id !== tab.id && await runAction('moveTab', { id, parentId: tab.id })) await refresh(undefined, { force: true });
+        } else if (draggedIds.size) {
+          const ids = [...draggedIds]; draggedIds.clear();
+          if (await runAction('moveToTab', { id: ids[0], ids, tabId: tab.id })) await refresh(undefined, { force: true });
+        } else {
+          const files = Array.from(event.dataTransfer?.files || [], file => host.pathForFile(file)).filter(Boolean);
+          const text = event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list');
+          await importInput(files.length ? { files } : { text }, !(event.ctrlKey || event.metaKey), tab.id);
+        }
+      });
+      navTreeEl.append(button);
+      addTree(tab.id, depth + 1);
+    }
+  };
+  const all = document.createElement('button');
+  all.type = 'button'; all.className = `tree-item${!viewFolderId ? ' is-active' : ''}`;
+  all.innerHTML = `<span class="tree-item__left">▦ <span class="tree-item__name">Все папки</span></span><span class="tree-item__cnt">${state.items.length}</span>`;
+  all.addEventListener('click', () => selectFolder(null));
+  navTreeEl.append(all);
+  addTree(null);
 }
 
 function renderTypePills(itemsInFolder) {
@@ -359,9 +493,11 @@ function renderTypePills(itemsInFolder) {
   TYPES.forEach(t => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `ct-type-pill${activeType === t.value ? ' is-active' : ''}`;
+    btn.dataset.cat = t.value;
+    btn.className = `filter-pill${activeType === t.value ? ' is-active' : ''}`;
     btn.setAttribute('aria-pressed', String(activeType === t.value));
-    btn.innerHTML = `<span>${t.label}</span><span class="ct-type-pill__count">${counts[t.value]}</span>`;
+    btn.textContent = t.label;
+    btn.title = `${t.label}: ${counts[t.value]}`;
     btn.addEventListener('click', () => {
       activeType = t.value;
       readerOpen = false;
@@ -480,11 +616,13 @@ function drawFolderMenu() {
     onCreateFolder: async name => {
       const clean = name.trim();
       if (!clean) return;
-      const res = await runAction('createTab', { name: clean });
+      const res = await runAction('createTab', { name: clean, parentId: createParentId });
       if (!res?.tab) return;
+      createParentId = null;
       closePopovers();
-      await refresh(undefined, { force: true });
-      showToast(shell, `Папка «${res.tab.name}»`);
+      activeFolderId = res.tab.id;
+      await refresh(activeFolderId, { force: true });
+      showToast(shell, `Папка «${res.tab.name}» создана`);
     },
   });
 }
@@ -561,9 +699,14 @@ function attachCardDrag(card, item) {
     suppressClickUntil = performance.now() + 300;
     lastDraggedCard = card;
     draggedIds = new Set(selectedIds.has(item.id) ? selectedIds : [item.id]);
-    nativeDragging = true;
-    event.preventDefault();
-    host.drag({ ids: [...draggedIds], icon: card.querySelector('img')?.src, copy: event.ctrlKey });
+    if (event.altKey) {
+      nativeDragging = true;
+      event.preventDefault();
+      host.drag({ ids: [...draggedIds], icon: card.querySelector('img')?.src, copy: event.ctrlKey });
+    } else {
+      event.dataTransfer.setData('text/plain', item.id);
+      event.dataTransfer.effectAllowed = 'move';
+    }
     requestAnimationFrame(() => {
       if (nativeDragging) for (const el of deckEl.querySelectorAll('.ct-card'))
         if (draggedIds.has(el.dataset.id)) el.classList.add('is-grabbed');
@@ -589,8 +732,11 @@ window.addEventListener('pointercancel', () => {
 });
 
 document.addEventListener('dragend', event => {
-  if (!nativeDragging) return;
-  host.finishDrag({ effect: event.dataTransfer?.dropEffect || 'none', copy: event.ctrlKey });
+  stopDragScroll();
+  if (nativeDragging) host.finishDrag({ effect: event.dataTransfer?.dropEffect || 'none', copy: event.ctrlKey });
+  draggedIds.clear();
+  draggedTabId = null;
+  clearCardDragStyles();
 });
 document.addEventListener('keydown', event => {
   if (nativeDragging && event.key === 'Escape') host.finishDrag({ effect: 'none' });
@@ -600,6 +746,32 @@ function clearCardDragStyles() {
   for (const el of deckEl.querySelectorAll('.ct-card')) {
     el.classList.remove('is-dragging', 'is-drop-before', 'is-grabbed');
   }
+}
+
+let dragScrollY = null;
+let dragScrollFrame = 0;
+let dragScrollTime = 0;
+function stopDragScroll() {
+  cancelAnimationFrame(dragScrollFrame);
+  dragScrollFrame = 0;
+  dragScrollY = null;
+  dragScrollTime = 0;
+}
+function dragScrollTick(now) {
+  const rect = deckEl.getBoundingClientRect();
+  const edge = Math.min(72, rect.height / 4);
+  let speed = 0;
+  if (dragScrollY != null && dragScrollY >= rect.top - 12 && dragScrollY <= rect.bottom + 12) {
+    if (dragScrollY < rect.top + edge) speed = -Math.min(1, (rect.top + edge - dragScrollY) / edge);
+    else if (dragScrollY > rect.bottom - edge) speed = Math.min(1, (dragScrollY - rect.bottom + edge) / edge);
+  }
+  if (speed) deckEl.scrollTop += speed * 22 * Math.min(2, (now - (dragScrollTime || now)) / 16.7);
+  dragScrollTime = now;
+  dragScrollFrame = requestAnimationFrame(dragScrollTick);
+}
+function scrollDuringDrag(event) {
+  dragScrollY = event.clientY;
+  if (!dragScrollFrame) dragScrollFrame = requestAnimationFrame(dragScrollTick);
 }
 
 const marquee = document.createElement('div');
@@ -646,9 +818,8 @@ deckEl.addEventListener('pointerdown', event => {
 
 function render() {
   renderFolderStepper();
-  const itemsInFolder = folderItems();
-  renderTypePills(itemsInFolder);
-  countEl.textContent = `${itemsInFolder.length} ЧИП.`;
+  renderTypePills(state.items);
+  countEl.textContent = `${state.items.length} ЧИП.`;
 
   const visible = visibleItems();
   if (!visible.some(entry => entry.id === selectedId)) {
@@ -658,10 +829,10 @@ function render() {
 
   const prevScroll = deckEl.scrollLeft, prevTop = deckEl.scrollTop;
   deckEl.replaceChildren();
-  if (!visible.length) {
+  if (!visible.length && ((activeType !== 'all' || searchEl.value.trim()) || !state.tabs.length)) {
     const empty = document.createElement('div');
     empty.className = 'ct-empty';
-    if (itemsInFolder.length && (activeType !== 'all' || searchEl.value.trim())) {
+    if (state.items.length && (activeType !== 'all' || searchEl.value.trim())) {
       empty.innerHTML = '<span>Нет совпадений</span><button type="button" class="bp-btn">Показать всё</button>';
       empty.querySelector('button').addEventListener('click', () => {
         activeType = 'all';
@@ -670,7 +841,7 @@ function render() {
         render();
       });
     } else {
-      empty.textContent = 'Папка пуста — закинь файл';
+      empty.textContent = 'Чипов пока нет — добавьте файл или текст из буфера';
     }
     deckEl.appendChild(empty);
     scroller.reset();
@@ -680,9 +851,78 @@ function render() {
   }
 
   const fragment = document.createDocumentFragment();
+  const sections = new Map();
+  const zones = new Map();
+  for (const [index, tab] of state.tabs.entries()) {
+    if (viewFolderId && !isInFolderTree(tab.id, viewFolderId)) continue;
+    const entries = visible.filter(item => folderIdOf(item) === tab.id);
+    if (!entries.length && (activeType !== 'all' || searchEl.value.trim())) continue;
+    const zone = document.createElement('section');
+    zone.className = `persona-zone${collapsedSections.has(tab.id) ? ' is-collapsed' : ''}`;
+    zone.dataset.tabId = tab.id;
+    zone.addEventListener('contextmenu', event => {
+      if (event.target.closest('.ct-card')) return;
+      showFolderContext(event, tab.id);
+    });
+    zone.style.setProperty('--i', index);
+    zone.innerHTML = `<div class="persona-zone__shadow" aria-hidden="true"></div><div class="persona-zone__body"><div class="persona-zone__bar"><button type="button" class="persona-zone__head" aria-expanded="${!collapsedSections.has(tab.id)}"><span class="persona-zone__badge">${escapeHtml(tab.name)}</span><span class="persona-zone__count">${entries.length}</span></button></div><div class="deskbox-tiles"></div><div class="persona-zone__children"></div></div>`;
+    zone.querySelector('.persona-zone__head').addEventListener('click', () => {
+      activeFolderId = tab.id;
+      if (collapsedSections.has(tab.id)) collapsedSections.delete(tab.id);
+      else collapsedSections.add(tab.id);
+      render();
+    });
+    const header = zone.querySelector('.persona-zone__head');
+    header.draggable = true;
+    header.addEventListener('dragstart', event => {
+      draggedTabId = tab.id;
+      event.dataTransfer.setData('text/plain', `folder:${tab.id}`);
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    zone.addEventListener('dragover', event => {
+      if (!draggedIds.size && !draggedTabId) return;
+      event.preventDefault();
+      scrollDuringDrag(event);
+      zone.classList.add('is-drop-target');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('is-drop-target'));
+    zone.addEventListener('drop', async event => {
+      zone.classList.remove('is-drop-target');
+      if (draggedTabId) {
+        event.preventDefault(); event.stopPropagation();
+        const moving = draggedTabId;
+        draggedTabId = null;
+        if (moving !== tab.id && await runAction('moveTab', { id: moving, parentId: tab.id })) await refresh(undefined, { force: true });
+        return;
+      }
+      if (!draggedIds.size) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const ids = [...draggedIds].filter(id => state.items.find(item => item.id === id && folderIdOf(item) !== tab.id));
+      if (ids.length && await runAction('moveToTab', { id: ids[0], ids, tabId: tab.id })) {
+        activeFolderId = tab.id;
+        await refresh(tab.id, { force: true });
+      }
+    });
+    sections.set(tab.id, zone.querySelector('.deskbox-tiles'));
+    zones.set(tab.id, zone);
+  }
+  for (const tab of state.tabs) {
+    const zone = zones.get(tab.id);
+    if (!zone) continue;
+    const parent = zones.get(tab.parentId);
+    if (parent) parent.querySelector('.persona-zone__children').append(zone);
+    else fragment.append(zone);
+  }
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ct-empty';
+    empty.textContent = 'Чипов пока нет — добавьте файл или текст из буфера';
+    (sections.get(activeFolderId) || sections.values().next().value)?.append(empty);
+  }
   visible.forEach((item, index) => {
     const card = document.createElement('article');
-    card.className = `ct-card${folderTransition ? ' is-arriving' : ''}${item.id === selectedId ? ' is-active' : ''}${selectedIds.has(item.id) ? ' is-multi-selected' : ''}${cutIds.has(item.id) ? ' is-cut' : ''}`;
+    card.className = `ct-card tile-card${folderTransition ? ' is-arriving' : ''}${item.id === selectedId ? ' is-active' : ''}${selectedIds.has(item.id) ? ' is-multi-selected' : ''}${cutIds.has(item.id) ? ' is-cut' : ''}`;
     if (folderTransition) card.style.setProperty('--arrival-order', Math.min(index, 10));
     card.draggable = true;
     card.dataset.id = item.id;
@@ -697,13 +937,22 @@ function render() {
 
     const label = item.kind === 'text' ? item.text.split(/\r?\n/)[0] || item.name : item.name;
     card.innerHTML = `
-      <div class="ct-card__head">
-        <span class="bp-kind-badge">${escapeHtml(badgeText(item))}</span>
+      <div class="ct-card__head tile-card__top">
+        <span class="bp-kind-badge tile-card__tag">${escapeHtml(badgeText(item))}</span>
+        <div class="tile-card__actions"><button type="button" class="mini-act" data-card-action="copy" title="Копировать">⧉</button><button type="button" class="mini-act is-del" data-card-action="delete" title="Удалить">×</button></div>
         ${item.pinned ? `<span class="ct-card__pin" title="Закреплён">${icons.pin()}</span>` : ''}
       </div>
-      <div class="ct-card__body">${bodyHtml}</div>
-      <div class="ct-card__name" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+      <div class="ct-card__body tile-card__preview">${bodyHtml}</div>
+      <div class="ct-card__name tile-card__name" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
     `;
+    card.querySelector('[data-card-action="copy"]').addEventListener('click', event => {
+      event.stopPropagation();
+      performCopy([item.id]);
+    });
+    card.querySelector('[data-card-action="delete"]').addEventListener('click', event => {
+      event.stopPropagation();
+      performDelete([item.id]);
+    });
 
     if (item.kind === 'media' || item.kind === 'file') {
       const bodyEl = card.querySelector('.ct-card__body');
@@ -714,6 +963,8 @@ function render() {
     }
 
     card.addEventListener('click', event => {
+      activeFolderId = folderIdOf(item);
+      renderFolderStepper();
       if (performance.now() < suppressClickUntil) return;
       if (event.detail > 1) return;
       if (event.shiftKey && visible.length) {
@@ -757,8 +1008,34 @@ function render() {
       syncCardClasses();
       drawContextMenu();
     });
+    card.addEventListener('dragover', event => {
+      if (!draggedIds.size || draggedIds.has(item.id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      card.classList.add('is-drop-before');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('is-drop-before'));
+    card.addEventListener('drop', async event => {
+      card.classList.remove('is-drop-before');
+      if (!draggedIds.size || draggedIds.has(item.id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const ids = [...draggedIds];
+      for (const id of ids) {
+        if (state.items.find(entry => entry.id === id && folderIdOf(entry) !== folderIdOf(item)))
+          await runAction('moveToTab', { id, tabId: folderIdOf(item) });
+        await runAction('move', { id, before: item.id });
+      }
+      activeFolderId = folderIdOf(item);
+      await refresh(undefined, { force: true });
+    });
     attachCardDrag(card, item);
-    fragment.appendChild(card);
+    const tile = document.createElement('div');
+    tile.className = 'tile-wrap';
+    tile.style.setProperty('--i', index);
+    tile.innerHTML = '<div class="tile-back" aria-hidden="true"></div>';
+    tile.append(card);
+    sections.get(folderIdOf(item))?.append(tile);
   });
   deckEl.appendChild(fragment);
   folderTransition = false;
@@ -776,6 +1053,7 @@ function render() {
 // ---------- Controls & Events ----------
 folderPrevBtn.addEventListener('click', () => stepFolder(-1));
 folderNextBtn.addEventListener('click', () => stepFolder(1));
+navUpBtn.addEventListener('click', () => selectFolder(state.tabs.find(tab => tab.id === viewFolderId)?.parentId || null));
 let folderWheelAt = 0;
 let folderWheelAcc = 0;
 folderStepperEl.addEventListener('wheel', event => {
@@ -800,23 +1078,21 @@ folderValBtn.addEventListener('click', event => {
   drawFolderMenu();
 });
 
-addFileBtn.addEventListener('click', async () => {
-  const paths = await host.pickFiles();
-  if (paths?.length) await importInput({ files: paths }, false);
-});
-addFileBtn.addEventListener('contextmenu', async event => {
-  event.preventDefault();
-  const paths = await host.pickFolder();
-  if (paths?.length) await importInput({ files: paths }, false);
-});
 captureBtn.addEventListener('click', async () => {
   if (await runAction('capture', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh(undefined, { force: true });
 });
 closeBtn.addEventListener('click', () => {
-  const animation = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
-  animation.finished.finally(() => host.close());
+  host.close();
 });
-openFolderBtn.addEventListener('click', () => runAction('folder', { tabId: activeFolderId }));
+document.getElementById('btn-minimize').addEventListener('click', () => host.minimize());
+document.getElementById('btn-maximize').addEventListener('click', () => host.maximize());
+openFolderBtn.title = 'Открыть все папки в Проводнике';
+openFolderBtn.setAttribute('aria-label', 'Открыть все папки в Проводнике');
+openFolderBtn.addEventListener('click', () => runAction('folder', { all: true }));
+createFolderBtn.addEventListener('click', event => {
+  event.stopPropagation();
+  editFolderDialog(viewFolderId);
+});
 
 searchEl.addEventListener('input', () => {
   searchClearEl.hidden = !searchEl.value;
@@ -842,51 +1118,77 @@ dropVeil.className = 'bp-dropveil';
 dropVeil.hidden = true;
 shell.appendChild(dropVeil);
 let dropDepth = 0;
+let dropTargetId = null;
 
 function hasDropPayload(dt) {
   return Array.from(dt?.types || []).some(t => ['Files', 'text/plain', 'text/uri-list'].includes(t));
 }
 
 function updateDropVeil(copyMode) {
-  const folder = escapeHtml(activeFolderName());
+  const folder = escapeHtml(state.tabs.find(tab => tab.id === dropTargetId)?.name || 'Все папки');
   dropVeil.innerHTML = copyMode
     ? `<strong>Скопировать в «${folder}»</strong><small>Исходные файлы останутся на месте</small>`
     : `<strong>Переместить в «${folder}»</strong><small>Удерживай Ctrl для копирования</small>`;
 }
 
 shell.addEventListener('dragenter', event => {
-  if (nativeDragging || !hasDropPayload(event.dataTransfer)) return;
+  if (nativeDragging || draggedIds.size || draggedTabId || !hasDropPayload(event.dataTransfer)) return;
   event.preventDefault();
   dropDepth += 1;
   updateDropVeil(event.ctrlKey || event.metaKey);
   dropVeil.hidden = false;
 });
 shell.addEventListener('dragover', event => {
-  if (nativeDragging || !hasDropPayload(event.dataTransfer)) return;
+  scrollDuringDrag(event);
+  if (nativeDragging || draggedIds.size || draggedTabId || !hasDropPayload(event.dataTransfer)) return;
   event.preventDefault();
   const copyMode = event.ctrlKey || event.metaKey;
+  dropTargetId = event.target.closest('.persona-zone')?.dataset.tabId || null;
+  deckEl.querySelectorAll('.persona-zone.is-drop-target').forEach(zone => zone.classList.remove('is-drop-target'));
+  if (dropTargetId) deckEl.querySelector(`.persona-zone[data-tab-id="${CSS.escape(dropTargetId)}"]`)?.classList.add('is-drop-target');
   event.dataTransfer.dropEffect = copyMode ? 'copy' : 'move';
   updateDropVeil(copyMode);
 });
-shell.addEventListener('dragleave', () => {
-  dropDepth = Math.max(0, dropDepth - 1);
-  if (dropDepth === 0) dropVeil.hidden = true;
+shell.addEventListener('dragleave', event => {
+  if (event.relatedTarget && shell.contains(event.relatedTarget)) return;
+  const bounds = shell.getBoundingClientRect();
+  if (event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom) return;
+  dropDepth = 0;
+  dropVeil.hidden = true;
+  dropTargetId = null;
+  stopDragScroll();
 });
 shell.addEventListener('drop', event => {
+  stopDragScroll();
   event.preventDefault();
   dropDepth = 0;
   dropVeil.hidden = true;
-  if (nativeDragging) return;
+  if (nativeDragging || draggedIds.size || draggedTabId) return;
+  const targetFolderId = event.target.closest('.persona-zone')?.dataset.tabId || dropTargetId || activeFolderId;
+  deckEl.querySelectorAll('.persona-zone.is-drop-target').forEach(zone => zone.classList.remove('is-drop-target'));
+  dropTargetId = null;
   const files = Array.from(event.dataTransfer?.files || [], f => host.pathForFile(f)).filter(Boolean);
   const text = event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list');
   const move = !(event.ctrlKey || event.metaKey);
-  importInput(files.length ? { files } : { text }, move);
+  importInput(files.length ? { files } : { text }, move, targetFolderId);
+});
+deckEl.addEventListener('dragover', event => {
+  if (draggedTabId && !event.target.closest('.persona-zone')) event.preventDefault();
+});
+deckEl.addEventListener('drop', async event => {
+  if (!draggedTabId || event.target.closest('.persona-zone')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const moving = draggedTabId;
+  draggedTabId = null;
+  if (await runAction('moveTab', { id: moving, parentId: null })) await refresh(undefined, { force: true });
 });
 document.addEventListener('dragover', event => {
   if (nativeDragging) return;
   event.preventDefault();
 });
 document.addEventListener('drop', event => {
+  stopDragScroll();
   if (nativeDragging) return;
   event.preventDefault();
 });
@@ -902,12 +1204,12 @@ document.addEventListener('paste', async event => {
 
 document.addEventListener('click', event => {
   if (event.target.closest('.ct-popover, .ct-folder-stepper .bp-stepper__val')) return;
-  if (folderMenuOpen || ctxState || renamingItemId) closePopovers();
+  if (folderMenuOpen || ctxState || renamingItemId || folderContextId) closePopovers();
 });
 
 document.addEventListener('keydown', async event => {
   if (event.key === 'Escape') {
-    if (folderMenuOpen || ctxState || renamingItemId) { closePopovers(); return; }
+    if (folderMenuOpen || ctxState || renamingItemId || folderContextId) { closePopovers(); return; }
     if (readerOpen) { readerOpen = false; render(); return; }
     if (selectedIds.size || cutIds.size) {
       selectedIds.clear();
@@ -968,10 +1270,10 @@ document.addEventListener('keydown', async event => {
 });
 
 // Window corner resize
-const MIN_WIN_W = 394;
-const MIN_WIN_H = 224;
-const MAX_WIN_W = 794;
-const MAX_WIN_H = 454;
+const MIN_WIN_W = 680;
+const MIN_WIN_H = 440;
+const MAX_WIN_W = 1600;
+const MAX_WIN_H = 1000;
 
 function clampWinSize(w, h) {
   return {
@@ -1034,11 +1336,12 @@ let lastRightClick = null;
 shell.addEventListener('contextmenu', event => {
   if (event.target.closest('.ct-card, .ct-popover, button, input')) return;
   event.preventDefault();
-  const now = performance.now();
-  if (lastRightClick && now - lastRightClick.at < 440 && Math.hypot(event.clientX - lastRightClick.x, event.clientY - lastRightClick.y) < 12) {
-    lastRightClick = null;
-    host.toggle();
-  } else lastRightClick = { at: now, x: event.clientX, y: event.clientY };
+  createParentId = null;
+  closePopovers();
+  folderMenuOpen = true;
+  drawFolderMenu();
+  const input = folderMenuEl.querySelector('[data-fm="add-form"] input');
+  if (input) { input.focus(); input.select(); }
 });
 window.addEventListener('focus', () => refresh());
 window.addEventListener('blur', () => { if (!nativeDragging) pointerDownOnCard = false; });

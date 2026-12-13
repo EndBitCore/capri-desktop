@@ -12,7 +12,7 @@ const GROUPS = {
   system: { name: 'Диагностика и ремонт', tools: ['system_info','diagnose_pc','fix_pc','run_command','install_app','list_installed_apps','uninstall_app','open_installed_apps','dark_mode','power','radio','local_network'] },
   web: { name: 'Интернет', tools: ['open_website','search_internet','read_webpage','web_search','find_image_online','identify_anime'] },
   media: { name: 'Звук и музыка', tools: ['play_music','media_control','set_volume','set_mic','recall_heard','meeting_context'] },
-  memory: { name: 'Память и напоминания', tools: ['remind','remember','call_me','recall_conversation'] },
+  memory: { name: 'Память и напоминания', tools: ['list_notes','read_note','save_note','delete_note','remind','remember','call_me','recall_conversation'] },
 };
 const BUILTIN_SKILLS = [
   { id: 'pc-repair', name: 'Диагностика без догадок', description: 'Неполадки компьютера, сети или звука.', text: 'Inspect capabilities and diagnose_pc before changing settings. Explain the observed fault. Ask before fixes or installation. Verify with the same diagnostic after a fix. Never claim a cause from symptoms alone.' },

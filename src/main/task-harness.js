@@ -49,6 +49,7 @@ class TaskHarness {
       return this.tools;
     }
     const picked=new Set([...CORE]);
+    if(/замет|записк|блокнот|note|notebook/iu.test(this.goal)){this.loaded.add('memory');GROUPS.memory.tools.forEach(name=>picked.add(name));}
     if(this.intent.localDiagnostics) picked.add('diagnose_pc');
     if(/удали|удалить|программ|uninstall|remove|delete|program|software/iu.test(this.goal)){
       this.loaded.add('system'); GROUPS.system.tools.forEach(name=>picked.add(name));

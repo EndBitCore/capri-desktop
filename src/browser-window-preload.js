@@ -1,6 +1,9 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('desktopBrowser',{
+ planWorkspace:()=>ipcRenderer.invoke('browser:workspace-plan'),
+ expandWorkspace:()=>ipcRenderer.invoke('browser:expand-workspace'),
+ onToggleExpand:fn=>ipcRenderer.on('browser:toggle-expand',fn),
  surface: value=>ipcRenderer.send('window:surface',value),
  preference:(key,value)=>ipcRenderer.invoke('browser:preference',{key,value}),
  prepareExit:()=>ipcRenderer.invoke('browser:prepare-exit'),

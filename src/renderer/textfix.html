@@ -1,57 +1,141 @@
 <!doctype html>
-<html lang="ru" data-theme="capri">
+<html lang="ru" data-motion="full">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'">
-  <title>Capri // ТЕКСТ</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAPRI // TRANSLATE</title>
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
-  <link rel="stylesheet" href="styles/theme-capri-overlays.css">
-  <link rel="stylesheet" href="styles/dropdown.css">
   <link rel="stylesheet" href="styles/textfix.css">
 </head>
 <body>
-  <div class="capri-window-offset" aria-hidden="true"></div>
-  <div class="box frame cp-pre" id="box">
-    <header class="row">
-      <h1 class="who"><b><span id="title">Правка текста</span></b></h1>
-      <button type="button" class="x" id="x" aria-label="✕">✕</button>
+  <div class="translator-wrap cp-pre">
+    <div class="translator-offset" aria-hidden="true"></div>
+    <div class="translator-shell" id="app-shell">
+    <header class="capri-topbar">
+      <div class="capri-crown">
+        <strong class="capri-crown__name">CAPRI // TRANSLATE</strong>
+        <span class="capri-crown__badge"><i class="capri-crown__dot" aria-hidden="true"></i><span>Обработка · ИИ</span></span>
+      </div>
+
+      <div class="tone-bar" id="tone-bar" role="tablist" aria-label="Режим работы">
+        <span class="tone-slider" id="tone-slider" aria-hidden="true"></span>
+        <button type="button" class="tone-btn is-active" data-tone="fix" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 14 12 4.5 16.5 14M9 11h6"/><path d="M4.5 19c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0 3-1.6 4.5 0"/></svg>
+          <span>Исправить</span>
+        </button>
+        <button type="button" class="tone-btn" data-tone="layout" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M17.5 10h.5M7 14.5h10"/></svg>
+          <span>Раскладка</span>
+        </button>
+        <button type="button" class="tone-btn" data-tone="formal" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3.5z"/><path d="M8.5 9.5h7M8.5 12.5h5"/></svg>
+          <span>Деловой</span>
+        </button>
+        <button type="button" class="tone-btn" data-tone="better" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17.5V20h2.5L18.6 7.9l-2.5-2.5L4 17.5Z"/><path d="m14.8 6.7 2.5 2.5M4 4h6M4 8h4"/></svg>
+          <span>Больше</span>
+        </button>
+        <button type="button" class="tone-btn" data-tone="short" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7H7l3-3M7 17h10l-3 3"/></svg>
+          <span>Кратко</span>
+        </button>
+      </div>
     </header>
-    <nav class="modes tabs" id="tabs">
-      <button type="button" id="editor-tab" aria-pressed="true" aria-controls="editor-actions"></button>
-      <button type="button" id="translator-tab" aria-pressed="false" aria-controls="languages translation"></button>
-    </nav>
-    <div class="languages" id="languages" hidden>
-      <div class="language-choice">
-        <span id="from-label"></span>
-        <select id="from" aria-labelledby="from-label"></select>
+
+    <main class="translator-body">
+      <div class="lang-bar">
+        <div class="lang-group" id="src-langs" role="group" aria-label="Исходный язык">
+          <button type="button" class="lang-chip is-pink is-active" data-lang="ru">Русский</button>
+          <button type="button" class="lang-chip is-pink" data-lang="en">English</button>
+          <div class="lang-more-wrap" id="src-more-wrap">
+            <button type="button" class="lang-more-btn is-pink" id="src-more-btn" aria-expanded="false">
+              <span id="src-more-lbl">Ещё</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="lang-more-menu" id="src-more-menu" role="menu">
+              <button type="button" class="lang-more-item is-pink" data-lang="ja" role="menuitem">日本語 <small>JA</small></button>
+              <button type="button" class="lang-more-item is-pink" data-lang="de" role="menuitem">Deutsch <small>DE</small></button>
+              <button type="button" class="lang-more-item is-pink" data-lang="fr" role="menuitem">Français <small>FR</small></button>
+              <button type="button" class="lang-more-item is-pink" data-lang="es" role="menuitem">Español <small>ES</small></button>
+              <button type="button" class="lang-more-item is-pink" data-lang="zh" role="menuitem">中文 <small>ZH</small></button>
+              <button type="button" class="lang-more-item is-pink" data-lang="ko" role="menuitem">한국어 <small>KO</small></button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="swap-btn" id="swap-btn" title="Поменять языки местами" aria-label="Поменять языки местами">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
+        </button>
+
+        <div class="lang-group" id="dst-langs" role="group" aria-label="Язык перевода">
+          <button type="button" class="lang-chip is-active" data-lang="en">English</button>
+          <button type="button" class="lang-chip" data-lang="ru">Русский</button>
+          <div class="lang-more-wrap" id="dst-more-wrap">
+            <button type="button" class="lang-more-btn" id="dst-more-btn" aria-expanded="false">
+              <span id="dst-more-lbl">Ещё</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="lang-more-menu" id="dst-more-menu" role="menu">
+              <button type="button" class="lang-more-item" data-lang="ja" role="menuitem">日本語 <small>JA</small></button>
+              <button type="button" class="lang-more-item" data-lang="de" role="menuitem">Deutsch <small>DE</small></button>
+              <button type="button" class="lang-more-item" data-lang="fr" role="menuitem">Français <small>FR</small></button>
+              <button type="button" class="lang-more-item" data-lang="es" role="menuitem">Español <small>ES</small></button>
+              <button type="button" class="lang-more-item" data-lang="zh" role="menuitem">中文 <small>ZH</small></button>
+              <button type="button" class="lang-more-item" data-lang="ko" role="menuitem">한국어 <small>KO</small></button>
+            </div>
+          </div>
+        </div>
       </div>
-      <button type="button" class="swap" id="swap">⇄</button>
-      <div class="language-choice">
-        <span id="to-label"></span>
-        <select id="to" aria-labelledby="to-label"></select>
-      </div>
+
+      <section class="panes-grid">
+        <div class="pane is-source" id="src-pane">
+          <div class="pane__head">
+            <span class="pane__label" id="src-pane-label">Исходный текст · RU</span>
+            <span class="pane__meta" id="char-count">0 / 12 000</span>
+          </div>
+          <textarea class="pane__textarea" id="src-input" maxlength="12000" placeholder="Введите текст для перевода… (Ctrl+Enter — сохранить в историю)"></textarea>
+          <div class="pane__foot">
+            <div class="pane__actions">
+              <button type="button" class="c-btn" id="insert-btn">Вставить</button>
+              <button type="button" class="c-btn" id="clear-btn">Очистить</button>
+            </div>
+            <button type="button" class="c-btn is-pink" id="save-hist-btn">В историю</button>
+          </div>
+        </div>
+
+        <div class="pane is-target" id="dst-pane">
+          <div class="pane-scan" aria-hidden="true"></div>
+          <div class="pane__head">
+            <span class="pane__label" id="dst-pane-label">Перевод · EN</span>
+            <span class="pane__meta" id="tone-badge">Исправить</span>
+          </div>
+          <div class="pane__output" id="dst-output" aria-live="polite"></div>
+          <div class="pane__foot">
+            <div></div>
+            <button type="button" class="c-btn is-green" id="copy-btn">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+              <span>Копировать</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="window-actions"><button class="c-btn is-pink" id="paste-btn" hidden>Вставить в приложение</button><button class="c-btn" id="translate-btn">Перевести</button></div>
+      <section class="history-panel" aria-label="История переводов">
+        <div class="history-head">
+          <span class="history-title">Недавние переводы</span>
+          <button type="button" class="c-btn" id="clear-hist-btn" style="min-height:26px;padding:3px 10px;font-size:11px">Очистить историю</button>
+        </div>
+        <div class="history-list" id="history-list"></div>
+      </section>
+    </main>
     </div>
-    <div class="workspace">
-      <div class="field">
-        <label id="draft-label" for="draft"></label>
-        <textarea class="out" id="draft" disabled></textarea>
-      </div>
-      <aside class="field" id="editor-actions">
-        <b id="commands">Действия с текстом</b>
-        <nav class="modes actions" id="modes" aria-labelledby="commands"></nav>
-      </aside>
-      <div class="field" id="translation" hidden>
-        <label id="result-label" for="result"></label>
-        <textarea class="out" id="result" readonly></textarea>
-      </div>
-    </div>
-    <footer class="row">
-      <small id="state" role="status"></small>
-      <button type="button" id="copy" disabled></button>
-      <button type="button" class="hot" id="paste" disabled hidden></button>
-      <button type="button" class="hot" id="translate" disabled hidden></button>
-    </footer>
   </div>
-  <script type="module" src="js/textfix.js"></script>
+
+<div class="capri-toast" id="capri-toast" role="status" aria-live="polite">Скопировано</div>
+
+  <script src="js/textfix-audio.js"></script>
+<script type="module" src="js/textfix.js"></script>
 </body>
 </html>

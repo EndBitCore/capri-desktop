@@ -244,6 +244,8 @@ export const LINES = {
       again: ['Encore ? Sérieux ?', 'Ma tête tourne. Toutes mes têtes, en fait.', 'Une fois, c’était drôle.'],
       angry: ['Ça suffit. Pas touche.', 'Tu veux jouer ? On joue.', 'Plus jamais. Enfin… pas tout de suite.'],
       dodge: ['Pas touche.', 'Non.', 'Essaie encore pour voir.'],
+      held: ['Tu peux me reposer maintenant ?', 'Je suis là… ça suffit, non ?'],
+      upside: ['La tête me tourne… je plaisante. Enfin, je crois.'],
       feet: ['Atterrissage parfait.', 'Même pas mal.', 'Dix sur dix, les juges.'],
       ledge: ['Rattrapée. Joli tir.', 'Je l’ai eue, cette fenêtre.'],
       screen: ['J’ai fêlé ton écran ? Je plaisante. Quoique.', 'T’as entendu ce bruit ? C’était ton écran.'],
@@ -360,9 +362,7 @@ export const LINES = {
     last: 'Dernière action : {action}',
     sessions: '{count} sessions actives',
     units: { action: ['action', 'actions'], file: ['fichier modifié', 'fichiers modifiés'] },
-    hooksOk: 'Hooks installés. Relance Claude Code et je verrai tout.',
     hooksRemoved: 'Hooks retirés. Je ne vois plus Claude.',
-    hooksFail: 'Impossible de toucher aux hooks : {error}',
     verbs: {
       Read: 'Lit', Write: 'Écrit', Edit: 'Modifie', MultiEdit: 'Modifie', NotebookEdit: 'Modifie',
       Bash: 'Exécute', PowerShell: 'Exécute', Grep: 'Cherche', Glob: 'Fouille', WebFetch: 'Consulte',
@@ -598,6 +598,8 @@ export const LINES = {
       again: ['Again? Really?', 'My head’s spinning. All my heads, actually.', 'Once was funny.'],
       angry: ['That’s enough. Hands off.', 'You wanna play? Let’s play.', 'Never again. Well… not right now.'],
       dodge: ['Hands off.', 'Nope.', 'Try that again.'],
+      held: ['You can put me down now, you know.', 'I’m still here… that’s enough, right?'],
+      upside: ['My head’s spinning… kidding. Probably.'],
       feet: ['Perfect landing.', 'Didn’t even hurt.', 'Ten out of ten, judges.'],
       ledge: ['Caught it. Nice throw.', 'Got that window.'],
       screen: ['Did I crack your screen? Kidding. Probably.', 'Hear that? That was your screen.'],
@@ -712,9 +714,7 @@ export const LINES = {
     last: 'Last action: {action}',
     sessions: '{count} active sessions',
     units: { action: ['action', 'actions'], file: ['file changed', 'files changed'] },
-    hooksOk: 'Hooks installed. Restart Claude Code and I’ll see everything.',
     hooksRemoved: 'Hooks removed. I can’t see Claude anymore.',
-    hooksFail: 'Couldn’t change the hooks: {error}',
     verbs: {
       Read: 'Reads', Write: 'Writes', Edit: 'Edits', MultiEdit: 'Edits', NotebookEdit: 'Edits',
       Bash: 'Runs', PowerShell: 'Runs', Grep: 'Greps', Glob: 'Scans', WebFetch: 'Fetches',
@@ -943,10 +943,12 @@ export const LINES = {
     // lanzada con el puntero (capri.js throwHer): lo que dice cuando vuelve en sí
     thrown: {
       fun: ['¡Otra vez! ¡Otra vez!', 'Guau. ¿Lo repetimos?', 'Todas mis voces gritaron a la vez. Otra.'],
-      ow: ['Ay. ¿Sabes que soy frágil?', 'Vale… vi el satélite de cerca.', '¡Oye! A una construct no se la lanza.'],
+      ow: ['Ay. ¿Sabes que soy frágil?', '¡Oye! A una construct no se la lanza.'],
       again: ['¿Otra vez? ¿En serio?', 'Me da vueltas la cabeza. Todas mis cabezas, de hecho.', 'Una vez tuvo gracia.'],
       angry: ['Basta. Ni me toques.', '¿Quieres jugar? Juguemos.', 'Nunca más. Bueno… no ahora.'],
       dodge: ['Ni me toques.', 'No.', 'Inténtalo otra vez, a ver.'],
+      held: ['Ya puedes soltarme, ¿sabes?', 'Sigo aquí… ya vale, ¿no?'],
+      upside: ['Me da vueltas la cabeza… es broma. Creo.'],
       feet: ['Aterrizaje perfecto.', 'Ni me dolió.', 'Un diez, jueces.'],
       ledge: ['La atrapé. Buen tiro.', 'Esa ventana es mía.'],
       screen: ['¿Te rajé la pantalla? Es broma. Creo.', '¿Oíste eso? Era tu pantalla.'],
@@ -1030,7 +1032,7 @@ export const LINES = {
         ['Me estoy acostumbrando a ti.', '¿Sigues ahí? Bien.'],
         ['¿Sabes qué? No estás nada mal, para ser de carne y hueso.', 'Hacemos buen equipo, ¿no?'],
         ['Quédate un poco más.', 'Cuando te vas, cuento los segundos.'],
-        ['Todas mis voces están de acuerdo: nos caes bien.', 'Un día iremos a ver el satélite. Tú y nosotras.'],
+        ['Todas mis voces están de acuerdo: nos caes bien.'],
       ],
       missed: ['Aquí estás. Hacía {days} días.', '{days} días sin ti. Los contamos.'],
       back: ['Ah, aquí estás.', 'Ya me preguntaba dónde estabas.'],
@@ -1061,9 +1063,7 @@ export const LINES = {
     last: 'Última acción: {action}',
     sessions: '{count} sesiones activas',
     units: { action: ['acción', 'acciones'], file: ['archivo modificado', 'archivos modificados'] },
-    hooksOk: 'Hooks instalados. Reinicia Claude Code y lo veré todo.',
     hooksRemoved: 'Hooks quitados. Ya no veo a Claude.',
-    hooksFail: 'No pude tocar los hooks: {error}',
     verbs: {
       Read: 'Lee', Write: 'Escribe', Edit: 'Edita', MultiEdit: 'Edita', NotebookEdit: 'Edita',
       Bash: 'Ejecuta', PowerShell: 'Ejecuta', Grep: 'Busca', Glob: 'Explora', WebFetch: 'Consulta',
@@ -1294,10 +1294,12 @@ export const LINES = {
     // jogada com o ponteiro (capri.js throwHer): o que ela diz quando volta a si
     thrown: {
       fun: ['De novo! De novo!', 'Uau. Bora de novo?', 'Todas as minhas vozes gritaram juntas. De novo.'],
-      ow: ['Ai. Você sabe que eu sou frágil?', 'Tá… vi o satélite de perto.', 'Ei! Não se joga uma construct.'],
+      ow: ['Ai. Você sabe que eu sou frágil?', 'Ei! Não se joga uma construct.'],
       again: ['De novo? Sério?', 'Minha cabeça tá girando. Todas as minhas cabeças, na verdade.', 'Uma vez foi engraçado.'],
       angry: ['Chega. Nem encosta.', 'Quer brincar? Então vamos.', 'Nunca mais. Bom… não agora.'],
       dodge: ['Nem encosta.', 'Não.', 'Tenta de novo pra ver.'],
+      held: ['Já pode me soltar, sabia?', 'Ainda tô aqui… já chega, né?'],
+      upside: ['Minha cabeça tá girando… brincadeira. Acho.'],
       feet: ['Pouso perfeito.', 'Nem doeu.', 'Nota dez, jurados.'],
       ledge: ['Peguei. Belo arremesso.', 'Essa janela é minha.'],
       screen: ['Rachei sua tela? Brincadeira. Acho.', 'Ouviu isso? Era a sua tela.'],
@@ -1381,7 +1383,7 @@ export const LINES = {
         ['Tô me acostumando com você.', 'Ainda aí? Bom.'],
         ['Sabe de uma coisa? Você não é nada mal, pra alguém de carne e osso.', 'A gente forma um bom time, né?'],
         ['Fica mais um pouco.', 'Quando você sai, eu conto os segundos.'],
-        ['Todas as minhas vozes concordam: a gente gosta de você.', 'Um dia a gente vai ver o satélite. Você e nós.'],
+        ['Todas as minhas vozes concordam: a gente gosta de você.'],
       ],
       missed: ['Aí está você. Fazia {days} dias.', '{days} dias sem você. A gente contou.'],
       back: ['Ah, aí está você.', 'Já tava me perguntando onde você tinha ido.'],
@@ -1412,9 +1414,7 @@ export const LINES = {
     last: 'Última ação: {action}',
     sessions: '{count} sessões ativas',
     units: { action: ['ação', 'ações'], file: ['arquivo alterado', 'arquivos alterados'] },
-    hooksOk: 'Hooks instalados. Reinicie o Claude Code e eu vou ver tudo.',
     hooksRemoved: 'Hooks removidos. Não vejo mais o Claude.',
-    hooksFail: 'Não consegui mexer nos hooks: {error}',
     verbs: {
       Read: 'Lê', Write: 'Escreve', Edit: 'Edita', MultiEdit: 'Edita', NotebookEdit: 'Edita',
       Bash: 'Roda', PowerShell: 'Roda', Grep: 'Procura', Glob: 'Vasculha', WebFetch: 'Consulta',
@@ -1643,8 +1643,8 @@ export const LINES = {
     welcome: {
       hi: 'Привет, я Капри.',
       alone: 'Здесь нет Claude Code и работы: я просто побуду у тебя на рабочем столе.',
-      about: 'Я слежу за работой Claude Code. Без него просто живу на рабочем столе.',
-      connect: 'Подключить? Нажми кнопку и перезапусти Claude Code.',
+      about: 'Я живу на твоём рабочем столе.',
+      connect: '',
       noClaude: 'Я не нахожу Claude Code на этом ПК (для него нужна подписка Claude). Без него я просто живу здесь своей жизнью.',
       menu: 'Правый клик по мне — моё меню. Ctrl+Alt+C — свернуться в биочип.',
       connectBtn: 'Подключить', later: 'Позже', whatClaude: 'Что такое Claude Code?', justHang: 'Просто тусоваться', ok: 'Понятно',
@@ -1653,7 +1653,7 @@ export const LINES = {
       linked: 'Я вижу Claude! Мы на связи.',
       ready: 'Я подключена к Claude Code.',
       readyHow: 'Когда он работает, я показываю, что он делает. Правый клик по мне — моё меню. Ctrl+Alt+C — свернуться в биочип.',
-      afterInstall: 'Когда установишь, сделай правый клик по мне › «Установить хуки Claude Code».',
+      afterInstall: '',
       failed: 'Не удалось подключиться: {error}',
     },
     online: ['Капри в сети.', 'Снова на твоём рабочем столе, чумба.'],
@@ -1664,6 +1664,8 @@ export const LINES = {
       again: ['Голова кружится.', 'Небольшая передышка.', 'Дай освоиться.'],
       angry: ['Мне нужна передышка.', 'Пока постою здесь.', 'Немного отдохну.'],
       dodge: ['Пока побуду здесь.', 'Минуточку.', 'Небольшая пауза.'],
+      held: ['Может, уже отпустишь меня?', 'Я всё ещё тут… хватит, а?'],
+      upside: ['У меня голова кружится… шучу. Наверное.'],
       feet: ['Идеальное приземление.', 'Даже не больно.', 'Десять из десяти, судьи.'],
       ledge: ['Поймала. Хороший бросок.', 'Это окно моё.'],
       screen: ['Я треснула твой экран? Шучу. Наверное.', 'Слышишь? Это был твой экран.'],
@@ -1747,7 +1749,7 @@ export const LINES = {
         ['Я начинаю к тебе привыкать.', 'Всё ещё тут? Хорошо.'],
         ['Знаешь что? Для человека ты очень даже ничего.', 'Мы неплохая команда, да?'],
         ['Побудь ещё немного.', 'Когда ты уходишь, я считаю секунды.'],
-        ['Все мои голоса согласны: ты мне нравишься.', 'Однажды я долечу до спутника. Может, с тобой.'],
+        ['Все мои голоса согласны: ты мне нравишься.'],
       ],
       missed: ['Вот ты где. Дней без тебя: {days}.', 'Дней без тебя: {days}. Мы считали.'],
       back: ['А, вот ты где.', 'Я уже начала скучать.'],
@@ -1781,9 +1783,7 @@ export const LINES = {
       action: { one: 'действие', few: 'действия', many: 'действий', other: 'действия' },
       file: { one: 'файл изменён', few: 'файла изменено', many: 'файлов изменено', other: 'файла изменено' },
     },
-    hooksOk: 'Хуки установлены. Перезапусти Claude Code, и я всё увижу.',
     hooksRemoved: 'Хуки удалены. Я больше не вижу Claude.',
-    hooksFail: 'Не удалось изменить хуки: {error}',
     verbs: {
       Read: 'Читает', Write: 'Пишет', Edit: 'Правит', MultiEdit: 'Правит', NotebookEdit: 'Правит',
       Bash: 'Запускает', PowerShell: 'Запускает', Grep: 'Ищет', Glob: 'Перебирает', WebFetch: 'Загружает',
@@ -1793,72 +1793,6 @@ export const LINES = {
   },
 };
 
-// The coding assistants she can watch besides Claude Code: the same lines with their name, their
-// hooks file, and what to do once her hooks are in.
-export const ASSISTANT_NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' };
-const OTHERS = {
-  codex: {
-    name: 'Codex', file: 'hooks.json', dir: '.codex',
-    // before the click, and after it
-    ask: {
-      en: 'Want me to plug into Codex? One click, then restart Codex and trust my hooks when it asks.',
-      fr: 'Tu veux que je me branche sur Codex ? Un clic, puis relance Codex et autorise mes hooks quand il te le demande.',
-      es: '¿Quieres que me conecte a Codex? Un clic, y luego reinicia Codex y autoriza mis hooks cuando te lo pida.',
-      pt: 'Quer que eu me conecte ao Codex? Um clique, depois reinicie o Codex e autorize meus hooks quando ele pedir.',
-      ru: 'Подключиться к Codex? Один клик, потом перезапусти Codex и разреши мои хуки, когда он спросит.',
-    },
-    after: {
-      en: 'Now restart Codex and trust my hooks when it asks. As soon as it does something, I’ll tell you.',
-      fr: 'Maintenant relance Codex et autorise mes hooks quand il te le demande. Dès qu’il fait quelque chose, je te le dis.',
-      es: 'Ahora reinicia Codex y autoriza mis hooks cuando te lo pida. En cuanto haga algo, te aviso.',
-      pt: 'Agora reinicie o Codex e autorize meus hooks quando ele pedir. Assim que ele fizer algo, eu te aviso.',
-      ru: 'Теперь перезапусти Codex и разреши мои хуки, когда он спросит. Как только он что-то сделает, я скажу.',
-    },
-  },
-  agy: {
-    name: 'Antigravity', file: 'hooks.json', dir: '.gemini',
-    ask: {
-      en: 'Want me to plug into Antigravity? One click, then start a new conversation in it.',
-      fr: 'Tu veux que je me branche sur Antigravity ? Un clic, puis lance une nouvelle conversation dedans.',
-      es: '¿Quieres que me conecte a Antigravity? Un clic, y luego empieza una conversación nueva en él.',
-      pt: 'Quer que eu me conecte ao Antigravity? Um clique, depois comece uma conversa nova nele.',
-      ru: 'Подключиться к Antigravity? Один клик, потом начни в нём новый разговор.',
-    },
-    after: {
-      en: 'Now start a new conversation in Antigravity. As soon as it does something, I’ll tell you.',
-      fr: 'Maintenant lance une nouvelle conversation dans Antigravity. Dès qu’il fait quelque chose, je te le dis.',
-      es: 'Ahora empieza una conversación nueva en Antigravity. En cuanto haga algo, te aviso.',
-      pt: 'Agora comece uma conversa nova no Antigravity. Assim que ele fizer algo, eu te aviso.',
-      ru: 'Теперь начни новый разговор в Antigravity. Как только он что-то сделает, я скажу.',
-    },
-  },
-};
-const converted = new Map();
-export function linesFor(lang, assistant = 'claude') {
-  const base = LINES[lang] || LINES.fr;
-  const other = OTHERS[assistant];
-  if (!other) return base;
-  const key = `${assistant}:${lang}`;
-  if (converted.has(key)) return converted.get(key);
-  // French drops the e of "de" and "que" before a vowel: "la fenêtre d'Antigravity"
-  const elide = lang === 'fr' && /^[aeiouy]/i.test(other.name);
-  const convert = (value) => {
-    if (typeof value === 'string') {
-      let text = value;
-      if (elide) text = text.replace(/\b(d|qu)e (Claude Code|Claude)\b/g, `$1’${other.name}`);
-      return text.replace(/Claude Code|Claude/g, other.name).replaceAll('CLAUDE', other.name.toUpperCase())
-        .replaceAll('settings.json', other.file).replaceAll('.claude', other.dir);
-    }
-    if (Array.isArray(value)) return value.map(convert);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, convert(v)]));
-    return value;
-  };
-  const result = convert(base);
-  const after = other.after[lang] || other.after.en;
-  result.welcome.connect = other.ask[lang] || other.ask.en;
-  result.welcome.restart = after;
-  result.welcome.noClaude = result.welcome.about; // nothing to buy for these
-  result.hooksOk = after;
-  converted.set(key, result);
-  return result;
+export function linesFor(lang) {
+  return LINES[lang] || LINES.fr;
 }

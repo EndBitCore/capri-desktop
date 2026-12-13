@@ -356,6 +356,11 @@ public static class CapriWindows {
     var cls = new StringBuilder(64);
     EnumWindows((h, l) => {
       if (h == overlay) { aboveOverlay = false; return true; }
+      uint windowPid;
+      GetWindowThreadProcessId(h, out windowPid);
+      uint overlayPid;
+      GetWindowThreadProcessId(overlay, out overlayPid);
+      if (windowPid == overlayPid) return true;
       if (count >= 40 && !aboveOverlay) return false;
       if (!IsWindowVisible(h) || IsIconic(h)) return true;
       string c = null;

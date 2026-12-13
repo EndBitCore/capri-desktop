@@ -2,7 +2,14 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('chip', {
+  widgetControl:action=>ipcRenderer.invoke('widget:control',action),
+  widgetExpand:expanded=>ipcRenderer.invoke('widget:expand',expanded),
+  notes: (command, input) => ipcRenderer.invoke('backpack:notes', command, input),
+  onNotesChanged: callback => ipcRenderer.on('notes:changed', () => callback()),
   state: () => ipcRenderer.invoke('backpack:state'),
+  diskUsage: () => ipcRenderer.invoke('backpack:diskUsage'),
+  systemUsage: () => ipcRenderer.invoke('backpack:systemUsage'),
+  timer: (command, input) => ipcRenderer.invoke('backpack:timer', command, input),
   action: (name, input) => ipcRenderer.invoke('backpack:action', name, input),
   add: input => ipcRenderer.invoke('backpack:add', input),
   drag: input => ipcRenderer.send('backpack:drag', input),
@@ -12,6 +19,7 @@ contextBridge.exposeInMainWorld('chip', {
   preview: id => ipcRenderer.invoke('backpack:mediaPreview', id),
   pathForFile: file => webUtils.getPathForFile(file),
   onChanged: callback => ipcRenderer.on('backpack:changed', () => callback()),
+  onVisibility: callback => ipcRenderer.on('backpack:visibility', (_event, visible, motion, origin) => callback(visible, motion, origin)),
   onError: callback => ipcRenderer.on('backpack:error', (_event, error) => callback(error)),
   onDragDone: callback => ipcRenderer.on('backpack:dragDone', (_event, effect) => callback(effect)),
   onUndoReady: callback => ipcRenderer.on('backpack:undoReady', (_event, payload) => callback(payload)),

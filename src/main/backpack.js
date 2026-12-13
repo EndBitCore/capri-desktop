@@ -4,6 +4,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const config = require('./config');
 let keyState = require('./win-key-state');
 const RELEASE_GRACE_MS = 5000;
@@ -16,10 +17,10 @@ const legacyRoot = () => path.join(require('./sibling').root(), 'memory', 'backp
 const store = require('./backpack-store').createBackpackStore(root, legacyRoot, {
   isIgnoredPath: filePath => releasingPaths.has(path.resolve(filePath).toLowerCase()),
 });
-const windowURL = 'capri://app/src/renderer/backpack-window.html';
-const ownURL = /^capri:\/\/app\/src\/renderer\/(?:index|mainframe|backpack-window)\.html(?:[?#]|$)/;
+const windowURL = 'capri://app/src/renderer/new_datachip.html';
+const ownURL = /^capri:\/\/app\/src\/renderer\/(?:index|mainframe|new_datachip)\.html(?:[?#]|$)/;
 const windows = new Set();
-const fades = new WeakMap();
+const closingWindows = new WeakMap();
 let quitting = false;
 app.on('before-quit', () => { quitting = true; });
 let nativeDragActive = false;
@@ -36,6 +37,35 @@ const dragIconCache = new Map();
 let fallbackDragIcon = null;
 const watchers = new Map();
 let watchDebounce = null;
+let previousCpuSample = null;
+
+function systemUsage() {
+  const cpus = os.cpus();
+  const currentCpuSample = cpus.map(cpu => cpu.times);
+  let cpuPercent = null;
+  if (previousCpuSample && previousCpuSample.length === currentCpuSample.length) {
+    let idle = 0;
+    let total = 0;
+    for (let i = 0; i < currentCpuSample.length; i++) {
+      const before = previousCpuSample[i];
+      const after = currentCpuSample[i];
+      const deltaIdle = Math.max(0, after.idle - before.idle);
+      const deltaTotal = Object.keys(after).reduce((sum, key) => sum + Math.max(0, after[key] - before[key]), 0);
+      idle += deltaIdle;
+      total += deltaTotal;
+    }
+    if (total > 0) cpuPercent = Math.round(Math.max(0, Math.min(100, (1 - idle / total) * 100)) * 10) / 10;
+  }
+  previousCpuSample = currentCpuSample;
+  const totalMemory = os.totalmem();
+  const freeMemory = os.freemem();
+  return {
+    cpuPercent,
+    memoryTotal: totalMemory,
+    memoryUsed: Math.max(0, totalMemory - freeMemory),
+    uptime: os.uptime(),
+  };
+}
 
 function setBounded(map, key, value, max) {
   if (map.has(key)) map.delete(key);
@@ -117,7 +147,8 @@ function scheduleWatchRefresh() {
 }
 
 function syncWatchers() {
-  const hasVisibleWindow = [...windows].some(win => !win.isDestroyed() && win.isVisible());
+  const workspace = require('./mainframe').workspaceOwner();
+  const hasVisibleWindow = workspace?.isVisible() || [...windows].some(win => !win.isDestroyed() && win.isVisible());
   if (!hasVisibleWindow) {
     closeWatchers();
     return;
@@ -148,13 +179,12 @@ function syncWatchers() {
   }
 }
 
-const WINDOW_PAD = 14;
-const DEFAULT_WIDTH = 560 + WINDOW_PAD;
-const DEFAULT_HEIGHT = 256 + WINDOW_PAD;
-const MIN_WIDTH = 380 + WINDOW_PAD;
-const MIN_HEIGHT = 210 + WINDOW_PAD;
-const MAX_WIDTH = 780 + WINDOW_PAD;
-const MAX_HEIGHT = 440 + WINDOW_PAD;
+const DEFAULT_WIDTH = 1040;
+const DEFAULT_HEIGHT = 660;
+const MIN_WIDTH = 394;
+const MIN_HEIGHT = 350;
+const MAX_WIDTH = 1600;
+const MAX_HEIGHT = 1000;
 function raisePinned() {
   if (quitting || nativeDragActive) return;
   for (const win of windows) {
@@ -163,33 +193,24 @@ function raisePinned() {
 }
 
 function showWindow(win) {
-  clearInterval(fades.get(win));
-  if (config.load().motion === 'reduced') { win.setOpacity(1); win.show(); return; }
-  const startOpacity = win.isVisible() ? win.getOpacity() : 0;
-  win.setOpacity(startOpacity);
+  clearTimeout(closingWindows.get(win));
+  closingWindows.delete(win);
+  win.setOpacity(1);
   win.show();
-  const start = Date.now();
-  const timer = setInterval(() => {
-    if (win.isDestroyed()) return clearInterval(timer);
-    const progress = Math.min(1, (Date.now() - start) / 190);
-    win.setOpacity(startOpacity + (1 - startOpacity) * (1 - (1 - progress) ** 3));
-    if (progress === 1) clearInterval(timer);
-  }, 16);
-  fades.set(win, timer);
+  win.webContents.send('backpack:visibility', true, config.load().motion);
 }
 
-function hideWindow(win) {
-  clearInterval(fades.get(win));
-  if (config.load().motion === 'reduced') { win.hide(); return; }
-  const startOpacity = win.getOpacity();
-  const start = Date.now();
-  const timer = setInterval(() => {
-    if (win.isDestroyed()) return clearInterval(timer);
-    const progress = Math.min(1, (Date.now() - start) / 130);
-    win.setOpacity(startOpacity * (1 - progress) ** 2);
-    if (progress === 1) { clearInterval(timer); win.setOpacity(1); win.hide(); }
-  }, 16);
-  fades.set(win, timer);
+function hideWindow(win, minimize = false) {
+  if (win.isDestroyed() || !win.isVisible()) return;
+  const bounds = win.getBounds();
+  const pointer = screen.getCursorScreenPoint();
+  // Hide immediately; the independent teleport overlay can cross window bounds.
+  if (minimize) win.minimize();
+  else win.hide();
+  if (!minimize) {
+    const transition = require('./window-transition');
+    void transition.travel(transition.point(bounds), pointer);
+  }
 }
 
 function open(tabId) {
@@ -213,7 +234,7 @@ function open(tabId) {
       y: Math.round(Math.max(area.y, Math.min(area.y + area.height - height, savedWidget?.y ?? pointer.y - height / 2 + offset))),
     };
   };
-  const existing = [...windows].reverse().find(win => !win.isDestroyed() && win.chipTab === tabId);
+  const existing = [...windows].reverse().find(win => !win.isDestroyed());
   if (existing) {
     if (existing.isMinimized()) existing.restore();
     showWindow(existing);
@@ -256,7 +277,7 @@ function open(tabId) {
   win.on('move', saveLater);
   win.on('moved', saveLater);
   win.on('close', persist);
-  win.on('close', event => { if (!quitting) { event.preventDefault(); win.hide(); } });
+  win.on('close', event => { if (!quitting) { event.preventDefault(); hideWindow(win); } });
   win.webContents.setWindowOpenHandler(({url}) => { if(/^https?:\/\//i.test(url))require('./browser-routing').open(url).catch(()=>{});return { action: 'deny' }; });
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.once('ready-to-show', () => {
@@ -288,7 +309,7 @@ function toggle() {
 }
 
 function visible() {
-  return [...windows].some(win => !win.isDestroyed() && win.isVisible());
+  return [...windows].some(win => !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !closingWindows.has(win));
 }
 
 function ownsDrag() {
@@ -390,25 +411,50 @@ function flushPendingReleases() {
 let busy = false, last = '';
 function changed() {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed() && ownURL.test(window.webContents.getURL())) window.webContents.send('backpack:changed');
+    if (!window.isDestroyed() && (ownURL.test(window.webContents.getURL()) || window===require('./mainframe').workspaceOwner())) window.webContents.send('backpack:changed');
   }
 }
 
-async function capture(automatic = false, tabId) {
+async function capture(automatic = false, tabId, move = false) {
   if (busy) { if (automatic) return; throw Error('Запись уже идёт, повторите через секунду.'); }
   busy = true;
   try {
     const text = await clipboard.readText();
     let png = null;
-    for (const entry of await clipboard.read()) {
-      if (entry.types.includes('image/png')) { png = Buffer.from(await (await entry.getType('image/png')).arrayBuffer()); break; }
+    if (!text.trim()) {
+      for (const entry of await clipboard.read()) {
+        if (entry.types.includes('image/png')) {
+          png = Buffer.from(await (await entry.getType('image/png')).arrayBuffer());
+          break;
+        }
+      }
     }
-    const fileClip = !automatic || (!png && !text.trim()) ? await require('./file-clipboard').read() : null;
+    const fileClip = !text.trim() && (!png || !automatic)
+      ? await require('./file-clipboard').read().catch(error => {
+        if (!png) throw error;
+        return null;
+      }) : null;
     const input = fileClip?.files?.length ? { files: fileClip.files } : png ? { png } : { text };
     const signature = createHash('sha256').update(input.png || JSON.stringify(input)).digest('hex');
     if (automatic && signature === last) return;
     if (automatic && !text.trim() && !png && !fileClip?.files?.length) { last = signature; return; }
-    store.add({ ...input, tabId });
+    if (!automatic && move && fileClip?.move && input.files) {
+      const current = loadFresh();
+      const managed = [];
+      const external = [];
+      for (const file of input.files) {
+        const item = current.items.find(entry => path.relative(store.file(entry), file) === '');
+        if (item) managed.push(item);
+        else external.push(file);
+      }
+      if (external.length) store.add({files:external, tabId, move:true});
+      const destination = tabId || 'main';
+      for (const item of managed) {
+        if (item.tabId !== destination) store.moveToTab(item.id, destination);
+      }
+    } else {
+      store.add({ ...input, tabId });
+    }
     invalidateCache();
     last = signature;
     changed();
@@ -424,33 +470,129 @@ function resolveSelection(state, input, fallbackItem) {
   return fallbackItem ? [fallbackItem] : [];
 }
 
-function register({ react, chat } = {}) {
+function register({ react, chat, updateConfig } = {}) {
   if (react) sendReaction = react;
   if (chat) sendToChat = chat;
   const guard = event => {
-    if (!ownURL.test(event.senderFrame?.url || event.sender.getURL())) throw Error('Откройте рюкзак Капри.');
+    const url = event.senderFrame?.url || event.sender.getURL();
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (owner!==require('./mainframe').workspaceOwner() && !ownURL.test(url)) throw Error('Откройте настройки Капри.');
   };
+  const desktopNotes = require('./desktop-notes').desktopNotes();
+  ipcMain.handle('backpack:notes', async (event, command, input) => {
+    try { guard(event); return await desktopNotes.run(command, input || {}); }
+    catch (error) { return { ok: false, error: error.message || String(error) }; }
+  });
+  ipcMain.handle('backpack:timer', (event, command, input) => {
+    guard(event);
+    const save = patch => typeof updateConfig === 'function' ? updateConfig(patch) : config.save(patch);
+    const reminders = config.load().reminders || [];
+    if (command === 'list') return reminders.filter(r => r?.source === 'desktop' && r.timer === true);
+    if (command === 'add') {
+      const at = Number(input?.at), text = typeof input?.text === 'string' ? input.text.trim() : '';
+      if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + 7 * 86400000) throw Error('Timer must be within the next 7 days.');
+      if (!text || text.length > 200) throw Error('Timer label must be 1–200 characters.');
+      const timer = { id: randomUUID(), at, text, timer: true, made: Date.now(), source: 'desktop' };
+      save({ reminders: [...reminders, timer] });
+      return timer;
+    }
+    if (command === 'remove') {
+      const id = typeof input === 'string' ? input : input?.id;
+      save({ reminders: reminders.filter(r => !(r?.id === id && r?.source === 'desktop' && r.timer === true)) });
+      return { ok: true };
+    }
+    throw Error('Unknown timer command.');
+  });
   ipcMain.handle('backpack:add', (event, input) => {
     guard(event);
     try {
       if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
-      const items = store.add({ text: input?.text, files: input?.files, tabId: input?.tabId, move: input?.move === true });
+      if (input?.foldersAsTabs && Array.isArray(input.files) && input.files.length) {
+        if (input.files.length > 100) throw Error('За раз можно перенести до 100 файлов и папок.');
+        const sources = [...new Set(input.files.map(file => {
+          if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Нужен полный путь к файлу.');
+          return path.resolve(file);
+        }))].map(file => ({file, directory:fs.lstatSync(file).isDirectory()}));
+        const roots = sources.filter(entry => !sources.some(parent => {
+          if (!parent.directory || parent === entry) return false;
+          const relative = path.relative(parent.file, entry.file);
+          return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+        }));
+        const tabs = [];
+        const files = roots.filter(entry => !entry.directory).map(entry => entry.file);
+        const items = files.length ? store.add({files, tabId:input.tabId, move:true}) : [];
+        for (const {file, directory} of roots) {
+          if (directory) {
+            const existing = loadFresh().tabs.find(group=>group.folder && path.relative(path.join(root(),group.folder),file)==='');
+            tabs.push(existing || store.importFolder(file));
+          }
+        }
+        invalidateCache();
+        syncWatchers();
+        changed();
+        sendReaction('put');
+        return {ok:true, items, tabs};
+      }
+      const items = [];
+      const existingTabs = [];
+      let files = input?.files;
+      if (input?.move === true && Array.isArray(files)) {
+        const state = loadFresh();
+        const external = [];
+        const destination = state.tabs.find(group=>group.id===input.tabId)?.id || 'main';
+        for (const source of [...new Set(files)]) {
+          if (typeof source !== 'string' || !path.isAbsolute(source)) throw Error('Нужен полный путь к файлу.');
+          const item = state.items.find(entry=>path.relative(store.file(entry),source)==='');
+          const group = state.tabs.find(entry=>entry.folder && path.relative(path.join(root(),entry.folder),source)==='');
+          if (item) items.push(store.moveToTab(item.id,destination));
+          else if (group) existingTabs.push(group);
+          else if (destination==='main' && fs.lstatSync(source).isDirectory()) {
+            existingTabs.push(store.importFolder(source));
+          } else external.push(source);
+        }
+        files = external;
+      }
+      if (!Array.isArray(files) || files.length) items.push(...store.add({
+        text:input?.text,files,tabId:input?.tabId,move:input?.move===true
+      }));
+
       invalidateCache();
       changed();
       if (input?.files?.length) sendReaction('put');
-      return { ok: true, items };
-    } catch (error) { invalidateCache(); changed(); return { ok: false, error: error.message }; }
+      if (existingTabs.length) syncWatchers();
+      return { ok: true, items, tabs:existingTabs };
+    } catch (error) {
+      invalidateCache();
+      if (input?.foldersAsTabs) syncWatchers();
+      changed();
+      return { ok: false, error: error.message };
+    }
   });
   ipcMain.handle('backpack:state', event => {
     guard(event);
+    const state = loadFresh();
+    syncWatchers();
     return {
-      ...loadFresh(),
+      ...state,
       root: root(),
       motion: config.load().motion || 'auto',
     };
   });
-  ipcMain.handle('backpack:openWindow', event => { guard(event); open(); });
-  ipcMain.handle('backpack:toggle', event => { guard(event); toggle(); });
+  ipcMain.handle('backpack:diskUsage', async event => {
+    guard(event);
+    const directory = root();
+    await fs.promises.mkdir(directory, { recursive: true });
+    const stats = await fs.promises.statfs(directory);
+    const total = stats.bsize * stats.blocks;
+    const free = stats.bsize * stats.bavail;
+    return { total, free, used: total - free };
+  });
+  ipcMain.handle('backpack:systemUsage', event => {
+    guard(event);
+    return systemUsage();
+  });
+  ipcMain.handle('backpack:openWindow',event=>{guard(event);return require('./mainframe').open('vault');});
+  ipcMain.handle('backpack:toggle',event=>{guard(event);return require('./mainframe').open('vault');});
   ipcMain.handle('backpack:pickFiles', async (event, folders) => {
     guard(event);
     const properties = folders === true ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'];
@@ -472,11 +614,19 @@ function register({ react, chat } = {}) {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!windows.has(win)) return;
     if (action === 'close') win.close();
-    if (action === 'minimize') win.minimize();
+    if (action === 'minimize') hideWindow(win, true);
+    if (action === 'maximize') {
+      if (win.chipRestoreBounds) { win.setBounds(win.chipRestoreBounds); win.chipRestoreBounds = null; }
+      else {
+        win.chipRestoreBounds = win.getBounds();
+        const area = screen.getDisplayMatching(win.getBounds()).workArea;
+        win.setBounds({ x: area.x, y: area.y, width: Math.min(MAX_WIDTH, area.width), height: Math.min(MAX_HEIGHT, area.height) });
+      }
+    }
   });
   ipcMain.handle('backpack:windowControl', (event, action) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!windows.has(win) || win.isDestroyed()) return { ok: false };
+    if ((!windows.has(win) && win!==require('./mainframe').owner()) || win.isDestroyed()) return { ok: false };
     if (action === 'pin-top') {
       const pinned = !win.isAlwaysOnTop();
       win.setAlwaysOnTop(pinned, 'screen-saver');
@@ -575,25 +725,35 @@ function register({ react, chat } = {}) {
     guard(event);
     try {
       if (nativeDragActive && action !== 'icon') throw Error('Сначала завершите перетаскивание.');
-      if (action === 'capture' || action === 'paste') await capture(false, input?.tabId);
+      if (action === 'capture' || action === 'paste') await capture(false, input?.tabId, input?.move === true);
       else if (action === 'undoDrag') {
         return undoRelease(input?.undoId);
       }
       else if (action === 'folder') {
         const tabs = getCachedState().tabs;
-        const group = tabs.find(tab => tab.id === input?.tabId) || tabs[0];
-        const directory = path.join(root(), group.folder);
+        const group = tabs.find(tab => tab.id === input?.tabId) || tabs.find(tab=>tab.id==='main');
+        const directory = input?.all ? root() : path.join(root(), group.folder);
         await fs.promises.mkdir(directory, { recursive: true });
         const error = await shell.openPath(directory);
         if (error) throw Error(error);
       }
       else if (action === 'watch') { store.setWatch(input); invalidateCache(); last = ''; changed(); }
       else if (action === 'createTab') {
-        const tab = store.createTab(input?.name);
+        const tab = store.createTab(input?.name, input?.parentId || null);
         invalidateCache();
         changed();
-        open(tab.id);
         syncWatchers();
+        return { ok: true, tab };
+      }
+      else if (action === 'reorderTab') {
+        store.reorderTab(input?.id, input?.before);
+        invalidateCache(); changed();
+        return {ok:true};
+      }
+      else if (action === 'moveTab') {
+        const tab = store.moveTab(input?.id, input?.parentId || null);
+        invalidateCache();
+        changed();
         return { ok: true, tab };
       }
       else if (action === 'renameTab') {
@@ -624,7 +784,9 @@ function register({ react, chat } = {}) {
         const item = currentState.items.find(entry => entry.id === input?.id) || selection[0];
         if (!item) throw Error('Чип не найден.');
         const file = store.file(item);
-        if (action === 'delete') {
+        if (action === 'readText') return {ok:true,text:store.readText(item.id)};
+        if (action === 'writeText') { store.writeText(item.id,input.text); invalidateCache(); changed(); }
+        else if (action === 'delete') {
           for (const entry of selection) {
             const target = store.file(entry);
             if (fs.existsSync(target)) await shell.trashItem(target);
@@ -635,6 +797,11 @@ function register({ react, chat } = {}) {
         }
         else if (action === 'rename') { store.rename(item.id, input.name); invalidateCache(); changed(); }
         else if (action === 'pin') { const pinned = store.togglePin(item.id); invalidateCache(); changed(); return { ok: true, pinned }; }
+        else if (action === 'copyToTab') {
+          store.add({files:selection.map(entry => store.file(entry)), tabId:input.tabId});
+          invalidateCache();
+          changed();
+        }
         else if (action === 'moveToTab') {
           for (const entry of selection) store.moveToTab(entry.id, input.tabId);
           invalidateCache();
@@ -658,7 +825,7 @@ function register({ react, chat } = {}) {
         else if (action === 'take') {
           const taken = { ...item, path: file };
           changed();
-          if (windows.has(BrowserWindow.fromWebContents(event.sender))) sendToChat(taken);
+          sendToChat(taken);
           sendReaction('attach');
           return { ok: true, item: taken };
         }
@@ -795,7 +962,7 @@ function register({ react, chat } = {}) {
             }, 25);
             if (typeof dragPollTimer.unref === 'function') dragPollTimer.unref();
           } else {
-            evaluateAndFinish();
+            dragTimeout = setTimeout(evaluateAndFinish, dragTestHooks.settleMs ?? 50);
           }
         } else {
           dragTimeout = setTimeout(() => finishDrag(files.every(file => !fs.existsSync(file)) ? { effect: 'move' } : {}), 200);
@@ -861,4 +1028,15 @@ function setDragTestHooks(hooks = {}) {
   dragTestHooks = hooks || {};
 }
 
-module.exports = { register, open, toggle, visible, raisePinned, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases };
+function inventoryVideo(id) {
+  const item = getCachedState().items.find(entry=>entry.id===id);
+  if (!item || item.directory || !/\.(?:mp4|webm|mov|mkv|avi|wmv|m4v)$/i.test(item.name)) return null;
+  try {
+    const target = fs.realpathSync(store.file(item));
+    const delta = path.relative(fs.realpathSync(root()),target);
+    if (!delta || delta === '..' || delta.startsWith('..'+path.sep) || path.isAbsolute(delta)) return null;
+    return fs.statSync(target).isFile() ? target : null;
+  } catch { return null; }
+}
+
+module.exports = { register, open, toggle, visible, raisePinned, root, setRoot, ownsDrag, finishDrag, setDragTestHooks, flushPendingReleases, inventoryVideo };

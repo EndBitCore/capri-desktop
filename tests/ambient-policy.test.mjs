@@ -5,7 +5,9 @@ import { ambientAllowed, rememberAmbient } from '../src/renderer/js/ambient-poli
 test('rare ambient lines wait five minutes between background remarks', () => {
   const msg = { kind: 'info', line: 'A line', ambient: true };
   assert.equal(ambientAllowed(msg, { mode: 'rare', now: 300_000 }), true);
-  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 299_999 }), false);
+  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 299_999, lastAt: 1 }), false);
+  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 30_000 }), true);
+  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 29_999 }), false);
 });
 
 test('ambient is off by default and the retired normal mode stays blocked', () => {

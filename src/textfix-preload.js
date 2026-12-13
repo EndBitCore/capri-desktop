@@ -9,8 +9,11 @@ contextBridge.exposeInMainWorld('tf', {
   mode: (m) => ipcRenderer.send('tf:mode', m),
   close: () => ipcRenderer.send('tf:close'),
   closed: () => ipcRenderer.send('tf:closed'),
+  resize: size => ipcRenderer.send('tf:resize', size),
   copy: () => ipcRenderer.send('tf:copy'),
-  copyText: (text) => ipcRenderer.send('tf:copyText', String(text || '')), // (v95) Ctrl+C on a selection
+  focus: () => ipcRenderer.send('tf:focus'),
+  readText: () => ipcRenderer.invoke('tf:readText'),
+  copyText: (text) => ipcRenderer.invoke('tf:copyText', String(text || '')), // (v95) Ctrl+C on a selection
   keys: () => ipcRenderer.send('tf:keys'), // the user is selecting text inside the panel
   paste: (text) => ipcRenderer.invoke('tf:paste', text),
   onOpen: on('tf:open'),

@@ -16,11 +16,10 @@ let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
 let capriOpening=false;
+let workspaceRestore=null,expansion=null;
 
 function register({ state, act, energyPosition }) {
   hooks = { state, act, energyPosition };
-  require('./explorer-window').register();
-  require('./preview-window').register();
   require('./browser-window').register({mainOwner:()=>win,savePreference:(key,value)=>act('set',{key,value})});
   // VPN removed: browser networking uses its isolated session.
   // a page to show first, when she was opened for one (her downloads): handed over once, with the state
@@ -44,6 +43,22 @@ function register({ state, act, energyPosition }) {
     });
     return ticket===closeVersion&&!current.isDestroyed()&&current.isVisible();
   });
+  ipcMain.handle('mf:expand-workspace',async event=>{
+    if(event.sender!==win?.webContents)throw Error('Недоступно');
+    if(expansion)return null;
+    const current=win,from=current.getBounds(),expanded=!workspaceRestore;
+    const target=workspaceRestore || screen.getDisplayMatching(from).bounds;
+    if(expanded)workspaceRestore=from;
+    // Transparent Windows windows do not reliably support native fullscreen.
+    // Apply the full display bounds once; animate only the compositor in the renderer.
+    expansion=true;
+    try{current.setBounds(target);return {expanded,from,to:current.getBounds()};}
+    finally{expansion=null;if(!expanded)workspaceRestore=null;}
+  });
+  ipcMain.handle('mf:workspace-plan',event=>{
+    if(event.sender!==win?.webContents)throw Error('Unauthorized');
+    const from=win.getBounds();return {from,to:workspaceRestore||screen.getDisplayMatching(from).bounds,expanded:!workspaceRestore};
+  });
   ipcMain.on('mf:close', event => {if(event.sender===win?.webContents&&win.isVisible())win.hide();});
   ipcMain.on('mf:pin', (_e, on) => { pinned = Boolean(on); });
   ipcMain.on('mf:resize', (event, size) => {
@@ -53,6 +68,17 @@ function register({ state, act, energyPosition }) {
     const width = Math.max(Math.min(680, area.width), Math.min(Number(size?.width) || bounds.width, area.x + area.width - bounds.x));
     const height = Math.max(Math.min(540, area.height), Math.min(Number(size?.height) || bounds.height, area.y + area.height - bounds.y));
     win.setSize(Math.round(width), Math.round(height));
+  });
+  ipcMain.on('mf:move', (event, point) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents || workspaceRestore || expansion) return;
+    const sx = Number(point?.startX), sy = Number(point?.startY);
+    const px = Number(point?.screenX), py = Number(point?.screenY);
+    if (![sx, sy, px, py].every(Number.isFinite) || Math.abs(sx)>1e6 || Math.abs(sy)>1e6 || Math.abs(px)>1e6 || Math.abs(py)>1e6) return;
+    const bounds = win.getBounds();
+    const x = Math.round(sx + px - Number(point.originX));
+    const y = Math.round(sy + py - Number(point.originY));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>1e6 || Math.abs(y)>1e6) return;
+    win.setPosition(x, y);
   });
 }
 
@@ -65,7 +91,7 @@ function place() {
   const x = Math.round(area.x + (area.width - width) / 2);
   const y = Math.round(area.y + (area.height - height) / 2);
   win.setResizable(true);
-  win.setBounds({ x, y, width, height });
+  if(!workspaceRestore)win.setBounds({ x, y, width, height });
   win.setResizable(true);
 }
 
@@ -77,7 +103,7 @@ const sizeIn = (area) => {
 function open(page = null, arrivalFrom = null) {
   ++closeVersion;
   if(page==='browser')return require('./browser-window').open();
-  goto = typeof page === 'string' ? page : null; // (a tray click passes its event: not a page)
+  goto = typeof page === 'string' ? page : 'main'; // (a tray click passes its event: not a page)
   page = goto;
   if (win && !win.isDestroyed() && page) win.webContents.send('mf:goto', page);
   if (!win || win.isDestroyed()) {
@@ -88,12 +114,12 @@ function open(page = null, arrivalFrom = null) {
     });
     win.setMenu(null);
     let resizeSave;
-    win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed()) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
+    win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed() || win.isFullScreen() || workspaceRestore || expansion) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
     showWhenReady(2500, arrivalFrom); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
     win.loadURL('capri://app/src/renderer/mainframe.html');
     // like a menu: it goes when you click elsewhere
     // it stays open when you click elsewhere: ✕ or Esc close it
-    win.on('closed', () => { win = null; });
+    win.on('closed', () => { win = null; workspaceRestore=null; expansion=null; });
     // hidden a while: closed for real (a hidden window still holds its 100+ MB); it opens again in a blink
     let unload = null;
     win.on('hide', () => { clearTimeout(unload); unload = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 3 * 60e3); });
@@ -151,7 +177,6 @@ function dl(p) {
 function changed() {
   require('./browser-window').changed();
   require('./mini-player').changed();
-  require('./explorer-window').changed();
   require('./dlwin').changed?.();
   require('./textfix').changed?.();
   if (win && !win.isDestroyed() && win.isVisible()) win.webContents.send('mf:changed');
@@ -175,6 +200,8 @@ const hide = () => {
 
 /** The Chat tab: the conversation changed, or her answer is coming in. */
 function chat(data) {
+  const player=require('./mini-player').islandOwner();
+  if(player?.isVisible() && (data.live || data.history))player.webContents.send('mini-player:chat',{live:data.live,history:data.history?.slice(-4)});
   if (win && !win.isDestroyed()) win.webContents.send('mf:chat', data);
 }
 
@@ -198,4 +225,4 @@ function dictated(data) {
   if (win && !win.isDestroyed()) win.webContents.send('mf:dictated', data);
 }
 
-module.exports = { register, open, openFromCapri, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };
+module.exports = { workspaceOwner:()=>win&&!win.isDestroyed()?win:null, register, open, openFromCapri, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };

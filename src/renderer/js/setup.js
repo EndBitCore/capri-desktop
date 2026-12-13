@@ -62,7 +62,7 @@ export class Setup {
     if (ready) this.onReady?.();
   }
 
-  // Claude Code or Codex for free (the one she watches), run through Ollama in a window of its own.
+  // Claude Code or Codex for free, run through Ollama in a window of its own.
   async free() {
     await this.guide.scene(() => this.freeNow());
   }
@@ -256,7 +256,7 @@ export class Setup {
     return res.ok ? this.done() : this.address(res.error);
   }
 
-  // Claude Code or Codex through Ollama: her hooks in first (so she sees it), Ollama up, then its window.
+  // Claude Code or Codex through Ollama: Ollama up, then its window.
   async freeNow() {
     const t = this.t;
     const integration = this.brain.assistant === 'codex' ? 'codex' : 'claude';
@@ -266,11 +266,6 @@ export class Setup {
       actions: [{ id: 'go', label: t.freeBtn, primary: true }, { id: 'later', label: t.later }],
     });
     if (id !== 'go') return false;
-    const hooks = await this.host.hooksStatus();
-    if (!hooks.installed) {
-      const res = await this.host.installHooks();
-      if (!res.ok) return this.fail(t.failed, res.error);
-    }
     if (!(await this.ollamaUp())) return false;
     const res = await this.host.launchThroughOllama(integration);
     if (!res.ok) return this.fail(t.failed, '');

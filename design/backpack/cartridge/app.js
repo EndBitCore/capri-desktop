@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CAPRI // CARTRIDGE BACKPACK — Папки под степпером, ПКМ-меню, 2-рядная сетка
+   CAPRI // ЧИП ДАННЫХ — Полный функционал рюкзака + Persona SFX & Фон
    ========================================================================== */
 (function () {
   'use strict';
@@ -15,7 +15,72 @@
     { value: 'file', label: 'Файлы' }
   ];
 
+  // ---------- Мягкий Web Audio SFX ----------
+  const sfx = {
+    ctx: null,
+    comp: null,
+    last: {},
+    ac() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try {
+          this.ctx = new AC();
+          this.comp = this.ctx.createDynamicsCompressor();
+          const g = this.ctx.createGain();
+          g.gain.value = 0.34;
+          this.comp.connect(g).connect(this.ctx.destination);
+        } catch (e) {
+          return null;
+        }
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx;
+    },
+    gate(k, ms) {
+      const now = performance.now();
+      if (now - (this.last[k] || 0) < ms) return false;
+      this.last[k] = now;
+      return true;
+    },
+    tone(f0, f1, dur, vol, type, at) {
+      const ctx = this.ac();
+      if (!ctx) return;
+      const t = ctx.currentTime + (at || 0);
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2600;
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f0, t);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.035, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(lp).connect(g).connect(this.comp);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    },
+    hover() {
+      if (!this.gate('h', 65)) return;
+      this.tone(1080, 1340, 0.032, 0.012, 'sine', 0);
+    },
+    click() {
+      if (!this.gate('c', 55)) return;
+      this.tone(540, 810, 0.055, 0.035, 'triangle', 0);
+      this.tone(1060, 1060, 0.045, 0.02, 'sine', 0.02);
+    },
+    boot() {
+      if (!this.gate('b', 300)) return;
+      this.tone(180, 620, 0.2, 0.04, 'sine', 0);
+      this.tone(920, 1240, 0.12, 0.025, 'triangle', 0.1);
+    }
+  };
+
+  // ---------- Элементы DOM (все контракты сохранены) ----------
   const shell = document.getElementById('ct-shell');
+  const winEl = document.getElementById('ct-window');
   const reopenBtn = document.getElementById('ct-reopen');
   const countEl = document.getElementById('ct-count');
   const folderStepperEl = document.getElementById('ct-folder-stepper');
@@ -24,7 +89,9 @@
   const folderValBtn = folderStepperEl.querySelector('.bp-stepper__val');
   const folderPipsEl = folderStepperEl.querySelector('.bp-stepper__pips');
   const addFileBtn = document.getElementById('ct-add-file');
+  const newFolderBtn = document.getElementById('ct-new-folder');
   const captureBtn = document.getElementById('ct-capture');
+  const pinBtn = document.getElementById('ct-pin');
   const closeBtn = document.getElementById('ct-close');
   const searchEl = document.getElementById('ct-search');
   const searchClearEl = document.getElementById('ct-search-clear');
@@ -42,8 +109,10 @@
 
   folderPrevBtn.innerHTML = CB.icons.chevLeft();
   folderNextBtn.innerHTML = CB.icons.chevRight();
-  addFileBtn.innerHTML = CB.icons.plus();
+  addFileBtn.innerHTML = CB.icons.folder();
+  newFolderBtn.innerHTML = CB.icons.plus();
   captureBtn.innerHTML = CB.icons.clipboard();
+  pinBtn.innerHTML = CB.icons.pin();
   closeBtn.innerHTML = CB.icons.close();
   document.getElementById('ct-search-icon').innerHTML = CB.icons.search();
   scrollLeftBtn.innerHTML = CB.icons.chevLeft();
@@ -58,11 +127,79 @@
   let ctxState = null; // { itemId, x, y }
   let ctxFoldersOpen = false;
   let dragId = null;
+  let isPinned = false;
+
+  // ---------- Потусторонний фон (liminal canvas) ----------
+  const canvas = document.getElementById('liminal-canvas');
+  const cctx = canvas?.getContext('2d');
+  let particles = [];
+  let lastFrame = 0;
+
+  function initParticles() {
+    if (!canvas) return;
+    const w = (canvas.width = canvas.offsetWidth || 580);
+    const h = (canvas.height = canvas.offsetHeight || 282);
+    const colors = [
+      'rgba(245,22,87,0.30)',
+      'rgba(38,255,122,0.22)',
+      'rgba(110,43,255,0.36)',
+      'rgba(248,238,243,0.16)'
+    ];
+    particles = Array.from({ length: 24 }, (_, i) => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -6 - Math.random() * 14,
+      size: 2 + Math.random() * 5,
+      rot: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 0.9,
+      color: colors[i % colors.length],
+      shard: i % 3 === 0
+    }));
+  }
+
+  function drawLiminal(now) {
+    if (cctx && now - lastFrame >= 1000 / 24) {
+      const dt = Math.min(0.08, (now - (lastFrame || now)) / 1000);
+      lastFrame = now;
+      const w = canvas.width;
+      const h = canvas.height;
+      cctx.clearRect(0, 0, w, h);
+
+      particles.forEach((p) => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
+        if (p.x < -20) p.x = w + 20;
+        if (p.x > w + 20) p.x = -20;
+
+        cctx.save();
+        cctx.translate(p.x, p.y);
+        cctx.rotate(p.rot);
+        cctx.fillStyle = p.color;
+        if (p.shard) {
+          cctx.beginPath();
+          cctx.moveTo(0, -p.size * 1.4);
+          cctx.lineTo(p.size * 0.65, 0);
+          cctx.lineTo(0, p.size * 1.4);
+          cctx.lineTo(-p.size * 0.65, 0);
+          cctx.closePath();
+          cctx.fill();
+        } else {
+          cctx.fillRect(-p.size * 0.4, -p.size * 0.4, p.size * 0.8, p.size * 0.8);
+        }
+        cctx.restore();
+      });
+    }
+    requestAnimationFrame(drawLiminal);
+  }
 
   // ---------- Размеры: пресеты + живой ресайз за угол ----------
   function applyShellSize(w, h) {
     shell.style.width = `${w}px`;
     shell.style.height = `${h}px`;
+    requestAnimationFrame(initParticles);
   }
 
   presetBtns.forEach((btn) => {
@@ -70,6 +207,7 @@
       presetBtns.forEach((b) => b.classList.remove('is-active'));
       btn.classList.add('is-active');
       applyShellSize(Number(btn.dataset.w), Number(btn.dataset.h));
+      sfx.click();
       closePopovers();
     });
   });
@@ -83,16 +221,16 @@
     const rect = shell.getBoundingClientRect();
     const startW = rect.width;
     const startH = rect.height;
-    const maxW = Math.min(780, window.innerWidth - 24);
-    const maxH = Math.min(440, window.innerHeight - 96);
+    const maxW = Math.min(860, window.innerWidth - 24);
+    const maxH = Math.min(540, window.innerHeight - 96);
 
     shell.classList.add('is-resizing');
     presetBtns.forEach((b) => b.classList.remove('is-active'));
     resizeHandleEl.setPointerCapture(event.pointerId);
 
     const onMove = (moveEvt) => {
-      const w = Math.round(Math.max(380, Math.min(maxW, startW + (moveEvt.clientX - startX))));
-      const h = Math.round(Math.max(210, Math.min(maxH, startH + (moveEvt.clientY - startY))));
+      const w = Math.round(Math.max(390, Math.min(maxW, startW + (moveEvt.clientX - startX))));
+      const h = Math.round(Math.max(230, Math.min(maxH, startH + (moveEvt.clientY - startY))));
       applyShellSize(w, h);
       sizeReadoutEl.hidden = false;
       sizeReadoutEl.textContent = `${w}×${h}`;
@@ -111,7 +249,7 @@
     resizeHandleEl.addEventListener('pointercancel', onUp);
   });
 
-  // ---------- Папки: клик по названию открывает меню прямо под ним ----------
+  // ---------- Папки: клик по названию или "+" открывает меню папок ----------
   function closePopovers() {
     folderMenuOpen = false;
     editingFolderId = null;
@@ -134,6 +272,7 @@
     activeFolderId = id;
     readerOpen = false;
     closePopovers();
+    sfx.click();
     folderValBtn.classList.remove('is-step');
     void folderValBtn.offsetWidth;
     folderValBtn.classList.add('is-step');
@@ -154,30 +293,64 @@
     folderMenuOpen = next;
     folderStepperEl.classList.toggle('is-open', next);
     folderValBtn.setAttribute('aria-expanded', String(next));
+    sfx.click();
     renderFolderMenu();
   });
 
-  // ---------- Действия шапки, поиск, скролл обоймы, Drop ----------
-  addFileBtn.addEventListener('click', () => fileInput.click());
+  newFolderBtn.addEventListener('mouseenter', () => sfx.hover());
+  newFolderBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    closePopovers();
+    folderMenuOpen = true;
+    folderStepperEl.classList.add('is-open');
+    folderValBtn.setAttribute('aria-expanded', 'true');
+    sfx.click();
+    renderFolderMenu();
+    const inp = folderMenuEl.querySelector('[data-fm="add-form"] input');
+    if (inp) setTimeout(() => inp.focus(), 10);
+  });
+
+  // ---------- Действия шапки: Папка (добавить файлы), Буфер, Закреп, Закрыть ----------
+  addFileBtn.addEventListener('mouseenter', () => sfx.hover());
+  addFileBtn.addEventListener('click', () => {
+    sfx.click();
+    fileInput.click();
+  });
+
   fileInput.addEventListener('change', () => {
     const added = store.addFiles(fileInput.files, activeFolderId);
     fileInput.value = '';
     if (added.length) {
       selectedId = added[0].id;
+      sfx.click();
       render();
       CB.showToast(shell, `+${added.length}`);
     }
   });
 
+  captureBtn.addEventListener('mouseenter', () => sfx.hover());
   captureBtn.addEventListener('click', () => {
     const item = store.addMockClipboard(activeFolderId);
     selectedId = item.id;
+    sfx.click();
     render();
     CB.showToast(shell, `+ ${item.name}`);
   });
 
+  pinBtn.addEventListener('mouseenter', () => sfx.hover());
+  pinBtn.addEventListener('click', () => {
+    isPinned = !isPinned;
+    pinBtn.classList.toggle('is-pinned', isPinned);
+    pinBtn.setAttribute('aria-pressed', String(isPinned));
+    shell.classList.toggle('is-pinned', isPinned);
+    sfx.click();
+    CB.showToast(shell, isPinned ? 'Окно закреплено' : 'Закрепление снято');
+  });
+
+  closeBtn.addEventListener('mouseenter', () => sfx.hover());
   closeBtn.addEventListener('click', () => {
     closePopovers();
+    sfx.click();
     shell.classList.add('is-closed');
     reopenBtn.hidden = false;
   });
@@ -185,6 +358,13 @@
   reopenBtn.addEventListener('click', () => {
     shell.classList.remove('is-closed');
     reopenBtn.hidden = true;
+    if (winEl) {
+      winEl.classList.remove('is-booting');
+      void winEl.offsetWidth;
+      winEl.classList.add('is-booting');
+      setTimeout(() => winEl.classList.remove('is-booting'), 460);
+    }
+    sfx.boot();
   });
 
   searchEl.addEventListener('input', () => {
@@ -195,6 +375,7 @@
   searchClearEl.addEventListener('click', () => {
     searchEl.value = '';
     searchClearEl.hidden = true;
+    sfx.click();
     render();
     searchEl.focus();
   });
@@ -205,21 +386,22 @@
     deckEl.scrollLeft += event.deltaY;
   }, { passive: false });
 
-  scrollLeftBtn.addEventListener('click', () => { deckEl.scrollLeft -= 240; });
-  scrollRightBtn.addEventListener('click', () => { deckEl.scrollLeft += 240; });
+  scrollLeftBtn.addEventListener('click', () => { sfx.click(); deckEl.scrollLeft -= 240; });
+  scrollRightBtn.addEventListener('click', () => { sfx.click(); deckEl.scrollLeft += 240; });
 
   CB.attachDropZone(shell, {
     addFiles: (files) => store.addFiles(files, activeFolderId)
   }, (added) => {
     if (added.length) {
       selectedId = added[0].id;
+      sfx.click();
       render();
       CB.showToast(shell, `+${added.length}`);
     }
   });
 
   document.addEventListener('click', (event) => {
-    if (event.target.closest('.ct-popover, .ct-folder-stepper .bp-stepper__val')) return;
+    if (event.target.closest('.ct-popover, .ct-folder-stepper .bp-stepper__val, #ct-new-folder')) return;
     if (folderMenuOpen || ctxState) closePopovers();
   });
 
@@ -239,6 +421,7 @@
     if (event.code === 'Space' && selectedId) {
       event.preventDefault();
       readerOpen = !readerOpen;
+      sfx.click();
       render();
     } else if (event.key === 'Enter' && selectedId) {
       const item = store.getById(selectedId);
@@ -250,6 +433,7 @@
     const taken = store.take(item.id);
     if (!taken) return;
     closePopovers();
+    sfx.click();
     CB.showToast(shell, `В чат: ${taken.name}`);
   }
 
@@ -259,6 +443,7 @@
     store.moveToFolder(chipId, folderId);
     closePopovers();
     readerOpen = false;
+    sfx.click();
     render();
     CB.showToast(shell, `→ ${target.name}`);
   }
@@ -283,21 +468,23 @@
       btn.className = `ct-type-pill${activeType === t.value ? ' is-active' : ''}`;
       btn.setAttribute('aria-pressed', String(activeType === t.value));
       btn.innerHTML = `<span>${t.label}</span><span class="ct-type-pill__count">${counts[t.value]}</span>`;
+      btn.addEventListener('mouseenter', () => sfx.hover());
       btn.addEventListener('click', () => {
         activeType = t.value;
         readerOpen = false;
+        sfx.click();
         render();
       });
       typesEl.appendChild(btn);
     });
   }
 
-  // ---------- Меню папок: позиционируется прямо под степпером ----------
+  // ---------- Меню папок ----------
   function positionFolderMenu() {
     const shellRect = shell.getBoundingClientRect();
     const stepRect = folderStepperEl.getBoundingClientRect();
-    const menuW = folderMenuEl.offsetWidth || 228;
-    const top = Math.round(Math.max(28, stepRect.bottom - shellRect.top + 5));
+    const menuW = folderMenuEl.offsetWidth || 232;
+    const top = Math.round(Math.max(40, stepRect.bottom - shellRect.top + 5));
     const desiredLeft = stepRect.left - shellRect.left;
     const left = Math.round(Math.max(14, Math.min(shellRect.width - menuW - 14, desiredLeft)));
     const maxH = Math.max(120, Math.round(shellRect.height - top - 14));
@@ -340,6 +527,7 @@
         const save = () => {
           if (store.renameFolder(folder.id, inp.value)) {
             editingFolderId = null;
+            sfx.click();
             render();
             renderFolderMenu();
           }
@@ -376,6 +564,7 @@
           const res = store.deleteFolder(folder.id);
           if (!res.ok) return;
           if (activeFolderId === folder.id) activeFolderId = res.fallbackFolderId;
+          sfx.click();
           render();
           renderFolderMenu();
           CB.showToast(shell, hadItems ? 'Папка удалена, чипы перенесены' : 'Папка удалена');
@@ -392,6 +581,7 @@
       if (!created) return;
       activeFolderId = created.id;
       closePopovers();
+      sfx.click();
       render();
       CB.showToast(shell, `Папка «${created.name}»`);
     });
@@ -399,11 +589,11 @@
     positionFolderMenu();
   }
 
-  // ---------- Контекстное меню ПКМ (чистый спокойный список) ----------
+  // ---------- Контекстное меню ПКМ ----------
   function positionContextMenu() {
     if (!ctxState) return;
     const shellRect = shell.getBoundingClientRect();
-    const menuW = ctxMenuEl.offsetWidth || 194;
+    const menuW = ctxMenuEl.offsetWidth || 196;
     const menuH = ctxMenuEl.offsetHeight || 226;
     const left = Math.max(14, Math.min(shellRect.width - menuW - 14, ctxState.x - shellRect.left));
     const top = Math.max(28, Math.min(shellRect.height - menuH - 14, ctxState.y - shellRect.top));
@@ -468,25 +658,30 @@
       selectedId = item.id;
       readerOpen = true;
       closePopovers();
+      sfx.click();
       render();
     });
     ctxMenuEl.querySelector('[data-ctx="copy"]').addEventListener('click', () => {
       CB.copyChipText(item);
       closePopovers();
+      sfx.click();
       CB.showToast(shell, 'Скопировано');
     });
     ctxMenuEl.querySelector('[data-ctx="open"]').addEventListener('click', () => {
       closePopovers();
+      sfx.click();
       CB.showToast(shell, `Открыто: ${item.name}`);
     });
     ctxMenuEl.querySelector('[data-ctx="pin"]').addEventListener('click', () => {
       store.togglePin(item.id);
       closePopovers();
+      sfx.click();
       render();
     });
     ctxMenuEl.querySelector('[data-ctx="del"]').addEventListener('click', () => {
       store.remove(item.id);
       closePopovers();
+      sfx.click();
       render();
     });
 
@@ -530,10 +725,12 @@
     readerEl.querySelector('[data-reader="take"]').addEventListener('click', () => takeItem(item));
     readerEl.querySelector('[data-reader="copy"]').addEventListener('click', () => {
       CB.copyChipText(item);
+      sfx.click();
       CB.showToast(shell, 'Скопировано');
     });
     readerEl.querySelector('[data-reader="close"]').addEventListener('click', () => {
       readerOpen = false;
+      sfx.click();
       render();
     });
   }
@@ -567,6 +764,7 @@
           activeType = 'all';
           searchEl.value = '';
           searchClearEl.hidden = true;
+          sfx.click();
           render();
         });
       } else {
@@ -577,9 +775,17 @@
       return;
     }
 
-    visible.forEach((item) => {
+    visible.forEach((item, idx) => {
+      const wrap = document.createElement('div');
+      wrap.className = `tile-wrap${item.id === selectedId ? ' is-active' : ''}`;
+      wrap.style.setProperty('--i', String(idx));
+
+      const back = document.createElement('div');
+      back.className = 'tile-back';
+      back.setAttribute('aria-hidden', 'true');
+
       const card = document.createElement('article');
-      card.className = `ct-card${item.id === selectedId ? ' is-active' : ''}`;
+      card.className = 'ct-card';
       card.dataset.kind = item.kind;
       card.draggable = true;
       card.setAttribute('role', 'option');
@@ -596,27 +802,53 @@
       card.innerHTML = `
         <div class="ct-card__head">
           <span class="bp-kind-badge">${CB.badgeText(item)}</span>
-          ${item.pinned ? `<span class="ct-card__pin" title="Закреплён">${CB.icons.pin()}</span>` : ''}
+          <span class="ct-card__head-right">
+            ${item.pinned ? `<span class="ct-card__pin" title="Закреплён">${CB.icons.pin()}</span>` : ''}
+            <span class="ct-card__acts">
+              <button type="button" class="ct-mini-act" data-mini="copy" title="Копировать">⧉</button>
+              <button type="button" class="ct-mini-act is-del" data-mini="del" title="Удалить">✕</button>
+            </span>
+          </span>
         </div>
         <div class="ct-card__body">${bodyHtml}</div>
         <div class="ct-card__name" title="${CB.escapeHtml(label)}">${CB.escapeHtml(label)}</div>
       `;
 
-      card.addEventListener('click', () => {
+      card.addEventListener('mouseenter', () => sfx.hover());
+      card.addEventListener('click', (e) => {
+        const mini = e.target.closest('.ct-mini-act');
+        if (mini) {
+          e.stopPropagation();
+          if (mini.dataset.mini === 'copy') {
+            CB.copyChipText(item);
+            sfx.click();
+            CB.showToast(shell, 'Скопировано');
+          } else if (mini.dataset.mini === 'del') {
+            store.remove(item.id);
+            sfx.click();
+            render();
+          }
+          return;
+        }
         selectedId = item.id;
+        sfx.click();
         render();
       });
+
       card.addEventListener('dblclick', () => {
         selectedId = item.id;
         readerOpen = true;
+        sfx.click();
         render();
       });
+
       card.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         event.stopPropagation();
         selectedId = item.id;
         closePopovers();
         ctxState = { itemId: item.id, x: event.clientX, y: event.clientY };
+        sfx.click();
         render();
         renderContextMenu();
       });
@@ -640,10 +872,13 @@
         event.preventDefault();
         store.reorder(dragId, item.id);
         dragId = null;
+        sfx.click();
         render();
       });
 
-      deckEl.appendChild(card);
+      wrap.appendChild(back);
+      wrap.appendChild(card);
+      deckEl.appendChild(wrap);
     });
 
     const current = visible.find((entry) => entry.id === selectedId) || visible[0];
@@ -651,5 +886,9 @@
     if (folderMenuOpen) renderFolderMenu();
   }
 
+  window.addEventListener('resize', initParticles);
+  initParticles();
+  requestAnimationFrame(drawLiminal);
   render();
+  setTimeout(() => { winEl?.classList.remove('is-booting'); }, 460);
 })();

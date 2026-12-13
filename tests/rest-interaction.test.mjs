@@ -5,6 +5,20 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
 const { Capri } = await import('../src/renderer/js/capri.js');
 
+test('right press opens the menu once even when contextmenu arrives after a long hold',()=>{
+ const previous=globalThis.window,events=new Map();let opened=0;
+ globalThis.window={addEventListener:(name,fn)=>{const list=events.get(name)||[];list.push(fn);events.set(name,list);}};
+ try{
+  const capri=Object.create(Capri.prototype);capri.hit=()=>true;capri.onMenu=()=>opened++;
+  capri.bindPointer();
+  const event={button:2,clientX:10,clientY:20,target:{closest:()=>false},preventDefault(){}};
+  const fire=name=>events.get(name)?.forEach(fn=>fn(event));
+  fire('mousedown');assert.equal(opened,1);fire('contextmenu');assert.equal(opened,1);
+  fire('mousedown');fire('contextmenu');assert.equal(opened,2);
+  capri.hit=()=>false;fire('mousedown');fire('contextmenu');assert.equal(opened,2);
+ }finally{globalThis.window=previous;}
+});
+
 function resting(side = 1) {
   const capri = Object.create(Capri.prototype);
   Object.assign(capri, {
@@ -157,3 +171,26 @@ test('rose grading preserves green eyes, violet, white, ink, and alpha', () => {
  c.view.floor=1078;await c.goHome();assert.equal(calls.at(-1)[0],'corner');
  c.view.floor=1040;await c.goHome();assert.equal(calls.at(-1)[0],'taskbar');
  });
+
+test('RADIOPORT does not prevent resting on the taskbar',async()=>{
+ const capri=Object.create(Capri.prototype);
+ const player={id:'radio',x:1350,y:820,w:280};
+ Object.assign(capri,{playerLedge:player,restOn:'taskbar',stance:'stand',view:{w:1920,h:1080,floor:1040},spot:()=>({x:1,y:2}),teleport:p=>p,sitOn:seat=>seat});
+ assert.equal(capri.restOnTaskbar(),true);
+ assert.equal((await capri.goHome()).win.id,'taskbar');
+ assert.equal(capri.perchWin('radio'),player);
+ capri.playerLedge=null;
+ assert.equal(capri.restOnTaskbar(),true);
+});
+
+test('manual placement prevents repeated idle returns to taskbar and player', async () => {
+  const capri = Object.assign(Object.create(Capri.prototype), {
+    manuallyPlaced: true, restOn: 'taskbar', stance: 'stand', wander: true,
+    flourish() {}, sitOn() { assert.fail('unexpected automatic seating'); },
+    teleport() { assert.fail('unexpected teleport'); }
+  });
+  await capri.goHome();
+  capri.playerLedge = {id:'radio', w:300};
+  await capri.goHome();
+  capri.wanderStep();
+});

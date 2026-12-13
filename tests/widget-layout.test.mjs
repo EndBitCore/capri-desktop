@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fitWidgetLayout} from '../src/renderer/js/widget-layout.mjs';
+
+const cards=[{id:'timer',x:0,y:0,width:420,height:320},{id:'queue',x:434,y:0,width:300,height:180},{id:'tasks',x:750,y:0,width:436,height:418},{id:'note',x:434,y:440,width:320,height:220}];
+test('a displaced widget uses the free space on the left without shifting its neighbours',()=>{
+ const anchor={id:'anchor',x:120,y:0,width:100,height:140};
+ const neighbour={id:'neighbour',x:234,y:0,width:100,height:140};
+ const moved={id:'moved',x:115,y:16,width:100,height:80};
+ const fitted=fitWidgetLayout([anchor,neighbour,moved],334);
+ assert.deepEqual(fitted.get('neighbour'),neighbour);
+ assert.deepEqual(fitted.get('moved'),{...moved,x:6});
+});
+test('narrow layouts remain readable, nonoverlapping and within the viewport',()=>{
+ for(const width of [600,900,1200]){
+  const fitted=[...fitWidgetLayout(cards,width).values()];
+  for(const a of fitted){assert.ok(a.x>=0&&a.x+a.width<=width);assert.equal(a.height,cards.find(c=>c.id===a.id).height);for(const b of fitted)if(a!==b)assert.ok(a.x+a.width+14<=b.x||b.x+b.width+14<=a.x||a.y+a.height+14<=b.y||b.y+b.height+14<=a.y);}
+ }
+});
+test('shrinking is a projection and does not erase the wider layout',()=>{
+ const original=structuredClone(cards);
+ fitWidgetLayout(cards,600);
+ assert.deepEqual(cards,original);
+ assert.deepEqual([...fitWidgetLayout(cards,1400).values()],cards);
+});

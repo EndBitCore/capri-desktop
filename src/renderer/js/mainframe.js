@@ -16,8 +16,22 @@ import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
+import {installMiddleWindowDrag} from './middle-window-drag.mjs';
+import {createWindowExpansion} from './window-expand.mjs';
 
 const mf = window.mf;
+installMiddleWindowDrag(mf);
+let workspaceFileCount=0;
+document.addEventListener('capri:file-count',e=>{if(workspaceFileCount===e.detail)return;workspaceFileCount=e.detail;if(s && $('crown-model-text'))$('crown-model-text').textContent=formatCrownModelLabel(s)+' · '+workspaceFileCount+' чип.';});
+document.addEventListener('capri:navigate',e=>setPage(e.detail));
+const toggleWorkspace=createWindowExpansion({
+ frame:document.querySelector('.frame'),plan:()=>mf.planWorkspace(),commit:()=>mf.expandWorkspace(),reduced:()=>calm(),
+ before:()=>closeDropdown(),
+ onLayout:result=>{document.body.classList.toggle('workspace-expanded',result.expanded);document.dispatchEvent(new CustomEvent('capri:workspace-layout',{detail:{expanded:result.expanded}}));},
+ after:()=>scheduleTabLayout(),onError:error=>console.error('Fullscreen transition:',error)
+});
+document.addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();if(!e.repeat)toggleWorkspace();}});
+document.querySelector('.bar-brand').addEventListener('dblclick',e=>{if(e.button!==0||e.target.closest('button,input,a'))return;e.preventDefault();toggleWorkspace();});
 const $ = (id) => document.getElementById(id);
 
 const T = {
@@ -37,14 +51,14 @@ const T = {
     kinds: { image: 'picture', video: 'video', audio: 'audio', pdf: 'PDF', document: 'document', spreadsheet: 'spreadsheet', slides: 'slides', text: 'text', code: 'code', archive: 'archive', program: 'program', shortcut: 'shortcut', '3d / project': 'project', folder: 'folder', file: 'file' },
     vtWait: 'Checking with Windows Defender…', vt: 'Scan for viruses', whatIs: 'What is it?', fUninstall: 'Uninstall', fRemoved: 'Program removed', fNotRemoved: 'It didn’t go by itself: Installed apps is open.', fOpen: 'Open', fRun: 'Run', fShow: 'In folder', fTrash: 'To Recycle Bin', fErase: 'Delete for good', fSure: 'Sure?', unattach: 'Remove', dropHere: 'Drop files here', dropped: 'I dropped you this.', askWhat: 'What is this file? Look inside if you can.', trashed: 'Sent to the Recycle Bin.', erased: 'Deleted for good, no Recycle Bin.', attach: 'Attach files',
     chatErr: { busy: 'She’s still answering the last one.', closed: 'She can’t talk right now: check her brain on the Mainframe tab.', stopped: 'Stopped.' },
-    settings: 'Settings', back: 'Mainframe', tabMain: 'Home', reply: 'Her answers', replies: { short: ['Short', 'one or two sentences, to the point'], normal: ['Normal', 'a few sentences'], long: ['Detailed', 'fuller, with reasons and steps'] }, appearance: 'Look',
+    settings: 'Settings', back: 'Mainframe', tabMain: 'Desktop', reply: 'Her answers', replies: { short: ['Short', 'one or two sentences, to the point'], normal: ['Normal', 'a few sentences'], long: ['Detailed', 'fuller, with reasons and steps'] }, appearance: 'Look',
     brain: 'Brain', watch: 'Watch', capri: 'Capri', you: 'You', hands: 'Her hands', look: 'Look', habits: 'Behaviour', extras: 'Extras',
     refresh: 'Refresh', folder: 'Model folder', adultMode: ['18+ language', 'allows profanity and adult relationship topics'], gemmaInstall: 'Install/use Gemma Uncensored · 2.8 GB', gemmaUse: 'Use Gemma Uncensored', key: 'Key', brainHint: 'Pick one. Only one brain runs at a time.', noModels: 'no models yet',
     on: 'Running on this PC', cpu: 'Running on the processor (slower)', hybrid: 'Running on the card + processor', off: 'Starts when you talk to her', cloud: 'In the cloud',
     missing: 'Her brain isn’t downloaded yet: “Get her brain”.',
     downloading: 'Downloading {step}/{steps}: {item} · {pct}%',
-    seeLabel: 'Sees the screen when you talk', seeOff: 'Never', seeAsked: 'When you point at it', seeAlways: 'Always',
-    seeHint: 'No background glances, so no lag: the picture of your screen (the same one as “Look now”) goes to her brain with your message, only when you write or speak to her (“Always”), or when your words are about what you see (“When you point at it”: this, here, screen, error…). Needs a brain with eyes (Gemma 4).',
+    seeLabel: 'Screen access', seeOff: 'Off', seeAsked: 'Only when you ask',
+    seeHint: 'Capri captures the screen only when you ask her to look at it or ask about something visible on it. The selected vision model processes that image; it is not included in other messages. Needs a model with vision.',
     eyesHands: 'She can also use your PC by herself (“open Chrome, find … and play it”): she looks at the window, clicks, types and presses keys until it’s done. Say “stop” to stop her.',
     every: (s) => (s < 60 ? `${s} s` : `${s / 60} min`), everyMin: (m) => `${m} min`,
     senseNote: (t) => `Now: ${t}`, senseOff: 'She doesn’t look at your screen. Turn “Understand screen” on and she knows what “this” means.',
@@ -64,7 +78,6 @@ const T = {
       wander: ['Wander', 'she walks about on her own'], possess: ['Possess', 'she slips into your windows'], jealous: ['Jealous', 'of your other AIs'],
       closePages: ['Cover their pages in red', 'when she’s jealous'], follow: ['Follow me', 'across screens'], muted: ['Mute her sounds', ''], startup: ['Start with Windows', ''],
     },
-    hooksOn: 'Hooks on · remove', hooksOff: 'Install hooks',
     fun: [['forget', 'Forget chats']],
     moreMenu: 'Classic menu',
     getAll: 'Get her files', quit: 'Quit Capri',
@@ -96,14 +109,14 @@ const T = {
     kinds: { image: 'картинка', video: 'видео', audio: 'аудио', pdf: 'PDF', document: 'документ', spreadsheet: 'таблица', slides: 'презентация', text: 'текст', code: 'код', archive: 'архив', program: 'программа', shortcut: 'ярлык', '3d / project': 'проект', folder: 'папка', file: 'файл' },
     vtWait: 'Проверяю Защитником Windows…', vt: 'Проверить на вирусы', whatIs: 'Что это?', fUninstall: 'Удалить программу', fRemoved: 'Программа удалена', fNotRemoved: 'Сама не удалилась — открыла «Установленные приложения».', fOpen: 'Открыть', fRun: 'Запустить', fShow: 'В папке', fTrash: 'В корзину', fErase: 'Удалить навсегда', fSure: 'Точно?', unattach: 'Убрать', dropHere: 'Бросьте файлы сюда', dropped: 'Закинул тебе вот это.', askWhat: 'Что это за файл? Загляни внутрь, если можешь.', trashed: 'Отправлено в корзину.', erased: 'Удалено навсегда, мимо корзины.', attach: 'Прикрепить файлы',
     chatErr: { busy: 'Она ещё отвечает на прошлое сообщение.', closed: 'Сейчас она не может говорить: проверьте мозг на вкладке «Мейнфрейм».', stopped: 'Остановлено.' },
-    settings: 'Настройки', back: 'Мейнфрейм', tabMain: 'Главная', reply: 'Её ответы', replies: { short: ['Кратко', 'одно-два предложения, по делу'], normal: ['Обычно', 'несколько предложений'], long: ['Подробно', 'развёрнуто: причины и шаги'] }, appearance: 'Внешний вид',
+    settings: 'Настройки', back: 'Мейнфрейм', tabMain: 'Рабочий стол', reply: 'Её ответы', replies: { short: ['Кратко', 'одно-два предложения, по делу'], normal: ['Обычно', 'несколько предложений'], long: ['Подробно', 'развёрнуто: причины и шаги'] }, appearance: 'Внешний вид',
     brain: 'Мозг', watch: 'Экран', capri: 'Капри', you: 'Вы', hands: 'Её руки', look: 'Внешний вид', habits: 'Поведение', extras: 'Разное',
     refresh: 'Обновить', folder: 'Папка моделей', adultMode: ['Режим 18+', 'разрешает мат и взрослые темы в разговоре'], gemmaInstall: 'Установить/включить Gemma Uncensored · 2,8 ГБ', gemmaUse: 'Включить Gemma Uncensored', key: 'Ключ', brainHint: 'Выберите один. Одновременно работает только один мозг.', noModels: 'моделей пока нет',
     on: 'Работает на этом ПК', cpu: 'Работает на процессоре (медленнее)', hybrid: 'Работает на видеокарте + процессоре', off: 'Запустится, когда заговорите', cloud: 'В облаке',
     missing: 'Мозг ещё не скачан: «Скачать мозг».',
     downloading: 'Скачиваю {step}/{steps}: {item} · {pct}%',
-    seeLabel: 'Видит экран, когда с ней говорят', seeOff: 'Никогда', seeAsked: 'Когда ты на него указываешь', seeAlways: 'Всегда',
-    seeHint: 'Никаких фоновых взглядов, поэтому без лагов: картинка экрана (та же, что у «Посмотри сейчас») уходит в её мозг вместе с сообщением, только когда ты пишешь или говоришь («Всегда») или когда в словах есть про то, что видишь («Когда ты на него указываешь»: это, тут, экран, ошибка…). Нужен мозг с глазами (Gemma 4).',
+    seeLabel: 'Доступ к экрану', seeOff: 'Выключен', seeAsked: 'Только по запросу',
+    seeHint: 'Капри делает снимок экрана, только когда ты просишь посмотреть на него или спрашиваешь о том, что на нём видно. Снимок обрабатывает выбранная модель зрения. Облачный сервис может учитывать изображение в расходе токенов.',
     eyesHands: 'Она может сама управлять ПК («открой Chrome, найди … и включи»): смотрит на окно, нажимает, печатает и жмёт клавиши, пока не сделает. Скажи «стоп», чтобы остановить.',
     every: (s) => (s < 60 ? `${s} с` : `${s / 60} мин`), everyMin: (m) => `${m} мин`,
     senseNote: (t) => `Сейчас: ${t}`, senseOff: 'Она не смотрит на экран. Включите «Понимать экран», и она поймёт, что значит «это».',
@@ -123,7 +136,6 @@ const T = {
       wander: ['Гулять', 'ходит сама по себе'], possess: ['Озорство', 'перехватывает обычные окна; полноэкранные программы не трогает'], jealous: ['Ревновать', 'к другим ИИ'],
       closePages: ['Перекрывать их страницы красным', 'когда ревнует'], follow: ['Ходить за мной', 'по экранам'], muted: ['Без её звуков', ''], startup: ['Запуск с Windows', ''],
     },
-    hooksOn: 'Хуки стоят · убрать', hooksOff: 'Поставить хуки',
     fun: [['forget', 'Забыть переписку']],
     moreMenu: 'Старое меню',
     getAll: 'Скачать файлы', quit: 'Выйти',
@@ -146,7 +158,7 @@ const LOCAL_PROVIDERS = new Set(['capri', 'ollama', 'lmstudio', 'llamacpp']);
 let s = null;
 let t = T.en;
 let page = 'main';
-try { page = localStorage.getItem('mf-page') || 'main'; if (!['main', 'chat', 'settings', 'timers', 'notes', 'keys', 'role'].includes(page)) page = 'main'; } catch { /* no storage */ }
+try { page = 'main'; if (!['main', 'chat', 'settings', 'timers', 'notes', 'keys', 'role'].includes(page)) page = 'main'; } catch { /* no storage */ }
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
 const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
@@ -427,6 +439,7 @@ function renderDownloads() {
 
 function goTo(where) {
   const downloads = where === 'downloads';
+  if(['main','vault','chat','settings','notes','timers'].includes(where)){setPage(where);return;}
   if (!downloads && where !== 'keys') return;
   settingsCategoryTouched = true;
   setHorizontalSelection(downloads ? 'data' : 'system', downloads ? 'dl' : 'keys');
@@ -448,8 +461,6 @@ function formatCrownModelLabel(state) {
     modelName = 'Gemma 4';
   } else if (!modelName || /local model/i.test(modelName)) {
     modelName = rawProv && !/^capri$/i.test(rawProv) ? rawProv : (state.lang === 'ru' ? 'Локально' : 'Local');
-  } else if (modelName.length > 16) {
-    modelName = modelName.slice(0, 15).trimEnd() + '…';
   }
   let target = '';
   if (LOCAL_PROVIDERS.has(state.provider)) {
@@ -458,7 +469,7 @@ function formatCrownModelLabel(state) {
   } else {
     target = rawProv.split(/\s*[—–-]\s*/)[0].trim() || (state.lang === 'ru' ? 'Облако' : 'Cloud');
   }
-  return target ? `${modelName} · ${target}` : modelName;
+  return modelName;
 }
 
 function renderBrain() {
@@ -471,7 +482,7 @@ function renderBrain() {
   const capriLocalLabel = ru ? (s.model ? `Локально (${s.model})` : 'Локально') : (s.model ? `Local (${s.model})` : 'Local');
   $('brain-now').textContent = capri && s.provider === 'capri' ? capriLocalLabel : nowLabel;
   if ($('crown-model-text')) {
-    $('crown-model-text').textContent = formatCrownModelLabel(s);
+    $('crown-model-text').textContent = formatCrownModelLabel(s)+' · '+(window.capriDesktop?.fileCount ?? workspaceFileCount)+' чип.';
     $('crown-model')?.setAttribute('title', nowLabel);
   }
   const baseSub = s.brain ? t[s.brain] : ['capri', 'ollama', 'lmstudio', 'llamacpp'].includes(s.provider) ? t.on : t.cloud;
@@ -569,9 +580,9 @@ function renderBrainDl() {
 function renderWatch() {
   $('h-watch').textContent = t.watch;
   $('h-watch2').textContent = t.watch;
-  const see = () => field(t.seeLabel, choice([['off', t.seeOff], ['asked', t.seeAsked], ['always', t.seeAlways]], s.watch.see, set('seeScreen')));
+  const see = () => field(t.seeLabel, choice([['off', t.seeOff], ['asked', t.seeAsked]], s.watch.see === 'off' ? 'off' : 'asked', set('seeScreen')));
   if (isCapriTheme()) {
-    const seeSel = choice([['off', t.seeOff], ['asked', t.seeAsked], ['always', t.seeAlways]], s.watch.see, set('seeScreen'));
+    const seeSel = choice([['off', t.seeOff], ['asked', t.seeAsked]], s.watch.see === 'off' ? 'off' : 'asked', set('seeScreen'));
     seeSel.setAttribute('aria-label', t.seeLabel);
     $('watch-quick').replaceChildren(seeSel);
     $('watch-quick').closest('section').hidden = false;
@@ -581,7 +592,6 @@ function renderWatch() {
   }
   // (v82) she watches the screen and comments on it: in your games, or all the time; how often she looks
   const ru = s.lang === 'ru';
-  const how = s.watch.commentary || 'off';
   const models=s.watch.visionModels || [];
   const chosen=s.watch.visionModel || '';
   const selected=models.find(model=>model.name===chosen);
@@ -594,15 +604,9 @@ function renderWatch() {
     field(ru ? 'Переводить на' : 'Translate to', choice(ru
       ? [['auto', 'Авто (русский → английский)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
       : [['auto', 'Auto (Russian → English)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
-    field(ru ? 'Комментирует экран' : 'Comments on the screen', choice(ru
-      ? [['off', 'Нет'], ['games', 'В играх'], ['always', 'Всегда']]
-      : [['off', 'No'], ['games', 'In games'], ['always', 'Always']], how, set('commentary'))),
-    ...(how === 'off' ? [] : [field(ru ? 'Смотрит каждые' : 'Looks every', choice(ru
-      ? [[20, '20 секунд'], [45, '45 секунд'], [90, '1,5 минуты'], [180, '3 минуты'], [300,'5 минут'], [600,'10 минут']]
-      : [[20, '20 seconds'], [45, '45 seconds'], [90, '1.5 minutes'], [180, '3 minutes'], [300,'5 minutes'], [600,'10 minutes']], s.watch.commentEvery || 300, set('commentEvery')))]),
     el('p', { className: 'hint note', textContent: ru
-      ? 'Она сама поглядывает на экран и коротко реагирует на то, что там происходит: вслух (если включён голос) и в своём окошке. Смотрит только когда картинка изменилась и когда вы с ней не разговариваете. Каждый взгляд — картинка для её мозга: локальный мозг занимает видеокарту (в тяжёлой игре может просесть FPS), облачный с ключом платит за картинку. Нужен мозг с глазами (Gemma 4).'
-      : 'She glances at the screen on her own and reacts in a sentence to what is happening: aloud (when her voice is on) and in her bubble. Only when the picture has changed and you are not talking with her. Each glance is a picture for her brain: a local brain uses the graphics card (a heavy game may lose some FPS), a cloud key pays per picture. Needs a brain with eyes (Gemma 4).' }));
+      ? 'Снимки передаются модели только по запросу — например, «посмотри на экран», «что написано на экране?» или «что за ошибка на экране?». Автоматических снимков нет.'
+      : 'Screen images are sent to a model only when you ask, for example “look at the screen” or “what does this error on my screen say?” There are no automatic captures.' }));
   $('watch-note').textContent = isCapriTheme()
     ? (ru ? 'Снимок экрана уходит только при обращении — без фоновой нагрузки.' : 'Screen capture is sent only when you ask — no background load.')
     : t.seeHint;
@@ -1176,8 +1180,9 @@ function renderHabits() {
   const c = s.capri;
   $('h-habits').textContent = t.habits;
   $('m-habits').replaceChildren(
-    switchLine(ru()?['Музыкальный мини-плеер','При закрытии настроек со звуком в браузере: молния в угол и плеер']:['Music mini-player','Show the player when closing settings with browser audio'],m.browserMiniPlayer!==false,set('browserMiniPlayer')),
-    el('button',{type:'button',textContent:ru()?'Открыть музыкальный плеер':'Open music player',disabled:m.browserMiniPlayer===false,onclick:()=>mf.browser('player')}),
+    switchLine(ru()?['Плеер на рабочем столе','Скрытие также отключает автооткрытие']:['Desktop player','Hiding also disables automatic opening'],m.playerVisible,async on=>{await mf.browser(on?'player':'hide-player');}),
+    switchLine(ru()?['Открывать при воспроизведении','В браузере Капри и других приложениях Windows']:['Open on playback','In Capri and other Windows apps'],m.browserMiniPlayer!==false,set('browserMiniPlayer')),
+    switchLine(ru()?['Закрепить поверх окон','В выключенном состоянии плеер остаётся на рабочем столе']:['Pin above windows','Otherwise the player stays on the desktop'],m.playerPinned,set('playerPinned')),
     switchLine(t.toggles.wander, c.wander, (on) => act('toggle', { key: 'wander', on })),
     switchLine(t.toggles.possess, c.possess, (on) => act('toggle', { key: 'possess', on })),
     switchLine(t.toggles.jealous, c.jealous, (on) => act('toggle', { key: 'jealous', on })),
@@ -1186,8 +1191,6 @@ function renderHabits() {
     switchLine(t.toggles.muted, c.muted, (on) => act('toggle', { key: 'muted', on })),
     field(ru() ? 'Свёрнута в биочип' : 'Folded away', choice(ru() ? [['talk', 'Разговаривает как обычно'], ['quiet', 'Молчит: без голоса и замечаний']] : [['talk', 'Talks as usual'], ['quiet', 'Keeps quiet: no voice, no remarks']], m.stowedTalk || 'talk', set('stowedTalk'))),
     switchLine(t.toggles.startup, m.startup, (on) => act('startup', on)),
-    field(t.watches, choice([['', t.watchNone], ...m.assistants.map((a) => [a.id, a.name])], m.assistant, (v) => act('assistant', v))),
-    ...(m.hooks === null ? [] : [el('div', { className: 'row' }, el('button', { type: 'button', textContent: m.hooks ? t.hooksOn : t.hooksOff, onclick: () => act('hooks', m.hooks ? 'uninstall' : 'install') }))]),
   );
 }
 
@@ -1197,8 +1200,8 @@ function renderKeys() {
   $('h-keys').textContent = t.tabKeys;
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
-    ...Object.entries({ visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ pinWindow: ru ? 'Закрепить / открепить активное окно' : 'Pin / unpin active window', visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
+      const defaults = { pinWindow: 'Control+T', visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
     ...(m.backpackRoot ? [
@@ -1218,7 +1221,7 @@ function renderKeys() {
       const type = choice(ru ? [['prompt', 'Запрос Капри'], ['app', 'Программа'], ['site', 'Сайт'], ['action', 'Действие']] : [['prompt', 'Ask Capri'], ['app', 'App'], ['site', 'Website'], ['action', 'Action']], bind.type, () => save());
       type.setAttribute('aria-label', ru ? 'Тип быстрого действия' : 'Quick action type');
       const value = el('input', { type: 'text', value: bind.value, placeholder: ru ? 'Текст запроса, название программы или https://сайт' : 'Prompt, app name or https://website' });
-      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Файлы':'Files'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Свернуть / развернуть в биочип':'Fold / unfold into biochip'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
+      const actionValue = choice([['browser', ru?'Браузер':'Browser'],['files',ru?'Документы Windows':'Windows Documents'],['settings',ru?'Настройки':'Settings'],['visible',ru?'Свернуть / развернуть в биочип':'Fold / unfold into biochip'],['chat',ru?'Чат':'Chat'],['dictate',ru?'Диктовка':'Dictation'],['stop',ru?'Остановить ответ':'Stop reply'],['playpause',ru?'Музыка: пауза / играть':'Play / pause'],['next',ru?'Следующий трек':'Next track'],['previous',ru?'Предыдущий трек':'Previous track']], bind.type==='action'?bind.value:'browser',()=>save());
       actionValue.setAttribute('aria-label', ru ? 'Быстрое действие' : 'Quick action');
       const showValue=()=>{actionValue.hidden=type.value!=='action';value.hidden=type.value==='action';};showValue();type.addEventListener('change',showValue);
       value.maxLength = 300;
@@ -1314,8 +1317,8 @@ function renderExtras() {
   $('h-extras').closest('section').hidden = true;
 }
 
-const NIGHTCITY_PAGES = ['main', 'chat', 'settings', 'timers', 'notes', 'role'];
-const CAPRI_PAGES = ['main', 'chat', 'notes', 'timers', 'settings'];
+const NIGHTCITY_PAGES = ['main', 'chat', 'vault', 'settings', 'notes', 'role'];
+const CAPRI_PAGES = ['main', 'chat', 'vault', 'notes', 'settings'];
 const activePages = () => (isCapriTheme() ? CAPRI_PAGES : NIGHTCITY_PAGES);
 let personaTab = 'mood';
 try {
@@ -1349,6 +1352,13 @@ function setPage(next) {
   page = next;
   try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
   renderTabs();
+  const activeTab = $('main-tabs')?.querySelector(`.tab[data-page="${page}"]`);
+  if (activeTab) {
+    const list = $('main-tabs');
+    const tabRect=activeTab.getBoundingClientRect(),listRect=list.getBoundingClientRect();
+    if(tabRect.left<listRect.left+4)list.scrollLeft+=tabRect.left-listRect.left-4;
+    else if(tabRect.right>listRect.right-4)list.scrollLeft+=tabRect.right-listRect.right+4;
+  }
   renderPageVisibility();
   document.querySelector('main').scrollTop = 0;
   if (page === 'settings') {
@@ -1387,6 +1397,9 @@ function arcMetrics() {
 }
 
 function layoutTabArc(targetPage = page) {
+  // Capri uses flat tabs: measure only the active tab, with no character-by-character geometry work.
+  if(document.documentElement.dataset.theme==='capri')return;
+
   const m = arcMetrics();
   if (!m) return;
   const { row, prev, next, list, spanW, sag, sample } = m;
@@ -1468,12 +1481,14 @@ function moveMainTabPill(targetPage = page, metrics = null) {
 
 let tabArcObserver = null;
 let tabArcQueued = 0;
+function scheduleTabLayout(){if(tabArcQueued)return;tabArcQueued=requestAnimationFrame(()=>{tabArcQueued=0;layoutTabArc();});}
 function renderTabs() {
   const ru = s.lang === 'ru';
   const capri = isCapriTheme();
   const pages = activePages();
   const names = {
     main: t.tabMain,
+    vault: s.lang==='ru'?'Хранилище':'Storage',
     chat: t.tabChat,
     browser: 'Браузер',
     settings: t.settings,
@@ -1499,7 +1514,7 @@ function renderTabs() {
     arc.setAttribute('aria-hidden', 'true');
     tabsEl.replaceChildren(row, arc);
     if (!tabArcObserver && typeof ResizeObserver === 'function') {
-      tabArcObserver = new ResizeObserver(() => layoutTabArc());
+      tabArcObserver = new ResizeObserver(scheduleTabLayout);
       tabArcObserver.observe(row);
     }
   }
@@ -1539,7 +1554,7 @@ function renderTabs() {
     b.title = label;
     b.tabIndex = on ? 0 : -1;
   }
-  if (!tabArcQueued) tabArcQueued = requestAnimationFrame(() => { tabArcQueued = 0; layoutTabArc(); });
+  scheduleTabLayout();
 }
 function stepPage(step) {
   const pages = activePages();
@@ -1553,6 +1568,7 @@ function searchItems(query) {
   const ru = s.lang === 'ru';
   const names = {
     main: t.tabMain,
+    vault: s.lang==='ru'?'Хранилище':'Storage',
     chat: t.tabChat,
     browser: 'Браузер',
     settings: t.settings,
@@ -3166,8 +3182,8 @@ function renderChangedPanels() {
     [renderYou, m.userName, m.lang, m.langs],
     [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, m.ambientChatter, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
-    [renderLook, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
-    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup, m.assistants, m.assistant, m.hooks],
+    [renderLook, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],
     [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, m.backpackDesktopDoubleClick, s.platform],
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort],
@@ -3195,6 +3211,7 @@ function renderPageVisibility() {
   for (const panel of document.querySelectorAll('.page')) {
     panel.hidden = panel.dataset.page !== page && !(capriRoleOpen && panel.dataset.page === 'role');
   }
+  window.capriDesktop?.setMode(page==='main'?'desktop':page==='vault'?'vault':'none');
   document.querySelectorAll('#persona-subnav button[data-personatab]').forEach((btn) => {
     const active = btn.dataset.personatab === personaTab;
     btn.classList.toggle('is-active', active);
@@ -3431,7 +3448,6 @@ function wire() {
   resizeHandle.onpointerup = resizeHandle.onpointercancel = () => { resizeStart = null; };
   resizeHandle.onkeydown = event => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); event.stopPropagation(); const step = event.shiftKey ? 40 : 10; mf.resize({ width: outerWidth + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), height: outerHeight + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0) }); };
   let indexedTimer;
-  $('file-search-open').onclick = () => mf.explorerOpen();
   $('browser-open').onclick = () => mf.browserOpen();
   try { $('c-topic-sort').value = localStorage.getItem('mf-topic-sort') || 'newest'; } catch { /* no storage */ }
   $('c-topic-sort').onchange = () => { try { localStorage.setItem('mf-topic-sort', $('c-topic-sort').value); } catch { /* no storage */ } renderTopics(); };
@@ -3671,8 +3687,8 @@ function wire() {
   $('foot-mute').onclick = () => act('toggle', { key: 'muted', on: !s.capri.muted });
   $('foot-new-chat').onclick = startNewChatFooter;
   $('quit').onclick = () => act('quit');
-  window.addEventListener('resize', () => layoutTabArc());
-  document.fonts?.ready?.then(() => layoutTabArc());
+  window.addEventListener('resize',scheduleTabLayout);
+  document.fonts?.ready?.then(scheduleTabLayout);
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
@@ -3686,6 +3702,8 @@ function wire() {
       if (e.code === 'KeyM') { e.preventDefault(); return $('foot-mute').click(); }
       if (e.code === 'KeyN') { e.preventDefault(); return $('foot-new-chat').click(); }
     }
+    // Inventory arrows belong to file selection.
+    if (!$('pane-vault').hidden && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return;
     // Q/E (and 1/3 / arrows) step through the tabs (not while typing)
     if (inEditable || e.ctrlKey || e.altKey || e.metaKey) return undefined;
     if (e.key === '/') { e.preventDefault(); cp.sfx.click(); openSearchModal(); return; }
@@ -3763,7 +3781,7 @@ function wire() {
   document.addEventListener('dragover', (e) => e.preventDefault());
   document.addEventListener('drop', async (e) => {
     e.preventDefault();
-    if (chatPage.contains(e.target)) return;
+    if (chatPage.contains(e.target) || e.target.closest?.('.embedded-workspace')) return;
     const paths = [...(e.dataTransfer?.files || [])].map((f) => mf.pathForFile(f)).filter(Boolean);
     if (!paths.length) return;
     setPage('chat');

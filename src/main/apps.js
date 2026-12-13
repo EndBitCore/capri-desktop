@@ -101,10 +101,12 @@ function pump() {
 
 /** A script in her PowerShell: its output (trimmed); rejects on an error or after `timeout` ms.
  *  merge: errors in the output too, and a failing exit code rejects (for commands the user sees). */
-function powershell(script, timeout = 15000, { merge = false } = {}) {
+function powershell(script, timeout = 15000, { merge = false, interactive = false } = {}) {
   if (process.platform !== 'win32') return Promise.reject(new Error('only on Windows'));
   return new Promise((resolve, reject) => {
-    queue.push({ id: nextId++, script, timeout, merge, resolve, reject });
+    const job={ id: nextId++, script, timeout, merge, resolve, reject, interactive };
+    const index=interactive?queue.findIndex(item=>!item.interactive):-1;
+    if(index<0)queue.push(job);else queue.splice(index,0,job);
     pump();
   });
 }

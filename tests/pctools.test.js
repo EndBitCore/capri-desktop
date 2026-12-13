@@ -37,6 +37,20 @@ test.after(() => all.stop());
 const yes = { confirm: async () => true };
 const no = { confirm: async () => false };
 
+test('note tools create, find, read, append, rename, pin and delete the widget records',async()=>{
+ const {desktopNotes}=require('../src/main/desktop-notes');
+ const made=await pc.run('save_note',{title:'Voice test',text:'Milk'});
+ assert.equal(made.ok,true,made.error);const id=made.note.id;
+ assert.ok((await desktopNotes().run('list')).notes.some(n=>n.id===id));
+ const found=await pc.run('list_notes',{query:'voice test'});assert.equal(found.notes[0].id,id);
+ const appended=await pc.run('save_note',{id,append:true,text:'Tea'});assert.equal(appended.note.text,'Milk\nTea');
+ await pc.run('save_note',{id,title:'Shopping',pinned:true});
+ const read=await pc.run('read_note',{id});assert.equal(read.note.title,'Shopping');assert.equal(read.note.pinned,true);assert.equal(read.note.text,'Milk\nTea');
+ assert.equal((await pc.run('delete_note',{id})).ok,true);
+ assert.equal((await pc.run('read_note',{id})).ok,false);
+ assert.equal((await pc.run('save_note',{})).ok,false);
+});
+
 test('default file-index roots stay within known user folders; explicit roots remain supported', () => {
   const wasHome = os.homedir;
   const wasOneDrive = process.env.OneDrive;
@@ -182,6 +196,17 @@ test('the clipboard read as a promise (newer Electron) comes back as its text, n
     assert.equal(r.text, 'привет');
   } finally {
     fakeElectron.clipboard.readText = was;
+  }
+});
+
+test('find_files: missing search details request clarification instead of an opaque failure', async () => {
+  for (const args of [{}, { query: '   ', folder: ' ' }, { kind: 'folder' }]) {
+    const r = await pc.run('find_files', args, yes);
+    assert.equal(r.ok, false);
+    assert.equal(r.needsClarification, true);
+    assert.match(r.question, /Какой файл/);
+    assert.match(r.recovery, /conversation.*retry find_files/);
+    assert.equal(r.files, undefined);
   }
 });
 

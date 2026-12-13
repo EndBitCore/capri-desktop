@@ -410,8 +410,8 @@ export class FxLayer {
   // data torn out of it, hex and error codes, a red seam), sparks spray hard, her lightning crackles on it, glyphs of
   // her code float off, and a tag says what's going on. `dir`: the way into the screen from that edge (1 right, -1
   // left). `leaving`: she's uploading herself out (else: injected in).
-  infect(x, y, { h = 300, dir = 1, leaving = false, life = 620 } = {}) {
-    this.add({ type: 'infect', life, x, y, h, dir, leaving });
+  infect(x, y, { h = 300, dir = 1, leaving = false, life = 620, clean = false } = {}) {
+    if (!clean) this.add({ type: 'infect', life, x, y, h, dir, leaving });
     this.burst(x + dir * 14, y, { count: 34, power: 1.5, spread: h * 0.45 });
     for (let i = 0; i < 4; i++) this.sparks(x + dir * 6, y + rand(-0.4, 0.4) * h, dir, { count: 5 });
     this.crackle({ x: x + dir * 30, y }, { life: 420, radius: Math.min(140, h * 0.4), count: 4 });
@@ -643,7 +643,7 @@ export class FxLayer {
   // Seeing stars, after a crash: three of her green eye-stars going round over her head (at(), a
   // function: she can be picked up meanwhile), on twos.
   dizzy(at, { life = 2400 } = {}) {
-    this.add({ type: 'dizzy', life, at, phase: rand(0, Math.PI * 2) });
+    return this.add({ type: 'dizzy', life, at, phase: rand(0, Math.PI * 2) });
   }
 
   // (v70) Resting: she lies on her ledge (the taskbar, a window) as her own drawing (assets/capri/ko: four faces of the same

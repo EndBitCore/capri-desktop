@@ -31,3 +31,15 @@ button:disabled{cursor:default}
 #browser-preference-status{font-size:12px;margin:8px 0 0}
 #browser-preference-status:empty{display:none}
 @media(prefers-reduced-motion:reduce){#top-panel,#side-panel{transition:none}}
+body.workspace-transitioning .frame{transform-origin:top left;will-change:transform}
+body.workspace-expanded{padding:0!important}
+body.workspace-expanded .frame{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;clip-path:none!important}
+body.workspace-transitioning{overflow:hidden}
+
+html[data-theme] .desktop-titlebar .browser-title-capri{-webkit-app-region:no-drag;cursor:pointer;user-select:none}
+
+.browser-tab{transition:transform .16s ease,background .16s ease}
+.browser-tab.pulled{background:#48203a;outline:1px solid #ff285d;z-index:5;position:relative}
+.browser-tab-title{touch-action:none;user-select:none;cursor:grab}
+.browser-tab-title:active{cursor:grabbing}
+@media(prefers-reduced-motion:no-preference){#top-panel,#side-panel{transition:transform .24s cubic-bezier(.16,1,.3,1),visibility .24s}}

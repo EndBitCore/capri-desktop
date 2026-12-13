@@ -12,8 +12,7 @@ let converting = false;
 let fileMode = false;
 const actions = [
   { id: 'chat', label: 'ЧАТ', sub: 'CAPRI' },
-  { id: 'backpack', label: 'ОТКРЫТЬ ЧИП', sub: 'ФАЙЛЫ' },
-  { id: 'files', label: 'ПРОВОДНИК', sub: 'ФАЙЛЫ' },
+  { id: 'backpack', label: 'ХРАНИЛИЩЕ', sub: 'В НАСТРОЙКАХ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
   { id: 'snip', label: 'ВЗГЛЯД', sub: 'ОБЛАСТЬ' },
   { id: 'dictate', label: 'ДИКТОВКА', sub: 'ТЕКСТ' },
@@ -26,6 +25,7 @@ function create() {
     alwaysOnTop: true, title: 'Capri // Быстрое меню',
     webPreferences: { preload: path.join(__dirname, '..', 'wheel-preload.js'), autoplayPolicy: 'no-user-gesture-required', contextIsolation: true, sandbox: true } });
   win.setMenu(null);
+  win.setAlwaysOnTop(true, 'screen-saver');
   win.webContents.once('did-finish-load', () => { ready = true; if (pending) { const point = pending; pending = null; show(point); } });
   const panel = win;
   panel.on('blur', () => {
@@ -42,7 +42,7 @@ function show(point) {
   win.show(); win.focus();
   const chipOpen = require('./backpack').visible();
   win.webContents.send('wheel:open', { actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false).map(action => action.id === 'backpack'
-    ? { ...action, label: chipOpen ? 'ЗАКРЫТЬ ЧИП' : 'ОТКРЫТЬ ЧИП' } : action),
+    ? { ...action, label: 'ХРАНИЛИЩЕ' } : action),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 });
 }
 function open(point = screen.getCursorScreenPoint()) {

@@ -116,10 +116,13 @@ export class Panel {
     attach.type = 'button';
     attach.className = 'panel__action panel__attach';
     attach.append(icon('plus'));
-    attach.title = 'Чип данных';
+    attach.title = 'Прикрепить файлы';
     attach.setAttribute('aria-label', attach.title);
     this.backpack = createBackpackDrawer(this, window.host);
-    attach.onclick = () => window.host.openBackpack ? window.host.openBackpack() : this.backpack.toggle();
+    attach.onclick = async () => {
+      const files = await window.host.pickFiles();
+      if (files.length) this.attachFiles(files);
+    };
     this.chatForm.append(attach);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
@@ -428,6 +431,7 @@ export class Panel {
     this.renderReport(msg.report);
     this.renderActions(msg.actions, msg.onAction);
     this.renderChat(msg.chat);
+    this.el.classList.toggle('is-mini', Boolean(msg.mini || msg.chat?.mini));
     this.summary.textContent = msg.summary || '';
     this.summary.hidden = !msg.summary;
     this.renderLog(msg.log || []);
@@ -678,7 +682,7 @@ export class Panel {
   // (v54) Her chat's mini mode (Ctrl + left click on her): no icon, no header, no notes; her last line and the
   // line you type in, in a narrow panel.
   setMini(on) {
-    this.el.classList.toggle('is-mini', Boolean(on) && this.el.classList.contains('is-chat'));
+    this.el.classList.toggle('is-mini', Boolean(on) && (this.el.classList.contains('is-chat') || this.current?.mini));
     if (!this.el.hidden) this.place();
   }
 
@@ -1145,8 +1149,8 @@ export class Panel {
         this.setSpeaking('type', false);
       }
     };
+    if (chars.length > 2) this.decodeTimer = setInterval(step, DECODE_STEP_MS);
     step();
-    this.decodeTimer = setInterval(step, DECODE_STEP_MS);
   }
 
   // Ticker: "▸ Modifie  main.js" floating over her head while Claude works.

@@ -27,6 +27,7 @@ const actionLayers=new Set();
 export const fpsValue = value => value === 'anime' ? 24 : value === '30' ? 30 : 60;
 function quantize() {
   for (const animation of document.getAnimations()) {
+    if(animation.id==='capri-window-expand')continue;
     if(animation.constructor.name==='CSSTransition'||animation.animationName?.startsWith('native-switch-')||animation.effect?.target?.closest?.('.effort-panel'))continue;
     const effect=animation.effect, duration=effect?.getComputedTiming().duration;
     if (Number.isFinite(duration) && duration>0) effect.updateTiming({easing:`steps(${Math.max(1,Math.round(duration*menuFps/1000))},end)`});

@@ -3,21 +3,17 @@
 // points at, and the buttons that move it on. Anything else coming up (Claude doing something,
 // you closing the panel) ends it.
 
-import { fmt } from './util.js';
-
 const IDLE_FOR = 10 * 60 * 1000; // no wandering off while she's showing you something
 
 export class Guide {
-  constructor({ capri, panel, voice, host, brain }) {
+  constructor({ capri, panel, host, brain }) {
     this.capri = capri;
     this.panel = panel;
-    this.voice = voice;
     this.host = host;
     this.brain = brain;
     this.waiting = null; // { token, resolve } of the panel on screen
     this.running = false;
     this.sceneId = 0;
-    this.setup = null;  // setup.js: getting her chat going, and the free way to run Claude Code
     this.onTalk = null; // () => void: "Talk to me" picked in her menu (app.js opens her chat)
     this.custom = null; // custom.js: what she calls you, how she is, your lines
     panel.onAction = (id) => this.answer(id);
@@ -113,97 +109,17 @@ export class Guide {
 
   // ---------- topics ----------
 
-  // First launch, or nothing hooked up yet: who she is, and plugging her into Claude Code.
+  // First launch: a short hello and where to find her menu.
   async welcome() {
-    let talk = false;
     await this.scene(async () => {
       const w = this.brain.t.welcome;
-      const [hooks, found] = await Promise.all([this.host.hooksStatus(), this.host.claudeFound()]);
-      if (!this.brain.watching) {
-        // not watching Claude Code: she's just here to keep you company
-        this.capri.perform('curious', this.capri.towardCenter());
-        await this.ask({ face: 'grin', line: w.hi, quote: `${w.alone}\n${w.menu}`, actions: [{ id: 'ok', label: w.ok, primary: true }] });
-      } else if (hooks.installed) {
-        this.capri.perform('curious', this.capri.towardCenter());
-        await this.ask({ face: 'look', line: w.ready, quote: w.readyHow, actions: [{ id: 'ok', label: w.ok, primary: true }] });
-      } else if (found) {
-        await this.connect();
-      } else {
-        const id = await this.ask({
-          face: 'aside',
-          line: w.hi,
-          quote: `${w.noClaude}\n${w.menu}`,
-          actions: [
-            { id: 'claude', label: w.whatClaude, primary: true },
-            ...(this.freeWay ? [{ id: 'free', label: this.brain.t.setup.free }] : []),
-            { id: 'later', label: w.justHang },
-          ],
-        });
-        if (id === 'free') {
-          await this.setup.freeNow();
-        } else if (id === 'claude') {
-          this.host.openClaudeHelp();
-          await this.ask({ face: 'smug', line: w.hi, quote: w.afterInstall, actions: [{ id: 'ok', label: w.ok }] });
-        } else if (id === 'later') {
-          this.host.setConfig({ claude: false }); // just hanging out: no more word of Claude (her menu turns it back on)
-        }
-      }
+      this.capri.perform('curious', this.capri.towardCenter());
+      await this.ask({ face: 'grin', line: w.hi, quote: w.menu, actions: [{ id: 'ok', label: w.ok, primary: true }] });
       this.host.setConfig({ welcomed: true });
     });
-    if (talk) this.onTalk?.();
-  }
-
-  // Claude Code and Codex can run for free through Ollama (`ollama launch`): she offers it for those two
-  get freeWay() {
-    return Boolean(this.setup) && ['claude', 'codex'].includes(this.brain.assistant);
-  }
-
-  // Plugging her into Claude Code: one click, then a fresh Claude Code session.
-  async connect() {
-    const w = this.brain.t.welcome;
-    const id = await this.ask({
-      face: 'grin',
-      line: w.hi,
-      quote: `${w.about}\n${w.connect}\n${w.menu}`,
-      actions: [
-        { id: 'connect', label: w.connectBtn, primary: true },
-        ...(this.freeWay ? [{ id: 'free', label: this.brain.t.setup.free }] : []),
-        { id: 'later', label: w.later },
-      ],
-    });
-    if (id === 'free') {
-      await this.setup.freeNow(); // her hooks, then Claude Code (or Codex) through Ollama
-      return;
-    }
-    if (id !== 'connect') return;
-    const result = await this.host.installHooks();
-    if (!result.ok) {
-      this.capri.hurt();
-      await this.ask({ kind: 'error', face: 'wide', line: fmt(w.failed, { error: result.error }), actions: this.ok() });
-      return;
-    }
-    this.voice.play('hello');
-    this.capri.perform('hop');
-    // she knows where Claude is if you've used it with her before: she shows you where to restart it
-    const win = this.claudeWindow();
-    const scene = this.sceneId;
-    if (win && this.capri.canPoint(win)) await this.capri.pointAt(win, { label: 'CLAUDE' });
-    if (scene !== this.sceneId) return; // another scene took over meanwhile
-    await this.ask({ kind: 'done', face: 'laugh', line: w.connected, quote: w.restart, actions: [{ id: 'ok', label: w.ok }] });
   }
 
   // ---------- helpers ----------
-
-  // Claude's window: the one you typed your last prompt in, if it's still around.
-  claudeWindow() {
-    const { wins } = this.capri.windows;
-    const sessions = [...this.brain.sessions.values()].filter((s) => s.window).sort((a, b) => b.seen - a.seen);
-    for (const s of sessions) {
-      const win = wins.find((w) => w.id === s.window);
-      if (win) return win;
-    }
-    return null;
-  }
 
   until(find, max) {
     return new Promise((resolve) => {

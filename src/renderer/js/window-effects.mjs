@@ -13,6 +13,7 @@ function animateWindow(frame,keyframes,options){
  }
  return animation;
 }
+export function playPinSound(pinned){voice.play(pinned?'blip':'tick');}
 export function configureWindowEffects(settings={}){voice.configure({muted:Boolean(settings.muted),volume:Math.max(0,Math.min(1,Number(settings.volume??.7)))});effectFps=settings.fps==='anime'?24:settings.fps==='30'?30:60;}
 function lightning(frame,inward){const canvas=document.createElement('canvas');canvas.className='window-capri-fx';canvas.setAttribute('aria-hidden','true');frame.append(canvas);const fx=new FxLayer(canvas),w=frame.clientWidth,h=frame.clientHeight;fx.maxFps=effectFps;fx.resize(w,h);fx.travel({x:inward?0:w*.5,y:inward?h*.75:h*.4},{x:inward?w*.55:w,y:inward?h*.4:h*.1},{life:130,reach:80,sharp:true});fx.strike(w*.55,h*.4,{reach:Math.max(w,h)*.7,count:5,life:320,inward,dir:inward?Math.PI:0,cone:.65,width:2.5});fx.strike(w*.2,h*.5,{reach:Math.max(w,h)*.55,count:3,life:250,inward:true,dir:0,cone:.55,width:2});return ()=>{fx.items=[];canvas.remove();};}
 export function transitionBetween(frame,source,target){if(calm()||document.documentElement.dataset.theme==='capri'||!frame||!source||!target)return;const root=frame.getBoundingClientRect(),a=source.getBoundingClientRect(),b=target.getBoundingClientRect();if(!a.width||!b.width)return;const canvas=document.createElement('canvas');canvas.className='window-capri-fx';canvas.setAttribute('aria-hidden','true');frame.append(canvas);const fx=new FxLayer(canvas);fx.maxFps=effectFps;fx.resize(frame.clientWidth,frame.clientHeight);const from={x:a.left+a.width/2-root.left,y:a.top+a.height/2-root.top},to={x:b.left+b.width/2-root.left,y:b.top+b.height/2-root.top};fx.strike(from.x,from.y,{reach:40,count:2,life:150,width:1});fx.travel(from,to,{life:180,reach:35+Math.random()*45,sharp:true});setTimeout(()=>fx.strike(to.x,to.y,{reach:70+Math.random()*45,count:3,life:210,inward:true,width:1.3}),150);setTimeout(()=>{fx.items=[];canvas.remove();},450);}
@@ -89,4 +90,20 @@ export function settingsToPlayer(frame,done){
  const duration=560,animation=frame.animate([{opacity:1,transform:'translate(0,0) scale(1)',filter:'none'},{offset:.35,opacity:.85,transform:'translate(-5px,2px) scale(.96)',filter:'brightness(1.2)'},{offset:.72,opacity:.5,transform:'translate(0,0) scale(.3)',filter:'brightness(1.4)'},{opacity:0,transform:'scale(.015)',filter:'brightness(1)'}],{duration,easing:'steps(24,end)',fill:'forwards'});
  frame.classList.add('player-handoff');let finished=false,timer;const finish=()=>{if(finished)return;finished=true;clearTimeout(timer);animation.cancel();packet.remove();frame.classList.remove('player-handoff');frame.classList.add('cp-pre');done();};
  animation.onfinish=finish;timer=setTimeout(finish,duration+50);return ()=>{if(finished)return;finished=true;clearTimeout(timer);animation.cancel();packet.remove();frame.classList.remove('player-handoff');};
+}
+export function electricExit(frame, done) {
+ if (calm()) { done(); return ()=>{}; }
+ const clear = lightning(frame, false);
+ sfx.close();
+ const animation = frame.animate([
+  {opacity:1,transform:'none',filter:'none'},
+  {offset:.3,opacity:1,transform:'scale(1.015)',filter:'brightness(1.55)'},
+  {offset:.7,opacity:.8,transform:'scaleY(.04) scaleX(1.02)',filter:'brightness(2)'},
+  {opacity:0,transform:'scaleY(.001) scaleX(.7)',filter:'none'}
+ ],{duration:380,easing:'cubic-bezier(.4,0,.8,.2)',fill:'both'});
+ let finished=false;
+ const finish=()=>{if(finished)return;finished=true;clearTimeout(timer);clear();animation.cancel();done();};
+ const timer=setTimeout(finish,420);
+ animation.finished.then(finish).catch(()=>{});
+ return ()=>{if(finished)return;finished=true;clearTimeout(timer);clear();animation.cancel();};
 }

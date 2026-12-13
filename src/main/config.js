@@ -22,8 +22,6 @@ const DEFAULTS = {
   visible: true,
   screenHidden: false,
   welcomed: false,   // she has introduced herself (her welcome panel)
-  assistant: 'auto', // the coding assistant she watches: 'claude' or 'codex' ('auto': whichever has her hooks)
-  linked: false,     // a Claude Code event has reached her at least once
   chatModel: null,   // the model she talks with (null: the provider's first one)
   provider: 'capri', // her local model and built-in agent
   browserOnlySearch: false,
@@ -44,7 +42,6 @@ const DEFAULTS = {
   myLines: [],       // lines of yours she says now and then, with hers
   memories: [],      // things you asked her to remember (her chat)
   claudeMode: 'default', // Claude Code's permission mode in her chat: 'default' only reads, 'acceptEdits' edits without asking
-  claude: true,      // she watches Claude Code (off: she just keeps you company, no word of it)
   rest: 'auto',    // where she rests when nothing's going on: 'corner', or 'taskbar' (sitting on it)
   theme: DEFAULT_THEME, // 'capri' (default) or 'nightcity'
   uiThemeV1: true,
@@ -58,12 +55,12 @@ const DEFAULTS = {
   reminders: [],     // the reminders she keeps: [{ id, at, text, made }] (reminders.js)
   bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
   pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
-  browserMiniPlayer: true,
+  browserMiniPlayer: true, miniPlayerView: 'normal', islandPosition: 'center',
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled
   voiceSample: null,   // Fish Audio reference clip and transcript (uploaded when generating speech)
-  seeScreen: 'asked', // her eyes: when you write or talk to her she sees your screen ('off', 'asked': when you point at it, 'always')
+  seeScreen: 'asked', // screen captures are only made for explicit requests ('off' or 'asked')
   visionModel: '',  // empty: automatic; otherwise the exact local model selected for images
   listen: 'wake',     // her ears (hear.js): 'off', 'chat' (the mic button of her chat), 'wake' (always, "Hey Capri") or 'live' (v82: a conversation out loud, no name needed)
   wakeWords: [], // custom wake names/phrases, used when listen === 'custom'
@@ -74,8 +71,6 @@ const DEFAULTS = {
   fishVoiceChoice: 'preset',
   voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
   winErrors: true,   // (v82) she reacts to Windows' own reports of trouble: a crash, a hang, a blue screen (winerrors.js)
-  commentary: 'off', // (v82) she watches the screen and comments: 'off', 'games' (while you play) or 'always'
-  commentEvery: 300, // background screen comments are deliberately rare
   outputDeviceId: '', // empty follows the system output
   micId: '',         // the microphone (empty: Windows' default)
   earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
@@ -155,16 +150,18 @@ function load(fresh = false) {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
     cache = { ...DEFAULTS, ...raw };
+    if (cache.seeScreen !== 'off') cache.seeScreen = 'asked';
+    for (const key of ['assistant','claude','linked','commentary','commentEvery']) delete cache[key];
     cache.dialogStyle = dialogStyle(raw);
     delete cache.personality;
     delete cache.searchProvider; delete cache.searchFallback; delete cache.searxngUrl;
     delete cache.deepMode; delete cache.deepProvider; delete cache.deepModel; delete cache.taskRoute;
     if (cache.ambientChatter === 'normal') cache.ambientChatter = 'rare';
     if (!raw.quietDialogueV1) {
-      Object.assign(cache, { ambientChatter: 'rare', commentEvery: Math.max(300, Number(cache.commentEvery) || 300), voiceBrief: true, replyLen: 'normal', brainSpeed: 'saver', fps: '30', quietDialogueV1: true });
+      Object.assign(cache, { ambientChatter: raw.ambientChatter === 'off' ? 'off' : 'rare', voiceBrief: true, replyLen: 'normal', brainSpeed: 'saver', fps: raw.fps || '60', quietDialogueV1: true });
     }
     if (!raw.gameQuietV1) {
-      Object.assign(cache, { ambientChatter: 'off', commentary: 'off', brainSpeed: 'saver', gameQuietV1: true });
+      Object.assign(cache, { ambientChatter: raw.ambientChatter === 'rare' ? 'rare' : 'off', commentary: 'off', brainSpeed: 'saver', gameQuietV1: true });
     }
     cache = { ...cache, voiceBackend: 'cloud', fishVoiceChoice: raw.voiceSample ? 'custom' : (raw.fishVoiceChoice || 'preset') };
     delete cache.localVoiceChoice; delete cache.localVoiceSample; delete cache.voiceModesV2;

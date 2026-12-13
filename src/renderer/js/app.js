@@ -19,7 +19,6 @@ import { Reminders, clock } from './reminders.js';
 import { Look } from './look.js';
 import { Listen } from './listen.js';
 import { Pc } from './pc.js';
-import { Commentary } from './commentary.js';
 import { linesFor } from './lines.js';
 import { pick, fmt, reducedMotion, sleep } from './util.js';
 
@@ -152,7 +151,7 @@ async function boot() {
   const panel = new Panel({
     panel: document.getElementById('panel'),
     ticker: document.getElementById('ticker'),
-    labels: linesFor(config.lang, config.assistant),
+    labels: linesFor(config.lang),
   });
   panel.setAmbientMode(config.ambientChatter || 'off');
   panel.setWebSearch(config.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), config.lang === 'ru' ? 'ru' : 'en');
@@ -186,7 +185,7 @@ async function boot() {
   capri.setScale(config.scale);
 
   const mission = new Mission();
-  const brain = new Brain({ capri, panel, voice, host, mission, lang: config.lang, assistant: config.assistant });
+  const brain = new Brain({ capri, panel, voice, host, mission, lang: config.lang });
 
   // Click-through everywhere except on her body, the panel and her biochip.
   let interactive = false;
@@ -279,20 +278,15 @@ async function boot() {
     },
   });
   window.addEventListener('beforeunload', stopCursorWatch, { once: true });
-  let chipRightClick = null, chipMenuTimer = null;
-  window.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    if (!(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
-    const now = performance.now();
-    if (chipRightClick && now - chipRightClick.at < 440 && Math.hypot(e.clientX - chipRightClick.x, e.clientY - chipRightClick.y) < 12) {
-      clearTimeout(chipMenuTimer);
-      chipRightClick = null;
-      host.toggleBackpack();
-      return;
-    }
-    chipRightClick = { at: now, x: e.clientX, y: e.clientY };
-    clearTimeout(chipMenuTimer);
-    chipMenuTimer = setTimeout(() => { chipRightClick = null; host.openMenu(); }, 440);
+  let chipMenuFromPress = false;
+  window.addEventListener('mousedown', e => {
+    if (e.button !== 2) return;
+    chipMenuFromPress = Boolean(chip.visible && chip.contains(e.clientX,e.clientY,0));
+    if (chipMenuFromPress) { e.preventDefault(); host.openMenu(); }
+  });
+  window.addEventListener('contextmenu', e=>{
+    if (chipMenuFromPress) { chipMenuFromPress = false; e.preventDefault(); return; }
+    if(chip.visible && chip.contains(e.clientX,e.clientY,0)){e.preventDefault();host.openMenu();}
   });
   // (v55) her biochip in the corner: a click brings her out; Ctrl + click opens her mini chat right by it, and she
   // stays put away (Ctrl + click again: closed)
@@ -328,7 +322,7 @@ async function boot() {
 
   // wiring
   capri.onMove = (head) => {
-    if (capri.stowed && chat.mini) return; // (v55) her mini chat stays by her biochip
+    if (capri.stowed && (chat.mini || panel.current?.mini)) return; // (v55) her mini chat stays by her biochip
     // pointing at something: the panel goes on her other side, so it doesn't cover it
     panel.setAnchor({ ...head, lean: capri.pointing ? -capri.pointing.dir : 0 }, capri.view);
     // she may have moved out from under a still pointer: never leave a dead click zone behind
@@ -368,7 +362,7 @@ async function boot() {
 
   // Her guide (guide.js): her welcome on first launch, and "How does it work?" in her menu,
   // where she takes you to things and points at them.
-  const guide = new Guide({ capri, panel, voice, host, brain });
+  const guide = new Guide({ capri, panel, host, brain });
   // Talking to her (chat.js): "Talk to her" in her menu, or the button when you click her idle.
   const chat = new Chat({ capri, panel, voice, host, brain });
   panel.onBackpackTake = async item => {
@@ -381,13 +375,13 @@ async function boot() {
   };
   // (v57) her visor in the corner talks while she says something (her panel's line coming in, her voice), and frowns
   // while she's cross with you
-  chip.talking = () => performance.now() - (panel.lastTalk || 0) < 260 || Boolean(chat.vc?.speaking);
+  chip.talking = () => Boolean(chat.vc?.speaking || (panel.visible && performance.now() - (panel.lastTalk || 0) < 260));
   chip.cross = () => { try { return chat.emotionalMood?.preview ? chat.emotionalMood.dominant === 'angry' : chat.emotionalMood?.dominant === 'angry' || ['angry', 'sulk', 'jealous'].includes(bond.feeling); } catch { return false; } };
   chat.chipAnchor = () => { // (v55) the mini chat by her biochip: her panel shows there (put away, it's held back)
     panel.setAnchor(chipAnchor(), capri.view);
     if (panel.suspended) panel.resume();
   };
-  chip.onMoved = () => { if (chat.mini && capri.stowed && chat.open) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
+  chip.onMoved = () => { if (capri.stowed && ((chat.mini && chat.open) || panel.current?.mini)) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
   chip.onDrag = ({ phase, from, to, impact = 0 }) => {
     if (reducedMotion.matches || !from || !to) return;
     if (phase === 'start') {
@@ -409,18 +403,23 @@ async function boot() {
   brain.onTalk = () => chat.start();
   // Getting her chat going with buttons (setup.js): Ollama and a model, a key, or an address
   const setup = new Setup({ guide, panel, host, brain, capri, voice });
-  guide.setup = setup;
   guide.onTalk = () => chat.start();
   // her hearing (listen.js): the microphone in her chat, "Hey Capri", and the PC's own sound
   const vc = new Listen({ host, panel, guide, chat, brain });
   chat.vc = vc;
   const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
-  // Prepared panel lines may be spoken without entering the conversation archive.
+  // Prepared notices may be spoken without entering the conversation archive.
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
-    const shown = sayShown(msg);
-    if (shown && msg?.line && msg.kind !== 'chat' && !msg.chat && !msg.aside) { // scripted() speaks accepted lines without adding conversation history
-      if (msg.kind !== 'remind') try { chat.scripted(msg.line, msg.face || ''); } catch { /* never in the way of the panel */ }
+    let display = msg;
+    // While folded away, ambient lines get a compact dialogue beside the biochip.
+    if (capri.stowed && msg?.line && !msg.chat && !msg.aside && !msg.actions?.length && !msg.guide && msg.kind !== 'remind' && !chat.open) {
+      chat.chipAnchor?.();
+      display = { ...msg, mini: true };
+    }
+    const shown = sayShown(display);
+    if (shown && msg?.line && !msg.ambient && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
+      try { chat.scripted(msg.line, msg.face || ''); } catch { /* the bubble still appears */ }
     }
     return shown;
   };
@@ -447,11 +446,10 @@ async function boot() {
   jealousy.enabled = config.jealous !== false;
   jealousy.closePages = config.closePages !== false;
   chat.jealousy = jealousy;
-  brain.onRival = (key) => jealousy.onRivalEvent(key);
   const reminders = new Reminders({ host, list: config.reminders || [] });
   chat.reminders = reminders;
   chat.onMessage = () => bond.add('chat', 2);
-  // looking at your screen (look.js): when you ask, or now and then if you turned it on
+  // looking at your screen (look.js): only when you ask
   const look = new Look({ capri, panel, brain, chat, host, fx, voice });
   look.configure(config);
   chat.look = look; // "regarde mon écran" in her chat
@@ -459,9 +457,6 @@ async function boot() {
   const pc = new Pc({ capri, panel, brain, host, voice, chat, guide, look });
   pc.enabled = config.pcReact !== false;
   pc.winErrors = config.winErrors !== false;
-  // (v82) she watches the screen and comments (your games, or everything): commentary.js
-  const commentary = new Commentary({ host, capri, panel, brain, chat, pc, vc, guide });
-  commentary.configure(config);
   let wantsOut = config.visible !== false; // not put away in your settings (Ctrl+Alt+C, her menu)
   pc.wantsOut = () => wantsOut;
 
@@ -538,6 +533,11 @@ async function boot() {
     capri.refuseUntil = 0;
   };
   capri.onDodge = () => reactQuietly({ kind: 'info', face: 'smug', line: pick(brain.t.thrown.dodge), hold: 2500 });
+  capri.onHeld = (phase) => {
+    const t = brain.t.thrown;
+    const lines = phase === 'upside' ? t.upside : t.held;
+    if (lines?.length) reactQuietly({ kind: 'info', face: phase === 'upside' ? 'wide' : 'aside', line: pick(lines), hold: 2500 });
+  };
 
   // Petted (your pointer back and forth over her mane): she purrs, says something now and then
   // (shy before she's attached to you), and it brings you a little closer. Too long and she's had
@@ -570,6 +570,14 @@ async function boot() {
   };
   const quiet = () => !capri.busy && !capri.act && !capri.dragging && !capri.stowed && !capri.dormant && !capri.hidden
     && capri.mode !== 'alert' && !chat.open && !guide.running && !panel.visible && ['stand', 'sit'].includes(capri.stance);
+  // Show occasional idle remarks. The panel policy spaces them out and filters repeats.
+  setInterval(() => {
+    const available = !capri.busy && !capri.act && !capri.dragging && !capri.dormant && !capri.hidden
+      && !['alert', 'work', 'sleep'].includes(capri.mode) && !chat.open && !chat.turn
+      && !guide.running && !panel.visible && !vc.speaking && !brain.busySessions.length
+      && (!capri.stowed || stowedTalk !== 'quiet');
+    if (available) panel.say({ kind: 'idle', face: 'calm', line: brain.idleLine(), hold: 5000, ambient: true });
+  }, 60000);
   setInterval(async () => {
     if (!newStage || !quiet()) return;
     const stage = newStage;
@@ -660,35 +668,29 @@ async function boot() {
     console.error('[capri] reminder', err);
     reminders.snooze(r.id, 60 * 1000);
   });
-  // the first Claude Code event that ever reaches her: so you know it worked
-  brain.linked = config.linked;
-  brain.watching = config.claude !== false;
-  brain.onLinked = () => {
-    host.setConfig({ linked: true, welcomed: true });
-    voice.play('hello');
-    capri.perform('hop');
-    panel.say({ kind: 'done', badge: 'LINK', line: brain.t.welcome.linked, hold: 6000 });
-  };
-
   // clear any lingering eye overlay while her brain thinks; her green mask stays visible
   const chatBusy = panel.setChatBusy.bind(panel);
   panel.setChatBusy = (busy) => { chatBusy(busy); capri.setDazed(Boolean(busy)); };
 
   // what's in here, for --dev scripts (debug route `eval`)
-  window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, commentary, vc, host, screens: () => screens };
+  window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, vc, host, screens: () => screens };
 
-  host.onClaudeEvent((evt) => brain.handle(evt));
   const updateWindows = (data) => {
     if (!data) return;
     capri.gameActive = data.gameActive === true;
     chip.gameActive = fx.gameActive = capri.gameActive;
     capri.setWindows(data);
-    brain.onWindows(data);
     jealousy.onWindows(data);
     pc.onWindows(data);
-    commentary.onWindows(data);
   };
   host.onWindows(updateWindows);
+  let radioRect;
+  function refreshRadio(rect){
+    radioRect=rect;
+    capri.playerLedge=null;
+  }
+  host.onRadioLedge(refreshRadio);
+  host.radioLedge().then(refreshRadio);
   host.onFilesChanged?.((ev) => pc.onFiles(ev));
   // the windows as they are now: the watcher only speaks again when something changes
   host.windowsNow().then(updateWindows);
@@ -697,6 +699,7 @@ async function boot() {
   let dpr = window.devicePixelRatio;
   const applySize = ({ width, height, gap = 0 }) => {
     floorGap = gap;
+    refreshRadio(radioRect);
     fx.resize(width, height);
     chip.place(width, height - gap);
     capri.setView(width, height, height - gap);
@@ -821,39 +824,27 @@ async function boot() {
     vc.configure(cfg);
     if (dvdStarted && stowedTalk !== 'quiet') {
       lastDvdLine = pick(dvdLines.filter(line => line !== lastDvdLine));
-      chat.scripted(lastDvdLine, 'smug');
+      reactQuietly({ kind: 'info', line: lastDvdLine, face: 'smug', hold: 4000 });
     }
     pc.enabled = cfg.pcReact !== false;
     pc.winErrors = cfg.winErrors !== false;
-    commentary.configure(cfg);
     wantsOut = cfg.visible !== false;
     reminders.sync(cfg.reminders); // one may have been cancelled from her menu
     capri.wander = cfg.wander;
     capri.possessWindows = cfg.possess;
-    capri.restOn = cfg.rest || 'auto';
+    const restMode = cfg.rest || 'auto';
+    if (capri.restOn !== restMode) capri.manuallyPlaced = false;
+    capri.restOn = restMode;
     applyMotion(cfg.motion);
     applyTheme(cfg.theme);
     applyFps(cfg.fps);
-    if ((cfg.claude === false && brain.watching) || cfg.assistant !== brain.assistant) {
-      guide.answer(null);
-      panel.hide();
-      capri.stopPointing();
-      brain.replyFor = null;
-      brain.linked = cfg.linked;
-      // no longer watching Claude Code: whatever it was in the middle of is no business of hers
-      brain.sessions.clear();
-      panel.setTicker(null);
-      if (capri.mode === 'work' || capri.mode === 'alert') capri.setMode('idle');
-    }
-    brain.watching = cfg.claude !== false;
     brain.custom = mine(cfg);
     chat.configure(cfg);
-    brain.assistant = cfg.assistant;
-    panel.labels = linesFor(cfg.lang, cfg.assistant);
+    panel.labels = linesFor(cfg.lang);
     if (cfg.scale !== capri.scale) capri.setScale(cfg.scale);
     if (cfg.lang !== brain.lang) {
       brain.lang = cfg.lang;
-      panel.labels = linesFor(cfg.lang, cfg.assistant);
+      panel.labels = linesFor(cfg.lang);
       document.documentElement.lang = cfg.lang;
     }
   });
@@ -891,6 +882,9 @@ async function boot() {
         capri.teleport(capri.spot('random'));
         break;
       case 'stop': chat.stop(); vc.dictate(null); break;
+      case 'pinSound':
+        voice.play(cmd.pinned ? 'blip' : 'tick');
+        break;
       case 'actionBolt':
         if(liveCfg.motion==='reduced' || (liveCfg.motion!=='full' && matchMedia('(prefers-reduced-motion: reduce)').matches))break;
       case 'quickLaunchBolt': { // quick launch feedback at the pointer
@@ -966,9 +960,6 @@ async function boot() {
         else guide.answer(cmd.id);
         break;
       }
-      case 'assistantChanged': // Claude Code, Codex or Antigravity, picked in her menu
-        guide.welcome();
-        break;
       case 'forget': // "Forget our conversations" in her menu, maybe with her chat open
         chat.history = [];
         break;
@@ -997,15 +988,7 @@ async function boot() {
         capri.wake();
         if (brain.report()) capri.perform('curious', capri.towardCenter());
         break;
-      case 'fakeClaude': { // --dev: the topmost window (the test window) is where a prompt was typed, and you're elsewhere
-        const win = capri.windows.wins[0];
-        if (win) {
-          brain.sessions.set('dev', { id: 'dev', project: 'dev', taskStart: Date.now(), count: 0, files: new Set(), log: [], working: true, waiting: false, window: win.id, seen: Date.now() });
-          capri.windows = { ...capri.windows, fg: -1 };
-        }
-        break;
-      }
-      case 'guide': // --dev: one topic of her guide (welcome, menu, connect, icon, claude, folder)
+      case 'guide': // --dev: one topic of her guide (welcome, menu, icon, folder)
         if (cmd.topic === 'welcome') guide.welcome();
         else if (typeof guide[cmd.topic] === 'function') guide.scene(() => guide[cmd.topic]());
         break;
@@ -1043,10 +1026,6 @@ async function boot() {
         }
         break;
       }
-      case 'hooks':
-        if (cmd.ok) panel.say({ kind: 'info', line: cmd.action === 'install' ? t.hooksOk : t.hooksRemoved, hold: 6000 });
-        else panel.say({ kind: 'error', line: fmt(t.hooksFail, { error: cmd.error }), hold: 9000 });
-        break;
       // --dev helpers
       case 'intro': // her intro again, as when she starts (still: as with Windows' animations off)
         panel.hide();
@@ -1071,7 +1050,6 @@ async function boot() {
         break;
       case 'focus': // as if window `fg` had come to the front
         capri.windows = { ...capri.windows, fg: cmd.fg };
-        brain.onWindows(capri.windows);
         break;
       case 'freeze':
         capri.hidden = Boolean(cmd.on);
@@ -1144,9 +1122,7 @@ async function boot() {
       if (!asked) done();
     });
   }
-  const hooks = await host.hooksStatus();
-  // her welcome: the first time, or while she's meant to watch Claude Code and isn't plugged into it
-  if (!config.welcomed || (config.claude && !hooks.installed)) guide.welcome();
+  if (!config.welcomed) guide.welcome();
   else panel.say({ kind: 'info', line: brain.onlineLine(), hold: 4000 });
 
   // In the evening, after a real day's work, she brings you her report card once, on her own,

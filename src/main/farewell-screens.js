@@ -48,14 +48,14 @@ class FarewellScreens {
     return this.preparation;
   }
 
-  run({ still = false, sound = 0 } = {}) {
+  run({ still = false, sound = 0, onCovered } = {}) {
     if (this.running) return this.running;
     this.running = (async () => {
       await this.prepare().catch(() => 0);
       if (!this.ready.size) return false;
       return new Promise(resolve => {
-        let timer;
-        this.completed = result => { clearTimeout(timer); resolve(result); };
+        let timer, coverTimer;
+        this.completed = result => { clearTimeout(timer); clearTimeout(coverTimer); resolve(result); };
         const startAt = Date.now() + 120;
         let first = true;
         for (const id of this.ready) {
@@ -69,10 +69,15 @@ class FarewellScreens {
           first = false;
         }
         timer = setTimeout(() => this.completed(true), 2200);
+        if(onCovered&&first===false)coverTimer=setTimeout(onCovered,120+(still?60:230));
         if (this.finished.size === this.ready.size) this.completed(true);
       });
     })();
     return this.running;
+  }
+
+  owns(win) {
+    return [...this.windows.values()].some(entry => entry.win === win);
   }
 
   dispose() {

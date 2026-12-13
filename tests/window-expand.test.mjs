@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createWindowExpansion,expansionTransform} from '../src/renderer/js/window-expand.mjs';
+
+test('expansion resizes once, animates live content and rejects overlapping requests',async()=>{
+ const events=[],classes=new Set();let finish,commits=0;
+ globalThis.document={body:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}},dispatchEvent:()=>{}};
+ const from={x:-900,y:120,width:800,height:600},to={x:-1920,y:0,width:1920,height:1080};
+ const frame={animate(frames,options){events.push({frames,options});return {finished:new Promise(resolve=>finish=resolve),cancel:()=>events.push('cancel')};}};
+ const toggle=createWindowExpansion({frame,plan:async()=>({from,to,expanded:true}),commit:async()=>{commits++;return {from,to,expanded:true};},onLayout:()=>events.push('layout')});
+ const pending=toggle();await new Promise(setImmediate);await toggle();
+ assert.equal(commits,1);assert.equal(events[0],'layout');assert.match(events[1].frames[0].transform,/translate\(1020px,120px\)/);assert.equal(events[1].options.duration,320);
+ finish();await pending;assert.equal(commits,1);assert.equal(classes.size,0);
+});
+
+test('collapse finishes its animation before the single native resize; reduced motion skips animation',async()=>{
+ const classes=new Set();globalThis.document={body:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}},dispatchEvent:()=>{}};
+ let finish,commits=0,animations=0;
+ const from={x:0,y:0,width:1920,height:1080},to={x:100,y:120,width:900,height:700};
+ const frame={animate(){animations++;return {finished:new Promise(resolve=>finish=resolve),cancel(){}};}};
+ const options={frame,plan:async()=>({from,to,expanded:false}),commit:async()=>{commits++;return {from,to,expanded:false};}};
+ const pending=createWindowExpansion(options)();await new Promise(setImmediate);assert.equal(commits,0);finish();await pending;assert.equal(commits,1);
+ await createWindowExpansion({...options,reduced:()=>true})();assert.equal(commits,2);assert.equal(animations,1);
+ assert.equal(expansionTransform(to,from),'translate(100px,120px) scale(0.46875,0.6481481481481481)');
+});
+
+test('failed resize releases the lock and restores interaction',async()=>{
+ const classes=new Set();globalThis.document={body:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}},dispatchEvent:()=>{}};
+ let errors=0,after=0;
+ const toggle=createWindowExpansion({frame:{},plan:async()=>({expanded:true}),commit:async()=>{throw Error('closed');},onError:()=>errors++,after:()=>after++});
+ await toggle();await toggle();assert.equal(errors,2);assert.equal(after,2);assert.equal(classes.size,0);
+});
+
+test('settings and browser expansion use full display bounds, restore position and never capture the page',async()=>{
+ for(const kind of ['mainframe','browser-window']){
+  const source=fs.readFileSync(new URL('../src/main/'+kind+'.js',import.meta.url),'utf8'),handlers=new Map(),initial={x:-1500,y:100,width:900,height:700},display={x:-1920,y:0,width:1920,height:1080};
+  let bounds={...initial},resizes=0,captures=0;
+  const win={getBounds:()=>({...bounds}),setBounds:next=>{bounds={...next};resizes++;},webContents:{send(){},capturePage(){captures++;throw Error('Must not capture');}}};
+  const prefix=kind==='mainframe'?'mf':'browser',start=source.indexOf(kind==='mainframe'?"  ipcMain.handle('mf:expand-workspace'":"  const guard=event=>"),end=source.indexOf(kind==='mainframe'?"  ipcMain.on('mf:close'":"  ipcMain.handle('browser:settings'",start);
+  const context=vm.createContext({win,workspaceRestore:null,expansion:null,owner:()=>win,screen:{getDisplayMatching:()=>({bounds:display})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
+  vm.runInContext(source.slice(start,end),context);
+  const event={sender:win.webContents},plan=await handlers.get(prefix+':workspace-plan')(event);assert.equal(plan.to.width,1920);assert.equal(plan.expanded,true);assert.equal(resizes,0);
+  const expanded=await handlers.get(prefix+':expand-workspace')(event);assert.equal(expanded.expanded,true);assert.deepEqual(bounds,display);assert.equal(resizes,1);
+  await handlers.get(prefix+':expand-workspace')(event);assert.deepEqual(bounds,initial);assert.equal(resizes,2);assert.equal(captures,0);
+  await assert.rejects(async()=>handlers.get(prefix+':workspace-plan')({sender:{}}));
+ }
+});
+
+test('brand permits double clicks and moves the window only after deliberate dragging',async()=>{
+ const {installMiddleWindowDrag}=await import('../src/renderer/js/middle-window-drag.mjs');
+ const listeners={},moves=[];
+ const previous=[globalThis.window,globalThis.document,globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame];
+ try{
+   globalThis.window={screenX:10,screenY:20,addEventListener(){}};
+   globalThis.document={body:{classList:{add(){},remove(){},contains(){return false;}}},documentElement:{addEventListener(){},setPointerCapture(){},hasPointerCapture(){return false;}},addEventListener:(k,fn)=>listeners[k]=fn};
+   globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+   installMiddleWindowDrag({move:p=>moves.push(p)});
+   const down={button:0,buttons:1,screenX:100,screenY:100,pointerId:1,target:{closest:s=>s==='.bar-brand'}};
+   for(let i=0;i<2;i++){listeners.pointerdown(down);listeners.pointermove({...down,screenX:102});listeners.pointerup(down);}
+   assert.equal(moves.length,0);
+   listeners.pointerdown(down);listeners.pointermove({...down,screenX:145});listeners.pointerup(down);
+   assert.equal(moves[0].screenX-moves[0].originX,45);
+ }finally{[globalThis.window,globalThis.document,globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame]=previous;}
+});

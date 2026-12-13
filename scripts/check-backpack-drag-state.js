@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
   const id4 = store.add({ files: [src4] })[0].id;
 
   const sender = new EventEmitter();
-  sender.getURL = () => 'capri://app/src/renderer/backpack-window.html';
+  sender.getURL = () => 'capri://app/src/renderer/new_datachip.html';
   sender.isDestroyed = () => false;
   sender.send = (channel, value) => sender.emit(channel, value);
 
@@ -38,6 +38,9 @@ app.whenReady().then(async () => {
     dragged = request;
     startDragHook?.(request);
   };
+  const originalFromWebContents = require('electron').BrowserWindow.fromWebContents;
+  require('electron').BrowserWindow.fromWebContents = contents => contents === sender ? null : originalFromWebContents(contents);
+  sender.on('backpack:error', message => console.error('drag error:', message));
   const event = { sender, senderFrame: { url: sender.getURL() } };
   const drag = (ids = [id1], extra = {}) => ipcMain.emit('backpack:drag', event, { ids, ...extra });
   const finish = result => ipcMain.emit('backpack:dragFinish', event, result);
@@ -68,45 +71,35 @@ app.whenReady().then(async () => {
     const managed2 = store.file(store.load().items.find(i => i.id === id2));
     const managed3 = store.file(store.load().items.find(i => i.id === id3));
 
-    // 1. Default drag outside backpack window -> moves out immediately with grace window + Undo payload
+    // 1. Drag outside the window keeps the managed source until the OS moves it.
     startDragHook = () => {
       cursor = { x: 600, y: 400 };
       clock += 250;
     };
-    const undoPromise1 = new Promise(resolve => sender.once('backpack:undoReady', resolve));
     const doneMove = new Promise(resolve => sender.once('backpack:dragDone', resolve));
     drag([id1]);
     assert.equal(await doneMove, 'move');
-    const undoInfo1 = await undoPromise1;
-    assert.equal(undoInfo1.count, 1);
     assert.equal(dragged.files.length, 1);
     assert.equal(dragged.icon.isEmpty(), false);
     assert.equal(backpack.ownsDrag(), false);
     assert.equal(fs.existsSync(managed1), true);
-    // Inventory stays empty even on fresh load during grace period
     const stateHandler = ipcMain._invokeHandlers?.get('backpack:state');
     assert.ok(stateHandler);
-    assert.equal((await stateHandler(event)).items.some(item => item.id === id1), false);
-    backpack.flushPendingReleases();
-    assert.equal(fs.existsSync(managed1), false);
+    assert.equal((await stateHandler(event)).items.some(item => item.id === id1), true);
 
-    // 2. Undo during grace window restores item and keeps file on disk
+    // 2. If the OS moved the source, remove the missing chip from inventory.
     cursor = { x: 100, y: 100 };
-    const undoPromise2 = new Promise(resolve => sender.once('backpack:undoReady', resolve));
-    const doneUndoDrag = new Promise(resolve => sender.once('backpack:dragDone', resolve));
-    drag([id2]);
-    assert.equal(await doneUndoDrag, 'move');
-    const undoInfo2 = await undoPromise2;
-    const undoHandler = ipcMain._invokeHandlers?.get('backpack:action');
-    assert.ok(undoHandler);
-    const undoRes = await undoHandler(event, 'undoDrag', { undoId: undoInfo2.undoId });
-    assert.equal(undoRes.ok, true);
-    assert.equal(undoRes.count, 1);
+    startDragHook = () => { fs.unlinkSync(managed1); cursor = { x: 600, y: 400 }; clock += 250; };
+    const doneSourceMoved = new Promise(resolve => sender.once('backpack:dragDone', resolve));
+    drag([id1]);
+    assert.equal(await doneSourceMoved, 'move');
+    assert.equal((await stateHandler(event)).items.some(item => item.id === id1), false);
     assert.equal(fs.existsSync(managed2), true);
     assert.equal(store.load().items.some(item => item.id === id2), true);
 
     // 3. Escape cancel keeps file in inventory and on disk
     cursor = { x: 100, y: 100 };
+    startDragHook = null;
     mockMods = { escPressed: true, rmbPressed: false, ctrlHeld: false };
     const doneEsc = new Promise(resolve => sender.once('backpack:dragDone', resolve));
     drag([id2]);
@@ -144,7 +137,6 @@ app.whenReady().then(async () => {
     cursor = { x: 100, y: 100 };
     mockMods = { escPressed: false, rmbPressed: false, ctrlHeld: false, lmbDown: true };
     startDragHook = null;
-    const undoPromiseAsync = new Promise(resolve => sender.once('backpack:undoReady', resolve));
     const doneAsyncMove = new Promise(resolve => sender.once('backpack:dragDone', resolve));
     drag([id3]);
     // Must stay active while LMB is still down!
@@ -156,13 +148,8 @@ app.whenReady().then(async () => {
     clock += 250;
     mockMods = { escPressed: false, rmbPressed: false, ctrlHeld: false, lmbDown: false };
     assert.equal(await doneAsyncMove, 'move');
-    const undoAsyncInfo = await undoPromiseAsync;
-    assert.equal(undoAsyncInfo.count, 1);
     assert.equal(backpack.ownsDrag(), false);
-    assert.equal((await stateHandler(event)).items.some(item => item.id === id3), false);
-    // Restore id3 via undoDrag so we can also test async Ctrl-copy
-    const undoAsyncRes = await undoHandler(event, 'undoDrag', { undoId: undoAsyncInfo.undoId });
-    assert.equal(undoAsyncRes.ok, true);
+    assert.equal((await stateHandler(event)).items.some(item => item.id === id3), true);
 
     // 5c. Async startDrag with Ctrl held on release -> copies and keeps item
     cursor = { x: 100, y: 100 };
@@ -191,7 +178,7 @@ app.whenReady().then(async () => {
     assert.equal(backpack.ownsDrag(), false);
 
     backpack.setDragTestHooks({});
-    console.log('Backpack drag state passed: win-key-state, startDrag move + grace release, undo, Esc, self-drop, Ctrl copy, and error cleanup.');
+    console.log('Backpack drag state passed: source retention, OS move, Esc, self-drop, Ctrl copy, and error cleanup.');
   } else {
     drag([id1]);
     assert.equal(dragged.files.length, 1);
@@ -204,10 +191,11 @@ app.whenReady().then(async () => {
     assert.equal(store.load().items.some(item => item.id === id1), true);
     drag([id1]);
     const managed = dragged.files[0];
-    finish({ effect: 'copy', copy: false });
+    fs.unlinkSync(managed);
+    finish({ effect: 'move', copy: false });
     assert.equal(store.load().items.some(item => item.id === id1), false);
     assert.equal(fs.existsSync(managed), false);
-    console.log('Backpack drag state passed: native payload, cancel, Ctrl copy and default move.');
+    console.log('Backpack drag state passed: native payload, cancel, Ctrl copy and OS move.');
   }
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

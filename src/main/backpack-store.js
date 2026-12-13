@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 
-const mainTab = { id: 'main', name: 'Основное', folder: 'Основное' };
+const mainTab = { id: 'main', name: 'Capri-chip', folder: '' };
 const media = /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg|ico|tiff?|mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i;
 const reserved = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const invalidName = /[<>:"/\\|?*\p{Cc}]/u;
@@ -14,6 +14,12 @@ function component(name) {
     throw Error('Некорректный чип или имя файла.');
   }
   return name;
+}
+
+function folderPath(value) {
+  if (value === '') return '';
+  if (typeof value !== 'string' || !value) throw Error('Некорректная папка.');
+  return value.split(/[\\/]/).map(component).join(path.sep);
 }
 
 function sameTree(parent, candidate) {
@@ -113,43 +119,71 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
       }
       migratedRoot = root;
     }
-    // The folders are the storage. Reconcile Explorer changes with the UI index.
-    const tabs = state?.tabs || [{ ...mainTab }];
-    const items = state?.items || [];
+    fs.mkdirSync(root, {recursive:true});
+    const tabs = (state?.tabs || []).map(group=>({...group}));
+    const items = (state?.items || []).map(item=>({...item}));
+    let changed = !state;
+    let rootTab = tabs.find(group=>group.id==='main');
+    if (rootTab?.folder) {
+      // Retain the former default folder and all file paths during the root migration.
+      let previous = tabs.find(group=>group.id!=='main' && group.folder===rootTab.folder);
+      if (!previous) {
+        previous = {...rootTab,id:randomUUID(),parentId:null};
+        tabs.push(previous);
+      }
+      for (const item of items) if (!item.tabId || item.tabId==='main') {
+        item.tabId = previous.id;
+        item.folder = item.folder || previous.folder;
+      }
+      for (const group of tabs) if(group.parentId==='main')group.parentId=null;
+      rootTab.folder='';
+      changed=true;
+    }
+    if (!rootTab) {
+      rootTab={...mainTab};
+      tabs.unshift(rootTab);
+      changed=true;
+    }
+    const rootName = path.basename(path.resolve(root));
+    if (rootTab.name!==rootName) {rootTab.name=rootName;changed=true;}
+    const internal = name => ignoredEntry.test(name) || /^(?:inventory\.json(?:\.(?:tmp|bak))?|released)$/i.test(name);
+    const rootEntries = fs.readdirSync(root,{withFileTypes:true});
+    const registered = new Set(tabs.filter(group=>group.folder).map(group=>folderPath(group.folder).toLowerCase()));
+    const directoryItems = new Set(items.filter(item=>item.directory && !item.folder).map(item=>item.asset.toLowerCase()));
+    for (const entry of rootEntries) {
+      if (!entry.isDirectory() || internal(entry.name) || registered.has(entry.name.toLowerCase()) || directoryItems.has(entry.name.toLowerCase())) continue;
+      tabs.push({id:randomUUID(),name:entry.name,folder:entry.name,parentId:null});
+      registered.add(entry.name.toLowerCase());
+      changed=true;
+    }
     const present = items.filter(item => {
       try { return fs.existsSync(file(item)); } catch { return false; }
     });
-    let changed = present.length !== items.length;
+    changed ||= present.length!==items.length;
     for (const group of tabs) {
-      const folder = path.join(root, component(group.folder));
+      const folder = path.join(root,folderPath(group.folder));
       if (!fs.existsSync(folder)) continue;
-      const known = new Set(present.filter(item => item.tabId === group.id).map(item => item.asset.toLowerCase()));
-      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        if (ignoredEntry.test(entry.name)) continue;
-        if (isIgnoredPath && isIgnoredPath(path.join(folder, entry.name))) continue;
+      const known = new Set(present.filter(item=>(item.tabId||'main')===group.id).map(item=>item.asset.toLowerCase()));
+      for (const entry of fs.readdirSync(folder,{withFileTypes:true})) {
+        if (ignoredEntry.test(entry.name) || (!group.folder && internal(entry.name))) continue;
+        if (!group.folder && registered.has(entry.name.toLowerCase())) continue;
+        if (isIgnoredPath?.(path.join(folder,entry.name))) continue;
         if (known.has(entry.name.toLowerCase()) || !entry.isFile() && !entry.isDirectory() && !entry.isSymbolicLink()) continue;
-        const source = path.join(folder, entry.name);
-        const stat = fs.lstatSync(source);
-        present.push({ id: randomUUID(), name: entry.name, asset: entry.name,
-          kind: entry.isFile() && media.test(entry.name) ? 'media' : 'file',
-          tabId: group.id, folder: group.folder, directory: entry.isDirectory(),
-          source, bytes: entry.isDirectory() ? 0 : stat.size,
-          text: '', tags: [], created: stat.birthtimeMs || Date.now() });
-        changed = true;
+        const source = path.join(folder,entry.name), stat=fs.lstatSync(source);
+        present.push({id:randomUUID(),name:entry.name,asset:entry.name,
+          kind:entry.isFile()&&media.test(entry.name)?'media':'file',
+          tabId:group.id,folder:group.folder,directory:entry.isDirectory(),
+          source,bytes:entry.isDirectory()?0:stat.size,text:'',tags:[],created:stat.birthtimeMs||Date.now()});
+        changed=true;
       }
     }
-    if (changed) state = save({ ...state, tabs, items: present });
-    return {
-      watch: false,
-      ...state,
-      tabs: state?.tabs || [{ ...mainTab }],
-      items: (state?.items || []).map(item => ({ tabId: mainTab.id, ...item })),
-    };
+    if (changed) state=save({...state,tabs,items:present});
+    return {watch:false,...state,tabs,items:present.map(item=>({tabId:'main',...item}))};
   }
 
   function file(item) {
     if (!item) throw Error('Некорректный чип.');
-    const folder = item.folder ? component(item.folder) : '';
+    const folder = item.folder ? folderPath(item.folder) : '';
     return path.join(dir(), folder, component(item.asset));
   }
 
@@ -167,8 +201,10 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
 
   function add({ text, files, png, tabId, move = false } = {}) {
     const state = load();
-    const group = tab(state, tabId);
-    const directory = path.join(dir(), component(group.folder));
+    // Imports can outlive the selected tab (for example, a tab is deleted
+    // while a file dialog is open). Put those files in the main tab.
+    const group = state.tabs.find(entry => entry.id === tabId) || tab(state);
+    const directory = path.join(dir(), folderPath(group.folder));
     const added = [];
     const changes = [];
     const record = (name, destination, kind, extra) => {
@@ -239,6 +275,45 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return added;
   }
 
+  function textFile(item) {
+    if (item.directory || !/\.(?:txt|md|log|csv|json|ya?ml|ini|xml|toml)$/i.test(item.name)) {
+      throw Error('Этот файл нельзя редактировать как текст.');
+    }
+    const target = file(item);
+    const stat = fs.lstatSync(target);
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw Error('Редактор открывает текстовые файлы до 2 МБ.');
+    if (!sameTree(fs.realpathSync(dir()), fs.realpathSync(target))) throw Error('Файл находится вне хранилища.');
+    return target;
+  }
+
+  function readText(id) {
+    const item = chip(load(), id);
+    return new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(textFile(item)));
+  }
+
+  function writeText(id, text) {
+    if (typeof text !== 'string' || Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('Текст должен быть не больше 2 МБ.');
+    const state = load(), item = chip(state,id), target = textFile(item);
+    const previous = fs.readFileSync(target);
+    const contents = Buffer.from(text);
+    const temp = path.join(path.dirname(target), '.capri-transfer-' + randomUUID());
+    try {
+      fs.writeFileSync(temp, contents, { flag: 'wx' });
+      fs.renameSync(temp,target);
+      item.bytes = contents.length;
+      item.hash = createHash('sha256').update(contents).digest('hex');
+      if (item.kind === 'text' || item.kind === 'link') {
+        item.text = text;
+        item.kind = /^https?:\/\/\S+$/i.test(text.trim()) ? 'link' : 'text';
+      }
+      try { save(state); } catch (error) {
+        fs.writeFileSync(temp,previous,{flag:'wx'});
+        fs.renameSync(temp,target);
+        throw error;
+      }
+    } finally { cleanup(temp); }
+  }
+
   function update(id, tags) {
     const state = load(), item = chip(state, id);
     item.tags = String(tags || '').split(/[,#]/).map(tag => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 20);
@@ -306,9 +381,18 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const state = load();
     const from = state.items.findIndex(item => item.id === id);
     const to = state.items.findIndex(item => item.id === before);
-    if (from < 0 || to < 0 || from === to) return;
+    if (from < 0 || (before != null && to < 0) || from === to) return;
     const [item] = state.items.splice(from, 1);
-    state.items.splice(state.items.findIndex(item => item.id === before), 0, item);
+    state.items.splice(before == null ? state.items.length : state.items.findIndex(item => item.id === before), 0, item);
+    save(state);
+  }
+
+  function reorderTab(id, before) {
+    const state = load();
+    const from = state.tabs.findIndex(tab => tab.id === id);
+    if (from < 0 || id === before || (before != null && !state.tabs.some(tab => tab.id === before))) return;
+    const [tab] = state.tabs.splice(from, 1);
+    state.tabs.splice(before == null ? state.tabs.length : state.tabs.findIndex(tab => tab.id === before), 0, tab);
     save(state);
   }
 
@@ -318,30 +402,60 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return label;
   }
 
-  function createTab(name) {
+  function createTab(name, parentId = null) {
+    if (parentId) throw Error("В инвентаре нельзя создавать вложенные папки.");
     const state = load();
+    if (parentId) tab(state, parentId);
     const label = tabName(name);
     fs.mkdirSync(dir(), { recursive: true });
-    for (const entry of state.tabs) fs.mkdirSync(path.join(dir(), component(entry.folder)), { recursive: true });
-    const destination = available(dir(), label, true);
-    const entry = { id: randomUUID(), name: label, folder: path.basename(destination) };
+    for (const entry of state.tabs) fs.mkdirSync(path.join(dir(), folderPath(entry.folder)), { recursive: true });
+    const parentFolder = parentId ? path.join(dir(), folderPath(tab(state, parentId).folder)) : dir();
+    fs.mkdirSync(parentFolder, { recursive: true });
+    const destination = available(parentFolder, label, true);
+    const entry = { id: randomUUID(), name: label, folder: path.relative(dir(), destination), parentId };
     fs.mkdirSync(destination);
     state.tabs.push(entry);
     try { save(state); } catch (error) { cleanup(destination); throw error; }
     return entry;
   }
 
+  function importFolder(sourcePath) {
+    if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) throw Error('Нужен полный путь к папке.');
+    const source = path.resolve(sourcePath);
+    const sourceStat = fs.lstatSync(source);
+    if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw Error('Выберите обычную папку.');
+    const sourceReal = fs.realpathSync(source);
+    const storage = path.resolve(dir());
+    const storageReal = fs.existsSync(storage) ? fs.realpathSync(storage) : storage;
+    if (sameTree(sourceReal, storageReal) || sameTree(storageReal, sourceReal)) throw Error('Нельзя импортировать папку хранилища или её родительскую папку.');
+
+    const state = load();
+    for (const entry of state.tabs) fs.mkdirSync(path.join(storage, folderPath(entry.folder)), { recursive: true });
+    const label = tabName(path.basename(source));
+    const destination = available(storage, label, true);
+    const entry = { id: randomUUID(), name: path.basename(destination), folder: path.relative(storage, destination), parentId: null };
+    const change = transfer(source, destination);
+    state.tabs.push(entry);
+    try { save(state); } catch (error) { state.tabs.pop(); change.undo(); throw error; }
+    change.finish();
+    return entry;
+  }
+
   function renameTab(id, name) {
+    if (id==='main') throw Error('Корень хранилища нельзя переименовать.');
     const state = load(), entry = tab(state, id);
     const label = tabName(name);
     if (label === entry.name) return entry;
-    const source = path.join(dir(), component(entry.folder));
-    const destination = available(dir(), label, true);
+    const source = path.join(dir(), folderPath(entry.folder));
+    const parentFolder = entry.parentId ? path.join(dir(), folderPath(tab(state, entry.parentId).folder)) : dir();
+    const destination = available(parentFolder, label, true);
     if (fs.existsSync(source)) fs.renameSync(source, destination);
     else fs.mkdirSync(destination, { recursive: true });
-    for (const item of state.items) if (item.folder && item.tabId === id) item.folder = path.basename(destination);
+    const oldRelative = folderPath(entry.folder), newRelative = path.relative(dir(), destination);
+    for (const child of state.tabs) if (child.id !== id && child.folder.startsWith(oldRelative + path.sep)) child.folder = path.join(newRelative, child.folder.slice(oldRelative.length + 1));
+    for (const item of state.items) if (item.folder && item.folder.startsWith(oldRelative)) item.folder = path.join(newRelative, item.folder.slice(oldRelative.length).replace(/^[/\\]/, ''));
     entry.name = label;
-    entry.folder = path.basename(destination);
+    entry.folder = newRelative;
     try { save(state); } catch (error) { fs.renameSync(destination, source); throw error; }
     return entry;
   }
@@ -354,12 +468,14 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
   }
 
   function deleteTab(id) {
+    if (id==='main') throw Error('Нельзя удалить последнюю корневую папку.');
     const state = load();
     if (state.tabs.length <= 1) throw Error('Нельзя удалить последнюю папку.');
     const entry = tab(state, id);
-    const fallback = state.tabs.find(candidate => candidate.id !== entry.id);
-    const fallbackDir = path.join(dir(), component(fallback.folder));
-    const sourceDir = path.join(dir(), component(entry.folder));
+    const fallback = tab(state,'main');
+    for (const child of state.tabs) if (child.parentId === entry.id) child.parentId = entry.parentId || null;
+    const fallbackDir = path.join(dir(), folderPath(fallback.folder));
+    const sourceDir = path.join(dir(), folderPath(entry.folder));
     fs.mkdirSync(fallbackDir, { recursive: true });
     const transfers = [];
     let movedCount = 0;
@@ -420,14 +536,43 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
   function moveToTab(id, tabId) {
     const state = load(), item = chip(state, id), group = tab(state, tabId);
     if (item.tabId === group.id) return item;
-    const folder = path.join(dir(), component(group.folder));
+    const folder = path.join(dir(), folderPath(group.folder));
     fs.mkdirSync(folder, { recursive: true });
     return relocateChip(state, item, available(folder, item.name, item.directory), { folder: group.folder, tabId: group.id });
+  }
+
+  function moveTab(id, parentId = null) {
+    if (id==='main') throw Error('Корень хранилища нельзя переместить.');
+    if (parentId) throw Error("В инвентаре нельзя создавать вложенные папки.");
+    const state = load(), entry = tab(state, id);
+    if (parentId) tab(state, parentId);
+    let cursor = parentId;
+    while (cursor) {
+      if (cursor === id) throw Error('Нельзя вложить папку в саму себя.');
+      cursor = tab(state, cursor).parentId || null;
+    }
+    if (parentId === id || (parentId && sameTree(path.join(dir(), folderPath(entry.folder)), path.join(dir(), folderPath(tab(state, parentId).folder))))) {
+      if (parentId && sameTree(path.join(dir(), folderPath(entry.folder)), path.join(dir(), folderPath(tab(state, parentId).folder)))) throw Error('Нельзя вложить папку в её потомка.');
+    }
+    const oldRelative = folderPath(entry.folder);
+    const parentFolder = parentId ? path.join(dir(), folderPath(tab(state, parentId).folder)) : dir();
+    const destination = available(parentFolder, entry.name, true);
+    const source = path.join(dir(), oldRelative);
+    const change = fs.existsSync(source) ? transfer(source, destination) : null;
+    const newRelative = path.relative(dir(), destination);
+    entry.parentId = parentId;
+    entry.folder = newRelative;
+    for (const child of state.tabs) if (child.id !== id && child.folder.startsWith(oldRelative + path.sep)) child.folder = path.join(newRelative, child.folder.slice(oldRelative.length + 1));
+    for (const item of state.items) if (item.folder && (item.folder === oldRelative || item.folder.startsWith(oldRelative + path.sep))) item.folder = path.join(newRelative, item.folder.slice(oldRelative.length).replace(/^[/\\]/, ''));
+    try { save(state); } catch (error) { change?.undo(); throw error; }
+    change?.finish();
+    return entry;
   }
 
   function rename(id, name) {
     const state = load(), item = chip(state, id);
     const label = component(String(name || '').trim());
+    if (!item.folder && /^(?:inventory\.json(?:\.(?:tmp|bak))?|released)$/i.test(label)) throw Error('Это имя зарезервировано.');
     if (label === item.name) return item;
     return relocateChip(state, item, available(path.dirname(file(item)), label, item.directory));
   }
@@ -448,7 +593,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return destination;
   }
 
-  return { load, add, update, remove, forget, restore, withdraw, move, file, createTab, renameTab, deleteTab, togglePin, moveToTab, rename, exportTo, relocate, root: dir,
+  return { load, add, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveTab, rename, exportTo, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>Сетка рабочего стола Capri</title>
+  <style>
+    html {
+      height: 100%;
+      background-image:
+        linear-gradient(to right, #a487ed33 1px, transparent 1px),
+        linear-gradient(to bottom, #a487ed33 1px, transparent 1px),
+        radial-gradient(circle at 1px 1px, #a487ed55 1px, transparent 1px);
+      background-size: 32px 32px, 32px 32px, 8px 8px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html { animation: appear 150ms ease-out both; }
+      @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+    }
+  </style>
+</head>
+<body></body>
+</html>

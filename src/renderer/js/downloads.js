@@ -1,3 +1,4 @@
+import {windowArrival} from './window-effects.mjs';
 // Windows' animations off: this window stays still too (cp77.css)
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.motion = 'reduced'; } catch { /* fine */ }
 // Her setup window (dlwin.js): what she needs on this PC, and a button for each thing that's missing.
@@ -144,6 +145,7 @@ async function get(id) {
 async function boot() {
   s = await dl.state();
   applyTheme(s.theme);
+  windowArrival(document.querySelector('.dlframe'),{sound:false});
   dl.onChanged?.((d) => { if (d?.theme) applyTheme(d.theme); });
   t = { ...T.en, ...(T[s.lang] || {}) };
   document.documentElement.lang = s.lang;

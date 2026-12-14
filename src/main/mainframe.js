@@ -11,15 +11,13 @@ const config = require('./config');
 const W = 980;
 const H = 720;
 let win = null;
-let hooks = null;
 let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
 let capriOpening=false;
 let workspaceRestore=null,expansion=null,commandBounds=null;
 
-function register({ state, act, energyPosition }) {
-  hooks = { state, act, energyPosition };
+function register({ state, act }) {
   require('./browser-window').register({mainOwner:()=>win,savePreference:(key,value)=>act('set',{key,value})});
   // VPN removed: browser networking uses its isolated session.
   // a page to show first, when she was opened for one (her downloads): handed over once, with the state
@@ -31,17 +29,6 @@ function register({ state, act, energyPosition }) {
     } catch (err) {
       return { ok: false, error: err.message || String(err), state: state() };
     }
-  });
-  ipcMain.handle('mf:prepare-close', async event => {
-    if(event.sender!==win?.webContents)throw Error('Недоступно');
-    const current=win,ticket=++closeVersion,start=require('./window-transition').point(current.getBounds());
-    const target=await hooks?.energyPosition?.().catch(()=>null);
-    if(ticket!==closeVersion||current.isDestroyed()||!current.isVisible())return false;
-    await new Promise(resolve=>{
-      let settled=false;const ready=()=>{if(!settled){settled=true;resolve();}};
-      require('./window-transition').travel(start,target,ready).finally(ready);
-    });
-    return ticket===closeVersion&&!current.isDestroyed()&&current.isVisible();
   });
   ipcMain.handle('mf:expand-workspace',async event=>{
     if(event.sender!==win?.webContents)throw Error('Недоступно');
@@ -59,47 +46,33 @@ function register({ state, act, energyPosition }) {
     if(event.sender!==win?.webContents)throw Error('Unauthorized');
     const from=win.getBounds();return {from,to:workspaceRestore||screen.getDisplayMatching(from).bounds,expanded:!workspaceRestore};
   });
-  ipcMain.on('mf:close', event => {if(event.sender===win?.webContents&&win.isVisible())win.hide();});
+  ipcMain.on('mf:close', event => {
+    if (win && event.sender === win.webContents && win.isVisible()) win.hide();
+  });
   ipcMain.on('mf:pin', (_e, on) => { pinned = Boolean(on); });
-  let widenRequest=0;
-  ipcMain.on('mf:widen-commands',async(event,open=true)=>{
-    if(!win||win.isDestroyed()||event.sender!==win.webContents)return;
-    if(open===Boolean(commandBounds))return;
-    const ticket=++widenRequest;
-    const current=win,from=current.getBounds(),area=screen.getDisplayMatching(from).workArea;
-    if(open){
-      if(workspaceRestore||expansion||from.width>=Math.min(1340,area.width))return;
-      commandBounds=from;
+  function commandResize(event, open) {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) throw Error('Недоступно');
+    if (open === Boolean(commandBounds) || expansion || (open && workspaceRestore)) return null;
+    const from = win.getBounds();
+    if (!open) return { from, to: commandBounds, expanded: false };
+    const area = screen.getDisplayMatching(from).workArea;
+    const width = Math.min(1340, area.width);
+    if (from.width >= width) return null;
+    const x = Math.max(area.x, Math.min(from.x, area.x + area.width - width));
+    return { from, to: { ...from, x, width }, expanded: true };
+  }
+  ipcMain.handle('mf:commands-plan', commandResize);
+  ipcMain.handle('mf:widen-commands', (event, open) => {
+    const target = commandResize(event, open);
+    if (!target) return null;
+    if (workspaceRestore) {
+      workspaceRestore = target.to;
+      commandBounds = null;
+      return null;
     }
-    const width=open?Math.min(1340,area.width):commandBounds.width;
-    const x=open?Math.min(from.x,area.x+area.width-width):commandBounds.x;
-    const target=open?{...from,width,x}:commandBounds;
-    if(!open)commandBounds=null;
-    if(workspaceRestore){workspaceRestore=target;return;}
-    const rootScript=`(()=>{
-      const body=document.body;
-      body.classList.add('workspace-transitioning');
-      window.__capriResizeAnimation?.cancel();
-      const frame=document.querySelector('.frame');
-      const finish=()=>{
-        body.classList.remove('workspace-transitioning');
-        document.dispatchEvent(new Event('capri:workspace-transition-end'));
-      };
-      if(!frame||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
-      const animation=frame.animate([
-        {transform:'translate('+(${from.x-target.x})+'px,'+(${from.y-target.y})+'px) scale('+(${from.width/target.width})+','+(${from.height/target.height})+')',transformOrigin:'top left'},
-        {transform:'none',transformOrigin:'top left'}
-      ],{duration:260,fill:'backwards',easing:'cubic-bezier(.22,.8,.22,1)'});
-      animation.pause();
-      const play=()=>{clearTimeout(fallback);animation.play();};
-      const fallback=setTimeout(play,100);
-      window.addEventListener('resize',play,{once:true});
-      window.__capriResizeAnimation=animation;
-      animation.finished.catch(()=>{}).finally(finish);
-    })()`;
-    if(config.load().motion!=='reduced')await current.webContents.executeJavaScript(rootScript).catch(()=>{});
-    if(ticket===widenRequest&&!current.isDestroyed())current.setBounds(target);
-
+    win.setBounds(target.to);
+    commandBounds = open ? target.from : null;
+    return { ...target, to: win.getBounds() };
   });
   ipcMain.on('mf:resize', (event, size) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
@@ -140,7 +113,7 @@ const sizeIn = (area) => {
   return { width: Math.min(Math.max(680, Number(saved.width) || W), area.width - 16), height: Math.min(Math.max(540, Number(saved.height) || H), area.height - 16) };
 };
 
-function open(page = null, arrivalFrom = null) {
+function open(page = null) {
   ++closeVersion;
   if(page==='browser')return require('./browser-window').open();
   goto = typeof page === 'string' ? page : 'main'; // (a tray click passes its event: not a page)
@@ -155,7 +128,7 @@ function open(page = null, arrivalFrom = null) {
     win.setMenu(null);
     let resizeSave;
     win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed() || win.isFullScreen() || commandBounds || workspaceRestore || expansion) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
-    showWhenReady(2500, arrivalFrom); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
+    showWhenReady(2500); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
     win.loadURL('capri://app/src/renderer/mainframe.html');
     // like a menu: it goes when you click elsewhere
     // it stays open when you click elsewhere: ✕ or Esc close it
@@ -170,11 +143,11 @@ function open(page = null, arrivalFrom = null) {
   }
   place();
   win.webContents.send('mf:opened');
-  showWhenReady(250, arrivalFrom);
+  showWhenReady(250);
 }
 
 let readyWait = null;
-function showWhenReady(fallback, arrivalFrom = null) {
+function showWhenReady(fallback) {
   const current=win,ticket=closeVersion;
   clearTimeout(readyWait?.timer);
   if (readyWait) ipcMain.removeListener('mf:ready', readyWait.go);
@@ -191,21 +164,17 @@ function showWhenReady(fallback, arrivalFrom = null) {
       win.focus();
       win.webContents.send('mf:visible');
     };
-    if (arrivalFrom) require('./window-transition').arrive(win, arrivalFrom, show);
-    else show();
+    show();
   };
   readyWait = { go, timer: setTimeout(go, fallback) };
   ipcMain.once('mf:ready', go);
 }
 
-async function openFromCapri() {
-  if(capriOpening){capriOpening=false;++closeVersion;return;}
-  if(win && !win.isDestroyed() && win.isVisible()){hide();return;}
+function openFromCapri() {
+  if (win && !win.isDestroyed() && win.isVisible()) { hide(); return; }
+  if (capriOpening) return;
   capriOpening=true;
-  const ticket=++closeVersion;
-  const from = await hooks?.energyPosition?.().catch(() => null);
-  if(ticket!==closeVersion)return;
-  open(null, from);
+  open();
 }
 
 /** A download's progress (any of them: { live } or { pull }), for her Settings' bar alone: no whole-page redraw. */
@@ -223,14 +192,6 @@ function changed() {
 }
 
 // (v102) closed from elsewhere (her menu, a chat starting, quitting): it folds away with its animation first, as with ✕
-async function finishClose() {
-  if(!win||win.isDestroyed()||!win.isVisible())return;
-  const current=win,ticket=++closeVersion,start=require('./window-transition').point(current.getBounds());
-  current.hide();
-  const target=await hooks?.energyPosition?.().catch(()=>null);
-  if(ticket!==closeVersion||current.isDestroyed())return;
-  await require('./window-transition').travel(start,target);
-}
 const hide = () => {
   if (!win || win.isDestroyed() || !win.isVisible()) return;
   win.webContents.send('mf:shut');

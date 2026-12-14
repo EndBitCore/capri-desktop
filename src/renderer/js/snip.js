@@ -208,7 +208,7 @@ host.onResultVisible(async () => {
   const cp = await import('./cpfx.js');
   cp.setMotion(document.documentElement.dataset.motion);
   effects.configureWindowEffects({ volume });
-  cancelResultAnimation = effects.windowArrival($('ai-panel'), { fromCenter: true });
+  cancelResultAnimation = effects.windowArrival($('ai-panel'), { sound: false });
 });
 $('result-close').addEventListener('click', () => host.close());
 

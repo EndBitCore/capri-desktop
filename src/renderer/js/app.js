@@ -330,7 +330,6 @@ async function boot() {
   };
   capri.onTeleport = (phase) => (phase === 'start' ? panel.suspend() : panel.resume());
   capri.chipAt = () => chip.center();
-  host.onEnergyPosition?.(id=>{const p=capri.stowed?chip.center():capri.head();host.energyPosition({id,x:p.x,y:p.y});});
   capri.onStow = () => {
     chip.setMode(capri.mode);
     chip.show();
@@ -887,17 +886,6 @@ async function boot() {
       case 'pinSound':
         voice.play(cmd.pinned ? 'blip' : 'tick');
         break;
-      case 'actionBolt':
-        if(liveCfg.motion==='reduced' || (liveCfg.motion!=='full' && matchMedia('(prefers-reduced-motion: reduce)').matches))break;
-      case 'quickLaunchBolt': { // quick launch feedback at the pointer
-        const at = { x: Number(cmd.x) || 0, y: Number(cmd.y) || 0 };
-        if (!capri.hidden && !capri.stowed) { const h = capri.head(); fx.travel({ x: h.x, y: h.top + 20 }, at, { life: 160, reach: 70, sharp: true }); }
-        setTimeout(() => {
-          fx.strike(at.x, at.y, { reach: 120, count: 4, life: 300, inward: true, width: 1.3 });
-          voice.play('bolt');
-        }, capri.hidden || capri.stowed ? 0 : 140);
-        break;
-      }
       case 'dictate': // (v95) Ctrl+Alt+D: what you say is typed into the window in front (again: off)
         // (v96) …or from the Mainframe's Chat tab: { where: 'mf' } on, { where: null } off
         if ('where' in cmd) vc.dictate(cmd.where === 'mf' ? 'mf' : null);

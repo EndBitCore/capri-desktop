@@ -6,7 +6,7 @@ export function translatorArrival(frame) {
     { opacity: 0, transform: 'translateY(6px)' },
     { opacity: 1, transform: 'none' },
   ], { duration: 260, delay: 200 + index * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
-  const cancel = windowArrival(frame, { fromCenter: true });
+  const cancel = windowArrival(frame, { sound: false });
   return () => { cancel(); sections.forEach(animation => animation.cancel()); };
 }
 

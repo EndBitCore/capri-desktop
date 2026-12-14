@@ -4,10 +4,11 @@
 // stable while paused, and never route a seek to a different application.
 function mediaRouter(browser,windows){
  let volumeApp,level=null,volumeRead=null,lastVolumeRead=0,volumeVersion=0;
+ const volumeWrites = new Set();
  function refreshVolume(){
    const app=active.app;
    if(volumeApp!==app){volumeApp=app;level=null;lastVolumeRead=0;volumeVersion++;}
-   if(!windows.volume||volumeRead||Date.now()-lastVolumeRead<1000)return;
+   if(!windows.volume||volumeWrites.size||volumeRead||Date.now()-lastVolumeRead<1000)return;
    const version=volumeVersion;
    lastVolumeRead=Date.now();
    volumeRead=windows.volume({app}).then(result=>{
@@ -90,14 +91,26 @@ function mediaRouter(browser,windows){
        if(action==='volume')throw Error('Источник звука изменился');
        return;
      }
+     if(action==='disc-boost'&&(active.external||!active.canBoostRate))return;
      if(active.external){
        if(['queue','repeat','shuffle'].includes(action))throw Error('Источник не предоставляет управление очередью');
        if(action==='volume'){
          if(!Number.isFinite(value))throw Error('Некорректная громкость');
-         const version=++volumeVersion;
-         const result=await windows.volume({app:active.app,level:Math.round(Math.max(0,Math.min(1,value))*100)});
-         if(!result)throw Error('Микшер Windows недоступен');
-         if(version===volumeVersion)level=result.level/100;
+         const app = active.app;
+         if (volumeApp !== app) {
+           volumeApp = app;
+           level = null;
+         }
+         const version = ++volumeVersion;
+         volumeWrites.add(version);
+         try {
+           const result = await windows.volume({app,level:Math.round(Math.max(0,Math.min(1,value))*100)});
+           if (!result) throw Error('Микшер Windows недоступен');
+           if (version === volumeVersion) level = result.level / 100;
+         } finally {
+           volumeWrites.delete(version);
+           lastVolumeRead = Date.now();
+         }
          return;
        }
        if(action==='seek'&&!active.canSeek)return;

@@ -202,15 +202,8 @@ function showWindow(win) {
 
 function hideWindow(win, minimize = false) {
   if (win.isDestroyed() || !win.isVisible()) return;
-  const bounds = win.getBounds();
-  const pointer = screen.getCursorScreenPoint();
-  // Hide immediately; the independent teleport overlay can cross window bounds.
   if (minimize) win.minimize();
   else win.hide();
-  if (!minimize) {
-    const transition = require('./window-transition');
-    void transition.travel(transition.point(bounds), pointer);
-  }
 }
 
 function open(tabId) {

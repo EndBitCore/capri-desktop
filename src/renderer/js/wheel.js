@@ -1,3 +1,4 @@
+import {windowArrival} from './window-effects.mjs';
 import { applyTheme } from './themes.mjs';
 import { FxLayer } from './fx.js';
 import { Voice } from './voice.js';
@@ -124,14 +125,6 @@ function sound(cue, options) {
   try { voice.play(cue, options); } catch { /* Audio may be unavailable. */ }
 }
 
-function lightning() {
-  if (still) return;
-  const bounds = svg.getBoundingClientRect();
-  const at = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
-  fx.bolt({ x: at.x - 100, y: 0 }, at, { life: 360, width: 3 });
-  fx.crackle(at, { life: 400, radius: 32, count: 3 });
-}
-
 function refreshMode() {
   host.setFileMode(fileMode);
   targets = fileMode ? formats.map(format => ({ ...format, sub: russian ? format.ru : format.en })) : actions;
@@ -176,8 +169,7 @@ host.onOpen(({ actions: next, lang, theme, motion, volume = 0.6 }) => {
   stage.classList.remove('off'); stage.classList.add('on');
   refreshMode();
   fx.resize(innerWidth, innerHeight);
-  lightning();
-  sound('bolt');
+  windowArrival(disc,{sound:false,reduced:()=>still});
   if (!still) effectsTimer = setInterval(() => {
     if (converting || document.hidden) return;
     disc.classList.add('sweep');

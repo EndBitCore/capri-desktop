@@ -121,7 +121,8 @@ app.whenReady().then(async()=>{
  win.webContents.on('console-message',event=>{if(event.level==='error'||event.level===3)errors.push(event.message);});
  const wait=ms=>new Promise(r=>setTimeout(r,ms)),js=async code=>{try{return await win.webContents.executeJavaScript(code);}catch(e){console.error('expression failed:',code);throw e;}};
  await wait(1800);
- await js(`document.dispatchEvent(new CustomEvent('capri:navigate',{detail:'vault'}))`);await wait(300);
+ await js(`document.querySelector('#main-tabs button[data-page="vault"]').click()`);await wait(300);
+ assert.equal(await js(`document.querySelector('#main-tabs button[data-page="vault"]').getAttribute('aria-selected')`),'true');
  await js(`chip.add({text:'Проверка встроенного хранилища',tabId:'main'})`);await wait(600);
  assert.equal(await js(`document.querySelector('.page[data-page="vault"]').hidden`),false);
 

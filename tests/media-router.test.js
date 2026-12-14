@@ -55,3 +55,27 @@ test('auto follows playback and collapses the Windows mirror of Capri',async()=>
  await router.control('source','capri');
  assert.equal((await router.state()).title,'PINKI');
 });
+
+test('Windows mixer polling cannot start a stale read during a volume write', async t => {
+  t.mock.timers.enable({apis:['Date'],now:5000});
+  const track = sessionState({app:'Music',title:'Track',playing:true});
+  let endWrite, endStaleRead, reads = 0;
+  const player = mediaRouter({state:async()=>null}, {
+    sessions: async () => [track],
+    volume: ({level}) => {
+      if (level != null) return new Promise(resolve => { endWrite = () => resolve({level}); });
+      reads++;
+      if (reads === 1) return Promise.resolve({level:20});
+      return new Promise(resolve => { endStaleRead = resolve; });
+    },
+  });
+  const first = await player.state();
+  t.mock.timers.tick(1010);
+  const writing = player.control('volume', .65, first);
+  assert.equal((await player.state()).volume, .2);
+  endWrite();
+  await writing;
+  endStaleRead?.({level:20});
+  assert.equal(reads, 1);
+  assert.equal((await player.state()).volume, .65);
+});

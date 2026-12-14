@@ -228,7 +228,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       const requestFit=()=>{if(floating||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(floating||activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget')||document.body.classList.contains('workspace-transitioning'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
       new ResizeObserver(requestFit).observe($('pane-desktop'));
       document.addEventListener('capri:workspace-transition-end',requestFit);
-      document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}});
+      document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}requestFit();});
       function applyWidgetPositions(grid){for(const el of grid.querySelectorAll(':scope>.w-card')){const w=widgets.find(w=>w.id===el.dataset.wid);if(!w)continue;el.style.left=w.x+'px';el.style.top=w.y+'px';}grid.style.height=Math.max(180,...widgets.map(w=>w.y+w.height))+24+'px';grid.style.minWidth='0px';}
       function resolveWidgetCollisions(moved,grid,initial,group=[moved]){
         const width=Math.max(moved.x+moved.width,$('pane-desktop').clientWidth-6);
@@ -415,9 +415,16 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               card.style.maxWidth='none';card.style.maxHeight='none';card.style.minHeight=minimized?'46px':widgetLimits[w.type].minH+'px';
               card.style.width=w.width+'px';card.style.height=w.height+'px';
               animatePositions(grid,'.w-card',before,460);
-              card.getAnimations().filter(a=>a.effect?.getKeyframes().some(k=>k.width)).forEach(a=>a.cancel());
-              if(!matchMedia('(prefers-reduced-motion: reduce)').matches)card.animate([{width:oldWidth+'px',height:oldHeight+'px'},{width:w.width+'px',height:w.height+'px'}],{duration:460,easing:'cubic-bezier(.16,1,.3,1)'});
-              finishTimer=setTimeout(()=>{if(!expanded&&!minimized){widgetExpansion=null;restore=null;sizeWidget(w,card);save();document.dispatchEvent(new Event('notes:collapsed'));}},470);
+              card.getAnimations().find(animation => animation.id === 'widget-size')?.cancel();
+              const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+              if (!reducedMotion && oldWidth && oldHeight) {
+                const animation = card.animate([
+                  {scale: `${oldWidth / w.width} ${oldHeight / w.height}`, transformOrigin: 'top left'},
+                  {scale: '1 1', transformOrigin: 'top left'},
+                ], {duration:460,easing:'cubic-bezier(.16,1,.3,1)'});
+                animation.id = 'widget-size';
+              }
+              finishTimer=setTimeout(()=>{if(!expanded&&!minimized){widgetExpansion=null;restore=null;sizeWidget(w,card);save();document.dispatchEvent(new Event('notes:collapsed'));}},reducedMotion ? 0 : 470);
             });
             if(w.type==='note')notes.mount(card.querySelector('[data-notes-widget]'));
             else mountTasksWidget(card.querySelector('[data-tasks-widget]'),{getTasks:()=>tasks,saveTasks:items=>{tasks=items;save();}});
@@ -1272,7 +1279,6 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               if(!result?.ok)return;
               shell.classList.toggle('is-pinned',result.pinned);
               playPinSound(result.pinned);
-              windowArrival(shell,{sound:false});
             }],
             ['Закрыть виджет','x',()=>controlWindow('close')],
           ]);
@@ -1338,7 +1344,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         if(!result?.ok&&floating)return;
         $('capri-shell').classList.toggle('is-pinned',result.pinned);
         $('btn-pin')?.classList.toggle('is-pinned',result.pinned);
-        if(floating){playPinSound(result.pinned);windowArrival($('capri-shell'),{sound:false});}
+        if(floating)playPinSound(result.pinned);
       }));
       $('btn-close')?.addEventListener('click', () => floating?controlWindow('close'):host.minimize());
 
@@ -1365,6 +1371,13 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       icons();
       renderWidgets();
       renderVault();
+      if (!embedded) {
+        const reveal = () => {
+          if (!document.hidden) windowArrival($('capri-shell'),{sound:false});
+        };
+        document.addEventListener('visibilitychange',reveal);
+        reveal();
+      }
 
       setTimeout(() => $('capri-window').classList.remove('is-booting'), 400);
     })();

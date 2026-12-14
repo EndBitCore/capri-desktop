@@ -39,13 +39,11 @@ function animateBounds(win,to){
    else resize();
    return;
  }
- const start=Date.now();
- const timer=setInterval(()=>{
-   const t=Math.min(1,(Date.now()-start)/230),ease=1-(1-t)**3;
-   if(!win.isDestroyed())win.setBounds({...to,x:Math.round(from.x+(to.x-from.x)*ease),y:Math.round(from.y+(to.y-from.y)*ease)});
-   if(t===1||win.isDestroyed()){clearInterval(timer);boundsAnimations.delete(win);}
- },16);
- boundsAnimations.set(win,{timer,to});
+ // Moving a frameless Electron window every 16ms forces repeated native
+ // compositor work (and can stall dragging several neighbours). Position
+ // changes are cheap as a single native update; reserve the in-card animation
+ // above for resize/expand, where it avoids a visible content jump.
+ if(!win.isDestroyed())win.setBounds(to);
 }
 
 function makeRoom(win,target,area,originals=null){

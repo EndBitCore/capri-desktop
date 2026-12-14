@@ -35,21 +35,12 @@ async function send(name){
 function control(name,value){startPainting();optimistic.set(name,value);if(name==='seek')timeline.seek(value);pending.set(name,{value,target:{key:media.key,sourceId:media.sourceId,mediaId:media.mediaId}});void send(name);}
 function seek(value){if(media.canSeek&&timeline.duration)control('seek',Math.max(0,Math.min(timeline.duration,value)));}
 function position(){return optimistic.has('seek')?optimistic.get('seek'):timeline.position();}
-let surfaceHidden=false,progressTimer,ariaProgress='', coastFrame=0;
-function stopCoast(){cancelAnimationFrame(coastFrame);coastFrame=0;}
-function coastSeek(velocity){
- if(!media.canSeek||Math.abs(velocity)<620)return;
- let at=position(),last=performance.now();
- const step=now=>{
-  if(surfaceHidden||closing||!media.canSeek)return stopCoast();
-  const dt=Math.min(.05,(now-last)/1000);last=now;
-  at+=velocity*dt/360*.15*timeline.duration;
-  velocity*=Math.exp(-2.2*dt);
-  seek(at);
-  if(Math.abs(velocity)>90&&at>0&&at<timeline.duration)coastFrame=requestAnimationFrame(step);
-  else stopCoast();
- };
- coastFrame=requestAnimationFrame(step);
+let surfaceHidden=false,progressTimer,ariaProgress='';
+function boostFromFlick(velocity){
+ if(!media.playing||!media.canBoostRate||Math.abs(velocity)<620)return;
+ const intensity=Math.min(1,(Math.abs(velocity)-620)/820);
+ const target={key:media.key,sourceId:media.sourceId,mediaId:media.mediaId};
+ void action('disc-boost',1.25+intensity*.75,target);
 }
 function paint(now){
  const dt=Math.min(.05,Math.max(0,(now-lastPaint)/1000));
@@ -98,79 +89,17 @@ document.addEventListener('pointerdown',event=>{
  if(sources.open&&!sources.contains(event.target))sources.open=false;
 });
 let sourceSignature='';
-async function setQueueOpen(open){
- const toggle=$('vinyl-queue-toggle');
- toggle.setAttribute('aria-expanded',String(open));
- frame.classList.toggle('vinyl-queue-open',open);
- toggle.textContent=open?'Скрыть очередь':'Очередь треков';
- const result=await host.action('queue-panel',open);
- if((toggle.getAttribute('aria-expanded')==='true')===open)frame.style.setProperty('--queue-extra',(result.width||0)+'px');
-}
-$('vinyl-queue-toggle').onclick=()=>{
- const toggle=$('vinyl-queue-toggle');
- $('radio-menu').hidden=true;
- void setQueueOpen(toggle.getAttribute('aria-expanded')!=='true');
-};
 let vinylArtSlot=0,vinylArtwork='';
 const scratchAmount=delta=>delta/360*(disc.state.vinyl?12:.15*timeline.duration);
-function placeVinylQueue(queue){
- const cursor=Number(queue.dataset.cursor||0);
- [...(queue.children||[])].forEach((item,index)=>{
-   const offset=index-cursor,depth=Math.abs(offset);
-   item.classList.toggle('selected',String(index)===queue.dataset.active);
-   item.style.transform='translate3d('+([0,10,22][Math.min(2,depth)])+'px,'+(44+offset*44)+'px,0) scale('+(1-Math.min(2,depth)*.08)+')';
-   item.style.opacity=depth>1?'0':depth?'0.65':'1';
-   item.style.pointerEvents=depth>1?'none':'auto';
-   item.tabIndex=depth>1?-1:0;
- });
-}
-$('vinyl-queue').addEventListener('wheel',event=>{
- event.preventDefault();
- const queue=event.currentTarget;
- queue.dataset.cursor=String(Math.min(queue.children.length-1,Math.max(0,Number(queue.dataset.cursor)+Math.sign(event.deltaY))));
- placeVinylQueue(queue);
-},{passive:false});
 for(const id of ['repeat','shuffle'])$('vinyl-'+id).onclick=()=>action(id);
 function render(state){
  $('vinyl-track-text').textContent=[state.title,state.artist].filter(Boolean).join(' • ');
  $('radio-disc').classList.toggle('is-paused',!state.playing);
- const queue=$('vinyl-queue'),toggle=$('vinyl-queue-toggle');
- const tracks=state.queue||[];
- const rows=tracks.length>1?tracks:[
-   ...(state.previous?[{id:'previous',title:'Предыдущий трек'}]:[]),
-   {id:'current',title:state.title||'Текущий трек',selected:true},
-   ...(state.next?[{id:'next',title:'Следующий трек'}]:[])
- ];
  for(const [id,title] of [['repeat','Повтор трека'],['shuffle','Перемешать']]){
    const button=$('vinyl-'+id);
    button.hidden=!disc.state.vinyl||typeof state[id]!=='boolean';
    button.textContent=title+' · '+(state[id]?'Вкл':'Выкл');
  }
- const signature=JSON.stringify(rows.map(({id,title,artist})=>[id,title,artist]));
- const active=rows.findIndex(t=>t.selected);
- if(queue.dataset.signature!==signature){
-   queue.dataset.signature=signature;
-   queue.dataset.cursor=String(Math.max(0,active));
-   queue.replaceChildren(...(rows.length<2?[]:rows.map(track=>{
-     const item=document.createElement('button');
-     item.type='button';
-     item.className='vinyl-queue-track';
-     item.textContent=track.title;
-     item.title=track.artist?track.title+' — '+track.artist:track.title;
-     item.onclick=()=>track.id==='current'?undefined:
-       ['previous','next'].includes(track.id)?action(track.id):action('queue',Number(track.id));
-     return item;
-   })));
- }
- if(queue.dataset.active!==String(active)){
-   queue.dataset.active=String(active);
-   if(active>=0)queue.dataset.cursor=String(active);
- }
- placeVinylQueue(queue);
- queue.hidden=toggle.hidden=!disc.state.vinyl||rows.length<2;
- $('vinyl-queue-counter').textContent=tracks.length>1?((active+1)||'—')+' / '+tracks.length:'';
- if(toggle.hidden&&toggle.getAttribute?.('aria-expanded')==='true')void setQueueOpen(false);
-
  if(state.sources){
    const signature=JSON.stringify([state.sources,state.selected]);
    if(signature!==sourceSignature){
@@ -194,12 +123,10 @@ function render(state){
  $('radio-win').classList.toggle('empty',!state.hasMedia);
  $('radio-menu-stop').textContent=island?'Остановить трек':'Остановить и закрыть';
  $('system-source').textContent=state.external?(state.app||'Windows').split('!')[0].split('.').slice(0,2).join(' '):'CAPRI';
- $('radio-disc').title=state.canSeek?'Скретч и перемотка':'Скретч без перемотки · источник не разрешает поиск';
  $('radio-win').classList.toggle('external',!!state.external);
  const sourceChanged=media.sourceId!==state.sourceId||media.key!==state.key;
  const changed=sourceChanged||media.mediaId!==state.mediaId||media.title!==state.title;
  if(changed){
-   stopCoast();
    seekAckUntil=0;
    pending.delete('seek');
    optimistic.delete('seek');
@@ -210,7 +137,7 @@ function render(state){
    disc.state.scratching=disc.state.scrubbing=false;
    $('radio-disc').classList.remove('is-scratching');
  }
- if(state.reuseArtwork)state.artwork=media.artwork;
+ if(!changed && (state.reuseArtwork || (!state.artwork && state.hasMedia)))state.artwork=media.artwork;
  if(!sourceChanged&&performance.now()<volumeAckUntil&&Math.abs((state.volume??1)-(media.volume??1))>.01)state.volume=media.volume;
  media=state;
  if(changed||performance.now()>=seekAckUntil&&!sending.has('seek')&&!pending.has('seek')&&!dragging.has('seek'))timeline.accept(state);
@@ -240,6 +167,7 @@ function render(state){
 }
 $('radio-cover-img').onload=()=>{
  const cover=$('radio-cover-img');
+ $('vinyl-label').classList.toggle('has-cover',!cover.src.endsWith('radioport-default.svg'));
  if(cover.src!==vinylArtwork){
    vinylArtwork=cover.src;
    const layers=[$('vinyl-art-a'),$('vinyl-art-b')];
@@ -343,13 +271,13 @@ function release(event){
  const flick=event?.type==='pointerup'&&event.pointerId===discPointer&&performance.now()-lastSpin<=100;
  if(discPointer!==null&&performance.now()-lastSpin>100)disc.state.discVel=0;
  scratchTarget=null;trackPointer=discPointer=null;disc.state.scratching=disc.state.scrubbing=false;$('radio-disc').classList.remove('is-scratching');dragging.clear();for(const name of ['seek','volume'])if(!sending.has(name)&&!pending.has(name))optimistic.delete(name);
- if(flick&&!disc.state.vinyl)coastSeek(disc.state.discVel);
+ if(flick)boostFromFlick(disc.state.discVel);
 }
-for(const id of ['radio-disc','radio-track'])$(id).addEventListener('pointerdown',()=>{stopCoast();lastSpin=performance.now();});
+for(const id of ['radio-disc','radio-track'])$(id).addEventListener('pointerdown',()=>{lastSpin=performance.now();});
 for(const id of ['radio-disc','radio-track','radio-vol'])$(id).addEventListener('lostpointercapture',release);
 document.addEventListener('pointerup',release);document.addEventListener('pointercancel',release);window.addEventListener('blur',release);
 for(const id of ['radio-disc','radio-track'])$(id).addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();seek(e.key==='Home'?0:e.key==='End'?timeline.duration:position()+(e.key==='ArrowRight'?5:-5));}});
-$('radio-win').addEventListener('wheel',e=>{if(!media.canSeek||e.target.closest('input,#sources,#radio-menu,#vinyl-queue'))return;e.preventDefault();const delta=(e.deltaY||e.deltaX)*.28;if(!media.muted&&Number($('radio-vol').value)>0)scratch.play(delta,Number($('radio-vol').value)/100);startPainting();disc.state.discAngle+=delta;disc.state.scrubbing=true;clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>disc.state.scrubbing=false,450);seek(position()+scratchAmount(delta));},{passive:false});
+$('radio-win').addEventListener('wheel',e=>{if(!media.canSeek||e.target.closest('input,#sources,#radio-menu'))return;e.preventDefault();const delta=(e.deltaY||e.deltaX)*.28;if(!media.muted&&Number($('radio-vol').value)>0)scratch.play(delta,Number($('radio-vol').value)/100);startPainting();disc.state.discAngle+=delta;disc.state.scrubbing=true;clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>disc.state.scrubbing=false,450);seek(position()+scratchAmount(delta));},{passive:false});
 function stop(){stopArmDrag();scratch.stop();clearTimeout(progressTimer);disc.stopRotation?.();waveform.stop();cancelAnimationFrame(raf);raf=0;release();clearTimeout(wheelTimer);}
 function close(){if(closing)return;closing=true;host.window('closing');stop();sharpExit(frame,()=>{if(closing)host.window('pause-close');},{sound:false});}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(sources.open){sources.open=false;sources.querySelector('summary').focus();return;}if(!$('radio-menu').hidden)$('radio-menu').hidden=true;else if(island){document.activeElement?.blur();unfold(false);}else close();}if(e.code==='Space'&&!e.target.matches('input,button,summary')){e.preventDefault();action('toggle');}});
@@ -451,7 +379,6 @@ $('run').onclick=()=>{
 $('minutes').onkeydown=e=>{if(e.key==='Enter')$('run').click();};
 for(const name of ['translate','settings','mute','volup','voldown'])$(name).onclick=()=>quick(name);
 async function configure(){const settings=await host.settings();scratch.configure(settings);
- if(frame.dataset.playerStyle!==settings.playerStyle&&$('vinyl-queue-toggle').getAttribute?.('aria-expanded')==='true')void setQueueOpen(false);
  frame.dataset.playerStyle=settings.playerStyle||'classic';
  disc.stopRotation?.();
  disc.state.vinyl=settings.playerStyle==='vinyl';
@@ -467,4 +394,5 @@ async function configure(){const settings=await host.settings();scratch.configur
  expanded=island&&!!settings.expanded;
  frame.classList.toggle('expanded',expanded);
  fps=settings.fps==='anime'?24:Math.max(15,Math.min(60,Number(settings.fps)||60));reduced=settings.motion==='reduced'||settings.motion!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;frame.classList.toggle('calm',reduced);configureWindowEffects(settings);}
-await configure();host.onState(render);host.onError(report);host.onChanged(()=>configure().catch(console.error));host.onHidden?.(()=>{frame.classList.remove('vinyl-queue-open');$('vinyl-queue-toggle').setAttribute('aria-expanded','false');frame.style.setProperty('--queue-extra','0px');surfaceHidden=true;clearTimeout(collapseTimer);folding?.cancel();expanded=false;frame.classList.remove('expanded');stop();});host.onShut(close);host.onVisible(()=>{surfaceHidden=false;closing=false;windowArrival(frame,{sound:false});startPainting();});window.addEventListener('pagehide',stop);host.window('ready');
+await configure();host.onState(render);host.onError(report);host.onChanged(()=>configure().catch(console.error));host.onHidden?.(()=>{surfaceHidden=true;clearTimeout(collapseTimer);folding?.cancel();expanded=false;frame.classList.remove('expanded');stop();});host.onShut(close);host.onVisible(()=>{surfaceHidden=false;closing=false;frame.classList.remove('cp-pre','window-departing');windowArrival($('radio-win'),{sound:false});
+  if(disc.state.vinyl)windowArrival($('radio-disc'),{sound:false});startPainting();});window.addEventListener('pagehide',stop);host.window('ready');

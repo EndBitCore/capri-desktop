@@ -15,12 +15,10 @@ let closeTimer = null;
 let detached = false;
 let openingLink = null;
 
-async function detach(rect) {
+async function detach() {
   if (detached || !win || win.isDestroyed()) return;
   detached = true;
   const current = win, area = display.workArea;
-  const bounds = current.getBounds();
-  const from = rect && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) ? require('./window-transition').point({ x: bounds.x + rect.x, y: bounds.y + rect.y, width: rect.w, height: rect.h }) : require('./window-transition').point(bounds);
   const width = Math.min(560, area.width - 24), height = Math.min(740, area.height - 24);
   current.hide();
   current.setMovable(true);
@@ -29,9 +27,7 @@ async function detach(rect) {
   current.setSkipTaskbar(false);
   current.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height });
   current.webContents.send('snip:detached');
-  require('./window-transition').arrive(current, from, () => {
-    current.show(); current.focus(); current.webContents.send('snip:result-visible');
-  });
+  current.show(); current.focus(); current.webContents.send('snip:result-visible');
 }
 
 function crop(rect, snapshot, targetDisplay) {
@@ -66,7 +62,7 @@ function init(options) {
     if (!['http:', 'https:'].includes(parsed.protocol)) return false;
     const current = win;
     openingLink = current;
-    const from = require('./window-transition').point(current.getBounds());
+    const from = true;
     const controller = new AbortController();
     const cancelled = () => controller.abort();
     current.once('closed', cancelled);
@@ -152,23 +148,8 @@ async function launch(point) {
       closing = true;
       const target = win;
       target.setIgnoreMouseEvents(true);
-      if (detached) {
-        const start = require('./window-transition').point(target.getBounds());
-        let started = false;
-        const leave = () => {
-          if (started || target.isDestroyed()) return;
-          started = true;
-          target.webContents.send('snip:leaving');
-        };
-        Promise.resolve().then(() => deps.energyPosition?.()).then(destination => {
-          if (target.isDestroyed()) return;
-          return require('./window-transition').travel(start, destination, leave);
-        }).catch(() => {}).finally(leave);
-        closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, 2500);
-      } else {
-        target.webContents.send('snip:leaving');
-        closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, 230);
-      }
+      target.webContents.send('snip:leaving');
+      closeTimer = setTimeout(() => { if (!target.isDestroyed()) target.destroy(); }, detached ? 850 : 230);
     });
     win.webContents.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); close(); }

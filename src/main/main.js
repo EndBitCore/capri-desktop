@@ -140,7 +140,7 @@ function localAgentService() {
     llm, brain, pctools, computer, nativeImage,
     file: path.join(app.getPath('userData'), 'local-agent-tasks.json'),
     workflows: (goal, context) => extensions().workflowPrompt(goal, context),
-    effect: pcActionEffect,
+
     onChange: state => { mainframe.chat({ localAgent: state }); if (!state.running) takeFocusBack(); },
     prepareScreen: async () => { mainframe.hide(); await yieldFocus(); },
     confirm: (request, signal) => new Promise(resolve => {
@@ -770,12 +770,6 @@ async function autoSetup() {
     rebuildTray();
     mainframe.changed();
   }
-}
-
-function pcActionEffect() {
-  if(!overlay || overlay.isDestroyed() || config.load().motion==='reduced')return;
-  const at=screen.getCursorScreenPoint(),bounds=overlay.getBounds();
-  sendCommand('actionBolt',{x:at.x-bounds.x,y:at.y-bounds.y});
 }
 
 function sendCommand(name, payload = {}) {
@@ -1544,10 +1538,6 @@ async function runQuickBind(slot) {
 }
 function quickLaunchEffect(kind) {
   const pt = screen.getCursorScreenPoint();
-  if (overlay && !overlay.isDestroyed()) {
-    const b = overlay.getBounds();
-    sendCommand('quickLaunchBolt', { x: pt.x - b.x, y: pt.y - b.y });
-  }
   const d = screen.getDisplayNearestPoint(pt).workArea;
   const site = kind === 'site';
   const x = site ? Math.max(d.x, Math.min(pt.x - 155, d.x + d.width - 310)) : d.x;
@@ -3096,7 +3086,7 @@ function registerIpc() {
           remind: (at, text) => updateConfig({ reminders: [...(config.load().reminders || []), { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at, text, made: Date.now() }] }),
           remember: rememberFact,
           callMe: (name) => name && updateConfig({ userName: name }),
-          effect: pcActionEffect,
+
           did: (tool, label) => overlay?.webContents.send('chat:action', { id, tool, label }),
         }).then((r) => (reviewEvidence.push({ tool: name, result: r }), watch.quiet(10000), console.log('[capri] tool result', name, JSON.stringify(r).slice(0, 300)), thoughts.add(r?.ok === false ? 'error' : 'result', `${name} → ${JSON.stringify(r)}`), r))),
         onRaw:piece=>thoughts.liveText(piece),
@@ -3425,14 +3415,7 @@ function registerIpc() {
     resolveLang, updateConfig, using: inUseDownloads,
     onInstalled: () => { refreshModels(); scanLocal().catch(() => {}); rebuildTray(); mainframe.changed(); },
   });
-  const energyPosition = () => new Promise(resolve => {
-    if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return resolve(null);
-    const current=overlay, id=require('node:crypto').randomUUID();let done=false;
-    const finish=point=>{if(done)return;done=true;clearTimeout(timer);ipcMain.removeListener('capri:energy-position',receive);resolve(point);};
-    const receive=(event,value)=>{if(event.sender!==current.webContents||value?.id!==id)return;const bounds=current.getBounds();finish(Number.isFinite(value.x)&&Number.isFinite(value.y)?{x:Math.round(bounds.x+value.x),y:Math.round(bounds.y+value.y)}:null);};
-    const timer=setTimeout(()=>finish(null),350);ipcMain.on('capri:energy-position',receive);current.webContents.send('capri:energy-position-request',id);
-  });
-  mainframe.register({ state: mainframeState, act: mainframeAct, energyPosition });
+  mainframe.register({ state: mainframeState, act: mainframeAct });
   // every download, whoever started it, live: in her Settings (just the bar, a few times a second), in the old
   // window if it's open, and the whole page again when one starts, ends or fails
   {
@@ -3448,7 +3431,6 @@ function registerIpc() {
     });
   }
   snip.init({
-    energyPosition,
     openUrl: (url, from, signal) => require('./browser-routing').open(url, { from, signal }),
     enabled: () => config.load().snipEnabled !== false,
     displayAt,
@@ -3532,7 +3514,7 @@ function registerIpc() {
       return shortcutAction(id);
     },
   });
-  textfix.init({ config, llm, llmConfig, pickModel, thoughts, pctools, energyPosition, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   // "исправь выделенный текст", "переведи выделенное и вставь" — said or typed to her: the same panel, that job
   ipcMain.handle('textfix:ask', (_e, { mode = 'fix', paste = false } = {}) => textfix.ask({ mode, paste }));
   // "исправь ошибки", "сделай текст короче", "исправь раскладку": done in place, no panel
@@ -3859,7 +3841,7 @@ function registerIpc() {
   const appInfo = (app) => app && { name: app.process, label: app.label };
   ipcMain.handle('apps:list', async () => (await apps.list().catch(() => [])).map(appInfo));
   ipcMain.handle('apps:find', async (_e, wanted) => appInfo(await apps.find(wanted).catch(() => null)));
-  ipcMain.handle('apps:close', (_e, { name, force }) => apps.close(name, { force }).then(result=>{if(!result.running)pcActionEffect();return result;}).catch((err) => ({ error: err.message })));
+  ipcMain.handle('apps:close', (_e, { name, force }) => apps.close(name, { force }).catch((err) => ({ error: err.message })));
   // opening things you ask her to (launch.js): an app or a game, your music, a website
   ipcMain.handle('apps:findLaunch', async (_e, text) => {
     const item = await launch.find(String(text || '')).catch(() => null);

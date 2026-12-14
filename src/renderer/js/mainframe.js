@@ -24,12 +24,35 @@ installMiddleWindowDrag(mf);
 let workspaceFileCount=0;
 document.addEventListener('capri:file-count',e=>{if(workspaceFileCount===e.detail)return;workspaceFileCount=e.detail;if(s && $('crown-model-text'))$('crown-model-text').textContent=formatCrownModelLabel(s)+' · '+workspaceFileCount+' чип.';});
 document.addEventListener('capri:navigate',e=>setPage(e.detail));
-const toggleWorkspace=createWindowExpansion({
+const workspaceExpansion=createWindowExpansion({
  frame:document.querySelector('.frame'),plan:()=>mf.planWorkspace(),commit:()=>mf.expandWorkspace(),reduced:()=>calm(),
  before:()=>closeDropdown(),
  onLayout:result=>{document.body.classList.toggle('workspace-expanded',result.expanded);document.dispatchEvent(new CustomEvent('capri:workspace-layout',{detail:{expanded:result.expanded}}));},
  after:()=>scheduleTabLayout(),onError:error=>console.error('Fullscreen transition:',error)
 });
+const commandsExpansion = createWindowExpansion({
+  frame: document.querySelector('.frame'),
+  plan: open => mf.planCommands(open),
+  commit: open => mf.widenCommands(open),
+  reduced: () => calm() || document.body.classList.contains('workspace-expanded'),
+  after: () => scheduleTabLayout(),
+});
+let windowTransition = Promise.resolve();
+let workspaceTogglePending = false;
+function toggleWorkspace() {
+  if (workspaceTogglePending) return;
+  workspaceTogglePending = true;
+  windowTransition = windowTransition.then(() => workspaceExpansion()).finally(() => {
+    workspaceTogglePending = false;
+  });
+}
+let commandResizeVersion = 0;
+function resizeCommands(open) {
+  const version = ++commandResizeVersion;
+  windowTransition = windowTransition.then(() => {
+    if (version === commandResizeVersion) return commandsExpansion(open);
+  });
+}
 document.addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();if(!e.repeat)toggleWorkspace();}});
 document.querySelector('.bar-brand').addEventListener('dblclick',e=>{if(e.button!==0||e.target.closest('button,input,a'))return;e.preventDefault();toggleWorkspace();});
 const $ = (id) => document.getElementById(id);
@@ -163,20 +186,10 @@ try { page = 'main'; if (!['main', 'chat', 'settings', 'timers', 'notes', 'keys'
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
 const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
 
-// the glitch her panels flicker in with (neon.css): again each time it opens
 let cancelArrival=null;
-function glitch(cls = 'glitch') {
+function glitch() {
   cancelArrival?.();
-  const f = document.querySelector('.frame');
-  if (document.documentElement.dataset.theme === 'capri') {
-    f.classList.remove('cp-pre', 'glitch');
-    cancelArrival=windowArrival(f,{fromCenter:true});
-    return;
-  }
-  f.classList.remove(cls);
-  void f.offsetWidth;
-  f.classList.add(cls);
-  cancelArrival=windowArrival(f,{fromCenter:true});
+  cancelArrival=windowArrival(document.querySelector('.frame'));
 }
 
 async function act(name, arg) {
@@ -1304,7 +1317,7 @@ function animateTab(panel, shift = 4) {
   tabAnimation = panel && !calm() ? panel.animate([
     { opacity: .85, transform: `translateY(${shift}px)` },
     { opacity: 1, transform: 'translateY(0)' },
-  ], { duration: 130, easing: 'ease-out' }) : undefined;
+  ], { duration: 180, easing: 'cubic-bezier(.22,.8,.22,1)' }) : undefined;
 }
 
 function setPage(next) {
@@ -1328,7 +1341,7 @@ function setPage(next) {
   if (!pages.includes(next) || next === page) return;
   closeDropdown();
   cp.sfx.tab();
-  if(next!=='settings'&&commandTabOpen){mf.widenCommands(false);commandTabOpen=false;}
+  if(next!=='settings'&&commandTabOpen){resizeCommands(false);commandTabOpen=false;}
   page = next;
   try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
   renderTabs();
@@ -1465,7 +1478,7 @@ function scheduleTabLayout(){if(tabArcQueued)return;tabArcQueued=requestAnimatio
 function renderTabs() {
   const ru = s.lang === 'ru';
   const capri = isCapriTheme();
-  const pages = activePages().filter(id=>id!=='vault');
+  const pages = activePages();
   const names = {
     main: t.tabMain,
     vault: s.lang==='ru'?'Хранилище':'Storage',
@@ -1538,7 +1551,7 @@ function renderTabs() {
   scheduleTabLayout();
 }
 function stepPage(step) {
-  const pages = activePages().filter(id=>id!=='vault');
+  const pages = activePages();
   const i = Math.max(0, pages.indexOf(page));
   setPage(pages[((i + step) % pages.length + pages.length) % pages.length]);
 }
@@ -3069,7 +3082,7 @@ function renderSettingsSections() {
   }
   $('extension-create-shell').hidden = !isExtensionsSettingsVisible() || ($('extension-create-form').hidden && !$('extension-status').textContent);
   const editingCommands=page==='settings'&&settingsCategory==='commands';
-  if(editingCommands!==commandTabOpen)mf.widenCommands(editingCommands);
+  if(editingCommands!==commandTabOpen)resizeCommands(editingCommands);
   commandTabOpen=editingCommands;
   if (page === 'settings' && (settingsCategory === 'commands' || settingsCategory === 'all' || settingsLayout === 'horizontal' && settingsHSub === 'commands')) renderLocalCommands();
   liveMeter();
@@ -3249,7 +3262,7 @@ function renderLocalCommands(){
   const root=$('local-commands');
 
   if(!root||root.firstChild)return;
-  window.capriCommands={expand:()=>{if(settingsCategory==='commands')mf.widenCommands();},
+  window.capriCommands={expand:()=>{if(settingsCategory==='commands')resizeCommands(true);},
     build:()=>{
       chatMode='dialog';
       setPage('chat');
@@ -3310,7 +3323,18 @@ function render() {
 
 
 let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
-async function closeSettings() {if(settingsClosing)return;cancelArrival?.();cancelArrival=null;settingsClosing=true;const version=++settingsClosingVersion;closeDropdown();tabAnimation?.cancel();let ready=false;try{ready=await mf.prepareClose();}catch{ready=true;}if(version!==settingsClosingVersion)return;if(!ready){settingsClosing=false;return;}cancelHandoff=sharpExit(document.querySelector('.frame'),()=>mf.close(),{sound:false});}
+function closeSettings() {
+  if (settingsClosing || document.hidden) return;
+  cancelArrival?.();
+  cancelArrival = null;
+  settingsClosing = true;
+  const version = ++settingsClosingVersion;
+  closeDropdown();
+  tabAnimation?.cancel();
+  cancelHandoff = sharpExit(document.querySelector('.frame'), () => {
+    if (version === settingsClosingVersion) mf.close();
+  }, {sound:false});
+}
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
   if ($('home-open-chat')) $('home-open-chat').onclick = () => setPage('chat');
@@ -3735,7 +3759,7 @@ function wire() {
     if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
       if (!$('search-modal').hidden) { e.preventDefault(); closeSearchModal(); return; }
-      return closeSettings();
+      if (!e.repeat) return closeSettings();
     }
     if (!$('search-modal').hidden || !$('api-key-modal').hidden) return undefined;
     if (e.key === 'F1') { e.preventDefault(); return act('downloads'); } // the key hints at the bottom

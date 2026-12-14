@@ -64,3 +64,24 @@ test('brand permits double clicks and moves the window only after deliberate dra
    assert.equal(moves[0].screenX-moves[0].originX,45);
  }finally{[globalThis.window,globalThis.document,globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame]=previous;}
 });
+
+test('command editor plans without resizing and preserves fullscreen restore bounds', () => {
+ const source=fs.readFileSync(new URL('../src/main/mainframe.js',import.meta.url),'utf8');
+ const handlers=new Map(),initial={x:900,y:80,width:900,height:700};
+ let bounds=initial,resizes=0;
+ const win={isDestroyed:()=>false,getBounds:()=>bounds,setBounds:next=>{bounds=next;resizes++;},webContents:{}};
+ const context=vm.createContext({win,commandBounds:null,workspaceRestore:null,expansion:null,
+   screen:{getDisplayMatching:()=>({workArea:{x:0,y:0,width:1920,height:1040}})},
+   ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
+ vm.runInContext(source.slice(source.indexOf('  function commandResize'),source.indexOf("  ipcMain.on('mf:resize'")),context);
+ const event={sender:win.webContents},plan=handlers.get('mf:commands-plan'),commit=handlers.get('mf:widen-commands');
+ assert.equal(plan(event,true).to.x,580);
+ assert.equal(resizes,0);
+ assert.equal(commit(event,true).to.width,1340);
+ assert.equal(resizes,1);
+ context.workspaceRestore=bounds;
+ assert.equal(commit(event,false),null);
+ assert.deepEqual(context.workspaceRestore,initial);
+ assert.equal(resizes,1);
+ assert.throws(()=>plan({sender:{}},true));
+});

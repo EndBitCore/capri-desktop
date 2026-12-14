@@ -32,7 +32,7 @@ var SHARDS = [
   { a0: 2.74, a1: 2.94, rIn: 0.25, rOut: 1.00, dist: 34, phase: 6.1, jagIn: [0.28, 0.25, 0.27] }
 ];
 
-const PALETTE_SIZE=21;
+const PALETTE_SIZE=40;
 let cover=null;
 
 function isPlayerLive() {
@@ -99,7 +99,7 @@ function drawShardGlueLightning(ctx, offsets, radius, scatter, now) {
 const base=['#F51657','#26FF7A'];
 let accents=base,from=base,target=base,fade=1,layers,previous,blend=1;
 function transition(){
- const next=state.playing?accents:base;
+ const next=accents;
  if(next.join()===target.join())return;
  from=state.palette;target=next;fade=0;
 }
@@ -128,54 +128,55 @@ function extractCoverPalette(imgEl, fallback) {
     const cv=root.createElement('canvas');
     cv.width=cv.height=PALETTE_SIZE;
     const context=cv.getContext('2d');
-    const size=Math.min(imgEl.naturalWidth,imgEl.naturalHeight);
     context.imageSmoothingQuality='high';
-    context.drawImage(imgEl,(imgEl.naturalWidth-size)/2,(imgEl.naturalHeight-size)/2,size,size,0,0,PALETTE_SIZE,PALETTE_SIZE);
+    context.drawImage(imgEl,0,0,PALETTE_SIZE,PALETTE_SIZE);
     const data=context.getImageData(0,0,PALETTE_SIZE,PALETTE_SIZE).data;
-    var buckets = {};
-    let totalR=0,totalG=0,totalB=0,total=0;
-    for (var i = 0; i < data.length; i += 4) {
-      var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
-      if (a < 120) continue;
-      totalR+=r;totalG+=g;totalB+=b;total++;
-      var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      var lum = (mx + mn) / 2;
-      if (lum < 28 || lum > 235) continue;
-      var sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * (lum / 255) - 1) + 0.001);
-      if (sat < 30) continue;
-      var key = Math.round(r / 32) + ',' + Math.round(g / 32) + ',' + Math.round(b / 32);
-      if (!buckets[key]) buckets[key] = { r: 0, g: 0, b: 0, score: 0, count: 0 };
-      buckets[key].r += r;
-      buckets[key].g += g;
-      buckets[key].b += b;
-      buckets[key].count += 1;
-      buckets[key].score += 1 + sat * 0.02;
+    const hues = new Map();
+    const lightness = new Uint16Array(256);
+    let opaque = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2], alpha = data[i + 3];
+      const peak = Math.max(r, g, b), floor = Math.min(r, g, b);
+      const chroma = peak - floor;
+      if (alpha < 200) continue;
+      lightness[Math.round(.2126 * r + .7152 * g + .0722 * b)]++;
+      opaque++;
+      if (chroma < 24 || peak < 45) continue;
+      const saturation = chroma / peak;
+      const hue = peak === r ? (g - b) / chroma : peak === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma;
+      const key = (Math.round(hue * 4) + 24) % 24;
+      const weight = saturation * saturation * chroma / 255;
+      const bucket = hues.get(key) || {r:0,g:0,b:0,weight:0,count:0};
+      bucket.r += r * weight;
+      bucket.g += g * weight;
+      bucket.b += b * weight;
+      bucket.weight += weight;
+      bucket.count++;
+      hues.set(key, bucket);
     }
-    var list = Object.keys(buckets).map(function (k) {
-      var o = buckets[k];
-      return {
-        hex: rgbToHex(o.r / o.count, o.g / o.count, o.b / o.count),
-        r: o.r / o.count, g: o.g / o.count, b: o.b / o.count,
-        score: o.score
-      };
-    }).sort(function (x, y) { return y.score - x.score; });
-
-    if (!list.length) {
-      const tint=total&&rgbToHex(totalR/total,totalG/total,totalB/total);
-      applyPalette(state.vinyl&&tint?[tint,tint]:fallback);
+    const colors = [...hues].filter(([, color]) => color.count >= 4)
+      .sort(([, a], [, b]) => b.weight / Math.sqrt(b.count) - a.weight / Math.sqrt(a.count));
+    if (!colors.length) {
+      if (!opaque) {
+        applyPalette(fallback);
+        return;
+      }
+      let bright = 255, counted = lightness[255];
+      while (bright > 0 && counted < opaque * .2) counted += lightness[--bright];
+      const accent = Math.max(100, Math.round(bright * .7));
+      const control = Math.max(148, bright);
+      applyPalette([rgbToHex(accent,accent,accent),rgbToHex(control,control,control)]);
       return;
     }
-    var c1 = list[0];
-    var c2 = list.find(function (c) {
-      return (Math.abs(c.r - c1.r) + Math.abs(c.g - c1.g) + Math.abs(c.b - c1.b)) > 130;
-    }) || (state.vinyl?c1:{hex:fallback[1]});
-    applyPalette([c1,c2].map(c=>{
-      const peak=Math.max(c.r,c.g,c.b);
-      if(!peak||peak>=205)return c.hex;
-      return rgbToHex(c.r*205/peak,c.g*205/peak,c.b*205/peak);
-    }));
-  } catch (err) {
-    applyPalette(fallback);
+    const [primaryHue, primary] = colors[0];
+    const secondary = colors.find(([hue, color]) => {
+      const distance = Math.abs(hue - primaryHue);
+      return Math.min(distance, 24 - distance) >= 3 && color.weight >= primary.weight * .12;
+    })?.[1] || primary;
+    applyPalette([primary, secondary].map(({r,g,b,weight}) => rgbToHex(r / weight, g / weight, b / weight)));
+  } catch {
+    // A readable image is needed to derive its palette, even when it can be displayed.
+    applyPalette(['#797979','#b5b5b5']);
   }
 }
 
@@ -244,7 +245,8 @@ function draw(now,dt,reduced=false){
  const canvas=$('radio-disc-canvas'),size=canvas.width,center=size/2;
  const ctx=canvas.getContext('2d'),live=isPlayerLive();
  const vinyl=state.vinyl;
- const still=!live&&state.assemble<.001&&Math.abs(state.discVel)<.01&&fade===1&&blend===1&&layers;
+ const goal=live||(cover&&!cover.src?.endsWith('radioport-default.svg'))?1:0;
+ const still=!live&&Math.abs(state.assemble-goal)<.001&&Math.abs(state.discVel)<.01&&fade===1&&blend===1&&layers;
  const cruising=!vinyl&&isDiscCruising(state.playing,state.scratching,state.scrubbing,state.discVel)&&state.assemble>.99&&fade===1&&blend===1&&layers;
  if(rotation&&(!cruising||reduced))stopRotation();
  if(rotation)return 'cruise';
@@ -254,7 +256,6 @@ function draw(now,dt,reduced=false){
  if(!layers)layers=buildLayers(size);
  blend=reduced?1:Math.min(1,blend+dt/.32);
  if(blend===1)previous=null;
- const goal=live?1:0;
  state.assemble=reduced?goal:state.assemble+(goal-state.assemble)*(1-Math.exp(-7*dt));
  if(!reduced&&!state.scratching){
    state.discVel=settleDiscVelocity(state.discVel,state.playing?(vinyl?48:35):0,dt);
@@ -306,5 +307,5 @@ function draw(now,dt,reduced=false){
  if(still)return 'idle';
  if(reduced&&live)return 'cruise';
 }
-return {state,draw,stopRotation,clearCover(){cover=null;applyPalette(base);previous=null;blend=1;},setPlaying(value){state.playing=Boolean(value);transition();},palette:extractCoverPalette};
+return {state,draw,stopRotation,clearCover(){cover=null;applyPalette(base);previous=null;blend=1;},setPlaying(value){state.playing=Boolean(value);},palette:extractCoverPalette};
 }

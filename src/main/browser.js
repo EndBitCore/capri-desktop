@@ -105,9 +105,17 @@ function register({ owner, restore, controlOwner }) {
       clip.setBounds({x:1,y:entry.top,width:w-2,height:h-entry.top-1});
       current.setBounds({x:0,y:5-entry.top,width:w-2,height:h-6});
     };
-    popup.on('resize',entry.fit);entry.fit();clip.setVisible(true);current.setVisible(true);
+    popup.on('resize',entry.fit);entry.fit();clip.setVisible(false);current.setVisible(true);
     popup.on('close',e=>{e.preventDefault();attach(current,false);});
-    popup.loadFile(path.join(__dirname,'../renderer/detached.html')).then(()=>{if(!popup.isDestroyed())popup.show();}).catch(()=>attach(current));
+    popup.loadFile(path.join(__dirname,'../renderer/detached.html')).then(async()=>{
+      if(popup.isDestroyed())return;
+      popup.show();
+      const motion=config.load().motion;
+      let reduced=motion==='reduced';
+      if(motion!=='full'&&!reduced)reduced=await popup.webContents.executeJavaScript("matchMedia('(prefers-reduced-motion: reduce)').matches").catch(()=>false);
+      if(!reduced)await new Promise(resolve=>setTimeout(resolve,150));
+      if(!popup.isDestroyed()&&floats.get(current)===entry)clip.setVisible(true);
+    }).catch(()=>attach(current));
     if(view===current){
       view=tabs.find(t=>!floats.has(t.view))?.view;
       if(!view)ensure(true).webContents.loadURL('https://duckduckgo.com/').catch(()=>{});

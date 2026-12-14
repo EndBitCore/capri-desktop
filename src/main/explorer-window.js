@@ -8,7 +8,6 @@ function register(){
  app.on('before-quit',()=>{closing=true;clearTimeout(closeTimer);});
  const guard=event=>{if(event.sender!==owner()?.webContents)throw Error('Откройте проводник Capri.');};
  ipcMain.handle('explorer:open',()=>{open();return true;});
- ipcMain.handle('explorer:capture-exit',async event=>{guard(event);try{return (await win.webContents.capturePage()).toDataURL();}catch{return '';}});
  ipcMain.handle('explorer:state',event=>{guard(event);const c=config.load();return {theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,lang:c.lang,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100,maximized:Boolean(win?.isMaximized?.())};});
  ipcMain.handle('explorer:list',(event,folder,options)=>{guard(event);const result=service.list(folder,options);if(options?.watch)watchFolder(service.absolute(folder));return result;});
  ipcMain.handle('explorer:action',async(event,request)=>{

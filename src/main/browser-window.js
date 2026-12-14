@@ -1,14 +1,14 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,screen}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes');
-let win=null,backgroundResearch=false,quitting=false,from=null,closeSerial=0,ready=Promise.resolve();
+let win=null,backgroundResearch=false,quitting=false,closeSerial=0,ready=Promise.resolve();
 const owner=()=>win&&!win.isDestroyed()?win:null;
 let workspaceRestore=null;
 let navigationQueue=Promise.resolve();
 function navigateInOrder(task){const next=navigationQueue.then(task);navigationQueue=next.catch(()=>{});return next;}
 function register({mainOwner,savePreference}) {
-  require('./browser').register({owner,restore:()=>{from=null;open();},controlOwner:mainOwner});
+  require('./browser').register({owner,restore:()=>open(),controlOwner:mainOwner});
   app.on('before-quit',()=>{quitting=true;});
-  ipcMain.handle('browser:open',event=>{if(event.sender!==mainOwner()?.webContents&&event.sender!==owner()?.webContents)throw Error('Недоступно');from=require('./window-transition').origin(mainOwner());open();return true;});
+  ipcMain.handle('browser:open',event=>{if(event.sender!==mainOwner()?.webContents&&event.sender!==owner()?.webContents)throw Error('Недоступно');open();return true;});
   ipcMain.handle('browser:prepare-exit',async event=>{if(event.sender!==owner()?.webContents)throw Error('Недоступно');await require('./mini-player').prepareHandoff();return true;});
   const guard=event=>{if(event.sender!==owner()?.webContents)throw Error('Unauthorized');};
   ipcMain.handle('browser:workspace-plan',event=>{guard(event);const from=win.getBounds();return {from,to:workspaceRestore||screen.getDisplayMatching(from).bounds,expanded:!workspaceRestore};});
@@ -20,7 +20,7 @@ function register({mainOwner,savePreference}) {
 }
 function open(initialUrl,managed=false,background=false){
   ++closeSerial;
-  if(owner()){if(!background){backgroundResearch=false;win.show();win.focus();win.webContents.send('browser:visible');}return win;}
+  if(owner()){if(!background){backgroundResearch=false;const visible=win.isVisible();win.show();win.focus();if(!visible)win.webContents.send('browser:visible');}return win;}
   backgroundResearch=background;
   const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   win=new BrowserWindow({width:Math.min(1180,area.width-24),height:Math.min(830,area.height-24),minWidth:680,minHeight:480,maximizable:false,fullscreenable:false,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,show:false,title:'Project Capricorn · Браузер',webPreferences:{autoplayPolicy:'no-user-gesture-required',preload:path.join(__dirname,'..','browser-window-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:true}});win.setMenu(null);
@@ -37,7 +37,7 @@ function readPage(url,options){
   });
   return navigateInOrder(async()=>{await navigatePage(url,{background:true});return require('./browser').readCurrent(options);});
 }
-async function navigatePage(url,{background=false,reuse=false,from=null,signal}={}){signal?.throwIfAborted();const target=require('./browser').address(url);open(target,true,background||Boolean(from));await ready;signal?.throwIfAborted();const result=await require('./browser').navigate(target,{reuse});signal?.throwIfAborted();if(from){const current=win;require('./window-transition').arrive(current,from,()=>{if(current.isDestroyed()||signal?.aborted)return;backgroundResearch=false;current.show();current.focus();current.webContents.send('browser:visible');});}return result;}
+async function navigatePage(url,{background=false,reuse=false,from=null,signal}={}){signal?.throwIfAborted();const target=require('./browser').address(url);open(target,true,background||Boolean(from));await ready;signal?.throwIfAborted();const result=await require('./browser').navigate(target,{reuse});signal?.throwIfAborted();if(from){const current=win;if(current&&!current.isDestroyed()){backgroundResearch=false;current.show();current.focus();current.webContents.send('browser:visible');}}return result;}
 function navigate(url,options){return navigateInOrder(()=>navigatePage(url,options));}
 function searchImage(jpeg,{signal}={}){
   if(!config.load().browserOnlySearch)return require('./external-image-search').open(jpeg,{signal});

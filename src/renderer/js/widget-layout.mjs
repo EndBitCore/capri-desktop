@@ -20,11 +20,18 @@ export function fitWidgetLayout(items, availableWidth, gap=14, availableHeight=I
       xs.add(p.x+p.width+gap);xs.add(p.x-item.width-gap);
       ys.add(p.y+p.height+gap);ys.add(p.y-item.height-gap);
     }
-    const candidates=[];
-    for(const x of xs)for(const y of ys)if(x>=0&&x<=maxX&&y>=0&&y+item.height<=availableHeight)candidates.push({x,y});
     const distance=p=>Math.abs(p.x-preferredX)+Math.abs(p.y-preferredY);
-    const position=candidates.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x)
-      .find(p=>!placed.some(other=>overlaps({...item,...p},other)));
+    let position=null,bestDistance=Infinity;
+    // Select the best legal slot as we generate candidates. Sorting the full
+    // Cartesian product did unnecessary work whenever an expansion displaced
+    // several desktop widgets.
+    for(const x of xs)for(const y of ys){
+      if(x<0||x>maxX||y<0||y+item.height>availableHeight)continue;
+      const candidate={x,y},d=distance(candidate);
+      if(d>bestDistance)continue;
+      if(placed.some(other=>overlaps({...item,...candidate},other)))continue;
+      if(d<bestDistance||!position||y<position.y||y===position.y&&x<position.x){position=candidate;bestDistance=d;}
+    }
     const fitted={...item,...(position||{x:preferredX,y:preferredY})};placed.push(fitted);result.set(item.id,fitted);
   }
   return result;

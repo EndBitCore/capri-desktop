@@ -105,7 +105,6 @@ async function showNear(signal) {
 function hide() {
   const current = win;
   const visible = current && !current.isDestroyed() && current.isVisible();
-  const bounds = visible && current.getBounds ? current.getBounds() : null;
   // Native hide is immediate, even if the renderer is busy or opening is unfinished.
   if (visible) { current.hide(); current.setFocusable(false); }
   capture?.abort();
@@ -115,13 +114,6 @@ function hide() {
   draftOpen = false;
   if (!visible) return Promise.resolve();
   send('tf:shut', {});
-  Promise.resolve().then(async () => {
-    const target = await deps?.energyPosition?.();
-    if (!bounds || !target || current.isDestroyed() || current.isVisible()) return;
-    const transition = require('./window-transition');
-    const start = { ...transition.point(bounds), outline: 'translator' };
-    await transition.travel(start, target);
-  }).catch(() => {});
   return Promise.resolve();
 }
 /** `text` reworked in `mode` ('fix' | 'better' | 'short' | 'polite' | 'translate' | 'layout'); pieces to onDelta as they come. */

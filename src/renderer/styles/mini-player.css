@@ -540,13 +540,13 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 
 #sources summary{display:flex;align-items:center;gap:8px;padding:6px 8px;list-style:none}
 #source-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-#sources summary::after{content:'⌄';color:#26ff7a;transition:transform .18s ease}
+#sources summary::after{content:'⌄';color:var(--rp-c2);transition:transform .18s ease}
 #sources[open] summary::after{transform:rotate(180deg)}
 #source-options{position:absolute;top:36px;right:9px;width:min(305px,76vw);max-height:99px;overflow:auto;background:#120d1b;border:1px solid #6739ba;border-left:2px solid #f51657;padding:4px;box-shadow:0 6px 16px #0009}
 #sources[open] #source-options{animation:source-reveal .18s ease-out}
 #source-options button{display:block;width:100%;padding:7px;text-align:left;background:transparent;color:#fff;border:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font:600 11px var(--font-display)}
 #source-options button:hover,#source-options button:focus-visible{background:#342044}
-#source-options button[aria-pressed="true"]{color:#26ff7a;background:#211632}
+#source-options button[aria-pressed="true"]{color:var(--rp-c2);background:#211632}
 @keyframes source-reveal{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){#sources[open] #source-options{animation:none}}
 
@@ -620,14 +620,6 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 .radio-shell[data-player-style=vinyl] .radio-win__controls{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
 .radio-shell[data-player-style=vinyl] .radio-win__timeline{display:flex}
 .radio-shell[data-player-style=vinyl] .radio-eq-wrap{height:12px}
-.radio-shell[data-player-style=vinyl].vinyl-queue-open .vinyl-queue-panel{
- display:block;position:absolute;top:8px;left:8px;width:var(--record-size);z-index:5;
- box-sizing:border-box;background:#151021;border-left:2px solid var(--rp-c2,#26ff7a);padding:8px;
-}
-.vinyl-queue-panel header{display:flex;justify-content:space-between;color:var(--rp-c2,#26ff7a);font-size:10px;margin-bottom:6px}
-.vinyl-queue{display:flex;flex-direction:column;gap:4px;max-height:calc(var(--record-size) - 39px);overflow:auto;overscroll-behavior:contain}
-.vinyl-queue-track{flex:none;padding:6px 8px;text-align:left;background:#251b32;color:#e5d7ee;border:0;border-left:2px solid #70528d;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vinyl-queue-track:hover,.vinyl-queue-track.selected{background:var(--rp-c2,#26ff7a);color:#0a0710}
 .radio-shell.island[data-player-style=vinyl]{--record-size:134px}
 .radio-shell[data-player-style=vinyl] .radio-win::before,
 .radio-shell[data-player-style=vinyl] .radio-win::after{content:none}
@@ -662,8 +654,6 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 .radio-shell[data-player-style=vinyl] .radio-win__vol{flex:0 1 114px;min-width:52px}
 .radio-shell[data-player-style=vinyl] .radio-win__timeline .radio-win__track{flex:1;min-width:25px}
 .radio-shell[data-player-style=vinyl] .radio-eq-wrap{height:11px}
-.radio-shell[data-player-style=vinyl].vinyl-queue-open .vinyl-queue-panel{top:-29px}
-.vinyl-queue-track::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-2px;border-radius:50%;background:radial-gradient(circle,#15101b 0 15%,var(--rp-c1,#f51657) 16% 34%,#100b15 35% 66%,#51415e 67% 72%,#15101b 73%)}
 @media(max-width:425px){
  .radio-shell[data-player-style=vinyl]{--deck-gutter:8px}
  .radio-shell[data-player-style=vinyl] .radio-win__title{font-size:13px}
@@ -734,12 +724,9 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 .radio-shell[data-player-style=vinyl] .radio-win{
  --neon-green:#1aff6c;--neon-green-glow:#1aff6c80;
  --cover-accent:#6e6a82;--cover-glow:rgba(255,255,255,.04);--cover-soft:rgba(255,255,255,.03);
- transition:--cover-accent .65s ease,--cover-glow .65s ease,--cover-soft .65s ease;
  border:0;background:transparent;
 }
-.radio-shell[data-player-style=vinyl] .radio-win.is-playing{
- --cover-accent:var(--rp-c1,#f51657);--cover-glow:var(--rp-glow,#f5165740);--cover-soft:color-mix(in srgb,var(--cover-accent) 15%,transparent);
-}
+
 .radio-shell[data-player-style=vinyl] .radio-win::before,
 .radio-shell[data-player-style=vinyl] .radio-win::after{
  content:"";position:absolute;pointer-events:none;
@@ -766,29 +753,17 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 }
 .vinyl-art-layer,.vinyl-paused-ring{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
 .vinyl-art-layer{transform:scale(1.08);transition:opacity .55s ease,transform .55s ease}
-.is-playing .vinyl-art-layer.active{opacity:1;transform:scale(1)}
-.is-paused .vinyl-paused-ring{opacity:1;fill:#160b16;font-size:7px;font-weight:800}
+.vinyl-art-layer.active{opacity:1;transform:scale(1)}
+.is-paused .vinyl-label:not(.has-cover) .vinyl-paused-ring{opacity:1;fill:#160b16;font-size:7px;font-weight:800}
 .vinyl-label::after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:10px;height:10px;border-radius:50%;background:#100c16;border:1px solid #c0809580}
 .radio-shell[data-player-style=vinyl] .tonearm-assembly{display:block}
 
 .radio-shell[data-player-style=vinyl] .radio-btn.is-play{background:#1aff6c;color:#0a0710;box-shadow:0 0 14px #1aff6c51}
 .radio-shell[data-player-style=vinyl] #radio-track-fill{background:linear-gradient(90deg,var(--cover-accent),#1aff6c)}
-.radio-shell[data-player-style=vinyl] .vinyl-queue-panel{border-left:2px solid #1aff6c;box-shadow:4px 4px #8b2cf5}
 @media(max-width:425px){.radio-shell[data-player-style=vinyl]:not(.island){--record-size:174px}}
 @media(prefers-reduced-motion:reduce){.radio-shell[data-player-style=vinyl] :is(.tonearm-assembly,.vinyl-art-layer){transition:none}}
-.radio-shell[data-player-style=vinyl] .vinyl-queue{position:relative;display:block;height:132px;overflow:hidden}
-.radio-shell[data-player-style=vinyl] .vinyl-queue[hidden]{display:none}
-.radio-shell[data-player-style=vinyl] .vinyl-queue-track{position:absolute;inset:2px 24px auto 0;height:39px;transform-origin:left center;transition:transform .28s ease,opacity .28s ease,background .18s ease}
-.radio-shell[data-player-style=vinyl]:not(.island){padding-left:calc(14px + var(--queue-extra,0px))}
-.radio-shell[data-player-style=vinyl].vinyl-queue-open:not(.island) .vinyl-queue-panel{
- left:calc(-1 * var(--queue-extra,0px) + 2px);top:1px;
- width:max(calc(var(--queue-extra,0px) - 13px),130px);
- clip-path:polygon(0 13px,13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%);
- border-left:2px solid #1aff6c;border-bottom:3px solid #8b2cf5;
- animation:vinyl-queue-in .25s ease both;
-}
-@keyframes vinyl-queue-in{from{opacity:0;translate:12px 0}to{opacity:1;translate:0 0}}
-.radio-shell[data-player-style=vinyl] :is(#sources[open]>div,.radio-menu:not([hidden])){animation:vinyl-queue-in .2s ease both}
+@keyframes vinyl-menu-in{from{opacity:0;translate:12px 0}to{opacity:1;translate:0 0}}
+.radio-shell[data-player-style=vinyl] :is(#sources[open]>div,.radio-menu:not([hidden])){animation:vinyl-menu-in .2s ease both}
 .radio-shell[data-player-style=vinyl] .radio-disc-stage#radio-disc{width:var(--record-size);height:var(--record-size)}
 .radio-shell[data-player-style=vinyl] .radio-win__vol{position:relative}
 .radio-shell[data-player-style=vinyl] .radio-win__vol::before{content:'ЗВУК';position:absolute;top:-3px;left:34px;font:8px var(--font-mono);pointer-events:none;color:#bbaac7}
@@ -803,7 +778,6 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 
 .radio-shell[data-player-style=vinyl] .vinyl-label{width:63px;height:63px}
 
-.vinyl-queue-panel{display:none}
 
 .radio-shell[data-player-style=vinyl] .radio-win::before{
  background:linear-gradient(112deg,color-mix(in srgb,var(--cover-accent) 26%,#100b1b),color-mix(in srgb,var(--cover-accent) 11%,#100b1b) 53%,#080712);
@@ -834,12 +808,7 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 .radio-shell[data-player-style=vinyl].no-media .radio-eq-wrap{visibility:hidden}
 /* The left wash follows the reference, with a second cover color on controls. */
 .radio-shell[data-player-style=vinyl] .radio-win{
- --cover-accent:#f51657;
- --cover-secondary:#26ff7a;
- --cover-glow:#f5165740;
- --cover-soft:#8b2cf528;
-}
-.radio-shell[data-player-style=vinyl] .radio-win.is-playing{
+ --cover-accent:var(--rp-c1,#f51657);
  --cover-secondary:var(--rp-c2,#26ff7a);
  --cover-glow:color-mix(in srgb,var(--cover-accent) 46%,transparent);
  --cover-soft:color-mix(in srgb,var(--cover-secondary) 20%,transparent);
@@ -854,7 +823,7 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
  box-shadow:0 0 11px color-mix(in srgb,var(--cover-secondary) 35%,transparent);
 }
 .radio-shell[data-player-style=vinyl].no-media .radio-win{
- --cover-accent:#f51657;--cover-secondary:#26ff7a;--cover-glow:transparent;--cover-soft:transparent;
+ --cover-accent:#f51657;--cover-secondary:#26ff7a;
 }
 .radio-shell[data-player-style=vinyl].no-media .radio-win::before{border-right-color:#26ff7a}
 .radio-shell[data-player-style=vinyl].no-media .radio-win::after{background:#7527c8}
@@ -912,19 +881,24 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 .tonearm-svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 .tonearm-bracket{fill:#171421;stroke:#ffffff29;stroke-width:1;pointer-events:visiblePainted;cursor:grab}
 .arm-line{fill:none;stroke:#6f647e;stroke-width:3;pointer-events:stroke;cursor:grab}
-.arm-accent{stroke:#26ff7a;stroke-width:2.5;pointer-events:none}
+.arm-accent{stroke:var(--cover-secondary);stroke-width:2.5;pointer-events:none}
 .radio-shell[data-player-style=vinyl] .tonearm-assembly.is-dragging{transform:rotate(var(--drag-angle,17deg));transition:none}
 .radio-shell[data-player-style=vinyl].no-media .tonearm-svg *{pointer-events:none}
 
 .radio-shell[data-player-style=vinyl] .tonearm-assembly{top:-6px;right:-13px;height:147px;transform-origin:42px 19.4px}
 .radio-shell[data-player-style=vinyl] .radio-win::before{
- background:linear-gradient(90deg,transparent 24%,#100b1b 69%),linear-gradient(108deg,var(--cover-glow),var(--cover-soft) 30%,transparent 62%),#121018;
+ background:linear-gradient(112deg,color-mix(in srgb,var(--cover-accent) 26%,#100b1b),#100b1b 53%,#080712);
 }
 .radio-shell[data-player-style=vinyl] .radio-eq-wrap{opacity:1;filter:none}
 .radio-shell[data-player-style=vinyl] #radio-wave{filter:none;opacity:1}
 
 .radio-shell[data-player-style=vinyl] .radio-eq-wrap{border-color:var(--cover-accent)}
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-wrap{top:-30px}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-win{
+ --window-reveal-clip:polygon(32px 28px,60px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,32px 100%);
+}
+.radio-shell[data-player-style=vinyl]:not(.island) .window-red-reveal{z-index:2!important}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-wrap{z-index:3}
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-win::before,
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-win::after{
  clip-path:polygon(32px 28px,60px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,32px 100%);
@@ -942,7 +916,30 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
  top:-6px;right:-14px;width:68px;height:124px;transform-origin:50px 14px;
 }
 .radio-shell[data-player-style=vinyl] #radio-track-fill{
- background:linear-gradient(90deg,var(--cover-secondary),var(--cover-accent) 52%,var(--neon-green));
+ background:linear-gradient(90deg,var(--cover-accent),var(--cover-secondary));
 }
 
-.radio-shell[data-player-style=vinyl]:not(.island){padding-bottom:14px}
+.radio-shell[data-player-style=vinyl]:not(.island){padding-top:12px;padding-bottom:14px}
+
+body:has(.radio-shell[data-player-style=vinyl]:not(.island)){padding-bottom:8px}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-win::after{
+ inset:3px -3px -3px 3px;
+ background:color-mix(in srgb,var(--cover-accent) 70%,#1c1725);
+}
+.radio-shell[data-player-style=vinyl]:not(.island) .vinyl-label{
+ background:#faf7f0;
+}
+.radio-shell[data-player-style=vinyl]:not(.island) .vinyl-label::after{
+ width:12px;height:12px;
+}
+
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-stage{
+ border-color:var(--cover-accent);
+}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-btn.is-play{
+ background:var(--cover-secondary);
+ box-shadow:none;
+}
+.radio-shell[data-player-style=vinyl]:not(.island) .radio-win__vol{
+ --neon-green:var(--cover-secondary);
+}

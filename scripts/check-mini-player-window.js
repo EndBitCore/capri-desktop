@@ -1,29 +1,38 @@
 'use strict';
 const {app}=require('electron'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');const root=require('node:fs').mkdtempSync(path.join(os.tmpdir(),'capri-player-live-'));app.setPath('userData',root);app.disableHardwareAcceleration();app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- const config=require('../src/main/config'),mini=require('../src/main/mini-player');config.save({browserMiniPlayer:true,motion:'full'});
+ const config=require('../src/main/config'),mini=require('../src/main/mini-player');config.save({browserMiniPlayer:true,motion:'full',miniPlayerSize:{width:480,height:228}});
  let playing=false,volumeSet=null,title="Night City Radio",artwork="";mini.register({state:async()=>({title,artwork,source:'https://music.example.test',artist:'Capricorn · Browser Audio',playing,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.5,duration:120,position:10}),control:async(action,value)=>{if(action==='volume')volumeSet=value;},sourceFrame:()=>null,restore:()=>{}});
- mini.open({from:{x:100,y:100,width:800,height:600}});const wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(1800);const win=mini.owner();assert(win);assert(win.isVisible(),'Player must be visible after loading in its isolated session');assert(win.webContents.getURL().startsWith('file:'));assert.equal(await win.webContents.executeJavaScript('document.querySelector("#radio-title").textContent'),'Night City Radio');assert.equal(win.isResizable(),true);
+ mini.open({from:{x:100,y:100,width:800,height:600}});const wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(1800);const win=mini.owner();assert(win);assert(win.isVisible(),'Player must be visible after loading in its isolated session');assert(win.webContents.getURL().startsWith('file:'));assert.equal(await win.webContents.executeJavaScript('document.querySelector("#radio-title").textContent'),'Night City Radio');assert.equal(win.isResizable(),false);assert.deepEqual(win.getSize(),[390,200]);
  assert.equal(await win.webContents.executeJavaScript(`document.querySelector('#favorite')===null`),true);assert.equal(await win.webContents.executeJavaScript(`document.querySelector('#radio-vol').getBoundingClientRect().width>20`),true);await win.webContents.executeJavaScript(`document.querySelector('#radio-vol').value=30;document.querySelector('#radio-vol').dispatchEvent(new Event('change'))`);await wait(100);assert.equal(volumeSet,.3);
  await fs.writeFile(path.join(root,'player.png'),(await win.webContents.capturePage()).toPNG());
  const palette=()=>win.webContents.executeJavaScript("document.getElementById('radio-win').style.getPropertyValue('--rp-c1')");
- await win.webContents.executeJavaScript(`const sample=document.createElement('canvas');const context=sample.getContext('2d');context.fillStyle='#3366ff';context.fillRect(0,0,300,150);document.getElementById('radio-cover-img').src=sample.toDataURL();void 0`);
- async function expectPalette(expected){
-   const deadline=Date.now()+1400;
+ async function expectPalette(expected,tolerance=0){
+   const matches=actual=>/^#[0-9a-f]{6}$/i.test(actual)&&[1,3,5].every(i=>
+     Math.abs(parseInt(actual.slice(i,i+2),16)-parseInt(expected.slice(i,i+2),16))<=tolerance);
+   const deadline=Date.now()+6500;
    while(Date.now()<deadline){
-     if((await palette()).toLowerCase()===expected.toLowerCase())return;
+     if(matches(await palette()))return;
      await wait(40);
    }
-   assert.equal((await palette()).toLowerCase(),expected.toLowerCase());
+   assert.ok(matches(await palette()), JSON.stringify(await win.webContents.executeJavaScript(`({
+     palette: document.getElementById('radio-win').getAttribute('style'),
+     cover: document.getElementById('radio-cover-img').src.slice(0,100),
+     playing: document.getElementById('radio-win').classList.contains('is-playing')
+   })`)));
  }
- playing=true;await expectPalette('#3366ff');
- const makeCover=color=>win.webContents.executeJavaScript(`(() => {
+ const makeCover=(color,accent)=>win.webContents.executeJavaScript(`(() => {
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
    ctx.fillStyle=${JSON.stringify(color)};ctx.fillRect(0,0,canvas.width,canvas.height);
+   const accent=${JSON.stringify(accent ?? null)};
+   if(accent){ctx.fillStyle=accent;ctx.fillRect(0,0,canvas.width,canvas.height/4);}
    return canvas.toDataURL();
  })()`);
+ playing=true;artwork=await makeCover('#26354b','#e86032');await expectPalette('#e86032',3);
+ artwork=await makeCover('#151515','#eeeeee');await expectPalette('#a7a7a7');
+ artwork=await makeCover('#3366ff');await expectPalette('#3366ff');
  artwork=await makeCover('#2277dd');await expectPalette('#2277dd');
- title='Next track';
+ title='Next track';artwork='';
  await wait(750);
  assert.match(await win.webContents.executeJavaScript("document.querySelector('#radio-cover-img').src"),/radioport-default\.svg$/);
  artwork=await makeCover('#e86032');await expectPalette('#e86032');
@@ -36,8 +45,22 @@ app.whenReady().then(async()=>{
    artwork=`http://127.0.0.1:${coverServer.address().port}/cover.png`;
    await expectPalette('#2277dd');
  }finally{coverServer.close();}
- playing=false;await expectPalette('#F51657');
- win.setSize(480,228);await wait(400);assert.equal(config.load().miniPlayerSize.width,480);mini.hide();mini.open();await wait(650);assert.equal(win.getSize()[0],480);
+ playing=false;artwork='';await wait(850);await expectPalette('#2277dd');
+ config.save({playerStyle:'vinyl'});mini.changed();assert.deepEqual(win.getSize(),[448,200]);assert.equal(win.isResizable(),false);
+ await win.webContents.executeJavaScript(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+ assert.equal(await win.webContents.executeJavaScript(`(() => {
+   const disc=document.querySelector('#radio-disc').getBoundingClientRect();
+   const panel=document.querySelector('#radio-win').getBoundingClientRect();
+   return disc.width===174 && disc.top>=0 && disc.bottom<=innerHeight &&
+     panel.right<=innerWidth && panel.bottom<=innerHeight;
+ })()`),true);
+ assert.equal(await win.webContents.executeJavaScript(`getComputedStyle(document.querySelector('.vinyl-art-layer.active')).opacity`),'1');
+ await fs.writeFile(path.join(root,'vinyl.png'),(await win.webContents.capturePage()).toPNG());
+ mini.hide();mini.open({defer:true,from:{x:100,y:100,width:800,height:600}});
+ assert.equal(await mini.prepareHandoff(),true);assert.equal(win.isVisible(),false);
+ let sourceHidden=0;assert.equal(mini.releaseHandoff(()=>sourceHidden++),true);
+ await wait(1550);assert.equal(sourceHidden,1);assert.equal(win.isVisible(),true);assert.deepEqual(win.getSize(),[448,200]);
+ config.save({playerStyle:'classic'});mini.changed();assert.deepEqual(win.getSize(),[390,200]);
  config.save({browserMiniPlayer:false});mini.changed();assert.equal(win.isVisible(),false);mini.open();assert.equal(win.isVisible(),false);config.save({browserMiniPlayer:true});mini.changed();mini.open();await wait(650);assert.equal(win.isVisible(),true);
- win.destroy();console.log('Real player window passed: isolated-session file loading, lightning reveal, resizing persistence, behaviour off/on. Screenshot: '+root);app.quit();
+ win.destroy();console.log('Real player window passed: isolated-session file loading, red reveal, fixed compact dimensions, behaviour off/on. Screenshot: '+root);app.quit();
 }).catch(error=>{console.error(error);app.exit(1)});

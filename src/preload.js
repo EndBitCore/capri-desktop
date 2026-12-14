@@ -20,8 +20,6 @@ contextBridge.exposeInMainWorld('host', {
   onBackpackDragDone: on('backpack:dragDone'),
   onBackpackChanged: on('backpack:changed'),
   onBackpackError: on('backpack:error'),
-  onEnergyPosition: on('capri:energy-position-request'),
-  energyPosition: value => ipcRenderer.send('capri:energy-position', value),
   farewellDone: () => ipcRenderer.send('capri:farewell-done'), // she's flown off: Capri can close (main.js quitting)
   farewellRed: options => ipcRenderer.invoke('capri:farewell-red', options),
   // the spellchecker (Windows' own), for "fix what I selected": the words of `words` it doesn't know, each with its

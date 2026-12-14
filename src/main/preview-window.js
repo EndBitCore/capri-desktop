@@ -1,6 +1,6 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,screen,shell}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes'),{prepare}=require('./file-preview');
-let win=null,data=null,serial=0,closeTimer=null,closing=false,from=null;
+let win=null,data=null,serial=0,closeTimer=null,closing=false;
 function close(){if(!win||win.isDestroyed())return;closing=true;win.webContents.send('preview:shut');const current=win;closeTimer=setTimeout(()=>{if(!current.isDestroyed())current.destroy();},850);}
 function register(){
  app.on('before-quit',()=>{closing=true;clearTimeout(closeTimer);data?.dispose();});
@@ -9,11 +9,14 @@ function register(){
  ipcMain.handle('preview:state',e=>{guard(e);const c=config.load();return {...data,dispose:undefined,theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100};});
  ipcMain.handle('preview:open-file',async e=>{guard(e);const error=await shell.openPath(data.file);return {ok:!error,error};});
  ipcMain.on('preview:step',(e,direction)=>{guard(e);if(direction===1||direction===-1)require('./explorer-window').owner()?.webContents.send('explorer:preview-step',direction);});
- ipcMain.on('preview:window',(e,action)=>{guard(e);if(action==='ready'){const current=win,ticket=serial;require('./window-transition').arrive(current,from,()=>{if(ticket!==serial||closing)return;current.show();current.webContents.send('preview:visible');});}if(action==='close'){const current=win,ticket=++serial,start=require('./window-transition').point(current.getBounds());closing=true;clearTimeout(closeTimer);current.hide();require('./window-transition').travel(start,from).finally(()=>{if(ticket===serial&&!current.isDestroyed())current.destroy();});}});
+ ipcMain.on('preview:window',(event,action)=>{
+   guard(event);
+   if(action==='ready'&&!closing){win.show();win.webContents.send('preview:visible');}
+   if(action==='close'){closing=true;clearTimeout(closeTimer);win.hide();win.destroy();}
+ });
 }
 async function open(file,cleanup){
  if(win&&!win.isDestroyed()&&data?.file===path.resolve(file)&&!closing){close();return {ok:true};}
- if(!win||win.isDestroyed()||closing)from=require('./window-transition').origin(require('./explorer-window').owner());
  const ticket=++serial;let next;try{next=await prepare(file);if(cleanup){const dispose=next.dispose;next.dispose=()=>{dispose();cleanup();};}}catch(error){cleanup?.();return {ok:false,error:error.message};}if(ticket!==serial){next.dispose();return {ok:false};}
  clearTimeout(closeTimer);closing=false;data?.dispose();data=next;
  if(win&&!win.isDestroyed()){win.show();win.focus();win.webContents.send('preview:changed');return {ok:true};}

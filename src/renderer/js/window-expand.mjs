@@ -12,15 +12,15 @@ export function createWindowExpansion({frame,plan,commit,reduced=()=>false,onLay
   finally {clearTimeout(timer);}
   return animation;
  }
- return async function toggle(){
+ return async function toggle(request){
   if(busy)return;busy=true;let animation;
   try{
    await before();
-   const target=await plan();if(!target)return;
+   const target=await plan(request);if(!target)return;
    document.body.classList.add('workspace-transitioning');
-   if(reduced()) {const result=await commit();if(result)onLayout(result);return;}
+   if(reduced()) {const result=await commit(request);if(result)onLayout(result);return;}
    if(target.expanded){
-    const result=await commit();if(!result)return;onLayout(result);
+    const result=await commit(request);if(!result)return;onLayout(result);
     animation=await animate([{transform:expansionTransform(result.from,result.to)},{transform:'none'}]);
    }else{
     animation=await animate([{transform:'none'},{transform:expansionTransform(target.to,target.from)}]);
@@ -30,7 +30,7 @@ export function createWindowExpansion({frame,plan,commit,reduced=()=>false,onLay
     const reset=()=>{animation?.cancel();animation=null;};
     viewport?.addEventListener('resize',reset,{once:true});
     try{
-      const result=await commit();
+      const result=await commit(request);
       reset();
       if(result)onLayout(result);
     }finally{viewport?.removeEventListener('resize',reset);}

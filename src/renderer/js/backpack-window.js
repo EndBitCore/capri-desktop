@@ -1,3 +1,4 @@
+import {windowArrival} from './window-effects.mjs';
 import { icons, kindIcon, badgeText, formatBytes, formatDate, escapeHtml, showToast } from './backpack-ui.js';
 import { renderFolderMenu, renderContextMenu, renderRenamePopover } from './backpack-popovers.js';
 import { createDeckScroller } from './backpack-scroll.js';
@@ -1378,3 +1379,9 @@ host.onDragDone(effect => {
 });
 
 refresh(undefined, { force: true });
+
+function revealWindow() {
+  if (!document.hidden) windowArrival(shell,{sound:false});
+}
+document.addEventListener('visibilitychange',revealWindow);
+revealWindow();

@@ -1,7 +1,6 @@
 'use strict';
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('explorer',{
- captureExit:()=>ipcRenderer.invoke('explorer:capture-exit'),
  preview:file=>ipcRenderer.invoke('preview:toggle',file),
  state:()=>ipcRenderer.invoke('explorer:state'),list:(folder,options)=>ipcRenderer.invoke('explorer:list',folder,options),action:request=>ipcRenderer.invoke('explorer:action',request),
  indexSearch:(q,scope,refresh=false,options={})=>ipcRenderer.invoke('files:indexSearch',q,scope,refresh,options),programsScan:(folder,refresh=false)=>ipcRenderer.invoke('programs:scan',folder,refresh),

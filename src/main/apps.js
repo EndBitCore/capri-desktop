@@ -162,7 +162,7 @@ async function find(wanted) {
 // Resolves with what's left: { running } (true when it stayed open, or hid in the tray).
 async function close(name, { force = false } = {}) {
   const app = (await list()).find((a) => a.process === name);
-  if (!app) return { running: false };
+  if (!app) return { running: false, closed: false };
   const ids = app.ids.join(',');
   const out = await powershell(force
     ? `Stop-Process -Id ${ids} -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 600; `
@@ -170,7 +170,8 @@ async function close(name, { force = false } = {}) {
     : `foreach ($p in @(Get-Process -Id ${ids} -ErrorAction SilentlyContinue)) { [void]$p.CloseMainWindow() }; `
       + 'Start-Sleep -Milliseconds 2500; '
       + `@(Get-Process -Name '${name.replace(/'/g, "''")}' -ErrorAction SilentlyContinue).Count`);
-  return { running: Number(out) > 0 };
+  const remaining = /^\d+$/.test(out.trim()) ? Number(out) : null;
+  return { running: remaining > 0, closed: remaining === 0 };
 }
 
 // --- "End task" in Task Manager: the process killed at once, no saving, no asking it to close --------------------

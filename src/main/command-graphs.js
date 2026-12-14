@@ -60,34 +60,42 @@ function triggers(graph){
  }
  return result;
 }
-function match(graph,text,voice=false,exactOnly=false){
- if(!graph.editor){
-   if(graph.voiceOnly&&!voice)return null;
-   return matchPhrases(graph,text,exactOnly);
+function compileCommands(graphs,engine){
+ const routes=[];
+ function add(graph,phrases,channel,entry){
+   for(const phrase of phrases){
+     const parts=phrase.trim().split(/\s+/);
+     const query=/^\{(?:text|query)\}$/iu.test(parts.at(-1));
+     if(query)parts.pop();
+     const prefix=parts.join(' ').toLowerCase();
+     if(prefix)routes.push({graph,entry,prefix,query,channel,words:parts.length});
+   }
  }
- const sources=triggers(graph);
- const types=voice?['voice']:['text_cmd'];
- if(voice&&builtins.has(graph.id))types.push('text_cmd');
- for(const type of types)for(const trigger of sources){
-   if(trigger.type!==type)continue;
-   const phrases=String(trigger.data.phrase||trigger.data.trigger||'').split('|').filter(p=>p.trim());
-   const input=matchPhrases({phrases},text,exactOnly);
-   if(input)return {...input,entry:trigger.entry};
+ for(const graph of graphs){
+   if(!graph.editor){
+     add(graph,graph.phrases,graph.voiceOnly?1:2);
+     continue;
+   }
+   for(const trigger of triggers(graph)){
+     if(!['voice','text_cmd'].includes(trigger.type))continue;
+     const phrases=String(trigger.data?.phrase||trigger.data?.trigger||'').split('|');
+     add(graph,phrases,trigger.type==='voice'?1:0,trigger.entry);
+   }
  }
- return null;
+ return require('./command-index').compile(routes,engine);
 }
-function matchPhrases(graph,text,exactOnly){
- for(const phrase of graph.phrases){
-   const parts=phrase.trim().split(/\s+/);
-   const placeholder=/^\{(?:text|query)\}$/iu.test(parts.at(-1));
-   if(placeholder)parts.pop();
-   const prefix=parts.join(' ').toLowerCase();
-   const input=text.trim().replace(/^(?:(?:капри|capri|пожалуйста)[,\s]+)+/iu,'').replace(/[,!.?]+$/u,'').trim().replace(/\s+/g,' ');
-   const lower=input.toLowerCase();
-   if(!exactOnly&&placeholder&&prefix&&lower.startsWith(prefix+' '))return {query:input.slice(prefix.length+1)};
-   if(!placeholder&&lower===prefix)return {query:''};
+function match(graph,text,voice=false,exactOnly=false){
+ return compileCommands([graph])(text,voice,exactOnly)?.input??null;
+}
+// Config replaces the array on save. Reuse the index until an edit or reload.
+let indexedLibrary,lookup;
+function findCommand(library,text,voice=false){
+ const graphs=library||presets;
+ if(!lookup||graphs!==indexedLibrary){
+   lookup=compileCommands(compactLibrary(graphs).filter(graph=>graph.enabled));
+   indexedLibrary=graphs;
  }
- return null;
+ return lookup(text,voice);
 }
 async function run(graph,input,actions){
  const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
@@ -152,4 +160,4 @@ async function run(graph,input,actions){
  }
  return messages.join('\n')||'Команда выполнена.';
 }
-module.exports={validKeys,compactLibrary,allowedKeys,presets,windows:[...windows],validate,triggers,match,run};
+module.exports={validKeys,compactLibrary,allowedKeys,presets,windows:[...windows],validate,triggers,match,compileCommands,findCommand,run};

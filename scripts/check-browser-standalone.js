@@ -2,9 +2,11 @@
 const {app,BrowserWindow,desktopCapturer}=require('electron'),fs=require('node:fs'),fsp=fs.promises,path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'capri-browser-standalone-'));app.setPath('userData',root);const downloads=path.join(root,'Downloads');fs.mkdirSync(downloads);app.setPath('downloads',downloads);app.disableHardwareAcceleration();app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
- const config=require('../src/main/config');config.save({motion:'full',muted:true,browserMiniPlayer:true,browserOnlySearch:true});
+ const config=require('../src/main/config');config.save({motion:'full',muted:true,browserMiniPlayer:true,browserOnlySearch:true,webAlways:false});
  const wav=Buffer.alloc(44+44100*2);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(44100,24);wav.writeUInt32LE(88200,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);for(let i=0;i<44100;i++)wav.writeInt16LE(Math.round(Math.sin(i/44100*440*Math.PI*2)*5000),44+i*2);
  const server=http.createServer((req,res)=>{if(req.url==='/tone.wav'){res.setHeader('content-type','audio/wav');res.end(wav);}else if(req.url==='/download'){res.writeHead(200,{'content-type':'application/octet-stream','content-disposition':'attachment; filename="test.txt"'});res.end('Capricorn download');}else{res.setHeader('content-type','text/html');res.end('<title>Standalone fixture</title><h1>Browser works</h1><audio id="audio" loop src="/tone.wav"></audio><a href="/download" id="download">Download</a>');}});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ // Keep unrelated Windows playback sessions out of the browser restore test.
+ require('../src/main/music').sessions=async()=>[];
  const main=new BrowserWindow({show:false,webPreferences:{sandbox:true}}),browser=require('../src/main/browser-window');browser.register({mainOwner:()=>main});const backgroundPage=await browser.readPage(`http://127.0.0.1:${server.address().port}`);assert.equal(backgroundPage.title,'Standalone fixture');assert.equal(browser.owner().isVisible(),false,'Research must not show or focus a browser window');const win=browser.open(),errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level>=3)errors.push(message);});const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  try{
   for(let i=0;i<40&&!win.isVisible();i++)await wait(100);assert(win.isVisible());const view=win.contentView.children.flatMap(v=>[v,...v.children]).find(v=>v.webContents&&v.webContents!==win.webContents&&v.webContents.getURL().startsWith('http:'));assert(view);for(let i=0;i<40&&!view.webContents.getURL().startsWith('http:');i++)await wait(100);for(let i=0;i<20&&!view.getVisible();i++)await wait(100);assert.equal(await view.webContents.executeJavaScript('document.querySelector("h1").textContent'),'Browser works');assert(view.getVisible());assert(view.getBounds().height>500,'Native browser surface must not retain the compressed opening-animation height');
@@ -14,12 +16,14 @@ app.whenReady().then(async()=>{
   await js(`document.querySelector('#top-reveal').click();document.querySelector('#side-reveal').click()`);await wait(350);
   assert.deepEqual(await view.webContents.executeJavaScript('[innerWidth,innerHeight]'),viewportBefore,'Opening panels must not resize the page');
   await js(`document.querySelector('#tabs-toggle').click()`);await wait(300);
+  for(let i=0;i<30 && await view.webContents.executeJavaScript('innerWidth')===viewportBefore[0];i++)await wait(50);
   const pinnedWidth=await view.webContents.executeJavaScript('innerWidth');
   assert(pinnedWidth<viewportBefore[0]-200&&pinnedWidth>viewportBefore[0]-260,`Pinning left sidebar must reflow page content without overlap (before=${viewportBefore[0]}, pinned=${pinnedWidth})`);
   await js(`document.querySelector('#tabs-toggle').click()`);await wait(300);
   assert.equal(await view.webContents.executeJavaScript('innerWidth'),viewportBefore[0],'Unpinning left sidebar must restore page width');
   assert.equal(await js(`document.querySelector('#browser-settings-menu').hidden`),true);
   await js(`document.querySelector('#browser-settings-toggle').click()`);await wait(150);assert.equal(await js(`document.querySelector('#browser-settings-menu').hidden`),false);
+  await js(`document.querySelector('#browser-only-search').click()`);await wait(100);assert.equal(config.load().browserOnlySearch,false);
   await js(`document.querySelector('#browser-only-search').click()`);await wait(100);assert.equal(config.load().browserOnlySearch,true);
   await js(`document.querySelector('#browser-web-always').click()`);await wait(100);assert.equal(config.load().webAlways,true);
   assert.deepEqual(await view.webContents.executeJavaScript('[innerWidth,innerHeight]'),viewportBefore);

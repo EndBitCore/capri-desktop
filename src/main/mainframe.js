@@ -1,4 +1,5 @@
 'use strict';
+const geometry=require('./window-geometry');
 
 // Her Mainframe: what opens when you right-click her, as her native sibling has it — a small cyberpunk panel by
 // the cursor with her BRAIN, VOICE and CAPRI settings, instead of a plain Windows menu. The full menu is one
@@ -39,12 +40,12 @@ function register({ state, act }) {
     // Transparent Windows windows do not reliably support native fullscreen.
     // Apply the full display bounds once; animate only the compositor in the renderer.
     expansion=true;
-    try{current.setBounds(target);return {expanded,from,to:current.getBounds()};}
+    try{current.setBounds(target);return geometry.transition(from,current.getBounds(),expanded);}
     finally{expansion=null;if(!expanded)workspaceRestore=null;}
   });
   ipcMain.handle('mf:workspace-plan',event=>{
     if(event.sender!==win?.webContents)throw Error('Unauthorized');
-    const from=win.getBounds();return {from,to:workspaceRestore||screen.getDisplayMatching(from).bounds,expanded:!workspaceRestore};
+    const from=win.getBounds();return geometry.transition(from,workspaceRestore||screen.getDisplayMatching(from).bounds,!workspaceRestore);
   });
   ipcMain.on('mf:close', event => {
     if (win && event.sender === win.webContents && win.isVisible()) win.hide();
@@ -78,16 +79,17 @@ function register({ state, act }) {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     const bounds = win.getBounds();
     const area = screen.getDisplayMatching(bounds).workArea;
-    const width = Math.max(Math.min(680, area.width), Math.min(Number(size?.width) || bounds.width, area.x + area.width - bounds.x));
-    const height = Math.max(Math.min(540, area.height), Math.min(Number(size?.height) || bounds.height, area.y + area.height - bounds.y));
-    win.setSize(Math.round(width), Math.round(height));
+    const width = geometry.extent(Number(size?.width) || bounds.width, Math.min(680, area.width), area.x + area.width - bounds.x);
+    const height = geometry.extent(Number(size?.height) || bounds.height, Math.min(540, area.height), area.y + area.height - bounds.y);
+    if (Math.round(width) !== bounds.width || Math.round(height) !== bounds.height) {
+      win.setSize(Math.round(width), Math.round(height));
+    }
   });
   ipcMain.on('mf:move', (event, point) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents || workspaceRestore || expansion) return;
     const sx = Number(point?.startX), sy = Number(point?.startY);
     const px = Number(point?.screenX), py = Number(point?.screenY);
     if (![sx, sy, px, py].every(Number.isFinite) || Math.abs(sx)>1e6 || Math.abs(sy)>1e6 || Math.abs(px)>1e6 || Math.abs(py)>1e6) return;
-    const bounds = win.getBounds();
     const x = Math.round(sx + px - Number(point.originX));
     const y = Math.round(sy + py - Number(point.originY));
     if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>1e6 || Math.abs(y)>1e6) return;

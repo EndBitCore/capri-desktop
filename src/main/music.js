@@ -24,7 +24,7 @@ foreach ($s in $mgr.GetSessions()) {
     $time=$s.GetTimelineProperties()
     $updated=0
     try { $updated=([DateTimeOffset]$time.LastUpdatedTime).ToUnixTimeMilliseconds() } catch {}
-    $out += [ordered]@{ rate=$info.PlaybackRate; position=$time.Position.TotalSeconds; duration=[Math]::Max($time.EndTime.TotalSeconds,$time.MaxSeekTime.TotalSeconds); updated=$updated; seek=$c.IsPlaybackPositionEnabled; previous=$c.IsPreviousEnabled; next=$c.IsNextEnabled; toggle=$c.IsPlayPauseToggleEnabled; pause=$c.IsPauseEnabled; play=$c.IsPlayEnabled; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle }
+    $out += [ordered]@{ rate=$info.PlaybackRate; canRate=$c.IsPlaybackRateEnabled; position=$time.Position.TotalSeconds; duration=[Math]::Max($time.EndTime.TotalSeconds,$time.MaxSeekTime.TotalSeconds); updated=$updated; seek=$c.IsPlaybackPositionEnabled; previous=$c.IsPreviousEnabled; next=$c.IsNextEnabled; toggle=$c.IsPlayPauseToggleEnabled; pause=$c.IsPauseEnabled; play=$c.IsPlayEnabled; app = $s.SourceAppUserModelId; playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'); title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle }
   } catch {}
 }
 ConvertTo-Json -InputObject @($out) -Compress`;
@@ -42,11 +42,18 @@ function parse(raw) {
   }
 }
 
+// The desktop watcher and player can ask Windows for the same snapshot.
+let reading;
+function readSessions(){
+  if(!reading)reading=apps.powershell(NOW_LIST,5000).finally(()=>{reading=null;});
+  return reading;
+}
+
 /** What plays right now: { app, playing, title, artist } or null. */
 async function now() {
   if (!WIN) return null;
   try {
-    return parse(await apps.powershell(NOW_LIST, 9000))[0] || null;
+    return parse(await readSessions())[0] || null;
   } catch {
     return null;
   }
@@ -88,6 +95,7 @@ function coverFor(m){
  const existing=covers.get(key);
  if(existing&&existing.until>Date.now())return existing.url;
  const entry={url:'',until:Infinity};
+ covers.delete(key);
  if(covers.size>=16)covers.delete(covers.keys().next().value);
  covers.set(key,entry);
  // Read bytes independently of the timeline. Browsers can supply a blank MIME type.
@@ -127,7 +135,16 @@ function coverFor(m){
    }
  }).catch(error=>{
    console.warn('[capri] Cover read failed',error.message.split('\n')[0]);
- }).finally(()=>{entry.until=Date.now()+(entry.url?300000:1500);});
+ }).finally(()=>{
+   entry.until=Date.now()+(entry.url?300000:1500);
+   // Limit retained base64 strings, including WebP covers Electron could not resize.
+   let chars=0;
+   for(const [id,item] of [...covers].reverse()){
+     if(!item.url)continue;
+     if(chars+item.url.length>12*1024*1024)covers.delete(id);
+     else chars+=item.url.length;
+   }
+ });
  return '';
 }
 
@@ -146,7 +163,7 @@ async function sessions({artwork=true}={}){
  if(!WIN)return [];
  if(Date.now()>=until&&!pending){
    const ticket=revision;
-   pending=apps.powershell(NOW_LIST,5000).then(raw=>{
+   pending=readSessions().then(raw=>{
      if(ticket!==revision)return;
      const list=JSON.parse(raw.slice(raw.indexOf('[')));
      cached=list.filter(m=>m.app&&m.title).map(m=>{
@@ -166,6 +183,9 @@ async function sessions({artwork=true}={}){
 }
 async function control(m,action,value){
  const methods={play:'TryPlayAsync()',pause:'TryPauseAsync()',stop:'TryPauseAsync()',previous:'TrySkipPreviousAsync()',next:'TrySkipNextAsync()',toggle:m.toggle?'TryTogglePlayPauseAsync()':m.playing?'TryPauseAsync()':'TryPlayAsync()'};
+ if(action==='rate'&&m.canRate&&Number.isFinite(value)){
+   methods.rate='TryChangePlaybackRateAsync([double]'+Math.max(.25,Math.min(4,value))+')';
+ }
  if(action==='seek'&&m.duration>0&&Number.isFinite(value))methods.seek='TryChangePlaybackPositionAsync([long]'+Math.round(Math.max(0,Math.min(m.duration,value))*1e7)+')';
  if(!Object.hasOwn(methods,action))throw Error(action==='seek'?'У записи нет шкалы времени':'Неизвестная команда');
  const raw=await apps.powershell(NOW+`

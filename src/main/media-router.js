@@ -15,6 +15,30 @@ function mediaRouter(browser,windows){
      if(version===volumeVersion)level=result?result.level/100:null;
    }).catch(()=>{}).finally(()=>{volumeRead=null;});
  }
+ let speedSession=null;
+ async function restoreSpeed(){
+   const session=speedSession;
+   speedSession=null;
+   if(!session)return;
+   clearTimeout(session.timer);
+   await session.pending.catch(()=>{});
+   await windows.control(session.track,'rate',session.base).catch(()=>{});
+ }
+ async function spinUp(track,rate){
+   await restoreSpeed();
+   if(!track.canRate||!Number.isFinite(rate)||Math.abs(rate-1)<.02)return;
+   const session={track,base:track.playbackRate||1,start:Date.now()};
+   speedSession=session;
+   async function tick(){
+     if(speedSession!==session)return;
+     const delta=(rate-1)*Math.exp(-1.65*(Date.now()-session.start)/1000);
+     if(Math.abs(delta)<.03||active?.mediaId!==track.mediaId)return restoreSpeed();
+     session.pending=windows.control(track,'rate',session.base*(1+delta));
+     try{await session.pending;}catch{if(speedSession===session)await restoreSpeed();return;}
+     if(speedSession===session)session.timer=setTimeout(tick,120);
+   }
+   await tick();
+ }
  let serial=0,missingSince=0;
  const choices=()=>last.map(m=>({key:m.key,title:m.title,playing:!!m.playing,app:m.external?m.app:'Capri'}));
  let active=null,preferred='',last=[],reading=null;
@@ -79,6 +103,7 @@ function mediaRouter(browser,windows){
  return {state,playing,sourceFrame:()=>!active||active.external?null:browser.sourceFrame(),
    restore:()=>{if(!active?.external)browser.restore();},
    async control(action,value,target){
+     if(speedSession&&['source','pause','stop','next','previous','toggle'].includes(action))await restoreSpeed();
      if(action==='source'){
        const match=last.find(m=>m.key===value);
        if(!match&&value)throw Error('Источник уже закрыт');
@@ -114,7 +139,9 @@ function mediaRouter(browser,windows){
          return;
        }
        if(action==='seek'&&!active.canSeek)return;
-       await windows.control(active,action,value);
+       const track=active;
+       await windows.control(track,action,value);
+       if(action==='play'&&Number.isFinite(value))await spinUp(track,value);
 
        return;
      }

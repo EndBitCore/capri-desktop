@@ -26,7 +26,7 @@ test('RADIOPORT controls the actual source: play, volume, mute, seek, scratch an
  globalThis.matchMedia=()=>({matches:false});globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
  const source=fs.readFileSync(new URL('../src/renderer/js/mini-player.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- await new AsyncFunction('createVinylScratch','PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit',source)(()=>({play(){},stop(){},configure(){}}),PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done());
+ await new AsyncFunction('PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit',source)(PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done());
  callbacks.state({title:'Real song',artist:'Artist',sourceId:'tab-1',playing:true,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.8,duration:200,position:30});
  assert.equal(element('radio-title').textContent,'Real song');assert.equal(element('radio-bpm').textContent,'ON AIR');
  element('radio-play').onclick();assert.deepEqual(calls.at(-1),['toggle',undefined]);
@@ -64,7 +64,44 @@ test('scratch grains follow the hand and stop when muted',async()=>{
    createBuffer:()=>{const data=new Float32Array(3);return {getChannelData:()=>data};},
    createBufferSource:()=>({connect(){},playbackRate:{},start(){starts.push([...this.buffer.getChannelData()]);},stop(){}}),
    createGain:()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}})};
- wave.scratch(-5,.6);wave.context.currentTime+=.1;wave.scratch(5,.6);
+ wave.scratch(-5,.6);wave.context.currentTime+=.025;wave.scratch(5,.6);
  wave.context.currentTime+=.1;wave.scratch(5,0);
- assert.deepEqual(starts,[[3,2,1],[1,2,3]]);
+ const drive=1.05+.85*.15;
+ const distorted=[1,2,3].map(x=>Math.fround(x*drive/(1+x*drive)));
+ assert.deepEqual(starts,[[...distorted].reverse(),distorted]);
+ wave.resetScratch();
+ wave.vinyl.getFloatTimeDomainData=a=>a.fill(0);
+ wave.scratch(5,.6);
+ assert.equal(starts.length,2);
+});
+
+test('Rust scratch reverses the captured samples and limits peaks',async()=>{
+ const bytes=fs.readFileSync(new URL('../src/renderer/js/scratch.wasm',import.meta.url));
+ const {instance}=await WebAssembly.instantiate(bytes);
+ const {memory,samples,scratch,spectrum}=instance.exports;
+ const input=new Float32Array(memory.buffer,samples(),512);
+ input.fill(.25);
+ const bars=new Float32Array(memory.buffer,spectrum(input.length),72);
+ assert.ok(bars.every(value=>Math.abs(value-.35)<.00001));
+ input.fill(0);
+ const audio=new Float32Array(memory.buffer,samples(),8192);
+ audio.set([.25,-.5,1]);
+ scratch(true,2);
+ assert.deepEqual([...audio.slice(-3)],[Math.fround(2/3),-.5,Math.fround(1/3)]);
+});
+
+test('Rust detects beat periods and maps one turn to four beats',async()=>{
+ const bytes=fs.readFileSync(new URL('../src/renderer/js/scratch.wasm',import.meta.url));
+ const {instance}=await WebAssembly.instantiate(bytes);
+ const {memory,samples,tempo,platter_rate}=instance.exports;
+ const envelope=new Float32Array(memory.buffer,samples(),1000);
+ for(const period of [40,50,75]){
+   envelope.fill(0);
+   for(let i=0;i<envelope.length;i+=period)envelope[i]=1;
+   const bpm=tempo(envelope.length);
+   assert.equal(bpm,6000/period);
+   assert.equal(platter_rate(360/(4*period/100),bpm*1.5),1);
+ }
+ envelope.fill(0);
+ assert.equal(tempo(envelope.length),0);
 });

@@ -3554,12 +3554,9 @@ function registerIpc() {
   });
   ipcMain.handle('commands:match',async(event,text,voice)=>{
     if(event.sender!==overlay?.webContents||typeof text!=='string')return null;
-    const enabled=commandGraphs().filter(graph=>graph.enabled);
-    for(const exactOnly of [true,false])for(const graph of enabled){
-      const input=require('./command-graphs').match(graph,text,voice,exactOnly);
-      if(input)try{return await runCommandGraph(graph,input);}catch(error){return error.message;}
-    }
-    return null;
+    const found=require('./command-graphs').findCommand(config.load().commandGraphs,text,voice);
+    if(!found)return null;
+    try{return await runCommandGraph(found.graph,found.input);}catch(error){return error.message;}
   });
   ipcMain.handle('chat:memory', () => { const state = readMemory(); const active = state.activeThread || 'original'; if (conversationThreads(state).find(thread => thread.id === active)?.remember === false) return []; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
   ipcMain.handle('chat:rememberFact', (_e, fact, sourceMessageId) => { rememberFact(fact, '', '', String(sourceMessageId || '')); return true; });

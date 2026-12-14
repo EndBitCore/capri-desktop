@@ -16,7 +16,7 @@ import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
-import {installMiddleWindowDrag} from './middle-window-drag.mjs';
+import {installMiddleWindowDrag,frameResize} from './middle-window-drag.mjs';
 import {createWindowExpansion} from './window-expand.mjs';
 
 const mf = window.mf;
@@ -3508,10 +3508,11 @@ function wire() {
     };
   });
   const resizeHandle = $('window-resize');
+  const resizeQueue=frameResize(bounds=>mf.resize(bounds));
   let resizeStart;
   resizeHandle.onpointerdown = event => { event.preventDefault(); resizeStart = { x: event.screenX, y: event.screenY, width: outerWidth, height: outerHeight }; resizeHandle.setPointerCapture(event.pointerId); };
-  resizeHandle.onpointermove = event => { if (!resizeStart) return; mf.resize({ width: resizeStart.width + event.screenX - resizeStart.x, height: resizeStart.height + event.screenY - resizeStart.y }); };
-  resizeHandle.onpointerup = resizeHandle.onpointercancel = () => { resizeStart = null; };
+  resizeHandle.onpointermove = event => { if (!resizeStart) return; resizeQueue.push({ width: resizeStart.width + event.screenX - resizeStart.x, height: resizeStart.height + event.screenY - resizeStart.y }); };
+  resizeHandle.onpointerup = resizeHandle.onpointercancel = resizeHandle.onlostpointercapture = () => { resizeQueue.finish(); resizeStart = null; };
   resizeHandle.onkeydown = event => { if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); event.stopPropagation(); const step = event.shiftKey ? 40 : 10; mf.resize({ width: outerWidth + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), height: outerHeight + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0) }); };
   let indexedTimer;
   $('browser-open').onclick = () => mf.browserOpen();

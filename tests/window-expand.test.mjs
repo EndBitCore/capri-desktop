@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import geometry from '../src/main/window-geometry.js';
 import {createWindowExpansion,expansionTransform} from '../src/renderer/js/window-expand.mjs';
 
 test('expansion resizes once, animates live content and rejects overlapping requests',async()=>{
@@ -39,10 +40,10 @@ test('settings and browser expansion use full display bounds, restore position a
   let bounds={...initial},resizes=0,captures=0;
   const win={getBounds:()=>({...bounds}),setBounds:next=>{bounds={...next};resizes++;},webContents:{send(){},capturePage(){captures++;throw Error('Must not capture');}}};
   const prefix=kind==='mainframe'?'mf':'browser',start=source.indexOf(kind==='mainframe'?"  ipcMain.handle('mf:expand-workspace'":"  const guard=event=>"),end=source.indexOf(kind==='mainframe'?"  ipcMain.on('mf:close'":"  ipcMain.handle('browser:settings'",start);
-  const context=vm.createContext({win,workspaceRestore:null,expansion:null,owner:()=>win,screen:{getDisplayMatching:()=>({bounds:display})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
+  const context=vm.createContext({geometry,win,workspaceRestore:null,expansion:null,owner:()=>win,screen:{getDisplayMatching:()=>({bounds:display})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
   vm.runInContext(source.slice(start,end),context);
   const event={sender:win.webContents},plan=await handlers.get(prefix+':workspace-plan')(event);assert.equal(plan.to.width,1920);assert.equal(plan.expanded,true);assert.equal(resizes,0);
-  const expanded=await handlers.get(prefix+':expand-workspace')(event);assert.equal(expanded.expanded,true);assert.deepEqual(bounds,display);assert.equal(resizes,1);
+  const expanded=await handlers.get(prefix+':expand-workspace')(event);assert.equal(expanded.transform,expansionTransform(initial,display));assert.equal(expanded.expanded,true);assert.deepEqual(bounds,display);assert.equal(resizes,1);
   await handlers.get(prefix+':expand-workspace')(event);assert.deepEqual(bounds,initial);assert.equal(resizes,2);assert.equal(captures,0);
   await assert.rejects(async()=>handlers.get(prefix+':workspace-plan')({sender:{}}));
  }
@@ -84,4 +85,32 @@ test('command editor plans without resizing and preserves fullscreen restore bou
  assert.deepEqual(context.workspaceRestore,initial);
  assert.equal(resizes,1);
  assert.throws(()=>plan({sender:{}},true));
+});
+
+test('resize coalesces pointer events and preserves the final pending size',async()=>{
+ const {frameResize}=await import('../src/renderer/js/middle-window-drag.mjs');
+ const original=[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame];
+ let tick,frames=0;
+ globalThis.requestAnimationFrame=fn=>{tick=fn;return ++frames;};
+ globalThis.cancelAnimationFrame=()=>{tick=null;};
+ try{
+   const sizes=[],queue=frameResize(bounds=>sizes.push(bounds.width));
+   for(let width=680;width<=800;width++)queue.push({width});
+   assert.equal(frames,1);
+   tick();
+   queue.push({width:822});
+   queue.finish();
+   queue.finish();
+   assert.equal(tick,null);
+   assert.deepEqual(sizes,[800,822]);
+ }finally{[globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame]=original;}
+});
+
+test('Rust clamps browser geometry on a display left of the primary monitor',()=>{
+ const area={x:-1920,y:0,width:1920,height:1040};
+ const cur={x:-1000,y:40,width:900,height:700};
+ assert.deepEqual(geometry.browserBounds(cur,{width:9999,height:1,x:-100,y:900},area),
+  {x:-1920,y:560,width:1920,height:480});
+ assert.deepEqual(geometry.browserBounds(cur,{x:-1001.5,width:NaN},area),{...cur,x:-1001});
+ assert.equal(geometry.transition(area,cur,false).transform,expansionTransform(cur,area));
 });

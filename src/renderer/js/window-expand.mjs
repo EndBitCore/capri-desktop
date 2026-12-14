@@ -21,9 +21,9 @@ export function createWindowExpansion({frame,plan,commit,reduced=()=>false,onLay
    if(reduced()) {const result=await commit(request);if(result)onLayout(result);return;}
    if(target.expanded){
     const result=await commit(request);if(!result)return;onLayout(result);
-    animation=await animate([{transform:expansionTransform(result.from,result.to)},{transform:'none'}]);
+    animation=await animate([{transform:result.transform??expansionTransform(result.from,result.to)},{transform:'none'}]);
    }else{
-    animation=await animate([{transform:'none'},{transform:expansionTransform(target.to,target.from)}]);
+    animation=await animate([{transform:'none'},{transform:target.transform??expansionTransform(target.to,target.from)}]);
     // Windows can deliver resize before the IPC promise resolves. Release the
     // fullscreen transform before the first paint at compact dimensions.
     const viewport=frame.ownerDocument?.defaultView;

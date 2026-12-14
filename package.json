@@ -7,6 +7,8 @@
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
+    "build:rust": "node scripts/build-commands.cjs && npm run build:scratch",
+    "build:scratch": "node scripts/build-scratch.cjs",
     "test:backpack": "node --test tests/backpack.test.js",
     "test:backpack:drawer": "electron scripts/check-backpack-drawer.js",
     "test:backpack:media": "electron scripts/check-backpack-media.js",
@@ -19,7 +21,8 @@
     "check:llm": "node scripts/check-llm.js",
     "test:pet": "node --test tests/rest-interaction.test.mjs tests/crouch.test.mjs",
     "dist": "electron-builder --win",
-    "test:app": "node --test tests/cursor-watch.test.mjs tests/doctor.test.js tests/launch.test.js tests/inspect.test.js tests/crouch.test.mjs tests/pshost.test.js tests/agree.test.mjs tests/brain.test.js tests/downloads.test.js tests/anthropic.test.js tests/pctools.test.js tests/music.test.js tests/web.test.js tests/anime.test.js tests/imagesearch.test.js tests/speechfix.test.js tests/textcalls.test.js tests/plain.test.mjs tests/appkeys.test.mjs tests/songs.test.mjs tests/scan.test.mjs tests/software.test.js tests/fileindex.test.js tests/everything.test.js tests/repair.test.js tests/search.test.js tests/unlock.test.js tests/watch.test.js tests/sequence.test.js tests/network.test.js tests/speech.test.mjs tests/new-controls.test.js tests/screen-follow.test.mjs tests/chat-quality.test.mjs tests/conversation.test.js tests/gemma-download.test.js tests/voice-clone.test.js tests/md.test.mjs tests/v82.test.js tests/v83.test.mjs tests/response-modes.test.js tests/request-budget.test.js tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/image-settings.test.mjs",
+    "test:commands": "node --test tests/command-graphs.test.js && electron scripts/check-command-editor.js",
+    "test:app": "node --test tests/command-graphs.test.js tests/cursor-watch.test.mjs tests/doctor.test.js tests/launch.test.js tests/inspect.test.js tests/crouch.test.mjs tests/pshost.test.js tests/agree.test.mjs tests/brain.test.js tests/downloads.test.js tests/anthropic.test.js tests/pctools.test.js tests/music.test.js tests/web.test.js tests/anime.test.js tests/imagesearch.test.js tests/speechfix.test.js tests/textcalls.test.js tests/plain.test.mjs tests/appkeys.test.mjs tests/songs.test.mjs tests/scan.test.mjs tests/software.test.js tests/fileindex.test.js tests/everything.test.js tests/repair.test.js tests/search.test.js tests/unlock.test.js tests/watch.test.js tests/sequence.test.js tests/network.test.js tests/speech.test.mjs tests/new-controls.test.js tests/screen-follow.test.mjs tests/chat-quality.test.mjs tests/conversation.test.js tests/gemma-download.test.js tests/voice-clone.test.js tests/md.test.mjs tests/v82.test.js tests/v83.test.mjs tests/response-modes.test.js tests/request-budget.test.js tests/settings-audit.test.js tests/settings-runtime.test.mjs tests/hearing-settings.test.mjs tests/image-settings.test.mjs",
     "dist:portable": "electron-builder --win zip --x64 -c portable.config.js",
     "test:companion": "node --test tests/memory-review.test.js tests/permanent-log.test.js tests/desktop-space.test.js tests/interruption-motion.test.mjs tests/rest-interaction.test.mjs tests/crouch.test.mjs tests/speech.test.mjs tests/brain.test.js tests/farewell-screens.test.js",
     "test:agent": "node --test tests/task-harness.test.js tests/local-agent.test.js tests/textcalls.test.js tests/sequence.test.js tests/brain.test.js tests/pctools.test.js tests/conversation.test.js",
@@ -62,6 +65,8 @@
     "jsqr": "^1.4.0",
     "koffi": "^3.4.0",
     "pdf-parse": "^1.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "sherpa-onnx-node": "^1.12.0",
     "tar": "^7.4.3",
     "unbzip2-stream": "^1.4.3"

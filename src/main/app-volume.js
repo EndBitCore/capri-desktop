@@ -38,7 +38,8 @@ public static class CapriMixer {
        ((Details)c).Pid(out pid);if(pid==0)continue;
        using(var process=Process.GetProcessById(pid)){
          string target=path.Contains(@"\")?process.MainModule.FileName:process.ProcessName;
-         if(!String.Equals(target,path,StringComparison.OrdinalIgnoreCase))continue;
+         bool yandex = path == "Яндекс Музыка" && (String.Equals(target,"Yandex Music",StringComparison.OrdinalIgnoreCase) || String.Equals(target,"YandexMusic",StringComparison.OrdinalIgnoreCase));
+         if(!yandex && !String.Equals(target,path,StringComparison.OrdinalIgnoreCase))continue;
        }
        var v=(Volume)c; Guid ctx=Guid.Empty;
        if(level>=0){if(level>0)v.Set(level/100f,ref ctx);v.Mute(level==0,ref ctx);}
@@ -53,6 +54,7 @@ public static class CapriMixer {
 }
 `;
 function executableFor(app){
+ if(/^(?:ru\.yandex\.desktop\.music|yandex[. _-]?music|Яндекс Музыка)(?:$|[.!])/i.test(app))return 'Яндекс Музыка';
  if(/^Chrome(?:$|[._!])/i.test(app))return 'chrome';
  if(/^(?:MSEdge|Microsoft\.MicrosoftEdge)(?:$|[._!])/i.test(app))return 'msedge';
  if(/^(?:Firefox|Mozilla\.Firefox)(?:$|[._!\s])/i.test(app))return 'firefox';

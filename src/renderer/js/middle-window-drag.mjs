@@ -43,3 +43,25 @@ export function installMiddleWindowDrag(mf, brand = '.bar-brand', middle = true)
   window.addEventListener('blur', () => stop());
   return stop;
 }
+
+// Pointer hardware can deliver several hundred updates per second. Submit
+// only the last bounds per frame, including a final move before pointerup.
+export function frameResize(send) {
+  let frame = null, pending = null;
+  function flush() {
+    frame = null;
+    const bounds = pending;
+    pending = null;
+    if (bounds) send(bounds);
+  }
+  return {
+    push(bounds) {
+      pending = bounds;
+      if (frame === null) frame = requestAnimationFrame(flush);
+    },
+    finish() {
+      if (frame !== null) cancelAnimationFrame(frame);
+      flush();
+    }
+  };
+}

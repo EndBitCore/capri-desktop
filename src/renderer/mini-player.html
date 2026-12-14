@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru" data-theme="capri"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data: blob: https: http:;font-src 'self';media-src 'none'"><title>Capri // RADIOPORT</title><link rel="stylesheet" href="styles/theme-capri-tokens.css"><link rel="stylesheet" href="styles/mini-player.css"></head><body><div class="frame radio-shell cp-pre"><div id="pill"><time id="clock"></time><b>∿</b><span id="now">CAPRI</span><i id="countdown"></i></div>
+<!doctype html><html lang="ru" data-theme="capri"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'wasm-unsafe-eval';style-src 'self' 'unsafe-inline';img-src 'self' data: blob: https: http:;font-src 'self';media-src 'none'"><title>Capri // RADIOPORT</title><link rel="stylesheet" href="styles/theme-capri-tokens.css"><link rel="stylesheet" href="styles/mini-player.css"></head><body><div class="frame radio-shell cp-pre"><div id="pill"><time id="clock"></time><b>∿</b><span id="now">CAPRI</span><i id="countdown"></i></div>
 <div class="radio-win" id="radio-win">
     <div class="radio-win__top-hud">
       <div class="radio-win__pill">RADIOPORT <span>// CAPRI</span></div>
@@ -16,7 +16,7 @@
     <img id="radio-cover-img" class="radio-cover-hidden" src="../../assets/radioport-default.svg" alt="Обложка трека">
 
     <!-- Выпирающий слева осколочный CD-диск -->
-    <div class="radio-disc-wrap" title="Скретч — крутите диск вперёд и назад. Колесо — перемотка">
+    <div class="radio-disc-wrap">
       <div class="radio-disc-stage" id="radio-disc" role="slider" aria-label="Осколочный диск (зажмите и крутите)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
         <canvas id="radio-disc-canvas" width="392" height="392"></canvas>
         <svg class="vinyl-hud-overlay" viewBox="0 0 184 184" aria-hidden="true">
@@ -110,4 +110,6 @@
     <input id="question" autocomplete="off" maxlength="8000" aria-label="Сообщение Капри" placeholder="Спросить Капри…">
     <button type="submit" id="send" aria-label="Отправить">↑</button>
   </div>
-</form></div><script type="module" src="js/mini-player.js"></script></body></html>
+</form></div><script src="../../node_modules/react/umd/react.production.min.js"></script>
+<script src="../../node_modules/react-dom/umd/react-dom.production.min.js"></script>
+<script type="module" src="js/mini-player.js"></script></body></html>

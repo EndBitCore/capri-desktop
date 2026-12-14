@@ -83,7 +83,7 @@
     const fields={media:['media','action'],read:['clipboard','mode'],prompt:['llm_prompt','prompt'],classify:['llm_classify','labels'],json:['llm_json','schema'],tts:['tts','text'],site:['open_url','url'],windows:['run_app','path'],if:['condition','expr'],message:['notify','text'],wait:['delay','ms'],keys:['keys','key'],clipboard:['clear','value'],lock:['lock','value'],unsupported:['unsupported','value']};
     function fromGraph(graph){
       if(graph.editor)return structuredClone(graph.editor);
-      const nodes=[{id:'start',type:'text_cmd',x:52,y:30,data:{trigger:graph.phrases.join(' | ')}}];
+      const nodes=[{id:'start',type:graph.voiceOnly?'voice':'text_cmd',x:52,y:30,data:{[graph.voiceOnly?'phrase':'trigger']:graph.phrases.join(' | ')}}];
       const edges=[];
       function link(from,to,fromPort='out'){
         if(to)edges.push({id:crypto.randomUUID(),from,to,fromPort});
@@ -108,7 +108,7 @@
       });
       nodes.sort((a,b)=>Number(b.id===first)-Number(a.id===first));
       const phrases=String(start?.data.trigger||start?.data.phrase||'').split('|').map(v=>v.trim()).filter(Boolean);
-      return {id:cmd.id,name:cmd.name,enabled:cmd.enabled,phrases,nodes,editor:cmd,voiceOnly:start?.type==='voice',entry:first||''};
+      return {id:cmd.id,name:cmd.name,enabled:cmd.enabled,phrases,nodes,editor:cmd,entry:first||''};
     }
     function loadState(){
       state.commands=api.graphs().map(fromGraph);
@@ -274,13 +274,17 @@
       return String(val).slice(0, 32) || 'параметры';
     }
 
-    function renderCanvas() {
-      const cmd = getActiveCommand();
+    function updateViewport() {
       const viewport = document.getElementById('canvasViewport');
-      const nodesLayer = document.getElementById('nodesLayer');
       viewport.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
       document.getElementById('zoomReadout').textContent = Math.round(state.zoom * 100) + '%';
 
+    }
+
+    function renderCanvas() {
+      updateViewport();
+      const cmd = getActiveCommand();
+      const nodesLayer = document.getElementById('nodesLayer');
       nodesLayer.innerHTML = '';
       if (!cmd) {
         renderConnections();
@@ -367,7 +371,9 @@
       return `M ${p1.x} ${p1.y} C ${p1.x} ${p1.y + dy}, ${p2.x} ${p2.y - dy}, ${p2.x} ${p2.y}`;
     }
 
-    function renderConnections(previewLine = null) {
+    const edgePaths = new Map();
+    function renderConnections() {
+      edgePaths.clear();
       const svg = document.getElementById('connectionsSvg');
       const cmd = getActiveCommand();
       svg.innerHTML = '';
@@ -387,16 +393,23 @@
             renderConnections();
             showToast('Связь удалена');
           };
+          edgePaths.set(edge, path);
           svg.appendChild(path);
         });
       }
 
-      if (previewLine) {
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', makeBezier(previewLine.p1, previewLine.p2));
-        path.setAttribute('class', 'conn-preview');
-        svg.appendChild(path);
+    }
+
+    // Snapshot port positions once. Only incident paths move with the card.
+    function attachedPaths(node) {
+      const paths = [];
+      for (const [edge, path] of edgePaths) {
+        if (edge.from !== node.id && edge.to !== node.id) continue;
+        const start = getPortCoords(edge.from, edge.fromPort || 'out');
+        const end = getPortCoords(edge.to, 'in');
+        paths.push({path, start, end, outgoing:edge.from === node.id});
       }
+      return paths;
     }
 
     function buildPalette() {
@@ -509,8 +522,8 @@
       const hints={
         unsupported:'Импортированный узел без аналога в Капри. Замените его подходящим действием или отключите, чтобы пропустить.',
         lock:'Блокирует сеанс Windows. Приложения остаются открытыми.',
-        voice:'Скажите любую из фраз целиком. Каждую фразу добавляйте клавишей Enter.',
-        text_cmd:cmd.id.startsWith('astra-')?'Скажите фразу или отправьте её в чат. Каждую фразу добавляйте клавишей Enter.':'Отправьте фразу в чат целиком. Для поиска добавьте в конце {query}.',
+        voice:'Скажите фразу или введите её в чат. При совпадении фраз голосовой ввод выбирает этот узел.',
+        text_cmd:'Введите фразу в чат или произнесите её. Для поиска добавьте в конце {query}. При совпадении фраз ввод в чате выбирает этот узел.',
         hotkey:'Нажмите сочетание клавиш в поле ниже.',
         schedule:'Выберите время ежедневного запуска.',
         condition:'Если в предыдущем результате есть этот текст, сработает выход «Да». Иначе — «Нет».',
@@ -796,7 +809,10 @@
         const portType = portEl.dataset.portType;
         if (portType !== 'in') {
           const p1 = getPortCoords(nodeId, portType);
-          dragState = { type: 'wire', fromNode: nodeId, fromPort: portType, p1 };
+          const preview = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          preview.setAttribute('class', 'conn-preview');
+          document.getElementById('connectionsSvg').appendChild(preview);
+          dragState = { type: 'wire', fromNode: nodeId, fromPort: portType, p1, preview };
         }
         return;
       }
@@ -814,7 +830,7 @@
         openNodeInspector(nodeId);
         dragState = {
           type: 'node',
-          node,
+          node, el:nodeEl, paths:attachedPaths(node),
           startX: e.clientX,
           startY: e.clientY,
           origX: node.x,
@@ -835,8 +851,17 @@
       };
     });
 
+    let dragFrame = 0, latestMove;
     window.addEventListener('mousemove', (e) => {
       if (!dragState) return;
+      latestMove = e;
+      if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
+    });
+    function paintDrag() {
+      dragFrame = 0;
+      const e = latestMove;
+      latestMove = null;
+      if (!dragState || !e) return;
 
       if (dragState.type === 'node') {
         const dx = (e.clientX - dragState.startX) / state.zoom;
@@ -844,12 +869,13 @@
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragState.moved = true;
         dragState.node.x = Math.round(dragState.origX + dx);
         dragState.node.y = Math.round(dragState.origY + dy);
-        const el = document.querySelector(`.node-card[data-node-id="${dragState.node.id}"]`);
-        if (el) {
-          el.style.left = dragState.node.x + 'px';
-          el.style.top = dragState.node.y + 'px';
+        const {el, node, origX, origY, paths} = dragState;
+        el.style.left = node.x + 'px';
+        el.style.top = node.y + 'px';
+        const move = p => ({x:p.x + node.x - origX, y:p.y + node.y - origY});
+        for (const {path, start, end, outgoing} of paths) {
+          path.setAttribute('d', outgoing ? makeBezier(move(start), end) : makeBezier(start, move(end)));
         }
-        renderConnections();
       } else if (dragState.type === 'pan') {
         state.pan.x = dragState.origPanX + (e.clientX - dragState.startX);
         state.pan.y = dragState.origPanY + (e.clientY - dragState.startY);
@@ -861,12 +887,13 @@
           x: (e.clientX - rect.left - state.pan.x) / state.zoom,
           y: (e.clientY - rect.top - state.pan.y) / state.zoom
         };
-        renderConnections({ p1: dragState.p1, p2 });
+        dragState.preview.setAttribute('d', makeBezier(dragState.p1, p2));
       }
-    });
+    }
 
     window.addEventListener('mouseup', (e) => {
       if (!dragState) return;
+      if (dragFrame) { cancelAnimationFrame(dragFrame); paintDrag(); }
       if (dragState.type === 'node' && dragState.moved) {
         pushHistory();
       } else if (dragState.type === 'wire') {
@@ -906,16 +933,16 @@
       }
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       state.zoom = Math.min(1.8, Math.max(0.45, +(state.zoom + delta).toFixed(2)));
-      renderCanvas();
+      updateViewport();
     }, { passive: false });
 
     document.getElementById('zoomInBtn').onclick = () => {
       state.zoom = Math.min(1.8, +(state.zoom + 0.15).toFixed(2));
-      renderCanvas();
+      updateViewport();
     };
     document.getElementById('zoomOutBtn').onclick = () => {
       state.zoom = Math.max(0.45, +(state.zoom - 0.15).toFixed(2));
-      renderCanvas();
+      updateViewport();
     };
     document.getElementById('undoBtn').onclick = () => {
       if (state.historyIndex <= 0) return;

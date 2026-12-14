@@ -30,19 +30,29 @@ function register({ owner, restore, controlOwner }) {
   try { proxy = proxyAddress(JSON.parse(fs.readFileSync(proxyFile, 'utf8')).proxy); } catch {}
   const config=require('./config');
   const media=require('./browser-media'),mini=require('./mini-player');
-  const tabVolumes=new WeakMap();
+  const playbackFrames = new WeakMap();
+  async function readPlayback(wc) {
+    const state = await deadline(wc.executeJavaScript(media.stateScript), 2000);
+    playbackFrames.delete(wc);
+    if (state.playing && state.canBoostRate) return state;
+    const children = (wc.mainFrame?.framesInSubtree || []).filter(frame => frame.parent);
+    if (!children.length) return state;
+    const results = await Promise.allSettled(children.map(async frame => ({
+      frame, state: await deadline(frame.executeJavaScript(media.stateScript), 500),
+    })));
+    const tracks = results.filter(result => result.status === 'fulfilled' && result.value.state.canBoostRate)
+      .map(result => result.value);
+    const selected = tracks.find(track => track.state.playing) ||
+      tracks.find(track => !state.canBoostRate && track.state.hasMedia);
+    if (!selected) return state;
+    playbackFrames.set(wc, selected.frame);
+    return {...selected.state, artwork:selected.state.artwork || state.artwork};
+  }
   async function setTabVolume(wc,value){
-    const level=Math.max(0,Math.min(1,value));
-    if(level===0){wc.setAudioMuted(true);return;}
-    const script=media.commandScript('volume',level);
-    const children=(wc.mainFrame.framesInSubtree||[]).filter(frame=>frame.parent);
-    const results=await Promise.allSettled([
-      deadline(wc.executeJavaScript(script,true),1500),
-      ...children.map(async frame=>deadline(frame.executeJavaScript(script,true),1500)),
-    ]);
-    if(!results.some(result=>result.status==='fulfilled')&&level!==1)throw Error('На вкладке нет доступного регулятора громкости.');
+    if(!Number.isFinite(value))throw Error('Некорректная громкость');
+    const frame = playbackFrames.get(wc) || wc;
+    await deadline(frame.executeJavaScript(media.commandScript('volume',value),true),1500);
     wc.setAudioMuted(false);
-    tabVolumes.set(wc,level);
   }
   const deadline=(promise,ms)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Страница не отвечает на управление плеером.')),ms);promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});
   const audible=()=>tabs.find(t=>!t.view.webContents.isDestroyed()&&t.view.webContents.isCurrentlyAudible()&&!t.view.webContents.isAudioMuted())?.view;
@@ -63,7 +73,7 @@ function register({ owner, restore, controlOwner }) {
       return true;
     } catch { return false; }
   };
-  mini.register(require('./media-router').mediaRouter({sourceFrame:()=>source()&&!source().webContents.isDestroyed()?source().webContents.mainFrame:null,state:async()=>{const v=source();if(!v||v.webContents.isDestroyed())return null;const wc=v.webContents,state=await deadline(wc.executeJavaScript(media.stateScript),2000);return {...state,volume:wc.isAudioMuted()||state.muted?0:tabVolumes.get(wc)??state.volume,source:wc.getURL(),sourceId:tabs.find(t=>t.view===v)?.id,audible:wc.isCurrentlyAudible()};},control:async(action,value,id)=>{const v=id!=null?tabs.find(t=>t.id===id)?.view:source();if(!v||v.webContents.isDestroyed())throw Error('Страница закрыта.');if(action==='volume'){await setTabVolume(v.webContents,value);mediaView=v;return;}return deadline(v.webContents.executeJavaScript(media.commandScript(action,value),true),3000);},restore:()=>{
+  mini.register(require('./media-router').mediaRouter({sourceFrame:()=>source()&&!source().webContents.isDestroyed()?source().webContents.mainFrame:null,state:async()=>{const v=source();if(!v||v.webContents.isDestroyed())return null;const wc=v.webContents,state=await readPlayback(wc);return {...state,volume:wc.isAudioMuted()||state.muted?0:state.volume,source:wc.getURL(),sourceId:tabs.find(t=>t.view===v)?.id,audible:wc.isCurrentlyAudible()};},control:async(action,value,id)=>{const v=id!=null?tabs.find(t=>t.id===id)?.view:source();if(!v||v.webContents.isDestroyed())throw Error('Страница закрыта.');if(action==='disc-hold')mediaView=v;if(action==='volume'){await setTabVolume(v.webContents,value);mediaView=v;return;}return deadline((playbackFrames.get(v.webContents)||v.webContents).executeJavaScript(media.commandScript(action,value),true),3000);},restore:()=>{
     const track=source();
     if(floats.has(track)){floats.get(track).popup.focus();return;}
     if(track && track!==view){if(view)visible(view,false);view=track;if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}
@@ -97,7 +107,7 @@ function register({ owner, restore, controlOwner }) {
     const y=Math.max(area.y,Math.min(mouse.y-15,area.y+area.height-height));
     const popup=new BrowserWindow({x,y,width,height,minWidth:320,minHeight:200,frame:false,show:false,backgroundColor:'#ff2658',
       webPreferences:{preload:path.join(__dirname,'../detached-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
-    const entry={popup,top:5};floats.set(current,entry);
+    const entry={popup,top:5};floats.set(current,entry);placements.delete(current);visibility.delete(current);
     host.contentView.removeChildView(clip);
     popup.contentView.addChildView(clip);
     entry.fit=()=>{
@@ -131,8 +141,30 @@ function register({ owner, restore, controlOwner }) {
       if(command==='leave')entry.timer=setTimeout(()=>{entry.top=5;entry.fit();},180);
     }
   });
-  function visible(current,on){if(!current||floats.has(current))return;current.setVisible(on);containers.get(current)?.setVisible(on);}
-  function place(current){if(!bounds||floats.has(current))return;const clip=containers.get(current);clip.setBounds(bounds);clip.setBorderRadius(1);const full=viewport||bounds;current.setBounds({x:full.x-bounds.x,y:full.y-bounds.y,width:full.width,height:full.height});}
+  const placements=new WeakMap(), visibility=new WeakMap();
+  function visible(current,on){
+    if(!current||floats.has(current))return;
+    if(on)place(current);
+    if(visibility.get(current)===on)return;
+    current.setVisible(on);
+    containers.get(current)?.setVisible(on);
+    visibility.set(current,on);
+  }
+  function same(a,b){
+    return a && a.x===b.x && a.y===b.y && a.width===b.width && a.height===b.height;
+  }
+  function place(current){
+    if(!current||!bounds||floats.has(current))return;
+    const clip=containers.get(current);
+    if(!clip)return;
+    const previous=placements.get(current);
+    const full=viewport||bounds;
+    if(previous?.clip===bounds && previous.full===full)return;
+    const page={x:full.x-bounds.x,y:full.y-bounds.y,width:full.width,height:full.height};
+    if(!same(previous?.clip,bounds))clip.setBounds(bounds);
+    if(!same(previous?.page,page))current.setBounds(page);
+    placements.set(current,{clip:bounds,page,full});
+  }
   function ensure(force=false) {
     const win = owner();
     if (!win || win.isDestroyed()) throw Error('Откройте Capri');
@@ -140,7 +172,7 @@ function register({ owner, restore, controlOwner }) {
     host = win;
     if(view&&!view.webContents.isDestroyed())visible(view,false);
     view = new WebContentsView({webPreferences:{preload:path.join(__dirname,'..','browser-preload.js'),partition:'persist:capri-browser',sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:true}});
-    const current = view;const clip=new View();clip.addChildView(current);containers.set(current,clip);current.webContents.setZoomFactor((config.load().browserZoom||100)/100);const tab={id:nextId++,view:current};tabs.push(tab);if(bounds)place(current);
+    const current = view;const clip=new View();clip.setBorderRadius(1);clip.addChildView(current);containers.set(current,clip);current.webContents.setZoomFactor((config.load().browserZoom||100)/100);const tab={id:nextId++,view:current};tabs.push(tab);if(bounds)place(current);
     const downloads=app.getPath('downloads');
     current.webContents.session.setDownloadPath(downloads);
     if(!downloadSessions.has(current.webContents.session)){downloadSessions.add(current.webContents.session);current.webContents.session.on('will-download',(_event,item)=>{try{const folder=app.getPath('downloads');fs.mkdirSync(folder,{recursive:true});item.setSavePath(downloadFile(folder,item.getFilename()));}catch(error){console.error('[capri] browser download:',error.message);}});}
@@ -167,7 +199,7 @@ function register({ owner, restore, controlOwner }) {
     if(!win.__capriBrowserListeners){win.__capriBrowserListeners=true;
     win.on('show', () => {handoffStarted=false;handoffAudible=false;suspended=false;if(view&&!view.webContents.isDestroyed())visible(view,layoutVisible); });
     win.on('hide', () => {for(const t of tabs)if(!t.view.webContents.isDestroyed())visible(t.view,false);const active=audible();if(!handoffStarted&&config.load().browserMiniPlayer!==false&&(handoffAudible||active)){mediaView=active||mediaView;mini.open({from:win.getBounds?.()});}handoffAudible=false;handoffStarted=false;});
-    win.once('closed',()=>{for(const entry of floats.values()){clearTimeout(entry.timer);entry.popup.destroy();}floats.clear();for(const t of tabs)if(!t.view.webContents.isDestroyed())t.view.webContents.close();tabs=[];view=null;mediaView=null;});}
+    win.once('closed',()=>{for(const entry of floats.values()){clearTimeout(entry.timer);entry.popup.destroy();}floats.clear();for(const t of tabs)if(!t.view.webContents.isDestroyed())t.view.webContents.close();containers.clear();bounds=viewport=null;tabs=[];view=null;mediaView=null;});}
     return current;
   }
   module.exports.readCurrent = async ({max=6000,html=false}={}) => {
@@ -260,7 +292,7 @@ function register({ owner, restore, controlOwner }) {
       const r=input.rect || {};
       if(!['x','y','width','height'].every(k=>Number.isFinite(r[k]))) throw Error('Некорректные размеры');
       const x=Math.max(0,Math.min(width-1,Math.round(r.x))), y=Math.max(0,Math.min(height-1,Math.round(r.y)));
-      bounds={x,y,width:Math.max(1,Math.min(width-x,Math.round(r.width))),height:Math.max(1,Math.min(height-y,Math.round(r.height)))};const full=input.viewport||bounds;if(!['x','y','width','height'].every(k=>Number.isFinite(full[k])))throw Error('Некорректные размеры страницы');viewport={x:Math.max(0,Math.min(width-1,Math.round(full.x))),y:Math.max(0,Math.min(height-1,Math.round(full.y))),width:Math.max(1,Math.min(width,Math.round(full.width))),height:Math.max(1,Math.min(height,Math.round(full.height)))};for(const tab of tabs)place(tab.view);
+      bounds={x,y,width:Math.max(1,Math.min(width-x,Math.round(r.width))),height:Math.max(1,Math.min(height-y,Math.round(r.height)))};const full=input.viewport||bounds;if(!['x','y','width','height'].every(k=>Number.isFinite(full[k])))throw Error('Некорректные размеры страницы');viewport={x:Math.max(0,Math.min(width-1,Math.round(full.x))),y:Math.max(0,Math.min(height-1,Math.round(full.y))),width:Math.max(1,Math.min(width,Math.round(full.width))),height:Math.max(1,Math.min(height,Math.round(full.height)))};place(current);
       visible(current,!suspended && host.isVisible());
     } else if(action==='navigate') { suspended=false;const url=address(input.url); browserActive=true; await wc.loadURL(url); }
     else if(action==='back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();

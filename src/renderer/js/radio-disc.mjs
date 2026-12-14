@@ -1,15 +1,16 @@
+import {platterVelocity,platterRate} from './audio-waveform.mjs';
 // Disc geometry and surface painting adapted from the supplied RADIOPORT design.
 // Let a hand flick carry through release before the motor speed takes over.
 export function settleDiscVelocity(velocity,target,dt){
- return velocity+(target-velocity)*(1-Math.exp(-2.2*dt));
+ return platterVelocity(velocity,target,dt,1.65);
 }
-export function isDiscCruising(playing,scratching,scrubbing,velocity){
- return playing&&!scratching&&!scrubbing&&Math.abs(velocity-35)<.5;
+export function isDiscCruising(playing,scratching,scrubbing,velocity,motor=35){
+ return playing&&!scratching&&!scrubbing&&Math.abs(velocity-motor)<.5;
 }
 
 export function createRadioDisc(root=document){
 const $=id=>root.getElementById(id);
-const state={playing:false,assemble:0,discAngle:0,discVel:0,scratchVel:0,scratching:false,scrubbing:false,vol:100,palette:['#F51657','#26FF7A']};
+const state={motor:200,playing:false,assemble:0,discAngle:0,discVel:0,scratchVel:0,scratching:false,scrubbing:false,vol:100,palette:['#F51657','#26FF7A']};
 var NOTCH_3 = {
   a0: 0.14, a1: 0.56,
   pts: [
@@ -235,9 +236,10 @@ function buildLayers(size){
 }
 let settled=false;
 let rotation=null;
+let rotationSpeed=35;
 function stopRotation(){
  if(!rotation)return;
- state.discAngle+=(Number(rotation.currentTime)||0)*.035;
+ state.discAngle+=(Number(rotation.currentTime)||0)*rotationSpeed/1000;
  rotation.cancel();
  rotation=null;
 }
@@ -245,20 +247,22 @@ function draw(now,dt,reduced=false){
  const canvas=$('radio-disc-canvas'),size=canvas.width,center=size/2;
  const ctx=canvas.getContext('2d'),live=isPlayerLive();
  const vinyl=state.vinyl;
+ const motor=state.motor;
  const goal=live||(cover&&!cover.src?.endsWith('radioport-default.svg'))?1:0;
  const still=!live&&Math.abs(state.assemble-goal)<.001&&Math.abs(state.discVel)<.01&&fade===1&&blend===1&&layers;
- const cruising=!vinyl&&isDiscCruising(state.playing,state.scratching,state.scrubbing,state.discVel)&&state.assemble>.99&&fade===1&&blend===1&&layers;
+ const vinylCruising=vinyl&&state.playing&&!state.scratching&&!state.scrubbing&&!state.wheelScrubbing&&Math.abs(state.discVel-motor)<.5&&fade===1;
+ const cruising=vinylCruising||!vinyl&&isDiscCruising(state.playing,state.scratching,state.scrubbing,state.discVel,motor)&&state.assemble>.99&&fade===1&&blend===1&&layers;
  if(rotation&&(!cruising||reduced))stopRotation();
  if(rotation)return 'cruise';
  if(still&&settled===layers)return 'idle';
  settled=still;
  colors(dt,reduced);
- if(!layers)layers=buildLayers(size);
+ if(!vinyl&&!layers)layers=buildLayers(size);
  blend=reduced?1:Math.min(1,blend+dt/.32);
  if(blend===1)previous=null;
  state.assemble=reduced?goal:state.assemble+(goal-state.assemble)*(1-Math.exp(-7*dt));
  if(!reduced&&!state.scratching){
-   state.discVel=settleDiscVelocity(state.discVel,state.playing?(vinyl?48:35):0,dt);
+   state.discVel=settleDiscVelocity(state.discVel,state.playing?motor:0,dt);
    state.discAngle=(state.discAngle+state.discVel*dt)%36000;
  }
  if(vinyl){
@@ -267,6 +271,12 @@ function draw(now,dt,reduced=false){
    if(label)label.style.transform=rotationTransform;
    const overlay=label?.previousElementSibling;
    if(overlay?.classList.contains('vinyl-hud-overlay'))overlay.style.transform=rotationTransform;
+   if(vinylCruising&&!reduced&&label?.animate){
+     rotationSpeed=motor;
+     rotation=label.animate([{rotate:'0deg'},{rotate:'360deg'}],{duration:360000/motor,iterations:Infinity,easing:'linear'});
+     return 'cruise';
+   }
+   if(reduced)return live?'cruise':'idle';
    if(!state.playing&&!state.scratching&&!state.scrubbing&&Math.abs(state.discVel)<.01&&fade===1)return 'idle';
    return;
  }
@@ -301,11 +311,12 @@ function draw(now,dt,reduced=false){
  ctx.globalAlpha=blend;paint(layers);ctx.restore();
  if(cruising&&!reduced&&canvas.animate){
    // The compositor can rotate a single cached frame between track changes.
-   rotation=canvas.animate([{rotate:'0deg'},{rotate:'360deg'}],{duration:360000/35,iterations:Infinity,easing:'steps(308,end)'});
+   rotationSpeed=motor;
+   rotation=canvas.animate([{rotate:'0deg'},{rotate:'360deg'}],{duration:360000/motor,iterations:Infinity,easing:'linear'});
    return 'cruise';
  }
  if(still)return 'idle';
  if(reduced&&live)return 'cruise';
 }
-return {state,draw,stopRotation,clearCover(){cover=null;applyPalette(base);previous=null;blend=1;},setPlaying(value){state.playing=Boolean(value);},palette:extractCoverPalette};
+return {state,draw,stopRotation,platterVelocity,platterRate:velocity=>platterRate(velocity,state.motor),clearCover(){cover=null;applyPalette(base);previous=null;blend=1;},setPlaying(value){state.playing=Boolean(value);},palette:extractCoverPalette};
 }

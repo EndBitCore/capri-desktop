@@ -4,38 +4,78 @@ globalThis.matchMedia = () => ({matches:false,addEventListener(){}});
 globalThis.Image = class {};
 globalThis.window = {devicePixelRatio:1};
 const { Chip } = await import('../src/renderer/js/chip.js');
-const { FxLayer } = await import('../src/renderer/js/fx.js');
-const draws=[];
-function canvas(){
- const c={width:0,height:0,style:{}};
- const ctx={save(){},restore(){},clearRect(){},fillRect(){},drawImage(...args){draws.push(args);},
- scale(){throw Error('Sprite dimensions must not change during transition');},
- getImageData(){
-  const data=new Uint8ClampedArray(c.width*c.height*4);
-  for(let y=2;y<c.height-2;y++)for(let x=2;x<c.width-2;x++)data[(y*c.width+x)*4+3]=255;
-  return {data};
- }};
- c.getContext=()=>ctx;return c;
+function canvas() {
+  return {style:{},getContext:()=>({})};
 }
-globalThis.document={createElement:canvas};
-test('impact silhouettes keep full dimensions and larger outlines receive more arcs',()=>{
- const chip=new Chip(canvas());chip.place(1000,700);
- const image={};chip.morph={from:0,to:1,start:0,duration:125};
- for(const now of [0,35,70,105])chip.drawMiniImage(image,8,8,68,52,now);
- assert.ok(draws.length);assert.ok(draws.every(args=>args[3]===68&&args[4]===52));
- const small=chip.outline.count;
- chip.drawMiniImage({},8,8,136,104,35);assert.ok(chip.outline.count>small);
- assert.ok(chip.outline.points.every(p=>p.x>=2&&p.y>=2));
- assert.equal(chip.morphValue(125),1);
- chip.morph={from:1,to:0,start:200,duration:125};assert.equal(chip.morphValue(325),0);
+test('mini drag follows the latest sample once per frame and stops when stationary',()=>{
+  const chip=new Chip(canvas());
+  chip.place(1000,700);
+  const moves=[];
+  chip.onDrag=event=>moves.push(event.phase);
+  chip.dragTo(200,200);
+  chip.dragTo(425,310);
+  chip.updateDrag(100);
+  assert.deepEqual(chip.center(),{x:425,y:310});
+  chip.updateDrag(116);
+  assert.deepEqual(moves,['start','move']);
 });
-test('transition lightning attaches to alpha edges and follows the moving head',()=>{
- const layer=Object.create(FxLayer.prototype),zaps=[];
- layer.spark=()=>({});layer.zap=(_g,from,to)=>zaps.push({from,to});
- let head={x:100,y:200,outline:{points:[{x:2,y:3},{x:20,y:3},{x:20,y:30},{x:2,y:30}],x:-10,y:-15,count:4}};
- const it={type:'miniBolt',follow:()=>head};
- layer.draw(it,0,16,0);assert.equal(zaps.length,4);
- assert.deepEqual(zaps[0].to,{x:92,y:188});
- zaps.length=0;head={...head,x:150};layer.draw(it,0,16,10);
- assert.deepEqual(zaps.at(-4).to,{x:142,y:188}); // The moving trail is drawn before the four contour arcs.
+
+test('mini hides during a drag and returns with an impulse at the screen edge',async()=>{
+  const chip=new Chip(canvas());
+  chip.place(1000,700);
+  chip.visible=true;
+  const events=[];
+  chip.onDrag=event=>events.push(event);
+  chip.dragTo(900,300);
+  chip.updateDrag(performance.now());
+  assert.equal(chip.morphValue(chip.morph.start+130),1);
+  chip.velocity={x:5,y:0};
+  const dropped=chip.drop();
+  chip.updateDrag(chip.flight.start+32);
+  await dropped;
+  assert.ok(events.some(event=>event.phase==='impact'&&event.impact>0));
+  assert.equal(events.at(-1).phase,'land');
+  assert.equal(chip.morphValue(chip.morph.start+130),0);
+});
+
+test('long throws branch more and the trail expires when the pointer stops',async()=>{
+  const {FxLayer}=await import('../src/renderer/js/fx.js');
+  const layer=Object.create(FxLayer.prototype);
+  layer.spark=(_length,options)=>options;
+  layer.zap=()=>{};
+  let x=0;
+  const item={type:'miniBolt',trail:[],follow:()=>({x,y:100})};
+  layer.draw(item,0,0,0);
+  const short=item.forks.length;
+  x=350;
+  layer.draw(item,0,0,16);
+  assert.ok(item.forks.length>short);
+  assert.ok(item.arcs[1].branches>0);
+  layer.draw(item,0,0,140);
+  assert.equal(item.length,0);
+});
+
+test('corner contact sends one discharge along each wall and never repeats while held',async()=>{
+  const {FxLayer}=await import('../src/renderer/js/fx.js');
+  const layer=Object.create(FxLayer.prototype);
+  const bolts=[];
+  layer.add=item=>bolts.push(item);
+  const chip=new Chip(canvas());
+  chip.place(1000,700);
+  chip.onDrag=event=>{
+    if(event.phase==='impact')layer.miniImpact(event.to,event.nx,event.ny,event.impact);
+  };
+  for(const x of [-1,1])for(const y of [-1,1]){
+    bolts.length=0;
+    chip.dragTo(500,350);
+    chip.updateDrag(100);
+    chip.lastImpact=-Infinity;
+    chip.dragTo(x*2000,y*2000);
+    chip.updateDrag(116);
+    chip.updateDrag(300);
+    const rays=bolts.filter(item=>item.type==='travel');
+    assert.equal(rays.length,2);
+    assert.ok((rays[0].b.x-rays[0].a.x)*x<0);
+    assert.ok((rays[1].b.y-rays[1].a.y)*y<0);
+  }
 });

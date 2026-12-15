@@ -55,8 +55,10 @@ export function sharpExit(frame,done,{sound=true}={}) {
   if(calm()){frame.classList.add('cp-pre');done();return ()=>{};}
   if(sound)voice.play('teleport-out');
   const animation=animateWindow(frame,[
-    {opacity:1,transform:'none'},{opacity:0,transform:'scale(.985)'},
-  ],{duration:160,easing:'ease-in',fill:'both'});
+    {opacity:1,transform:'translateY(0) scale(1)',filter:'blur(0px)'},
+    {offset:.68,opacity:.82,transform:'translateY(2px) scale(.99)',filter:'blur(.15px)'},
+    {opacity:0,transform:'translateY(7px) scale(.975)',filter:'blur(1px)'},
+  ],{duration:250,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'});
   let active=true;
   const cancel=()=>{
     if(!active)return;
@@ -66,7 +68,7 @@ export function sharpExit(frame,done,{sound=true}={}) {
     frame.classList.remove('window-departing');
   };
   const finish=()=>{if(active){frame.classList.add('cp-pre');cancel();done();}};
-  const timer=setTimeout(finish,200);
+  const timer=setTimeout(finish,300);
   animation.finished.then(finish,()=>{});
   return cancel;
 }

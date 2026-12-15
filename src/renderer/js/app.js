@@ -292,7 +292,7 @@ async function boot() {
   // stays put away (Ctrl + click again: closed)
   // (v59) her visor can be dragged to any corner of the screen (it stays there: miniCorner)
   window.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || chip.dragging || !(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
+    if (e.button !== 0 || chipDrag || !(chip.visible && chip.contains(e.clientX, e.clientY, 0))) return;
     chipDrag = { sx: e.clientX, sy: e.clientY, ox: chip.center().x - e.clientX, oy: chip.center().y - e.clientY, moved: false };
   });
   window.addEventListener('mouseup', async () => {
@@ -382,7 +382,7 @@ async function boot() {
     if (panel.suspended) panel.resume();
   };
   chip.onMoved = () => { if (capri.stowed && ((chat.mini && chat.open) || panel.current?.mini)) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
-  chip.onDrag = ({ phase, from, to, impact = 0 }) => {
+  chip.onDrag = ({ phase, from, to, impact, nx, ny, dvd }) => {
     if (reducedMotion.matches || !from || !to) return;
     if (phase === 'start') {
       fx.miniBolt(() => chip.lightningHead());
@@ -390,14 +390,12 @@ async function boot() {
       voice.play('bolt', { soft: true });
     } else if (phase === 'charge') {
       voice.play('teleport-out');
-    } else if (phase === 'land') {
-      if (impact > 0) {
-        // A compact radial discharge grows with the actual collision speed.
-        fx.strike(to.x, to.y, { reach: 30 + impact * 65,
-          count: 4 + Math.round(impact * 6), cross: 0,
-          life: 160 + impact * 150, width: 0.5 + impact * 0.5 });
-      }
-      voice.play('teleport-in');
+    } else if (phase === 'impact') {
+      fx.miniImpact(to, nx, ny, impact);
+      if (!dvd) voice.play('bolt', { soft: impact < 0.65 });
+    } else if (phase === 'land' || phase === 'release') {
+      fx.strike(to.x, to.y, { reach: 38, count: 3, cross: 0, life: 150, inward: true, width: 0.45 });
+      if (phase === 'land') voice.play('teleport-in');
     }
   };
   brain.onTalk = () => chat.start();
@@ -409,6 +407,7 @@ async function boot() {
   chat.vc = vc;
   const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
   // Prepared notices may be spoken without entering the conversation archive.
+  let liveCfg = config;
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
     let display = msg;
@@ -418,7 +417,7 @@ async function boot() {
       display = { ...msg, mini: true };
     }
     const shown = sayShown(display);
-    if (shown && msg?.line && msg.speak !== false && !msg.ambient && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
+    if (shown && msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
       try { chat.scripted(msg.line, msg.face || ''); } catch { /* the bubble still appears */ }
     }
     return shown;
@@ -797,7 +796,6 @@ async function boot() {
     capri.setView(innerWidth, innerHeight, innerHeight - floorGap);
   });
 
-  let liveCfg = config; // (v59) the config as it is now (her voice's language for its test line)
   const cfg0 = () => liveCfg;
   let lastDvdLine = '';
   const dvdLines = [

@@ -59,6 +59,7 @@ const DEFAULTS = {
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled
+  speakBuiltInPhrases: true, // speak Capri's built-in phrases
   voiceSample: null,   // Fish Audio reference clip and transcript (uploaded when generating speech)
   seeScreen: 'asked', // screen captures are only made for explicit requests ('off' or 'asked')
   visionModel: '',  // empty: automatic; otherwise the exact local model selected for images

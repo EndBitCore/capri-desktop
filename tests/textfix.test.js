@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 
-function fixture({ grabSelection, chat, warm, pasteText, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
+function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
   const events = [];
   const ipc = new EventEmitter();
   const handlers = new Map();
@@ -33,6 +33,7 @@ function fixture({ grabSelection, chat, warm, pasteText, config, lang = 'ru', ar
     BrowserWindow: Panel,
     ipcMain: Object.assign(ipc, { handle: (name, fn) => handlers.set(name, fn) }),
     screen: {
+      screenToDipPoint: point => point,
       getCursorScreenPoint: () => ({ x: 50, y: 50 }),
       getDisplayNearestPoint: () => ({ workArea: area }),
       getDisplayMatching: () => ({ workArea: area }),
@@ -48,13 +49,13 @@ function fixture({ grabSelection, chat, warm, pasteText, config, lang = 'ru', ar
   textfix.init({
     config: { load: () => ({ provider: 'test', ...(config || {}) }) }, pickModel: () => 'editor', llmConfig: () => ({}),
     llm: { chat: chat || (async () => 'Исправлено.'), warm }, thoughts: { add() {} },
-    lang: () => lang, pctools: { foreground: async () => 42, grabSelection, pasteText },
+    lang: () => lang, pctools: { foreground: async () => 42, grabSelection, selectionBounds, pasteText },
   });
   textfix.register({ register: (_key, fn) => { shortcut = fn; return true; } });
   return { handlers, events, shortcut, ipc, get panel() { return panel; }, paste: handlers.get('tf:paste'), editDraft: handlers.get('tf:editDraft'), transform: textfix.transform };
 }
 
-test('close hides immediately without waiting for the renderer', async () => {
+test('close hides after the renderer finishes the exit', async () => {
   const f = fixture({ grabSelection: async () => ({ ok: true, text: 'Текст' }) });
   f.shortcut();
   await nextTurn();
@@ -407,4 +408,17 @@ test('editor proofreading, business and short modes ask the configured model wit
    assert.equal(reply.text,'Проверили текст.');
  }
  assert.match(prompts[0],/spelling/);assert.match(prompts[1],/business/);assert.match(prompts[2],/expand it just enough/);assert.match(prompts[3],/shorter/);
+});
+
+test('translator stays above a selection on the left monitor and flips below near the top', async () => {
+  for (const [y, expected] of [[850, 248], [50, 82]]) {
+    const f = fixture({
+      area: { x: -1920, y: 0, width: 1920, height: 1080 },
+      selectionBounds: async () => ({ x: -960, y, bottom: y + 20 }),
+      grabSelection: async () => ({ ok: true, text: 'Текст' }),
+    });
+    f.shortcut();
+    await nextTurn();
+    assert.deepEqual(f.panel.bounds, { x: -1410, y: expected, width: 900, height: 590 });
+  }
 });

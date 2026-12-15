@@ -81,38 +81,59 @@ function create() {
   return loading;
 }
 
-// Restore the user's placement; the first opening is centered on the current screen.
-async function showNear(signal) {
+let closeTimer;
+function finishClose() {
+  if (!closeTimer) return;
+  clearTimeout(closeTimer);
+  closeTimer = null;
+  if (win && !win.isDestroyed()) win.hide();
+}
+
+async function showNear(signal, selection, cursor) {
+  clearTimeout(closeTimer);
+  closeTimer = null;
   if (!win || win.isDestroyed()) await create();
   else await loading;
   signal?.throwIfAborted();
-  const at = screen.getCursorScreenPoint();
-  const stored = savedBounds || deps?.config?.load?.().textfixBounds;
-  const previous = stored && ['x', 'y', 'width', 'height'].every(key => Number.isFinite(stored[key])) ? stored : null;
-  const area = (previous && screen.getDisplayMatching ? screen.getDisplayMatching(previous) : screen.getDisplayNearestPoint(at)).workArea;
-  const width = Math.min(Math.max(W, previous?.width || W), area.width - 16);
-  const height = Math.min(Math.max(H, previous?.height || H), area.height - 16);
-  win.setMinimumSize?.(Math.min(W, area.width - 16), Math.min(H, area.height - 16));
-  const x = Math.min(Math.max(area.x + 8, previous?.x ?? area.x + (area.width - width) / 2), area.x + area.width - width - 8);
-  const y = Math.min(Math.max(area.y + 8, previous?.y ?? area.y + (area.height - height) / 2), area.y + area.height - height - 8);
-  win.setBounds({ x: Math.round(x), y: Math.round(y), width, height });
-  savedBounds = { x: Math.round(x), y: Math.round(y), width, height };
-  deps?.config?.save?.({ textfixBounds: savedBounds });
+  const bounds = await selection;
+  signal?.throwIfAborted();
+  const at = bounds ? screen.screenToDipPoint({ x: bounds.x, y: bounds.y }) : cursor;
+  const bottom = bounds ? screen.screenToDipPoint({ x: bounds.x, y: bounds.bottom }).y : at.y;
+  placeEditor(Boolean(selection), at, bottom);
   win.showInactive();
 }
 
-// Hide instantly; the separate transparent handoff surface carries edge bolts to Capri.
+function placeEditor(anchored, at, bottom) {
+  const stored = savedBounds || deps?.config?.load?.().textfixBounds;
+  const previous = stored && ['x', 'y', 'width', 'height'].every(key => Number.isFinite(stored[key])) ? stored : null;
+  const area = (!anchored && previous && screen.getDisplayMatching ? screen.getDisplayMatching(previous) : screen.getDisplayNearestPoint(at)).workArea;
+  const width = Math.min(Math.max(W, previous?.width || W), area.width - 16);
+  const height = Math.min(Math.max(H, previous?.height || H), area.height - 16);
+  win.setMinimumSize?.(Math.min(W, area.width - 16), Math.min(H, area.height - 16));
+  const above = at.y - height - 12;
+  const below = bottom + 12;
+  const preferAbove = above >= area.y + 8 || at.y - area.y >= area.y + area.height - bottom;
+  const left = anchored ? at.x - width / 2 : previous?.x ?? area.x + (area.width - width) / 2;
+  const top = anchored ? (preferAbove ? above : below) : previous?.y ?? area.y + (area.height - height) / 2;
+  const x = Math.min(Math.max(area.x + 8, left), area.x + area.width - width - 8);
+  const y = Math.min(Math.max(area.y + 8, top), area.y + area.height - height - 8);
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width, height });
+
+}
+
+// Allow the renderer to finish the exit, with a fallback if it stops responding.
 function hide() {
   const current = win;
   const visible = current && !current.isDestroyed() && current.isVisible();
-  // Native hide is immediate, even if the renderer is busy or opening is unfinished.
-  if (visible) { current.hide(); current.setFocusable(false); }
+  if (visible) current.setFocusable(false);
   capture?.abort();
   job?.abort?.abort();
   job = null;
   draftAbort?.abort();
   draftOpen = false;
   if (!visible) return Promise.resolve();
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(finishClose, 400);
   send('tf:shut', {});
   return Promise.resolve();
 }
@@ -305,10 +326,11 @@ async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat =
   busy = true;
   const abort = new AbortController();
   capture = abort;
+  let selection, cursor;
   let opening = null;
   let openingError = null;
   const showEditor = () => {
-    if (!opening) opening = showNear(abort.signal).then(() => openEditor()).catch(error => { openingError = error; });
+    if (!opening) opening = showNear(abort.signal, selection, cursor).then(() => openEditor()).catch(error => { openingError = error; });
     return opening;
   };
   try {
@@ -319,6 +341,13 @@ async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat =
     }
     const target = await Promise.resolve(deps.pctools.foreground?.()).catch(() => 0); // where the paste goes back to
     const source = BrowserWindow.getFocusedWindow?.() && webContents.getFocusedWebContents();
+    cursor = screen.getCursorScreenPoint();
+    if (deps.pctools.selectionBounds) {
+      selection = Promise.race([
+        deps.pctools.selectionBounds().catch(() => null),
+        new Promise(resolve => setTimeout(resolve, 350, null)),
+      ]);
+    }
     // Send the copy shortcut before showing the non-focusable editor. The clipboard
     // can finish updating while the editor loads and displays its loading state.
     const got = await deps.pctools.grabSelection('', {
@@ -335,6 +364,7 @@ async function grab({ mode = 'fix', paste: auto = false, held = true, fromChat =
     draftAbort?.abort();
     job?.abort?.abort();
     if (!text) {
+      if (selection) placeEditor(false, cursor, cursor.y);
       // Keep the original foreground window as the draft's paste destination.
       // A user can start with no selection, write a draft in this panel, then
       // insert it at the caret that was active when the panel opened.
@@ -496,6 +526,7 @@ function init(d) {
   deps = d;
   ipcMain.on('tf:mode', (_e, mode) => { if (mode in MODES) run(mode); });
   ipcMain.on('tf:close', () => hide());
+  ipcMain.on('tf:closed', event => { if (event.sender === win?.webContents) finishClose(); });
   ipcMain.on('tf:resize', (event, size) => {
     if (event.sender !== win?.webContents || !win.isVisible() || !Number.isFinite(size?.width) || !Number.isFinite(size?.height)) return;
     const bounds = win.getBounds();

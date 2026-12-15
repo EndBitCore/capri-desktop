@@ -123,6 +123,7 @@
             { id: 'fps', type: 'stepper', label: 'Частота кадров', hint: 'Анимация спрайта и переходов интерфейса.', options: ['60 кадров', '30 кадров', 'Аниме (12/24)'] },
             { id: 'motionMode', type: 'stepper', label: 'Анимации окна', hint: 'Переходы, каскад и эффекты.', options: ['Полные', 'Минимум'] },
             { id: 'uiSfx', type: 'switch', label: 'Звуки интерфейса', hint: 'Тактильные щелчки и сигналы этого окна.' },
+            { id: 'speakBuiltInPhrases', type: 'switch', label: 'Озвучивать встроенные фразы', hint: 'Короткие встроенные реплики Капри.' },
             { id: 'restPlace', type: 'stepper', label: 'Где отдыхает', hint: 'Позиция Капри в режиме покоя.', options: ['В углу', 'На панели задач'] }
           ]
         },
@@ -203,6 +204,7 @@
     fps: '60 кадров',
     motionMode: 'Полные',
     uiSfx: true,
+    speakBuiltInPhrases: true,
     restPlace: 'В углу',
     wander: true,
     possess: false,

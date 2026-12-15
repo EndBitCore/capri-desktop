@@ -328,6 +328,27 @@ async function copyShortcut(key, app, hwnd) {
 }
 
 // Copy the selection and restore the clipboard afterwards.
+// UI Automation returns physical screen coordinates, including negative monitor offsets.
+async function selectionBounds() {
+  const result = await apps.powershell(`
+    Add-Type -AssemblyName UIAutomationClient
+    $element = [System.Windows.Automation.AutomationElement]::FocusedElement
+    $pattern = $null
+    if ($element -and $element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+      $ranges = $pattern.GetSelection()
+      if ($ranges.Count -gt 0) {
+        $rects = @($ranges[0].GetBoundingRectangles() | Where-Object { $_.Width -gt 0 -and $_.Height -gt 0 })
+        if ($rects.Count) {
+          $first = $rects[0]
+          $bottom = ($rects | Measure-Object -Property Bottom -Maximum).Maximum
+          @([int]($first.Left + $first.Width / 2), [int]$first.Top, [int]$bottom) -join ','
+        }
+      }
+    }`, 1600, { interactive: true });
+  const [x, y, bottom] = result.trim().split(',').map(Number);
+  return [x, y, bottom].every(Number.isFinite) ? { x, y, bottom } : null;
+}
+
 async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {
   if (held) await waitKeysUp();
   const items = ClipboardItem ? (await clipboard.read()).filter(item => item.types.length) : null;
@@ -1242,4 +1263,4 @@ function quickLine(ran, lang = 'en') {
   return `${flair}${lines.join(' ')}`;
 }
 
-module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, grabSelection, typeText, pasteText, foreground };
+module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, grabSelection, typeText, pasteText, foreground };

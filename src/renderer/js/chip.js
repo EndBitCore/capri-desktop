@@ -41,7 +41,7 @@ class Small {
     }
     this.x = x;
     this.y = y;
-    this.canvas.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    this.canvas.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   }
 
   contains(x, y, pad = 8) {
@@ -69,7 +69,7 @@ class Small {
   loop(now) {
     if (!this.visible) return;
     const morphing = this.morphing?.(now);
-    const gameIdle = this.gameActive && !this.dragging && !morphing;
+    const gameIdle = this.gameActive && !this.dragging && !this.dvd && !morphing;
     if (gameIdle) {
       this.loopTimer ||= setTimeout(() => {
         this.loopTimer = 0;
@@ -281,6 +281,24 @@ export class Chip extends Small {
       y: Math.max(top, Math.min(Math.max(top, this.H - this.h + top), p.y)) };
   }
 
+  edgeImpact(from, to, velocity, now, dvd = false) {
+    const low = this.boundCenter({ x: 0, y: 0 });
+    const high = this.boundCenter({ x: this.W, y: this.H });
+    const hitX = to.x === low.x || to.x === high.x;
+    const hitY = to.y === low.y || to.y === high.y;
+    if (!(hitX && from.x !== to.x) && !(hitY && from.y !== to.y)) return;
+    // Allow a small gap when the two sides are reached on adjacent frames.
+    const inset = 16;
+    const nx = to.x <= low.x + inset ? 1 : to.x >= high.x - inset ? -1 : 0;
+    const ny = to.y <= low.y + inset ? 1 : to.y >= high.y - inset ? -1 : 0;
+    const speed = Math.hypot(nx ? velocity.x : 0, ny ? velocity.y : 0);
+    const impact = dvd ? 0.18 : Math.min(1, Math.max(0.15, speed / 3));
+    if (now - this.lastImpact < 110) return;
+    this.lastImpact = now;
+    if (!dvd) this.glitchAt = now;
+    this.onDrag?.({ phase: 'impact', from, to, nx, ny, impact, dvd });
+  }
+
   updateDrag(now) {
     const elapsed = Math.max(0, Math.min(40, now - (this.dvdLast ?? now)));
     this.dvdLast = now;
@@ -289,6 +307,7 @@ export class Chip extends Small {
       const from = this.center();
       const raw = { x: from.x + this.dvdVelocity.x * elapsed, y: from.y + this.dvdVelocity.y * elapsed };
       const to = this.boundCenter(raw);
+      if (raw.x !== to.x || raw.y !== to.y) this.edgeImpact(from, to, this.dvdVelocity, now, true);
       if (raw.x !== to.x) this.dvdVelocity.x *= -1;
       if (raw.y !== to.y) this.dvdVelocity.y *= -1;
       this.freePosition = true;
@@ -298,31 +317,28 @@ export class Chip extends Small {
     const from = this.center();
     let to = this.dragTarget;
     const f = this.flight;
-    let done = false, impact = 0;
+    if (!f && from.x === to.x && from.y === to.y) return;
+    let done = false;
     if (f) {
       const dt = Math.max(0, Math.min(32, now - f.last));
       f.last = now;
       const decay = Math.exp(-dt / 150);
       const proposed = { x: from.x + f.vx * 150 * (1 - decay), y: from.y + f.vy * 150 * (1 - decay) };
       to = this.boundCenter(proposed);
-      if (to.x !== proposed.x || to.y !== proposed.y) {
-        const normalSpeed = Math.hypot(to.x !== proposed.x ? f.vx : 0, to.y !== proposed.y ? f.vy : 0);
-        impact = Math.min(1, Math.max(0, (normalSpeed - 1.2) / 3));
-        done = true;
-      }
+      done = to.x !== proposed.x || to.y !== proposed.y;
       f.vx *= decay;
       f.vy *= decay;
       done ||= Math.hypot(f.vx, f.vy) < 0.14 || now - f.start > 700;
     }
     this.setAt(to.x - PAD.x - this.iw / 2, to.y - PAD.y - this.ih * 0.4);
-    this.onDrag?.({ phase: 'move', from, to: { ...to } });
+    this.onDrag?.({ phase: 'move', from, to });
+    this.edgeImpact(from, to, f ? { x: f.vx, y: f.vy } : this.velocity, now);
     if (f && done) {
       this.flight = null;
       this.dragging = false;
       this.dragTarget = null;
       this.beginMorph(0, now);
-      if (impact) this.glitchAt = now;
-      this.onDrag?.({ phase: 'land', from, to: this.center(), impact });
+      this.onDrag?.({ phase: 'land', from, to: this.center() });
       f.resolve(this.corner);
     }
   }
@@ -340,6 +356,7 @@ export class Chip extends Small {
       this.dragging = false;
       this.dragTarget = null;
       this.beginMorph(0, now);
+      this.onDrag?.({ phase: 'release', from: this.center(), to: this.center() });
       return this.corner;
     }
     this.onDrag?.({ phase: 'charge', from: this.center(), to: this.center() });
@@ -368,34 +385,10 @@ export class Chip extends Small {
   }
 
   lightningHead() {
-    const now = performance.now();
-    if (!this.lightningVisible()) return null;
-    return { ...this.center(), outline: this.morphing(now) ? this.outline : null };
-  }
-
-  lightningVisible() {
-    return this.visible && (this.dragging || this.morphValue(performance.now()) > 0.02);
+    return this.visible && (this.dragging || this.morphValue(performance.now()) > 0.02) ? this.center() : null;
   }
 
   drawMiniImage(im, x, y, w, h, now) {
-    this.outlineCache ||= new WeakMap();
-    let outline = this.outlineCache.get(im);
-    if (!outline) {
-      const sample = document.createElement('canvas');
-      sample.width = Math.ceil(w); sample.height = Math.ceil(h);
-      const mask = sample.getContext('2d', { willReadFrequently: true });
-      mask.drawImage(im, 0, 0, sample.width, sample.height);
-      const data = mask.getImageData(0, 0, sample.width, sample.height).data;
-      const points = [];
-      const solid = (xx, yy) => xx >= 0 && yy >= 0 && xx < sample.width && yy < sample.height && data[(yy * sample.width + xx) * 4 + 3] > 96;
-      for (let yy = 0; yy < sample.height; yy++) for (let xx = 0; xx < sample.width; xx++) {
-        if (solid(xx, yy) && (!solid(xx-1, yy) || !solid(xx+1, yy) || !solid(xx, yy-1) || !solid(xx, yy+1))) points.push({ x: xx, y: yy });
-      }
-      points.sort((a,b) => Math.atan2(a.y-h/2,a.x-w/2)-Math.atan2(b.y-h/2,b.x-w/2));
-      outline = { points, count: Math.max(5, Math.min(28, Math.ceil(points.length / 18))) };
-      this.outlineCache.set(im, outline);
-    }
-    this.outline = { points: outline.points, count: outline.count, x: x - PAD.x - this.iw/2, y: y - PAD.y - this.ih*0.4 };
     const amount = this.morphValue(now);
     if (amount > 0.995) return;
     const ctx = this.ctx;

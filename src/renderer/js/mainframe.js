@@ -1182,8 +1182,10 @@ function renderLook() {
       el('button', { type: 'button', textContent: t.introAgain, onclick: () => act('intro') }),
       el('button', { type: 'button', textContent: ru ? 'Роль и характер →' : 'Role & character →', onclick: () => { personaTab = 'role'; setPage('notes'); } }),
     ),
+    el('h3', { textContent: ru ? 'Звуки' : 'Sounds' }),
     switchLine(t.uiSfx, cp.sfx.on, (on) => cp.sfx.set(on)),
     switchLine(ru ? ['Звуки открытия и закрытия', 'электронный запуск и треск разрядов'] : ['Window sounds', 'startup and discharge sounds'], cp.sfx.windowOn, on => cp.sfx.setWindow(on)),
+    switchLine(ru ? ['Озвучивать встроенные фразы', 'В том числе в мини-режиме, когда включён голос'] : ['Speak built-in phrases', 'Also in mini mode when voice is enabled'], m.speakBuiltInPhrases !== false, set('speakBuiltInPhrases')),
     field(t.rest, choice(t.rests, m.rest, set('rest'))),
   );
 }
@@ -3214,7 +3216,7 @@ function renderChangedPanels() {
     [renderYou, m.userName, m.lang, m.langs],
     [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, m.ambientChatter, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
-    [renderLook, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderLook, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],
     [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, s.platform],
     [renderExtras],

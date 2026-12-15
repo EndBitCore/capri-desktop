@@ -1568,9 +1568,26 @@ export class FxLayer {
   // Its drawings: about `life` / 83 ms of them.
   // (v54) sharp: one straight hard hit, its head racing ahead (no ease-out), the small ones off its head only forward.
   // One live bolt for the mini drag: no stacked trails and no 24 fps cel hold.
+  miniImpact(point, nx, ny, impact) {
+    const { x, y } = point;
+    const corner = Boolean(nx && ny);
+    const energy = impact * (corner ? 1.3 : 1);
+    this.burst(x, y, { count: 5 + Math.round(energy * 10), power: 0.25 + energy, spread: 20 + energy * 38 });
+    this.strike(x, y, { reach: 36 + energy * 75, count: 3 + Math.round(energy * 4),
+      dir: Math.atan2(ny, nx), cone: corner ? 0.63 : 1.32,
+      life: 170 + energy * 130, width: 0.45 + impact * 0.45 });
+    if (corner) {
+      // Split the discharge along the two walls, back into the visible display.
+      const distance = 90 + impact * 165;
+      const options = { life: 180 + impact * 100, reach: 26, sharp: true, width: 4 + impact * 3 };
+      this.travel(point, { x: x + nx * distance, y: y + ny * 5 }, options);
+      this.travel(point, { x: x + nx * 5, y: y + ny * distance }, options);
+    }
+  }
+
   miniBolt(follow) {
     this.items = this.items.filter(it => it.type !== 'miniBolt');
-    this.add({ type: 'miniBolt', life: Infinity, follow, previous: null, smooth: true });
+    this.add({ type: 'miniBolt', life: Infinity, follow, trail: [], smooth: true });
   }
 
   travel(a, b, { life = 250, reach = 70, sharp = false, width = null } = {}) {
@@ -2078,76 +2095,44 @@ export class FxLayer {
       case 'miniBolt': {
         const head = it.follow();
         if (!head) { it.life = 0; break; }
-        // Retain a short history in milliseconds, so the tail stays long at every FPS.
-        const previous = it.previous || head;
-        const moved = Math.hypot(head.x - previous.x, head.y - previous.y) > 0.5;
-        it.trail ||= [];
-        if (moved) {
-          if (!it.trail.length) it.trail.push({ ...previous, at: now });
-          it.trail.push({ ...head, at: now });
-          it.lastMotion = now;
+        // Sample by time so the trail has the same lifetime across refresh rates.
+        const trail = it.trail;
+        while (trail.length && now - trail[0].at > 110) trail.shift();
+        trail.push({ ...head, at: now });
+        let distance = 0;
+        const path = [trail[0]];
+        for (let i = 1; i < trail.length; i++) {
+          const point = trail[i], previous = trail[i - 1];
+          distance += Math.hypot(point.x - previous.x, point.y - previous.y);
+          const next = trail[i + 1];
+          const turns = next && (point.x - previous.x) * (next.x - point.x)
+            + (point.y - previous.y) * (next.y - point.y) <= 0;
+          if (!next || point.at - path.at(-1).at >= 35 || (turns && path.length < 4)) path.push(point);
         }
-        it.trail = it.trail.filter(p => now - p.at < 210).slice(-32);
-        // A short tail follows the actual path, including rapid changes of direction.
-        it.trail = it.trail.filter(p => now - p.at < 100).slice(-10);
-        const point = it.trail[0];
-        if (point) {
-          const length = Math.hypot(point.x - head.x, point.y - head.y);
-          if (length >= 4) {
-            const fade = Math.max(0, 1 - (now - (it.lastMotion || now)) / 100);
-            // Hold the jagged geometry briefly, instead of randomizing every refresh.
-            const tick = Math.floor(now / 50);
-            const points = [...it.trail, head];
-            for (let i = 1; i < points.length; i++) {
-              const a = points[i - 1], b = points[i];
-              const distance = Math.hypot(b.x - a.x, b.y - a.y);
-              if (distance < 1) continue;
-              if (it.tick !== tick || !it.geometry?.[i]) {
-                it.geometry ||= [];
-                it.geometry[i] = this.spark(Math.min(distance, 100), { branches: 0 });
-              }
-              this.zap(it.geometry[i], a, b, { w: (4 + Math.min(distance / 12, 7)) * fade });
-            }
-            it.tick = tick;
-          }
-        }
-        // Transition arcs originate on the actual alpha contour, never on a box or a circle.
-        const outline = head.outline;
-        if (outline?.points.length) {
-          const tick = Math.floor(now / (1000 / 24));
-          if (it.outlineTick !== tick || it.outlineSource !== outline.points) {
-            it.outlineTick = tick; it.outlineSource = outline.points;
-            it.outlineBolts = Array.from({ length: outline.count }, (_, i) => {
-              const p = outline.points[Math.floor(i * outline.points.length / outline.count)];
-              const x = p.x + outline.x, y = p.y + outline.y;
-              const radius = Math.max(1, Math.hypot(x, y)), reach = rand(8, 20);
-              const end = { x: x + x/radius*reach, y: y + y/radius*reach };
-              return { x, y, end, g: this.spark(reach, { branches: 1 }) };
-            });
-          }
-          for (const b of it.outlineBolts) this.zap(b.g,
-            { x: head.x+b.end.x, y: head.y+b.end.y },
-            { x: head.x+b.x, y: head.y+b.y }, { w: 2.2 });
-          it.previous = { x: head.x, y: head.y };
-          break;
-        }
-        // Her face becomes a small, continuously visible electrical knot.
-        const coreTick = Math.floor(now / 45);
-        if (it.coreTick !== coreTick) {
-          it.coreTick = coreTick;
-          it.core = Array.from({ length: Math.floor(rand(4, 8)) }, () => {
-            const angle = rand(0, Math.PI * 2);
-            const radius = rand(12, 54);
+        const reach = Math.min(1, distance / 300);
+        const tick = Math.floor(now / FRAME_MS);
+        if (it.tick !== tick || Math.abs(distance - it.length) > 60) {
+          it.tick = tick;
+          it.length = distance;
+          it.arcs = [];
+          it.forks = Array.from({ length: 3 + Math.round(reach * 2) }, (_, index) => {
+            const angle = index * 2.4 + rand(-1, 1);
+            const radius = rand(12, 30) * (1 + reach);
             return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius,
-              startX: rand(-9, 9), startY: rand(-9, 9), width: rand(1.8, 4.5),
-              g: this.spark(radius, { branches: Math.floor(rand(1, 4)) }) };
+              shape: this.spark(radius, { branches: 1 }), width: rand(1.5, 3.5) };
           });
         }
-        for (const bolt of it.core) {
-          this.zap(bolt.g, { x: head.x + bolt.startX, y: head.y + bolt.startY },
-            { x: head.x + bolt.x, y: head.y + bolt.y }, { w: bolt.width });
+        for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], b = path[i];
+          const span = Math.hypot(b.x - a.x, b.y - a.y);
+          if (span < 2) continue;
+          const weight = 1 - (now - b.at) / 110;
+          const arc = it.arcs[i] ??= this.spark(span, { branches: Math.round(reach * weight * 3) });
+          this.zap(arc, a, b, { w: (3 + reach * 5) * weight, a: weight });
         }
-        it.previous = { ...head };
+        for (const fork of it.forks) {
+          this.zap(fork.shape, head, { x: head.x + fork.x, y: head.y + fork.y }, { w: fork.width });
+        }
         break;
       }
       case 'travel': {

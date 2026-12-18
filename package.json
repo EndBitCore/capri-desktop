@@ -83,6 +83,8 @@
     ],
     "asarUnpack": [
       "src/main/windows.ps1",
+      "src/main/backpack-transfer-worker.js",
+      "src/main/backpack-store.js",
       "src/main/ears-worker.js",
       "node_modules/koffi/**",
       "node_modules/@koromix/**",

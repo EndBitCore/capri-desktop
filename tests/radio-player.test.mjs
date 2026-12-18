@@ -61,12 +61,13 @@ test('scratch grains follow the hand and stop when muted',async()=>{
  const wave=Object.create(AudioWaveform.prototype),starts=[];
  wave.vinyl={fftSize:3,getFloatTimeDomainData:a=>a.set([1,2,3])};
  wave.context={state:'running',currentTime:1,sampleRate:48000,
+   createBiquadFilter:()=>({frequency:{setValueAtTime(hz){assert.equal(hz,1700);}},Q:{},connect(){assert.equal(this.type,'lowpass');}}),
    createBuffer:()=>{const data=new Float32Array(3);return {getChannelData:()=>data};},
    createBufferSource:()=>({connect(){},playbackRate:{},start(){starts.push([...this.buffer.getChannelData()]);},stop(){}}),
    createGain:()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}})};
  wave.scratch(-5,.6);wave.context.currentTime+=.025;wave.scratch(5,.6);
  wave.context.currentTime+=.1;wave.scratch(5,0);
- const drive=1.05+.85*.15;
+ const drive=.82+(.3+200/650)*.08;
  const distorted=[1,2,3].map(x=>Math.fround(x*drive/(1+x*drive)));
  assert.deepEqual(starts,[[...distorted].reverse(),distorted]);
  wave.resetScratch();

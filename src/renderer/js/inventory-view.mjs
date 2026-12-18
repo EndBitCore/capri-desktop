@@ -29,24 +29,33 @@ export function mountInventoryView(root) {
           <span class="media-badge" id="media-badge">JPG</span>
           <span class="media-name" id="preview-title">file.jpg</span>
         </div>
-        <button class="c-btn" id="preview-close" type="button">✕</button>
+        <button class="c-btn" id="preview-close" title="Закрыть" type="button">✕</button>
       </div>
       <div class="media-stage" id="preview-content"></div>
       <div class="media-video-bar" id="media-video-bar" hidden>
-        <button class="c-btn primary" id="media-play-btn" type="button">▶</button>
+        <button class="c-btn primary" id="media-play-btn" type="button" aria-label="Воспроизведение и пауза"><span></span><span></span></button>
         <div class="media-progress" id="media-progress">
           <div class="media-progress-fill" id="media-progress-fill"></div>
-          <input id="media-seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка видео">
+          <input id="media-seek" data-native-skip type="range" min="0" max="1000" value="0" aria-label="Перемотка видео">
         </div>
-        <span class="media-time" id="media-time">00:00 / 00:42</span>
+        <button id="media-mute" type="button" title="Выключить звук"><i data-lucide="volume-2"></i></button>
+        <input id="media-volume" data-native-skip type="range" min="0" max="100" value="80" aria-label="Громкость">
+        <span class="media-time" id="media-time">00:00 / 00:00</span>
+        <button id="media-expand" type="button" title="Развернуть видео"><i data-lucide="maximize"></i></button>
       </div>
+      <dl class="preview-properties">
+        <div><dt>Формат</dt><dd id="preview-format"></dd></div>
+        <div><dt>Размер</dt><dd id="media-sub"></dd></div>
+        <div><dt>Разрешение</dt><dd id="preview-resolution"></dd></div>
+        <div><dt>Папка</dt><dd id="preview-folder"></dd></div>
+      </dl>
       <div class="media-foot">
         <div class="inventory-preview-actions">
           <button type="button" class="c-btn" id="preview-open">Открыть файл</button>
           <button type="button" class="c-btn" id="preview-fix" hidden>Исправить текст</button>
           <button type="button" class="c-btn primary" id="preview-save" hidden>Сохранить текст</button>
         </div>
-        <span class="media-sub" id="media-sub">14,2 КБ • Фото</span>
+
         <div class="media-nav">
           <button class="c-btn" id="preview-prev" type="button">← Пред</button>
           <button class="c-btn" id="preview-next" type="button">След →</button>

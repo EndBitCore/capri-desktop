@@ -30,12 +30,35 @@ const workspaceExpansion=createWindowExpansion({
  onLayout:result=>{document.body.classList.toggle('workspace-expanded',result.expanded);document.dispatchEvent(new CustomEvent('capri:workspace-layout',{detail:{expanded:result.expanded}}));},
  after:()=>scheduleTabLayout(),onError:error=>console.error('Fullscreen transition:',error)
 });
+// Measure in the editor's viewport so the outer window transform is not counted twice.
+function commandButtonRects(){
+  const editor=document.querySelector('.command-editor-frame')?.contentDocument;
+  const buttons=editor?.querySelectorAll('.stage-top-actions button,.sidebar-actions button')||[];
+  return new Map([...buttons].map(button=>[button,button.getBoundingClientRect()]));
+}
+let commandRects;
 const commandsExpansion = createWindowExpansion({
   frame: document.querySelector('.frame'),
+  duration: 285,
+  before:()=>{commandRects=calm()?null:commandButtonRects();},
+  onLayout:({expanded})=>{
+    if(!expanded||!commandRects?.size)return;
+    const before=commandRects;
+    requestAnimationFrame(()=>{
+      for(const [button,rect] of commandButtonRects()){
+        const old=before.get(button);
+        if(!old?.width||!rect.width)continue;
+        const x=old.left-rect.left,y=old.top-rect.top;
+        if(!x&&!y)continue;
+        button.animate([{translate:`${x}px ${y}px`},{translate:'0 0'}],
+          {duration:255,easing:'cubic-bezier(.16,1,.3,1)'});
+      }
+    });
+  },
   plan: open => mf.planCommands(open),
   commit: open => mf.widenCommands(open),
   reduced: () => calm() || document.body.classList.contains('workspace-expanded'),
-  after: () => scheduleTabLayout(),
+  after: () => {commandRects=null;scheduleTabLayout();},
 });
 let windowTransition = Promise.resolve();
 let workspaceTogglePending = false;
@@ -1738,7 +1761,6 @@ function renderAdvancedReply() {
   const ru = s.lang === 'ru';
   const modelSettings = root.querySelector('[data-llm-controls]');
   root.replaceChildren(
-    fieldWithHint(ru ? 'Фоновые фразы' : 'Ambient remarks',ru ? 'Во время диалога фоновые реплики не вмешиваются. Редко — не чаще раза в пять минут, без повторов.' : 'Background remarks stay out of conversations. Rare means at most once in five minutes.',choice([['rare',ru?'Редко':'Rare'],['off',ru?'Только диалог':'Dialogue only']],s.more.ambientChatter || 'off',set('ambientChatter'))),
     ...(modelSettings ? [modelSettings] : []),
     el('p',{className:'hint',textContent:ru?'Один ответ ограничен 8000 знаками. Архив переписок не ограничен окном контекста модели.':'Replies are limited to 8000 characters. Saved conversations outlive the model context window.'}),
   );
@@ -3214,7 +3236,7 @@ function renderChangedPanels() {
     [renderDevice, s.platform, s.device, provider, providers, m.chatEffort],
     [renderDownloads, dl, s.missing],
     [renderYou, m.userName, m.lang, m.langs],
-    [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, m.ambientChatter, s.device?.speed],
+    [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
     [renderLook, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],

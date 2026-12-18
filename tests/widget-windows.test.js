@@ -7,6 +7,8 @@ test('floating widgets remember position and explicit pinning and disappear afte
   setAlwaysOnTop(p){this.pinned=p;}isAlwaysOnTop(){return this.pinned;}
   getBounds(){const {x,y,width,height}=this.options;return {x,y,width,height};}
   setBounds(bounds){Object.assign(this.options,bounds);}
+  isMinimized(){return !!this.minimized;}
+  restore(){this.minimized=false;}
   showInactive(){this.visible=true;}hide(){this.visible=false;}isVisible(){return this.visible;}isDestroyed(){return false;}
   setIgnoreMouseEvents(value){this.clickThrough=value;}
   loadURL(url){this.url=url;this.emit('ready-to-show');return Promise.resolve();}
@@ -29,11 +31,29 @@ test('floating widgets remember position and explicit pinning and disappear afte
   assert.equal(detach({sender},'note',rect),true);
   assert.match(instances[0].url,/widget=note/);
   const widget=instances[0],expand=handlers.get('widget:expand');
+  assert.equal(widget.options.minimizable,false);
+  widget.minimized=true;widget.visible=false;widget.emit('minimize');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(widget.isMinimized(),false);
+  assert.equal(widget.isVisible(),true);
+  const {toggleDesktopWidgets}=require('../src/main/widget-windows');
+  toggleDesktopWidgets();
+  widget.emit('blur');
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.equal(widget.isVisible(),false);
+  toggleDesktopWidgets();
+  assert.equal(widget.isVisible(),true);
+  assert.deepEqual(widget.getBounds(),rect);
   widget.setBounds({...rect,x:725,y:113});widget.emit('will-move',{},widget.getBounds());
   const grid=instances.find(w=>w.clickThrough);
   assert.equal(grid.visible,true);assert.equal(grid.below,widget);
   widget.emit('moved');assert.equal(grid.visible,false);
   assert.deepEqual(widget.getBounds(),{...rect,x:728,y:112});
+  widget.widgetDrag('start',100,100);
+  widget.widgetDrag('move',113,119);
+  assert.deepEqual(widget.getBounds(),{...rect,x:744,y:128});
+  widget.widgetDrag('end',113,119);
+  assert.deepEqual(widget.getBounds(),{...rect,x:744,y:128});
   widget.setBounds(rect);
   expand({sender:widget.webContents},true);
   await new Promise(resolve=>setTimeout(resolve,80));

@@ -3,9 +3,11 @@ const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, nativeImage, shel
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
+const { Worker } = require('node:worker_threads');
 const fs = require('node:fs');
 const os = require('node:os');
 const config = require('./config');
+const windowsFileDrag = require('./windows-file-drag');
 let keyState = require('./win-key-state');
 const RELEASE_GRACE_MS = 5000;
 let releaseGraceMs = RELEASE_GRACE_MS;
@@ -31,6 +33,8 @@ let sendReaction = () => {};
 let sendToChat = () => {};
 
 let cachedState = null;
+let transferActive = false;
+let deleteActive = false;
 let cacheRoot = null;
 const previewCache = new Map();
 const dragIconCache = new Map();
@@ -74,6 +78,7 @@ function setBounded(map, key, value, max) {
 }
 
 function loadFresh() {
+  if(transferActive && cachedState)return cachedState;
   const currentRoot = root();
   const state = store.load();
   cachedState = state;
@@ -88,7 +93,30 @@ function getCachedState() {
 }
 
 function invalidateCache() {
+  if(transferActive)return;
   cachedState = null;
+}
+
+// Copies between disks can take seconds; keep the window and its animations responsive.
+// Only this worker may modify the inventory while its disk transaction is running.
+async function transferOnDisk(operation,...args) {
+  if(transferActive || deleteActive)throw Error('Дождитесь текущей операции с файлами.');
+  loadFresh();
+  transferActive=true;
+  try {
+    return await new Promise((resolve,reject)=>{
+      const workerFile=path.join(__dirname,'backpack-transfer-worker.js').replace(`app.asar${path.sep}`,`app.asar.unpacked${path.sep}`);
+      const worker=new Worker(workerFile,{
+        workerData:{operation,args,root:root(),legacyRoot:legacyRoot(),ignored:[...releasingPaths]},
+      });
+      worker.once('message',reply=>reply.ok?resolve(reply.result):reject(Error(reply.error)));
+      worker.once('error',reject);
+      worker.once('exit',code=>reject(Error(`Перенос прерван (${code}).`)));
+    });
+  } finally {
+    transferActive=false;
+    invalidateCache();
+  }
 }
 
 function resizePreserveAspect(image, maxEdge = 64) {
@@ -134,11 +162,11 @@ function closeWatchers() {
 }
 
 function scheduleWatchRefresh() {
-  if (nativeDragActive) return;
+  if (nativeDragActive || transferActive) return;
   clearTimeout(watchDebounce);
   watchDebounce = setTimeout(() => {
     watchDebounce = null;
-    if (nativeDragActive) return;
+    if (nativeDragActive || transferActive) return;
     invalidateCache();
     changed();
     syncWatchers();
@@ -148,7 +176,7 @@ function scheduleWatchRefresh() {
 
 function syncWatchers() {
   const workspace = require('./mainframe').workspaceOwner();
-  const hasVisibleWindow = workspace?.isVisible() || [...windows].some(win => !win.isDestroyed() && win.isVisible());
+  const hasVisibleWindow = workspace?.isVisible() || require('./widget-windows').hasVisibleFolder() || [...windows].some(win => !win.isDestroyed() && win.isVisible());
   if (!hasVisibleWindow) {
     closeWatchers();
     return;
@@ -310,12 +338,12 @@ function ownsDrag() {
 }
 
 async function setRoot(destination) {
-  if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
+  if (nativeDragActive || transferActive || deleteActive) throw Error('Сначала завершите операцию с файлами.');
   if (path.resolve(root()).toLowerCase() === path.resolve(destination).toLowerCase()) return root();
   closeWatchers();
   flushPendingReleases();
   try {
-    store.relocate(destination);
+    await transferOnDisk('relocate',destination);
     config.save({ backpackRoot: destination });
     invalidateCache();
     changed();
@@ -409,28 +437,29 @@ function changed() {
 }
 
 async function capture(automatic = false, tabId, move = false) {
-  if (busy) { if (automatic) return; throw Error('Запись уже идёт, повторите через секунду.'); }
+  if (busy || transferActive || deleteActive) { if (automatic) return; throw Error('Запись уже идёт, повторите через секунду.'); }
   busy = true;
   try {
-    const text = await clipboard.readText();
-    let png = null;
-    if (!text.trim()) {
-      for (const entry of await clipboard.read()) {
+    const text = await clipboard.readText().catch(()=> '');
+    let fileClip=null,fileError,png=null;
+    // Explorer's cut/copy information is independent of text and image formats.
+    if(!text.trim() || !automatic && move && /^https?:\/\/\S+$/i.test(text.trim())){
+      try {fileClip=await require('./file-clipboard').read();}catch(error){fileError=error;}
+    }
+    if (!fileClip?.files?.length && !text.trim()) {
+      for (const entry of await clipboard.read().catch(()=>[])) {
         if (entry.types.includes('image/png')) {
           png = Buffer.from(await (await entry.getType('image/png')).arrayBuffer());
           break;
         }
       }
     }
-    const fileClip = !text.trim() && (!png || !automatic)
-      ? await require('./file-clipboard').read().catch(error => {
-        if (!png) throw error;
-        return null;
-      }) : null;
+    if(fileError&&!text.trim()&&!png&&!automatic)throw fileError;
     const input = fileClip?.files?.length ? { files: fileClip.files } : png ? { png } : { text };
     const signature = createHash('sha256').update(input.png || JSON.stringify(input)).digest('hex');
     if (automatic && signature === last) return;
     if (automatic && !text.trim() && !png && !fileClip?.files?.length) { last = signature; return; }
+    if(nativeDragActive || transferActive || deleteActive)throw Error('Сначала завершите операцию с файлами.');
     if (!automatic && move && fileClip?.move && input.files) {
       const current = loadFresh();
       const managed = [];
@@ -440,17 +469,17 @@ async function capture(automatic = false, tabId, move = false) {
         if (item) managed.push(item);
         else external.push(file);
       }
-      if (external.length) store.add({files:external, tabId, move:true});
+      if (external.length) await transferOnDisk('add',{files:external, tabId, move:true});
       const destination = tabId || 'main';
-      for (const item of managed) {
-        if (item.tabId !== destination) store.moveToTab(item.id, destination);
-      }
+      if(managed.length)await transferOnDisk('moveManyToTab',managed.map(item=>item.id),destination);
     } else {
-      store.add({ ...input, tabId });
+      if(input.files)await transferOnDisk('add',{...input,tabId});
+      else store.add({ ...input, tabId });
     }
     invalidateCache();
     last = signature;
     changed();
+    if (!automatic) sendReaction('put');
     return true;
   } finally { busy = false; }
 }
@@ -464,6 +493,7 @@ function resolveSelection(state, input, fallbackItem) {
 }
 
 function register({ react, chat, updateConfig } = {}) {
+  windowsFileDrag.start();
   if (react) sendReaction = react;
   if (chat) sendToChat = chat;
   const guard = event => {
@@ -496,10 +526,19 @@ function register({ react, chat, updateConfig } = {}) {
     }
     throw Error('Unknown timer command.');
   });
-  ipcMain.handle('backpack:add', (event, input) => {
+  ipcMain.handle('backpack:add', async (event, input) => {
     guard(event);
     try {
-      if (nativeDragActive) throw Error('Сначала завершите перетаскивание.');
+      if(nativeDragActive && pendingDrag && event.sender!==pendingDrag.sender && Array.isArray(input?.files) && input.files.length &&
+         input.files.every(file=>typeof file==='string' && pendingDrag.files.some(source=>path.relative(source,file)===''))){
+        // A drop into another Capri window is delivered before the native drag ends.
+        // Wait for that handoff, then move the managed files through the same inventory.
+        const drag=pendingDrag;
+        drag.internalTarget=true;
+        await new Promise(resolve=>drag.waiters.push(resolve));
+        if(drag.copy)input={...input,move:false};
+      }
+      if (nativeDragActive || transferActive || deleteActive) throw Error('Сначала завершите операцию с файлами.');
       if (input?.foldersAsTabs && Array.isArray(input.files) && input.files.length) {
         if (input.files.length > 100) throw Error('За раз можно перенести до 100 файлов и папок.');
         const sources = [...new Set(input.files.map(file => {
@@ -513,11 +552,11 @@ function register({ react, chat, updateConfig } = {}) {
         }));
         const tabs = [];
         const files = roots.filter(entry => !entry.directory).map(entry => entry.file);
-        const items = files.length ? store.add({files, tabId:input.tabId, move:true}) : [];
+        const items = files.length ? await transferOnDisk('add',{files, tabId:input.tabId, move:true}) : [];
         for (const {file, directory} of roots) {
           if (directory) {
             const existing = loadFresh().tabs.find(group=>group.folder && path.relative(path.join(root(),group.folder),file)==='');
-            tabs.push(existing || store.importFolder(file));
+            tabs.push(existing || await transferOnDisk('importFolder',file));
           }
         }
         invalidateCache();
@@ -531,27 +570,28 @@ function register({ react, chat, updateConfig } = {}) {
       let files = input?.files;
       if (input?.move === true && Array.isArray(files)) {
         const state = loadFresh();
-        const external = [];
+        const external = [], managed=[];
         const destination = state.tabs.find(group=>group.id===input.tabId)?.id || 'main';
         for (const source of [...new Set(files)]) {
           if (typeof source !== 'string' || !path.isAbsolute(source)) throw Error('Нужен полный путь к файлу.');
           const item = state.items.find(entry=>path.relative(store.file(entry),source)==='');
           const group = state.tabs.find(entry=>entry.folder && path.relative(path.join(root(),entry.folder),source)==='');
-          if (item) items.push(store.moveToTab(item.id,destination));
+          if (item) managed.push(item.id);
           else if (group) existingTabs.push(group);
           else if (destination==='main' && fs.lstatSync(source).isDirectory()) {
-            existingTabs.push(store.importFolder(source));
+            existingTabs.push(await transferOnDisk('importFolder',source));
           } else external.push(source);
         }
+        if(managed.length)items.push(...await transferOnDisk('moveManyToTab',managed,destination));
         files = external;
       }
-      if (!Array.isArray(files) || files.length) items.push(...store.add({
-        text:input?.text,files,tabId:input?.tabId,move:input?.move===true
-      }));
+      const addInput={text:input?.text,files,tabId:input?.tabId,move:input?.move===true};
+      if(files?.length)items.push(...await transferOnDisk('add',addInput));
+      else if(!input?.files?.length)items.push(...store.add(addInput));
 
       invalidateCache();
       changed();
-      if (input?.files?.length) sendReaction('put');
+      if (items.length || existingTabs.length) sendReaction('put');
       if (existingTabs.length) syncWatchers();
       return { ok: true, items, tabs:existingTabs };
     } catch (error) {
@@ -717,10 +757,21 @@ function register({ react, chat, updateConfig } = {}) {
   ipcMain.handle('backpack:action', async (event, action, input) => {
     guard(event);
     try {
-      if (nativeDragActive && action !== 'icon') throw Error('Сначала завершите перетаскивание.');
+      if ((nativeDragActive || transferActive || deleteActive) && action !== 'icon') throw Error('Сначала завершите операцию с файлами.');
       if (action === 'capture' || action === 'paste') await capture(false, input?.tabId, input?.move === true);
       else if (action === 'undoDrag') {
         return undoRelease(input?.undoId);
+      }
+      else if (action === 'folderTarget') {
+        return {ok:true,desktop:require('./window-pin').desktopAtCursor()};
+      }
+      else if (action === 'desktopFolder') {
+        const tab=loadFresh().tabs.find(t=>t.id===input?.id && t.folder);
+        if(!tab)throw Error('Папка не найдена');
+        const {x,y,width,height}=input;
+        if(![x,y,width,height].every(Number.isFinite))throw Error('Некорректный размер окна');
+        require('./widget-windows').showFolder(tab.id,{x,y,width,height});
+        return {ok:true};
       }
       else if (action === 'folder') {
         const tabs = getCachedState().tabs;
@@ -777,26 +828,34 @@ function register({ react, chat, updateConfig } = {}) {
         const item = currentState.items.find(entry => entry.id === input?.id) || selection[0];
         if (!item) throw Error('Чип не найден.');
         const file = store.file(item);
+        if (action === 'imageSize') {
+          if (!/\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(file)) return {ok:false};
+          const image=nativeImage.createFromPath(file);
+          return image.isEmpty()?{ok:false}:{ok:true,...image.getSize()};
+        }
         if (action === 'readText') return {ok:true,text:store.readText(item.id)};
         if (action === 'writeText') { store.writeText(item.id,input.text); invalidateCache(); changed(); }
         else if (action === 'delete') {
-          for (const entry of selection) {
-            const target = store.file(entry);
-            if (fs.existsSync(target)) await shell.trashItem(target);
-            store.forget(entry.id);
-          }
+          deleteActive=true;
+          try {
+            for (const entry of selection) {
+              const target = store.file(entry);
+              if (fs.existsSync(target)) await shell.trashItem(target);
+              store.forget(entry.id);
+            }
+          } finally {deleteActive=false;}
           invalidateCache();
           changed();
         }
         else if (action === 'rename') { store.rename(item.id, input.name); invalidateCache(); changed(); }
         else if (action === 'pin') { const pinned = store.togglePin(item.id); invalidateCache(); changed(); return { ok: true, pinned }; }
         else if (action === 'copyToTab') {
-          store.add({files:selection.map(entry => store.file(entry)), tabId:input.tabId});
+          await transferOnDisk('add',{files:selection.map(entry => store.file(entry)), tabId:input.tabId});
           invalidateCache();
           changed();
         }
         else if (action === 'moveToTab') {
-          for (const entry of selection) store.moveToTab(entry.id, input.tabId);
+          await transferOnDisk('moveManyToTab',selection.map(entry=>entry.id),input.tabId);
           invalidateCache();
           changed();
         }
@@ -807,7 +866,7 @@ function register({ react, chat, updateConfig } = {}) {
             if (picked.canceled || !picked.filePaths[0]) return { ok: true, canceled: true };
             directory = picked.filePaths[0];
           }
-          for (const entry of selection) store.exportTo(entry.id, directory, { copy: input.copy === true });
+          await transferOnDisk('exportMany',selection.map(entry=>entry.id),directory,{copy:input.copy===true});
           invalidateCache();
           changed();
           if (!input.copy) sendReaction('take');
@@ -835,7 +894,9 @@ function register({ react, chat, updateConfig } = {}) {
           return { ok: true, count: files.length };
         }
         else if (action === 'copy') {
-          if (selection.length === 1 && (item.kind === 'text' || item.kind === 'link')) {
+          if (selection.length === 1 && item.kind === 'link' && process.platform === 'win32') {
+            await require('./file-clipboard').write([file],false,{text:item.text});
+          } else if (selection.length === 1 && (item.kind === 'text' || item.kind === 'link')) {
             await clipboard.writeText(item.text);
           } else if (process.platform === 'win32') {
             const files = selection.map(entry => store.file(entry));
@@ -851,7 +912,7 @@ function register({ react, chat, updateConfig } = {}) {
           }
           return { ok: true, count: selection.length };
         } else if (action === 'open') {
-          if (item.kind === 'link' && /^https?:\/\/[^\s]+$/i.test(item.text.trim())) await require('./browser-routing').open(item.text.trim());
+          if (!input.system && item.kind === 'link' && /^https?:\/\/[^\s]+$/i.test(item.text.trim())) await require('./browser-routing').open(item.text.trim());
           else { const error = await shell.openPath(file); if (error) throw Error(error); }
         }
         else throw Error('Неизвестное действие.');
@@ -864,13 +925,23 @@ function register({ react, chat, updateConfig } = {}) {
     try {
       guard(event);
       if (pendingDrag) return;
-      const ids = new Set(Array.isArray(request?.ids) ? request.ids.slice(0, 100) : [request]);
-      let items = getCachedState().items.filter(item => ids.has(item.id));
-      if (!items.length || items.length < ids.size) {
-        items = loadFresh().items.filter(item => ids.has(item.id));
+      if (transferActive || deleteActive) throw Error('Сначала завершите операцию с файлами.');
+      let items=[],files;
+      if (request?.folderId) {
+        const folder=loadFresh().tabs.find(t=>t.id===request.folderId && t.folder);
+        if(!folder)throw Error('Папка не найдена');
+        const target=fs.realpathSync(path.join(root(),folder.folder));
+        if(path.dirname(target)!==fs.realpathSync(root()) || !fs.statSync(target).isDirectory())throw Error('Недоступная папка');
+        files=[target];
+      } else {
+        const ids = new Set(Array.isArray(request?.ids) ? request.ids.slice(0, 100) : [request]);
+        items = getCachedState().items.filter(item => ids.has(item.id));
+        if (!items.length || items.length < ids.size) {
+          items = loadFresh().items.filter(item => ids.has(item.id));
+        }
+        if (!items.length) throw Error('Чип не найден.');
+        files = items.map(item => store.file(item));
       }
-      if (!items.length) throw Error('Чип не найден.');
-      const files = items.map(item => store.file(item));
       if (files.some(file => !fs.existsSync(file))) throw Error('Файл на носителе не найден.');
 
       let icon = dragIconCache.get(files[0]);
@@ -880,7 +951,7 @@ function register({ react, chat, updateConfig } = {}) {
         icon = picture && !picture.isEmpty() ? resizePreserveAspect(picture, 64) : getFallbackDragIcon();
       }
 
-      pendingDrag = { sender: event.sender, items, files, onDestroyed: () => finishDrag() };
+      pendingDrag = { sender: event.sender, items, files, folderId:request?.folderId, copy:request?.copy===true,waiters:[],onDestroyed: () => finishDrag() };
       nativeDragActive = true;
       event.sender.once('destroyed', pendingDrag.onDestroyed);
 
@@ -894,6 +965,25 @@ function register({ react, chat, updateConfig } = {}) {
       const startCursor = getCursor();
       const startedAt = now();
       keyState.clearLatch();
+
+      // The Windows shell can choose the preferred move effect across volumes.
+      // Synthetic drags and non-Windows platforms still use Electron's API.
+      const link = items.length===1 && items[0].kind==='link' ? items[0].text : undefined;
+      // Grid gestures already hold capture in Chromium. Start the OS drag on
+      // that same window instead of transferring capture to the STA helper.
+      const shellDrag = !request?.fromGrid && process.platform === 'win32' &&
+        !dragTestHooks.keyState && keyState.readDragModifiers().lmbDown;
+      const native = shellDrag ? windowsFileDrag.drag(files, request?.copy === true, link) : null;
+      if (native) {
+        const current = pendingDrag;
+        native.then(result => {
+          if (pendingDrag !== current) return;
+          dragTimeout = setTimeout(() => {
+            if (pendingDrag === current) finishDrag(result);
+          },75);
+        });
+        return;
+      }
 
       event.sender.startDrag({ file: files[0], files, icon });
 
@@ -976,6 +1066,7 @@ function register({ react, chat, updateConfig } = {}) {
   });
 
   app.on('before-quit', () => {
+    windowsFileDrag.stop();
     closeWatchers();
     flushPendingReleases();
   });
@@ -991,9 +1082,17 @@ function finishDrag(result = {}) {
   dragPollTimer = null;
   pendingDrag = null;
   nativeDragActive = false;
-  const effect = result?.effect === 'move' || result?.effect === 'copy' ? result.effect : 'none';
+  let effect = result?.effect === 'move' || result?.effect === 'copy' ? result.effect : 'none';
   let removed = false;
   try {
+    if (effect === 'move' && result.confirmedMove && !pending.internalTarget) {
+      const remaining = pending.items.filter((item,index)=>fs.existsSync(pending.files[index]));
+      if (remaining.length) {
+        const undoId = scheduleRelease(remaining,remaining.map(item=>store.file(item)));
+        if (!pending.sender.isDestroyed()) pending.sender.send('backpack:undoReady',{undoId});
+        removed = true;
+      }
+    }
     for (const [index, item] of pending.items.entries()) {
       // External drop targets often read files asynchronously. Keep managed sources in place
       // unless the operating system actually moved the file out of the chip folder.
@@ -1002,8 +1101,12 @@ function finishDrag(result = {}) {
         removed = true;
       }
     }
-    if (removed) {
+    const folderMoved=pending.folderId && !fs.existsSync(pending.files[0]);
+    if(folderMoved)store.deleteTab(pending.folderId);
+    if (removed || folderMoved) {
+      effect='move';
       invalidateCache();
+      if(folderMoved)syncWatchers();
       changed();
       sendReaction('take');
     }
@@ -1011,8 +1114,10 @@ function finishDrag(result = {}) {
     if (!pending.sender.isDestroyed()) pending.sender.send('backpack:error', error.message);
   }
   if (!pending.sender.isDestroyed()) {
+    if(result?.error)pending.sender.send('backpack:error',result.error);
     pending.sender.send('backpack:dragDone', effect);
   }
+  for(const resolve of pending.waiters)resolve();
 }
 
 function setDragTestHooks(hooks = {}) {

@@ -1,11 +1,14 @@
+import {acceptVaultDrop,storeDrop} from './vault-drop.mjs';
+import {createWindowExpansion} from './window-expand.mjs';
+import { inventoryControls } from './inventory-controls.mjs';
 import { mountInventoryView } from './inventory-view.mjs';
 import { fixTextLocally } from './textfix-local.mjs';
 import {mountTasksWidget} from './tasks-widget.mjs';
 import {fitWidgetLayout} from './widget-layout.mjs';
-import {dockOffset,touchingWidgets} from './widget-docking.mjs';
+import {dockOffset} from './widget-docking.mjs';
 import {createNotesController} from './notes-widget.mjs';
 import {renderTimerDials} from './timer-dials.mjs';
-import {playPinSound,windowArrival} from './window-effects.mjs';
+import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs';
 
     (function () {
       'use strict';
@@ -14,6 +17,8 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       const host = window.chip;
       const embedded=!!window.mf;
       const floating=!embedded&&new URLSearchParams(location.search).get('widget');
+      const desktopFolder = floating && floating.startsWith('folder-') ? floating.slice(7) : null;
+      if (desktopFolder) document.body.classList.add('floating-folder');
       const controlWindow=action=>floating?host.widgetControl(action):host.windowControl(action);
       if(floating){
         document.body.classList.add('floating-widget');
@@ -51,11 +56,13 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       }
       async function refresh() {
         const data = await host.state();
+        if(floating)document.documentElement.dataset.motion=data.motion||"auto";
         const snapshot=JSON.stringify([data.tabs,data.items]);
         const changed=snapshot!==vaultSnapshot;vaultSnapshot=snapshot;
         folders = data.tabs;
         chips = data.items.map(c => ({...c, folderId:c.tabId, ext:(c.name.includes('.')?c.name.split('.').pop():{text:'TXT',link:'URL',media:'MEDIA'}[c.kind] || 'FILE').toUpperCase().slice(0,8)}));
         if(activeFolderId && !folders.some(f => f.id === activeFolderId)) activeFolderId=null;
+        if (desktopFolder && !folders.some(f=>f.id===desktopFolder)) {controlWindow('close');return;}
         if(changed)renderVault();
         document.querySelectorAll('[data-disk-percent]').forEach(e => e.textContent=diskPercent());
         document.querySelectorAll('[data-disk-free]').forEach(e => e.textContent=diskFree());
@@ -164,6 +171,14 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         timers=[];noteText='';
       }
       let floatingExpanded=false;
+      const expandFloating=floating && createWindowExpansion({
+        frame:$('capri-shell'),
+        plan:expanded=>host.widgetPlan(expanded),
+        commit:expanded=>host.widgetExpand(expanded),
+        reduced:()=>document.documentElement.dataset.motion==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches,
+        duration:410
+      });
+      let resizeQueue=Promise.resolve();
       window.addEventListener('storage',e=>{
         if(e.key!=='capri.desktop.v1'||!e.newValue)return;
         const data=JSON.parse(e.newValue);
@@ -272,7 +287,6 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           head.setPointerCapture(e.pointerId);
           const scrollParents=[];for(let el=grid.parentElement;el;el=el.parentElement)if(/auto|scroll/.test(getComputedStyle(el).overflowX+' '+getComputedStyle(el).overflowY))scrollParents.push(el);
           const initialPositions=new Map(widgets.map(w=>[w.id,{x:w.x,y:w.y}]));
-          const wasDocked=touchingWidgets(w,widgets,item=>item).length>1;
           function reorder(){
             const base=grid.getBoundingClientRect(),origin=initialPositions.get(w.id),width=$('pane-desktop').clientWidth-6;
             const group=[w];
@@ -281,7 +295,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
             const right=Math.max(...group.map(item=>initialPositions.get(item.id).x+item.width));
             let dx=Math.max(-left,Math.min(width-right,Math.round((startRect.left-base.left+px-startX)/8)*8-origin.x));
             let dy=Math.max(-top,Math.round((startRect.top-base.top+py-startY)/8)*8-origin.y);
-            if(!e.altKey&&!wasDocked){
+            if(!e.altKey){
               const neighbours=widgets.filter(item=>!group.includes(item)).map(item=>({...item,...initialPositions.get(item.id)}));
               const offset=dockOffset({...w,x:origin.x+dx,y:origin.y+dy},neighbours);
               if(offset&&left+dx+offset.x>=0&&right+dx+offset.x<=width&&top+dy+offset.y>=0){dx+=offset.x;dy+=offset.y;}
@@ -393,7 +407,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               const {expanded,minimized}=e.detail;
               if(floating){
                 floatingExpanded=expanded;
-                void host.widgetExpand(expanded).then(()=>requestAnimationFrame(()=>{
+                resizeQueue=resizeQueue.then(()=>expandFloating(expanded)).then(()=>requestAnimationFrame(()=>{
                   if(!floatingExpanded&&pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}
                 }));
                 return;
@@ -419,9 +433,9 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
               const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
               if (!reducedMotion && oldWidth && oldHeight) {
                 const animation = card.animate([
-                  {scale: `${oldWidth / w.width} ${oldHeight / w.height}`, transformOrigin: 'top left'},
-                  {scale: '1 1', transformOrigin: 'top left'},
-                ], {duration:460,easing:'cubic-bezier(.16,1,.3,1)'});
+                  {maskImage:'linear-gradient(#000,#000)',maskRepeat:'no-repeat',maskSize:`${Math.min(100,oldWidth/w.width*100)}% ${Math.min(100,oldHeight/w.height*100)}%`},
+                  {maskImage:'linear-gradient(#000,#000)',maskRepeat:'no-repeat',maskSize:'100% 100%'},
+                ], {duration:280,easing:'cubic-bezier(.16,1,.3,1)'});
                 animation.id = 'widget-size';
               }
               finishTimer=setTimeout(()=>{if(!expanded&&!minimized){widgetExpansion=null;restore=null;sizeWidget(w,card);save();document.dispatchEvent(new Event('notes:collapsed'));}},reducedMotion ? 0 : 470);
@@ -553,7 +567,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       const slots = new Map(Object.entries(storedSlots || {}));
       const slotKey = card => JSON.stringify([activeFolderId,card.dataset.entry]);
       const cards = () => [...itemsLayer.querySelectorAll(':scope > [data-entry]')];
-      let rowHeight = 128;
+      let rowHeight = 128, gridGap = 10;
 
       function drawInventoryCells(lastSlot) {
         const rows = Math.max(1, Math.floor(board.clientHeight/rowHeight), Math.floor(lastSlot/columns)+1);
@@ -566,80 +580,88 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         while (gridLayer.childElementCount-1 > count) gridLayer.lastElementChild.remove();
       }
 
-      function placeCards() {
+      function layoutCards(source, target, preview = false, ids = vaultDrag?.ids) {
+        const moving = new Map();
+        if(source){
+          moving.set(source,target);
+          if(ids?.length>1)for(const card of cards().sort((a,b)=>a.dataset.slot-b.dataset.slot)){
+            if(card!==source && ids.includes(card.dataset.chipId))moving.set(card,target+moving.size);
+          }
+        }
         const used = new Set();
-        const layout = new Map();
-        let lastSlot = 0;
-        for (const card of cards()) {
-          const slot = slots.get(slotKey(card));
-          if (!Number.isInteger(slot) || slot < 0 || slot > 5000 || used.has(slot)) continue;
-          used.add(slot);
-          layout.set(card,slot);
+        let last = 0;
+        const entries = cards().map(card => {
+          const saved = controls.focus ? 0 : source ? Number(card.dataset.slot) : slots.get(slotKey(card));
+          const preferred = moving.get(card) ?? saved;
+          return {card, preferred: Number.isInteger(preferred) && preferred >= 0 && preferred <= 5000 ? preferred : Infinity};
+        });
+        entries.sort((a,b)=>Number(moving.has(b.card))-Number(moving.has(a.card)) || a.preferred-b.preferred);
+        const cursors = new Map();
+        for (const {card,preferred} of entries) {
+          const w = controls.focus ? columns : Math.min(columns,Number(card.dataset.cols)||1);
+          const h = Number(card.dataset.rows)||1;
+          const size = w+'x'+h;
+          let slot = preferred === Infinity ? cursors.get(size)||0 : preferred;
+          slot -= Math.max(0,slot%columns+w-columns);
+          const offsets = Array.from({length:w*h},(_,i)=>Math.floor(i/w)*columns+i%w);
+          while (slot%columns+w>columns || offsets.some(offset=>used.has(slot+offset))) slot++;
+          if (preferred === Infinity) cursors.set(size,slot+1);
+          for (const offset of offsets) used.add(slot+offset);
+          last = Math.max(last,slot+offsets.at(-1));
+          if (!preview) {
+            card.dataset.slot = slot;
+            if (source) slots.set(slotKey(card),slot);
+          }
+          if (!preview || card!==source || card===folderDrag) card.style.gridArea =
+            (Math.floor(slot/columns)+1)+' / '+(slot%columns+1)+' / span '+h+' / span '+w;
         }
-        let next = 0;
-        for (const card of cards()) {
-          while (used.has(next)) next++;
-          const slot = layout.get(card) ?? next++;
-          card.dataset.slot = slot;
-          lastSlot = Math.max(lastSlot,slot);
-          card.style.gridArea = (Math.floor(slot/columns)+1) + ' / ' + (slot%columns+1);
-        }
-        drawInventoryCells(lastSlot);
+        drawInventoryCells(last);
       }
+      function placeCards() { layoutCards(); }
 
-      new ResizeObserver(() => {
+      new ResizeObserver(() => requestAnimationFrame(() => {
         if (!board.clientWidth) return;
         const metrics = getComputedStyle(inventoryPane);
         const gap = parseInt(metrics.getPropertyValue('--gap'),10) || 10;
+        gridGap = gap;
         rowHeight = (parseInt(metrics.getPropertyValue('--cell-h'),10) || 118) + gap;
         const width = (parseInt(metrics.getPropertyValue('--cell-w'),10) || 108) + gap;
-        columns = Math.max(1,Math.floor(board.clientWidth/width));
+        columns = Math.max(1,Math.floor((board.clientWidth+gap)/width));
         board.style.setProperty('--inventory-columns',columns);
         placeCards();
-      }).observe(board);
+      })).observe(board);
 
       function dropSlot(event) {
         const rect = board.getBoundingClientRect();
-        const x = Math.floor((event.clientX-rect.left)*columns/Math.max(1,board.clientWidth));
+        const x = Math.floor((event.clientX-rect.left)*columns/Math.max(1,board.clientWidth+gridGap));
         const y = Math.max(0,Math.floor((event.clientY-rect.top+board.scrollTop)/rowHeight));
         return Math.min(5000,y*columns+Math.max(0,Math.min(columns-1,x)));
       }
 
-      function shiftedSlots(source, target) {
-        const layout = new Map(cards().filter(card=>card!==source).map(card=>[Number(card.dataset.slot),card]));
-        let free = target;
-        while (layout.has(free)) free++;
-        for (let slot = free; slot > target; slot--) layout.set(slot,layout.get(slot-1));
-        layout.set(target,source);
-        return layout;
-      }
-
-      function saveSlot(source, slot) {
+      function saveSlot(source, slot, ids) {
         if (!source?.isConnected) return;
-        const previous = positions(board,'.v-card-wrap');
-        for (const [index,card] of shiftedSlots(source,slot)) slots.set(slotKey(card),index);
+        const previous = positions(board,'#items-layer > .v-card-wrap');
+        layoutCards(source,slot,false,ids);
         try { localStorage.setItem('capri.inventory.slots',JSON.stringify(Object.fromEntries(slots))); } catch {}
         placeCards();
-        animatePositions(board,'.v-card-wrap',previous);
+        animatePositions(board,'#items-layer > .v-card-wrap',previous);
       }
 
       let lastShift;
       function previewSlot(source, slot) {
         if (!source?.isConnected || lastShift === slot) return;
         lastShift = slot;
-        const previous = positions(board,'.v-card-wrap');
-        for (const [index,card] of shiftedSlots(source,slot)) {
-          if (card !== source) card.style.gridArea = (Math.floor(index/columns)+1) + ' / ' + (index%columns+1);
-        }
-        animatePositions(board,'.v-card-wrap',previous,260);
+        const previous = positions(board,'#items-layer > .v-card-wrap');
+        layoutCards(source,slot,true);
+        animatePositions(board,'#items-layer > .v-card-wrap',previous,260);
       }
 
       function restoreSlots() {
         if (lastShift === undefined) return;
         lastShift = undefined;
-        const previous = positions(board,'.v-card-wrap');
+        const previous = positions(board,'#items-layer > .v-card-wrap');
         placeCards();
-        animatePositions(board,'.v-card-wrap',previous,260);
+        animatePositions(board,'#items-layer > .v-card-wrap',previous,260);
       }
 
       function dragBoard(active) {
@@ -671,13 +693,16 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       const isVideo = file => /\.(?:mp4|webm|mov|mkv|avi|wmv|m4v)$/i.test(file.name);
       const isPhoto = file => file.kind === 'media' && !isVideo(file);
       const isEditable = file => !file.directory && /\.(?:txt|md|log|csv|json|ya?ml|ini|xml|toml)$/i.test(file.name);
+      const isLink = file => !file.directory && (file.kind==='link' || ['URL','LNK'].includes(file.ext));
       function fileIcon(file) {
         if (file.directory) return 'folder';
+        if (isLink(file)) return 'link';
         if (['LNK','URL','EXE'].includes(file.ext)) return 'app-window';
         return file.kind==='text'?'file-text':file.kind==='link'?'link':'file';
       }
 
       function inventoryFileVisual(file) {
+        if (isLink(file)) return '<div class="icon-box link-icon"><i data-lucide="link"></i></div>';
         const media = isPhoto(file) || isVideo(file);
         const shortcut = ['LNK','URL'].includes(file.ext);
         const document = !media && !shortcut && !file.directory && file.ext !== 'EXE';
@@ -704,24 +729,28 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         sfx.click();
         const title = $('popup-title'), items = $('popup-list');
         const contents = chips.filter(file=>file.folderId===folder.id);
+        const gridCols = Math.min(Math.max(2,columns),5);
         const usedSlots = new Set();
         const popupSlots = new Map();
+        const widthFor=file=>isLink(file)?2:1;
+        const fits=(file,slot)=>slot%gridCols+widthFor(file)<=gridCols && Array.from({length:widthFor(file)},(_,i)=>slot+i).every(i=>!usedSlots.has(i));
+        const reserve=(file,slot)=>{
+          popupSlots.set(file.id,slot);
+          for(let i=0;i<widthFor(file);i++)usedSlots.add(slot+i);
+        };
         for (const file of contents) {
           const slot = slots.get(JSON.stringify([folder.id,file.id]));
-          if (!Number.isInteger(slot) || slot<0 || slot>5000 || usedSlots.has(slot)) continue;
-          popupSlots.set(file.id,slot);
-          usedSlots.add(slot);
+          if (!Number.isInteger(slot) || slot<0 || slot>5000 || !fits(file,slot)) continue;
+          reserve(file,slot);
         }
         let nextSlot = 0;
         for (const file of contents) {
           if (popupSlots.has(file.id)) continue;
-          while (usedSlots.has(nextSlot)) nextSlot++;
-          popupSlots.set(file.id,nextSlot);
-          usedSlots.add(nextSlot);
+          while (!fits(file,nextSlot)) nextSlot++;
+          reserve(file,nextSlot);
         }
         contents.sort((a,b)=>popupSlots.get(a.id)-popupSlots.get(b.id));
         const count = contents.length;
-        const gridCols = Math.min(Math.max(2,columns),5);
         title.textContent = folder.name;
         title.onclick = () => navigate(folder.id);
         $('popup-meta').textContent = count + ' ' + ({one:'элемент',few:'элемента',many:'элементов'}[new Intl.PluralRules('ru').select(count)] || 'элемента');
@@ -731,13 +760,14 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         for (const [index,file] of contents.entries()) {
           const button = document.createElement('button');
           button.type = 'button';
-          button.className = 'popup-tile';
+          const link=isLink(file);
+          button.className = 'popup-tile'+(link?' popup-link':'');
           const slot = popupSlots.get(file.id);
           button.dataset.slot = slot;
-          button.style.gridArea = `${Math.floor(slot/gridCols)+1} / ${slot%gridCols+1}`;
+          button.style.gridArea = `${Math.floor(slot/gridCols)+1} / ${slot%gridCols+1} / span 1 / span ${widthFor(file)}`;
           button.style.animationDelay = Math.min(index,16)*20+'ms';
           button.title = file.name;
-          const name = escape(file.name);
+          const name = escape(link&&file.text?file.text:file.name);
           const icon = `<i data-lucide="${fileIcon(file)}"></i>`;
           button.innerHTML = `<span class="popup-tile-thumb">${icon}</span><span class="popup-tile-name">${name}</span>`;
           button.onclick = () => { closeFolderPreview(); run(()=>isPhoto(file)||isVideo(file)||isEditable(file) ? preview(file.id,contents) : action('open',{id:file.id})); };
@@ -745,7 +775,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           button.ondragstart = event => startFileDrag(event,file,null);
           button.oncontextmenu = event => { closeFolderPreview(); itemMenu(event,file.id); };
           items.append(button);
-          enqueuePreview(button.firstElementChild,file.id);
+          if(!link)enqueuePreview(button.firstElementChild,file.id);
         }
         if (!count) {
           const empty=document.createElement('div');
@@ -767,43 +797,245 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       }
 
       function fileSize(file) {
-        return file.bytes ? (file.bytes/1024).toLocaleString('ru',{maximumFractionDigits:1})+' КБ' : '';
+        const bytes = Number(file.bytes)||0;
+        if (bytes<1024) return bytes+' Б';
+        const power = Math.min(3,Math.floor(Math.log(bytes)/Math.log(1024)));
+        return (bytes/1024**power).toLocaleString('ru',{maximumFractionDigits:1})+' '+['Б','КБ','МБ','ГБ'][power];
       }
 
+      const accent = id => localStorage.getItem('capri.folder.color.'+id) ||
+        ['#f51657','#38bdf8','#6e2bff','#f59e0b','#26ff7a'][Math.max(0,folders.findIndex(f=>f.id===id)-1)%5];
+      const controls = inventoryControls(inventoryPane,{
+        desktopFolder,
+        revealFolder: frame => {
+          revealContent(frame);
+          sfx.tone(320,480,.09,.11,'sine');
+        },
+        navigate, importFiles:()=>run(()=>importPaths(false)),
+        create:async()=>{
+          let number = 1;
+          const names = new Set(folders.map(f=>f.name.toLowerCase()));
+          while(names.has('виджет '+number))number++;
+          const result = await run(()=>action('createTab',{name:'Виджет '+number}));
+          return result?.tab;
+        },
+        media:file=>isPhoto(file)||isVideo(file)||['MP3','WAV','FLAC','OGG'].includes(file.ext),
+        accent, size:fileSize,
+        drop:(item,id)=>{
+          item.ondragover=allowVaultDrop;
+          item.ondrop=e=>{if(!folderDrag)dropVault(e,id,true);};
+          item.oncontextmenu=e=>folderMenu(e,id);
+        }
+      });
       function folderTile(folder) {
         const wrap = document.createElement('div');
         wrap.className = 'v-card-wrap inventory-folder';
         wrap.dataset.entry = 'folder:'+folder.id;
-        wrap.innerHTML = `<article class="desk-item" role="button" tabindex="0" draggable="true"><span class="icon-box"><span class="folder-flat"><span class="folder-flat-tab"></span><span class="folder-flat-body"><span class="folder-flat-slot"></span><span class="folder-flat-count">${countFolder(folder.id)}</span></span></span></span><span class="item-label">${escape(folder.name)}</span></article>`;
-        const card = wrap.firstElementChild;
+        const key = (desktopFolder?'capri.float.':'capri.window.')+folder.id;
+        const focused = controls.focus === folder.id;
+        let prefs = {};
+        try { prefs = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+        if (desktopFolder) prefs.fold=innerHeight<=48;
+        else if (focused) prefs.fold=false;
+        wrap.dataset.colorFolder = folder.id;
+        wrap.style.setProperty('--w-accent',accent(folder.id));
+        const files = chips.filter(file=>file.folderId===folder.id && (controls.matches(folder.name)||(controls.matches(file.name)||isLink(file)&&controls.matches(file.text||''))));
+        files.sort((a,b)=>(slots.get(JSON.stringify([folder.id,a.id]))??Infinity)-(slots.get(JSON.stringify([folder.id,b.id]))??Infinity));
+        wrap.innerHTML = `<div class="vault-window deskbox-widget">
+          <div class="vw-head widget-header" tabindex="0">
+            <div class="widget-title-group">
+              <div class="widget-grip" aria-hidden="true">${'<span></span>'.repeat(6)}</div>
+              <span class="widget-title" title="Двойной клик — переименовать">${escape(folder.name)}</span>
+              <span class="widget-count">${files.length}</span>
+            </div>
+            <div class="widget-actions">
+              <button class="w-icon-btn" data-view><i></i><i></i><i></i><i></i></button>
+              <button class="w-icon-btn" title="Свернуть / развернуть" data-fold></button>
+            </div>
+          </div>
+          <div class="vw-files widget-body"></div><div class="vw-grip" title="Изменить размер"></div></div>`;
+        const card = wrap.querySelector('.vw-head');
+        card.querySelector('.widget-title').before(controls.colorPicker(folder.id));
+        if (desktopFolder || !chips.some(file=>file.folderId===folder.id)) {
+          const remove = document.createElement('button');
+          remove.title = desktopFolder?'Закрыть виджет':'Удалить пустой виджет';
+          remove.textContent = '×';
+          remove.onclick = () => desktopFolder?controlWindow('close'):run(()=>action('deleteTab',{id:folder.id}));
+          remove.className='w-icon-btn danger';
+          card.querySelector('.widget-actions').append(remove);
+        }
+        const body = wrap.querySelector('.vw-files');
+        const grip = wrap.querySelector('.vw-grip');
+        const view = card.querySelector('[data-view]');
+        const fold = card.querySelector('[data-fold]');
+        function applySize() {
+          wrap.dataset.cols = Math.min(12,Math.max(2,Number(prefs.width)||3));
+          wrap.dataset.rows = prefs.fold ? 1 : Math.min(8,Math.max(2,Number(prefs.height)||2));
+          body.classList.toggle('as-list',!!prefs.list);
+          body.hidden = grip.hidden = !!prefs.fold;
+          wrap.classList.toggle('folded',!!prefs.fold);
+          view.classList.toggle('list-mode',!!prefs.list);
+          view.title = prefs.list ? 'Показать сеткой' : 'Показать списком';
+          view.setAttribute('aria-label',view.title);
+          body.classList.toggle('items-list',!!prefs.list);
+          body.classList.toggle('items-grid',!prefs.list);
+          for (const tile of body.querySelectorAll('.desk-item')) {
+            tile.classList.toggle('w-tile',!prefs.list);
+            tile.classList.toggle('w-row',!!prefs.list);
+          }
+          fold.textContent = prefs.fold ? '+' : '−';
+        }
+        function update() {
+          const before = positions(board,'#items-layer > .v-card-wrap');
+          applySize();
+          placeCards();
+          animatePositions(board,'#items-layer > .v-card-wrap',before);
+          try { localStorage.setItem(key,JSON.stringify(prefs)); } catch {}
+        }
+        files.forEach(file=>{
+          const tile = fileTile(file,files);
+          const article = tile.firstElementChild;
+          const tag = document.createElement('span');
+          tag.className = 'w-tile-ext';
+          tag.textContent = file.ext;
+          article.append(tag);
+          const label = article.querySelector('.item-label');
+          label.classList.add('w-tile-name');
+          const size = document.createElement('span');
+          size.className = 'w-row-sub';
+          size.textContent = fileSize(file);
+          label.append(size);
+          body.append(tile);
+        });
+        if (!files.length) body.textContent = 'Перетащите файлы сюда';
+        applySize();
+        view.onclick = () => {
+          prefs.list=!prefs.list;
+          sfx.tone(390,460,.06,.085,'sine');
+          update();
+          if (document.documentElement.dataset.motion!=='reduced' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+            body.animate([{opacity:.35,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:190,easing:'ease-out'});
+        };
+        fold.onclick = () => {
+          prefs.fold=!prefs.fold;
+          if(desktopFolder)controlWindow(prefs.fold?'fold':'unfold');
+          update();
+          sfx.tone(prefs.fold?430:320,prefs.fold?320:430,.085,.1,'sine');
+        };
+        grip.onpointerdown = e => {
+          e.preventDefault();
+          grip.setPointerCapture(e.pointerId);
+          const width = Math.min(columns,+wrap.dataset.cols), height = +wrap.dataset.rows;
+          grip.onpointermove = move => {
+            const w = Math.max(2,Math.min(columns,12,width+Math.round((move.clientX-e.clientX)*columns/(board.clientWidth+gridGap))));
+            const h = Math.max(2,Math.min(8,height+Math.round((move.clientY-e.clientY)/rowHeight)));
+            if (w===+wrap.dataset.cols && h===+wrap.dataset.rows) return;
+            prefs.width=w; prefs.height=h; update();
+          };
+          grip.onlostpointercapture = () => { grip.onpointermove=null; };
+        };
+
         card.title = folder.name;
-        card.onclick = event => selectInventoryItem(event,wrap);
-        card.ondblclick = () => navigate(folder.id);
-        card.onkeydown = event => {if(event.key==='Enter'){event.preventDefault();event.stopPropagation();navigate(folder.id);}};
-        card.onpointerenter = () => {
-          clearTimeout(previewTimer);
-          previewTimer = setTimeout(()=>showFolderPreview(folder,card),65);
+        card.onclick = event => { if (!event.target.closest('button,input')) {selectInventoryItem(event,wrap);sfx.tone(430,430,.055,.12,'sine');} };
+        card.ondblclick = event => {
+          if (event.target.closest('button,input')) return;
+          const title = card.querySelector('.widget-title');
+          const input = document.createElement('input');
+          input.className='widget-title-input';
+          input.value=folder.name;
+          input.setAttribute('aria-label','Имя папки');
+          card.draggable=false;
+          title.replaceWith(input);
+          input.onkeydown = e => {
+            e.stopPropagation();
+            if(e.key==='Escape')input.value=folder.name;
+            if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();finishRename();}
+          };
+          const finishRename=()=>{
+            input.onblur=null;
+            const name=input.value.trim();
+            input.replaceWith(title);
+
+            if(name && name!==folder.name)run(()=>action('renameTab',{id:folder.id,name}));
+          };
+          input.onblur=finishRename;
+          input.focus();input.select();
         };
-        card.onpointerleave = closePreviewSoon;
-        card.oncontextmenu = event => { closeFolderPreview(); folderMenu(event,folder.id); };
-        card.ondragstart = event => {
-          folderDrag = wrap;
-          event.dataTransfer.setData('application/x-capri-folder',folder.id);
-          event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setDragImage(card,card.offsetWidth/2,36);
-          dragBoard(true);
+        card.onkeydown = event => {if(!desktopFolder && event.target===card && event.key==='Enter'){event.preventDefault();event.stopPropagation();navigate(folder.id);}};
+        card.oncontextmenu = event => desktopFolder ? windowFrameMenu(event) : folderMenu(event,folder.id);
+        card.onpointerdown = down => {
+          if (focused || down.button!==0 || down.target.closest('button,input') || folderDrag) return;
+          const start = wrap.getBoundingClientRect();
+          const grabX = down.clientX-start.left, grabY = down.clientY-start.top;
+          let probing=false, exported=false, outside=false;
+          const out=e=>e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight;
+          card.setPointerCapture(down.pointerId);
+          card.onpointermove = move => {
+            if(move.pointerId!==down.pointerId)return;
+            if(!folderDrag && Math.hypot(move.clientX-down.clientX,move.clientY-down.clientY)<4)return;
+            if(!folderDrag){
+              folderDrag=wrap;
+              wrap.classList.add('moving-folder');
+              dragBoard(true);
+            }
+            outside=out(move);
+            if(outside){
+              restoreSlots();
+              if(!probing && !exported){
+                probing=true;
+                host.action('folderTarget',{}).then(target=>{
+                  if(!outside || folderDrag!==wrap || !target.ok || target.desktop)return;
+                  exported=true;
+                  host.drag({folderId:folder.id});
+                  if(card.hasPointerCapture(down.pointerId))card.releasePointerCapture(down.pointerId);
+                }).finally(()=>{probing=false;});
+              }
+              return;
+            }
+            const bounds=board.getBoundingClientRect();
+            if(move.clientY<bounds.top+24)board.scrollTop-=14;
+            else if(move.clientY>bounds.bottom-24)board.scrollTop+=14;
+            const step=(board.clientWidth+gridGap)/columns;
+            const col=Math.max(0,Math.min(columns-Math.min(columns,+wrap.dataset.cols),Math.round((move.clientX-bounds.left-grabX)/step)));
+            const row=Math.max(0,Math.round((move.clientY-bounds.top+board.scrollTop-grabY)/rowHeight));
+            previewSlot(wrap,Math.min(5000,row*columns+col));
+          };
+          card.onpointerup=card.onpointercancel=card.onlostpointercapture=end=>{
+            if(end.pointerId!==down.pointerId)return;
+            card.onpointermove=card.onpointerup=card.onpointercancel=card.onlostpointercapture=null;
+            if(folderDrag!==wrap)return;
+            outside=false;
+            if(end.type==='pointerup' && out(end) && !exported){
+              const rect={x:Math.round(end.screenX-grabX),y:Math.round(end.screenY-grabY),width:start.width,height:start.height};
+              run(async()=>{
+                const target=await host.action('folderTarget',{});
+                if(target.desktop)await action('desktopFolder',{id:folder.id,...rect});
+                else toast('Для переноса в Проводник потяните за точки слева от названия');
+              });
+            } else if(!exported && end.type==='pointerup' && lastShift!==undefined){
+              saveSlot(wrap,lastShift);
+              lastShift=undefined;
+            }
+            wrap.classList.remove('moving-folder');
+            folderDrag=null;
+            dragBoard(false);
+          };
         };
-        card.ondragend = () => { folderDrag = null; dragBoard(false); };
-        card.ondragover = event => {
-          if (!event.dataTransfer.types.includes('Files')) return;
-          allowVaultDrop(event);
+        if(desktopFolder)wireWidgetDrag(wrap,{},board,card);
+        const handle=card.querySelector('.widget-grip');
+        handle.title='Перетащить папку в Проводник';
+        handle.draggable=true;
+        handle.onpointerdown=e=>e.stopPropagation();
+        handle.ondragstart=e=>{e.preventDefault();e.stopPropagation();host.drag({folderId:folder.id});};
+        wrap.ondragover = event => {
+          if (!allowVaultDrop(event)) return;
           wrap.classList.add('is-vault-drop-folder');
           cell.hidden = true;
           restoreSlots();
           event.stopPropagation();
         };
-        card.ondragleave = () => wrap.classList.remove('is-vault-drop-folder');
-        card.ondrop = event => {
+        wrap.ondragleave = () => wrap.classList.remove('is-vault-drop-folder');
+        wrap.ondrop = event => {
           if (folderDrag) return;
           event.stopPropagation();
           wrap.classList.remove('is-vault-drop-folder');
@@ -812,7 +1044,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         return wrap;
       }
       let anchor=null, history=[null], historyIndex=0, undoId=null;
-      function navigate(id, push = true, direction = 1) {
+      function navigate(id, push = true, direction = 1, switching = false) {
         closeFolderPreview();
         const changed = activeFolderId !== id;
         activeFolderId = id;
@@ -823,8 +1055,11 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           history.push(id);
           historyIndex++;
         }
-        renderVault(!changed);
-        if (!changed) return;
+        renderVault(!changed && !switching);
+        if (!changed && !switching) return;
+        const opened=itemsLayer.querySelector('.vault-window');
+        if (opened && controls.focus) revealContent(opened);
+        sfx.tone(430,430,.055,.12,'sine');
         const grid = $('vault-grid');
         grid.scrollTop = 0;
         folderTransition?.cancel();
@@ -865,20 +1100,23 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       }
       function selectedAction(name,id,extra={}){return action(name,{id,ids:selection.has(id)?[...selection]:[id],...extra}).then(result=>{if(name==='cut'){cut.clear();(selection.has(id)?[...selection]:[id]).forEach(i=>cut.add(i));renderVault();}return result;});}
       async function editItem(id,folder=false){const item=(folder?folders:chips).find(c=>c.id===id);const name=await ask('Переименовать',item.name);if(name)await action(folder?'renameTab':'rename',{id,name});}
-      function moveMenu(e,id,folder=false){menu(e,[[folder?'В корень':'Выберите папку','folder',()=>folder&&action('moveTab',{id,parentId:null}),!folder],...folders.filter(f=>f.id!==id).map(f=>[f.name,'folder',()=>folder?action('moveTab',{id,parentId:f.id}):selectedAction('moveToTab',id,{tabId:f.id})])]);}
-      function itemMenu(e,id){const c=chips.find(c=>c.id===id);menu(e,[
+      function itemMenu(e,id){menu(e,[
         ['Просмотр','eye',()=>preview(id)],['Открыть','external-link',()=>action('open',{id})],['В чат','message-square',()=>action('take',{id})],
         ['Копировать','copy',()=>selectedAction('copy',id)],['Вырезать','scissors',()=>selectedAction('cut',id)],['Переименовать','pencil',()=>editItem(id)],
-        ['Теги','tags',async()=>{const tags=await ask('Теги через запятую',(c.tags||[]).join(', '));if(tags)await action('tags',{id,tags:tags.split(',').map(t=>t.trim()).filter(Boolean)});}],
         ['Показать в Проводнике','folder-open',()=>action('reveal',{id})],['На рабочий стол','monitor',()=>selectedAction('desktop',id)],
-        ['Переместить в папку на диске…','folder-output',()=>selectedAction('moveToDirectory',id)],['Перенести в папку хранилища…','folder-input',()=>moveMenu(e,id)],
-        [c.pinned?'Открепить':'Закрепить','pin',()=>action('pin',{id})],['Удалить','trash-2',()=>selectedAction('delete',id)]
+        ['Переместить в папку на диске…','folder-output',()=>selectedAction('moveToDirectory',id)],
+        ['Удалить','trash-2',()=>selectedAction('delete',id)]
       ]);}
-      function folderMenu(e,id){menu(e,[['Открыть','folder-open',()=>navigate(id)],['Переименовать','pencil',()=>editItem(id,true)],['Показать в Проводнике','folder-open',()=>action('folder',{tabId:id})],['Удалить папку · файлы перейдут в основную','trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
+      function folderMenu(e,id){menu(e,[...(desktopFolder?[
+        ['Закрыть виджет','x',()=>controlWindow('close')]
+      ]:[
+        ['Открыть','folder-open',()=>navigate(id)],
+        ['На рабочий стол','monitor',()=>action('desktopFolder',{id,x:e.screenX,y:e.screenY,width:400,height:300})]
+      ]),['Переименовать','pencil',()=>editItem(id,true)],['Показать в Проводнике','folder-open',()=>action('folder',{tabId:id})],['Удалить папку · файлы перейдут в основную','trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
       function syncSelection() {
-        const valid = new Set([...chips.map(file=>file.id),...folders.map(folder=>'folder:'+folder.id)]);
+        const valid = new Set([...itemsLayer.querySelectorAll('[data-entry]')].map(card=>card.dataset.entry));
         for (const id of selection) if (!valid.has(id)) selection.delete(id);
-        for (const card of cards()) {
+        for (const card of itemsLayer.querySelectorAll('[data-entry]')) {
           const selected = selection.has(card.dataset.entry);
           card.classList.toggle('is-selected',selected);
           card.classList.toggle('is-cut',cut.has(card.dataset.entry));
@@ -896,7 +1134,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       function selectInventoryItem(event,card) {
         const id = card.dataset.entry;
         if (event.shiftKey && anchor) {
-          const ordered = cards().sort((a,b)=>Number(a.dataset.slot)-Number(b.dataset.slot));
+          const ordered = [...card.parentElement.children].sort((a,b)=>Number(a.dataset.slot)-Number(b.dataset.slot));
           const from = ordered.findIndex(item=>item.dataset.entry===anchor);
           const to = ordered.indexOf(card);
           if (!event.ctrlKey && !event.metaKey) selection.clear();
@@ -946,10 +1184,19 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       }
       const mediaObserver=new IntersectionObserver(entries=>entries.forEach(({target,isIntersecting})=>{if(isIntersecting){mediaObserver.unobserve(target);enqueuePreview(target,target.dataset.preview);}}),{rootMargin:'100px'});
       let previewVersion = 0;
-      async function preview(id, entries = chips.filter(file => file.folderId === (activeFolderId || 'main'))) {
+      async function preview(id, entries) {
         const file = chips.find(item=>item.id===id);
         if (!file) return;
+        entries ??= chips.filter(item=>item.folderId===file.folderId);
         const version = ++previewVersion;
+        $('preview-format').textContent=file.ext||'—';
+        $('preview-folder').textContent=folders.find(f=>f.id===file.folderId)?.name||'Хранилище';
+        const resolution=$('preview-resolution');
+        resolution.textContent='—';
+        const dimensions=({width,height})=>{
+          if(version===previewVersion && width && height) resolution.textContent=width+' × '+height;
+        };
+        if(isPhoto(file))host.action('imageSize',{id}).then(dimensions).catch(()=>{});
         const dialog = $('file-preview'), box = $('preview-content');
         $('preview-title').textContent = file.name;
         $('media-badge').textContent = file.ext;
@@ -958,8 +1205,10 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         $('media-video-bar').hidden = !isVideo(file);
         box.classList.toggle('is-text-preview',isEditable(file));
         box.classList.toggle('is-file-info',!isPhoto(file)&&!isVideo(file)&&!isEditable(file));
+        releasePreviewVideo();
         box.replaceChildren();
-        $('preview-open').onclick = () => run(()=>action('open',{id}));
+        dialog.classList.remove('cinema');
+        $('preview-open').onclick = () => run(()=>action('open',{id,system:true}));
         $('preview-fix').hidden = $('preview-save').hidden = true;
         const gallery = entries.filter(item=>isPhoto(item)||isVideo(item));
         const index = gallery.findIndex(item=>item.id===id);
@@ -987,6 +1236,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         } else if (isVideo(file)) {
           const player = document.createElement('video');
           player.className = 'inventory-video';
+          player.onloadedmetadata=()=>dimensions({width:player.videoWidth,height:player.videoHeight});
           wireVideoControls(player);
           player.preload = 'metadata';
           player.src = 'capri://app/__inventory-media/' + encodeURIComponent(id);
@@ -1007,18 +1257,75 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           enqueuePreview(el,id);
         }
       }
+      function releasePreviewVideo() {
+        const video=$('preview-content').querySelector('video');
+        if(!video)return;
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
       function wireVideoControls(player) {
         const play = $('media-play-btn'), seek = $('media-seek'), fill = $('media-progress-fill'), time = $('media-time');
+        const mute = $('media-mute'), volume = $('media-volume'), expand = $('media-expand');
+        const dialog = $('file-preview');
+        player.volume = Number(volume.value)/100;
+        function sound() {
+          const silent = player.muted || !player.volume;
+          mute.title = silent ? 'Включить звук' : 'Выключить звук';
+          mute.innerHTML = silent ? '<i data-lucide="volume-x"></i>' : '<i data-lucide="volume-2"></i>';
+          icons(mute);
+          volume.style.setProperty('--level',(silent ? 0 : player.volume*100)+'%');
+        }
+        mute.onclick = () => {
+          if (!player.volume) {volume.value=50; player.volume=.5; player.muted=false;}
+          else player.muted=!player.muted;
+          sound();
+        };
+        volume.oninput = () => {player.muted=false;player.volume=Number(volume.value)/100;sound();};
+        function resizeVideo() {
+          const big = document.fullscreenElement===surface;
+          dialog.classList.toggle('cinema',big);
+          expand.title = big ? 'Уменьшить видео' : 'Развернуть видео';
+          expand.innerHTML = big ? '<i data-lucide="minimize"></i>' : '<i data-lucide="maximize"></i>';
+          icons(expand);
+        }
+        const surface = dialog.querySelector('.media-dialog');
+        const stage = $('preview-content');
+        let previous = stage.getBoundingClientRect();
+        surface.onfullscreenchange = () => {
+          resizeVideo();
+          const from = previous;
+          requestAnimationFrame(()=>{
+            const to = stage.getBoundingClientRect();
+            if(!to.width || !from.width || document.documentElement.dataset.motion==='reduced' ||
+              matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+            const scale=Math.min(from.width/to.width,from.height/to.height);
+            stage.animate([{scale:String(scale),opacity:.78},{scale:'1',opacity:1}],
+              {duration:300,easing:'cubic-bezier(.16,1,.3,1)'});
+          });
+        };
+        expand.onclick = async () => {
+          try {
+            previous=stage.getBoundingClientRect();
+            if(document.fullscreenElement===surface)await document.exitFullscreen();
+            else await surface.requestFullscreen();
+          } catch {toast('Не удалось развернуть видео');}
+        };
+        sound();resizeVideo();
         const stamp = seconds => [Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
         const update = () => {
+          if (!player.isConnected && $('preview-content').childElementCount) return;
           const duration = Number.isFinite(player.duration) ? player.duration : 0;
           fill.style.width = (duration ? player.currentTime/duration*100 : 0)+'%';
           seek.value = duration ? Math.round(player.currentTime/duration*1000) : 0;
           seek.disabled = !duration;
           time.textContent = stamp(player.currentTime)+' / '+stamp(duration);
-          play.textContent = player.paused ? '▶' : 'Ⅱ';
+          play.classList.toggle('is-playing',!player.paused);
+          play.title = player.paused ? 'Воспроизвести · Пробел' : 'Пауза · Пробел';
+          seek.setAttribute('aria-valuetext',time.textContent);
         };
         play.onclick = () => player.paused ? player.play().catch(()=>toast('Не удалось воспроизвести видео')) : player.pause();
+        player.onclick = play.onclick;
         seek.oninput = () => {
           if (!Number.isFinite(player.duration)) return;
           player.currentTime = player.duration*Number(seek.value)/1000;
@@ -1027,30 +1334,138 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         for (const name of ['loadedmetadata','durationchange','timeupdate','seeked','play','pause']) player.addEventListener(name,update);
         update();
       }
-      $('preview-close').onclick=()=>$('file-preview').close();
+      $('preview-close').onclick=async()=>{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        $('file-preview').close();
+      };
       $('file-preview').addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
       $('file-preview').addEventListener('keydown',event=>{
         if(event.target.closest('textarea'))return;
+        const video=$('preview-content').querySelector('video');
+        if(video) {
+          if(event.code==='Space'){event.preventDefault();event.stopPropagation();$('media-play-btn').click();return;}
+          if(event.target.matches('input'))return;
+          if(['ArrowLeft','ArrowRight'].includes(event.key) && !event.shiftKey){
+            event.preventDefault();
+            if(Number.isFinite(video.duration))video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+(event.key==='ArrowLeft'?-5:5)));
+            return;
+          }
+          if(event.code==='KeyM'){$('media-mute').click();return;}
+          if(event.code==='KeyF'){$('media-expand').click();return;}
+        }
         if(event.code==='Space'){event.preventDefault();event.stopPropagation();$('file-preview').close();return;}
         if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
         const button=$(event.key==='ArrowLeft'?'preview-prev':'preview-next');
         if(!button.hidden){event.preventDefault();button.click();}
       });
-      $('file-preview').addEventListener('close',()=>{previewVersion++;$('preview-content').replaceChildren();});
+      $('file-preview').addEventListener('close',()=>{previewVersion++;releasePreviewVideo();$('preview-content').replaceChildren();});
 
-      function startFileDrag(event,file,wrap) {
-        event.preventDefault();
-        if (vaultDrag) return;
+      function beginFileDrag(event,file,wrap) {
         const ids = wrap && selection.has(file.id) ? [...selection].filter(id=>!id.startsWith('folder:')) : [file.id];
         vaultDrag = {id:file.id,ids,wrap,copy:event.ctrlKey};
         wrap?.classList.add('is-vault-drag-source');
-        const icon = event.currentTarget.querySelector('img')?.src;
         dragBoard(true);
-        host.drag({ids,icon,copy:event.ctrlKey});
       }
+      function startFileDrag(event,file,wrap) {
+        event.preventDefault();
+        if (vaultDrag) return;
+        beginFileDrag(event,file,wrap);
+        host.drag({ids:vaultDrag.ids,icon:event.currentTarget.querySelector('img')?.src,copy:event.ctrlKey});
+      }
+      function trackFile(down,file,wrap) {
+        if(down.button!==0 || !down.isPrimary || vaultDrag || folderDrag)return;
+        down.stopPropagation();
+        const card=down.currentTarget, id=down.pointerId;
+        const listeners=new AbortController(), options={signal:listeners.signal,capture:true};
+        let ghost,hover,area;
+        function cleanup(){
+          listeners.abort();
+          ghost?.remove();
+          hover?.classList.remove('is-vault-drop-folder');
+          if(card.hasPointerCapture(id))card.releasePointerCapture(id);
+        }
+        function finish(e){
+          if(e.pointerId!==id)return;
+          cleanup();
+          if(!ghost)return;
+          if(e.type==='pointerup'){
+            const suppress=click=>{click.stopImmediatePropagation();click.preventDefault();};
+            window.addEventListener('click',suppress,true);
+            setTimeout(()=>window.removeEventListener('click',suppress,true),0);
+          }
+          const hit=document.elementFromPoint(e.clientX,e.clientY);
+          const folder=hit?.closest('.inventory-folder,.side-item[data-color-folder]');
+          if(e.type==='pointerup' && (folder||board.contains(hit))){
+            dropVault({target:hit,clientX:e.clientX,clientY:e.clientY,ctrlKey:e.ctrlKey,preventDefault(){}},
+              folder?.dataset.colorFolder,!!folder);
+          }
+          finishFileDrag();
+        }
+        function exportFile(e){
+          if(!ghost || !vaultDrag)return;
+          cleanup();
+          dragBoard(false);
+          host.drag({ids:vaultDrag.ids,icon:card.querySelector('img')?.src,copy:vaultDrag.copy||e.ctrlKey,fromGrid:true});
+        }
+        function move(e){
+          if(e.pointerId!==id)return;
+          if(!ghost){
+            if(Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<5)return;
+            card.setPointerCapture(id);
+            beginFileDrag(down,file,wrap);
+            area=inventoryPane.getBoundingClientRect();
+            ghost=document.createElement('div');
+            ghost.className='inventory-drag-label';
+            ghost.textContent=vaultDrag.ids.length>1 ? 'Файлов: '+vaultDrag.ids.length : card.title;
+            inventoryPane.append(ghost);
+          }
+          // Hand off while the button is still down, before Chromium stops sending moves.
+          if(e.clientX<Math.max(8,area.left)||e.clientY<Math.max(8,area.top)||
+             e.clientX>=Math.min(innerWidth-8,area.right)||e.clientY>=Math.min(innerHeight-8,area.bottom))return exportFile(e);
+          ghost.style.transform='translate3d('+(e.clientX+12)+'px,'+(e.clientY+12)+'px,0)';
+          const hit=document.elementFromPoint(e.clientX,e.clientY);
+          hover?.classList.remove('is-vault-drop-folder');
+          hover=hit?.closest('.inventory-folder,.side-item[data-color-folder]');
+          if(hover||!board.contains(hit)){
+            hover?.classList.add('is-vault-drop-folder');
+            cell.hidden=true;
+            restoreSlots();
+          }else previewVaultOrder(e);
+        }
+        window.addEventListener('pointermove',move,options);
+        window.addEventListener('pointerup',finish,options);
+        window.addEventListener('pointercancel',finish,options);
+        card.addEventListener('lostpointercapture',e=>{
+          if(e.pointerId===id && ghost && (e.buttons&1))exportFile(e);
+          else finish(e);
+        },options);
+        document.documentElement.addEventListener('pointerleave',e=>{
+          if(e.pointerId===id && (e.buttons&1))exportFile(e);
+        },{signal:listeners.signal});
+        window.addEventListener('keydown',e=>{if(e.key==='Escape')finish({pointerId:id,clientX:-1,clientY:-1});},options);
+      }
+      function fileTile(c,cc) {
+          const wrap=document.createElement('div');wrap.className='v-card-wrap';wrap.dataset.entry=c.id;wrap.dataset.chipId=c.id;
+          const link=isLink(c);
+          if(link){wrap.dataset.cols='2';wrap.classList.add('inventory-link');}
+          const label=link && c.text ? c.text.trim() : c.name;
+          wrap.innerHTML=`<article class="desk-item" tabindex="0" draggable="true">${inventoryFileVisual(c)}<div class="item-label">${escape(label)}</div></article>`;
+          const card=wrap.firstElementChild;card.title=label;
+          card.onclick=event=>{selectInventoryItem(event,wrap);if(event.detail===1)sfx.tone(410,440,.04,.055,'sine');};
+          card.ondblclick=()=>run(()=>action('open',{id:c.id,system:true}));
+          card.oncontextmenu=e=>itemMenu(e,c.id);
+          card.draggable=false;
+          card.onpointerdown=e=>trackFile(e,c,wrap);
+          card.ondragstart=event=>startFileDrag(event,c,wrap);
+
+          if (!link && (isPhoto(c)||isVideo(c)||['EXE','LNK'].includes(c.ext))) mediaObserver.observe(wrap.querySelector('[data-preview]'));
+          return wrap;
+      }
+
       function renderVault(animateOrder = true){
         const grid=$('vault-grid'),before=positions(grid,'.v-card-wrap');mediaObserver.disconnect();
         renderInventoryNavigation();
+        controls.render(folders,chips,activeFolderId);
         if($('crown-status'))$('crown-status').textContent=`${activeMode==='desktop'?'рабочий стол':'чип данных'} · ${chips.length} чип.`;
         document.dispatchEvent(new CustomEvent('capri:file-count',{detail:chips.length}));
         closeFolderPreview();
@@ -1058,64 +1473,40 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         const current = activeFolderId || folders.find(folder=>folder.id==='main')?.id;
         const subfolders = folders.filter(folder => folder.id !== 'main' &&
           (activeFolderId ? folder.parentId === activeFolderId : !folder.parentId || folder.parentId === current));
-        itemsLayer.append(...subfolders.map(folderTile));
-        const cc=chips.filter(file=>file.folderId===current);
-        for(const c of cc){
-          const wrap=document.createElement('div');wrap.className='v-card-wrap';wrap.dataset.entry=c.id;wrap.dataset.chipId=c.id;
-          wrap.innerHTML=`<article class="desk-item" tabindex="0" draggable="true">${inventoryFileVisual(c)}<div class="item-label">${escape(c.name)}</div></article>`;
-          const card=wrap.firstElementChild;card.title=c.name;
-          card.onclick=event=>selectInventoryItem(event,wrap);
-          card.ondblclick=()=>run(()=>isPhoto(c)||isVideo(c)||isEditable(c) ? preview(c.id,cc) : action('open',{id:c.id}));
-          card.oncontextmenu=e=>itemMenu(e,c.id);
-          card.ondragstart=event=>startFileDrag(event,c,wrap);
-          itemsLayer.append(wrap);
-          if (isPhoto(c)||isVideo(c)||['EXE','LNK','URL'].includes(c.ext)) mediaObserver.observe(wrap.querySelector('[data-preview]'));
-        }
-
+        itemsLayer.append(...subfolders.filter(folder=>(!controls.focus || folder.id===controls.focus) && (controls.matches(folder.name)||chips.some(c=>c.folderId===folder.id && controls.matches(c.name)))).map(folderTile));
+        const cc=controls.focus ? [] : chips.filter(file=>file.folderId===current && (controls.matches(file.name)||isLink(file)&&controls.matches(file.text||'')));
+        for(const c of cc) itemsLayer.append(fileTile(c,cc));
         placeCards();syncSelection();icons();
         if(animateOrder)animatePositions(grid,'.v-card-wrap',before);
       }
 
       function allowVaultDrop(event) {
-        if (!event.dataTransfer.types.includes('Files')) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = vaultDrag || event.ctrlKey ? 'copy' : 'move';
+        if (!acceptVaultDrop(event)) return false;
+        if (vaultDrag) event.dataTransfer.dropEffect='copy';
+        return true;
       }
 
       function previewVaultOrder(event) {
-        if (folderDrag) {
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
-        } else {
-          allowVaultDrop(event);
-        }
-        if (!event.defaultPrevented) return;
+        if (event.dataTransfer && !allowVaultDrop(event)) return;
         const bounds = board.getBoundingClientRect();
         if (event.clientY < bounds.top + 28) board.scrollTop -= 14;
         else if (event.clientY > bounds.bottom - 28) board.scrollTop += 14;
         board.classList.add('is-inventory-dragging');
-        const slot = dropSlot(event);
         const source = folderDrag || vaultDrag?.wrap;
+        const span = Math.min(columns,Number(source?.dataset.cols)||1);
+        const raw = dropSlot(event);
+        const slot = raw-Math.max(0,raw%columns+span-columns);
         const occupied = cards().some(card=>card!==source && Number(card.dataset.slot)===slot);
-        if (event.ctrlKey) restoreSlots();
+        if (event.ctrlKey || source?.parentElement!==itemsLayer) restoreSlots();
         else previewSlot(source,slot);
         cell.className = 'inventory-cell grid-cell ' + (occupied?'hover-shift':'hover-empty');
-        const width = board.clientWidth/columns;
-        cell.style.left = (slot%columns)*width+'px';
-        cell.style.width = width+'px';
-        cell.style.top = Math.floor(slot/columns)*rowHeight+'px';
+        const height = Number(source?.dataset.rows)||1;
+        drawInventoryCells(Math.max(gridLayer.childElementCount-2,slot+(height-1)*columns+span-1));
+        cell.style.gridArea = (Math.floor(slot/columns)+1)+' / '+(slot%columns+1)+' / span '+height+' / span '+span;
         cell.hidden = false;
       }
 
-      function dropVault(event, tabId = activeFolderId, onFolder = false) {
-        if (folderDrag) {
-          event.preventDefault();
-          saveSlot(folderDrag,dropSlot(event));
-          lastShift = undefined;
-          dragBoard(false);
-          return;
-        }
-        if (!vaultDrag && !event.dataTransfer.files.length) return;
+      function dropVault(event, tabId = activeFolderId || controls.focus, onFolder = !!controls.focus) {
         event.preventDefault();
         const drag = vaultDrag;
         if (drag) {
@@ -1124,20 +1515,39 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           if (!destination) return;
           const args = {id:drag.id,ids:drag.ids,tabId:destination};
           const differentFolder = chips.some(chip=>drag.ids.includes(chip.id) && chip.folderId!==destination);
-          if (copy || onFolder || differentFolder) drag.commit = () => action(copy?'copyToTab':'moveToTab',args);
+          if (copy || differentFolder) {
+            const target = dropSlot(event);
+            drag.commit = async () => {
+              await action(copy?'copyToTab':'moveToTab',args);
+              if (!copy && !onFolder) {
+                saveSlot(cards().find(card=>card.dataset.chipId===drag.id),target,drag.ids);
+              }
+            };
+          } else if (onFolder) {
+            const body = event.target.closest('.vw-files');
+            const over = event.target.closest('[data-chip-id]');
+            if (body && !drag.ids.includes(over?.dataset.chipId)) {
+              drag.commit = () => {
+                const group = [...body.children].filter(card=>drag.ids.includes(card.dataset.chipId));
+                const ordered = [...body.children].filter(card=>!group.includes(card));
+                ordered.splice(over ? ordered.indexOf(over) : ordered.length,0,...group);
+                ordered.forEach((card,i)=>slots.set(JSON.stringify([destination,card.dataset.entry]),i));
+                try { localStorage.setItem('capri.inventory.slots',JSON.stringify(Object.fromEntries(slots))); } catch {}
+                renderVault();
+              };
+            }
+          }
           else {
             const slot = dropSlot(event);
-            drag.commit = () => saveSlot(drag.wrap,slot);
+            drag.commit = () => saveSlot(drag.wrap,slot,drag.ids);
           }
           dragBoard(false);
           return;
         }
         dragBoard(false);
-        const paths = [...event.dataTransfer.files].map(file=>host.pathForFile(file)).filter(Boolean);
-        if (!paths.length) return;
         run(async()=>{
-          const result = await host.add({files:paths,tabId:tabId||'main',move:!event.ctrlKey});
-          if(result?.ok===false)throw Error(result.error);
+          const saved=await storeDrop({backpackAdd:host.add,pathForFile:host.pathForFile},event,tabId||'main');
+          if(saved.some(item=>item.kind==='link'))toast('Ссылка записана');
           await refresh();
         });
       }
@@ -1150,9 +1560,9 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       selectionBox.hidden=true;
       board.append(selectionBox);
       board.addEventListener('pointerdown',event=>{
-        if(event.button!==0 || event.target.closest('.desk-item,button,input,textarea') || vaultDrag || folderDrag)return;
+        if(event.button!==0 || event.target.closest('.desk-item,.vw-head,.vw-grip,button,input,textarea') || vaultDrag || folderDrag)return;
         const rect=board.getBoundingClientRect();
-        marquee={id:event.pointerId,x:event.clientX-rect.left+board.scrollLeft,y:event.clientY-rect.top+board.scrollTop,
+        marquee={scope:event.target.closest('.vw-files'),id:event.pointerId,x:event.clientX-rect.left+board.scrollLeft,y:event.clientY-rect.top+board.scrollTop,
           original:new Set(selection),add:event.ctrlKey||event.metaKey||event.shiftKey,toggle:event.ctrlKey||event.metaKey,active:false};
         board.setPointerCapture(event.pointerId);
         event.preventDefault();
@@ -1169,8 +1579,11 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         selectionBox.hidden=false;
         selection.clear();
         if(marquee.add)for(const id of marquee.original)selection.add(id);
-        for(const card of cards()){
+        const scope=marquee.scope;
+        const clip=(scope||board).getBoundingClientRect();
+        for(const card of scope?scope.children:cards()){
           const item=card.firstElementChild.getBoundingClientRect();
+          if(item.bottom<=clip.top||item.top>=clip.bottom||item.right<=clip.left||item.left>=clip.right)continue;
           const itemLeft=item.left-rect.left+board.scrollLeft, itemTop=item.top-rect.top+board.scrollTop;
           if(itemLeft>=right || itemLeft+item.width<=left || itemTop>=bottom || itemTop+item.height<=top)continue;
           const id=card.dataset.entry;
@@ -1178,8 +1591,8 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           else selection.add(id);
         }
         syncSelection();
-        if(event.clientY<rect.top+24)board.scrollTop-=12;
-        else if(event.clientY>rect.bottom-24)board.scrollTop+=12;
+        if(event.clientY<clip.top+24)(scope||board).scrollTop-=12;
+        else if(event.clientY>clip.bottom-24)(scope||board).scrollTop+=12;
       });
       function endMarquee(event) {
         if(!marquee || event.pointerId!==marquee.id)return;
@@ -1197,7 +1610,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       board.addEventListener('pointerup',endMarquee);
       board.addEventListener('pointercancel',endMarquee);
       board.onclick=event=>{
-        if(suppressBoardClick || event.target.closest('.desk-item') || event.ctrlKey || event.metaKey || event.shiftKey)return;
+        if(suppressBoardClick || event.target.closest('.desk-item,.vw-head,.vw-grip') || event.ctrlKey || event.metaKey || event.shiftKey)return;
         selection.clear();syncSelection();
       };
       document.addEventListener('click',event=>{
@@ -1207,8 +1620,9 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         if(activeMode!=='vault'||e.target.closest?.('input,textarea,dialog'))return;
         if(e.altKey&&e.key==='ArrowLeft'){e.preventDefault();if(historyIndex>0)navigate(history[--historyIndex],false,-1);return;}
         const id=[...selection].find(id=>!id.startsWith('folder:')) || [...selection][0],mod=e.ctrlKey||e.metaKey;
-        if(mod&&e.code==='KeyV'){e.preventDefault();run(()=>action('capture',{tabId:activeFolderId||'main',move:true}));}
-        else if(mod&&e.code==='KeyA'){e.preventDefault();cards().forEach(card=>selection.add(card.dataset.entry));syncSelection();}
+        if(mod&&e.code==='KeyV'){e.preventDefault();run(()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true}));}
+        else if(mod&&e.code==='KeyA'){e.preventDefault();const scope=[...itemsLayer.querySelectorAll('[data-chip-id]')].find(el=>el.dataset.chipId===anchor)?.closest('.vw-files');
+          selection.clear();for(const card of scope?scope.children:cards())selection.add(card.dataset.entry);syncSelection();}
         else if(mod&&e.code==='KeyZ'&&undoId){e.preventDefault();run(()=>action('undoDrag',{undoId}));}
         else if(id?.startsWith('folder:') && (e.key==='Enter'||e.code==='Space')){
           e.preventDefault();e.stopPropagation();
@@ -1216,15 +1630,16 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
           if(e.key==='Enter')navigate(folder.id);
           else showFolderPreview(folder,cards().find(card=>card.dataset.entry===id).firstElementChild);
         }
-        else if(id && !id.startsWith('folder:')){if(mod&&['KeyC','KeyX'].includes(e.code)){e.preventDefault();run(()=>selectedAction(e.code==='KeyC'?'copy':'cut',id));}else if(e.key==='Delete')run(()=>selectedAction('delete',id));else if(e.key==='F2'){e.preventDefault();run(()=>editItem(id));}else if(e.code==='Space'){e.preventDefault();run(()=>preview(id));}else if(e.key==='Enter')run(()=>action('open',{id}));else if(e.key.startsWith('Arrow')){e.preventDefault();const els=[...document.querySelectorAll('[data-chip-id]')],cols=columns;let at=els.findIndex(el=>el.dataset.chipId===anchor);const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];at=Math.max(0,Math.min(els.length-1,at+step));if(!e.shiftKey)selection.clear();anchor=els[at]?.dataset.chipId;if(anchor)selection.add(anchor);syncSelection();els[at]?.firstElementChild.focus();}}
+        else if(id && !id.startsWith('folder:')){if(mod&&['KeyC','KeyX'].includes(e.code)){e.preventDefault();run(()=>selectedAction(e.code==='KeyC'?'copy':'cut',id));}else if(e.key==='Delete')run(()=>selectedAction('delete',id));else if(e.key==='F2'){e.preventDefault();run(()=>editItem(id));}else if(e.code==='Space'){e.preventDefault();if(!e.repeat){run(()=>preview(id));sfx.tone(430,430,.055,.1,'sine');}}else if(e.key==='Enter')run(()=>action('open',{id}));else if(e.key.startsWith('Arrow')){e.preventDefault();const els=[...document.querySelectorAll('[data-chip-id]')],cols=columns;let at=els.findIndex(el=>el.dataset.chipId===anchor);const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];at=Math.max(0,Math.min(els.length-1,at+step));if(!e.shiftKey)selection.clear();anchor=els[at]?.dataset.chipId;if(anchor)selection.add(anchor);syncSelection();els[at]?.firstElementChild.focus();}}
       });
-      host.onDragDone(effect=>{
+      function finishFileDrag(effect){
         const drag = vaultDrag;
         vaultDrag = null;
         drag?.wrap?.classList.remove('is-vault-drag-source');
         dragBoard(false);
         run(()=>effect !== 'Error' && drag?.commit ? drag.commit() : refresh());
-      });
+      }
+      host.onDragDone(finishFileDrag);
       host.onUndoReady(payload=>{undoId=payload.undoId;toast('Файлы перемещены · Ctrl+Z — отменить');});
 
       // ---------- Переключение вкладок ----------
@@ -1237,7 +1652,9 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         $('pane-vault').hidden = mode !== 'vault';
         hideVaultMenu($('file-menu'));
         sfx.click();
-        if (mode === 'vault') renderVault();
+        if (mode === 'vault') {
+          renderVault();
+        }
         else {
           mediaObserver.disconnect();
           closeFolderPreview();
@@ -1250,14 +1667,10 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
 
       window.capriDesktop={get fileCount(){return chips.length;},setMode:mode=>switchMode(mode,true)};
       // ---------- Кнопки справа сверху в Хранилище (Фото 2) ----------
-      async function createNewFolderPrompt() {
-        const name = await ask('Имя новой папки');
-        if(name) await run(() => action('createTab',{name}));
-      }
       async function importPaths(directory) {
         const paths=await (directory ? host.pickFolder() : host.pickFiles());
-        if(!paths.length)return;
-        const result=await host.add({files:paths,tabId:activeFolderId || 'main',foldersAsTabs:directory,move:true});
+        if(!paths?.length)return;
+        const result=await host.add({files:paths,tabId:activeFolderId || controls.focus || 'main',foldersAsTabs:directory,move:true});
         if(result?.ok===false)throw Error(result.error);
         await refresh();renderWidgets();
       }
@@ -1270,41 +1683,56 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         toast(`Добавлен виджет: ${title}`);
       }
 
+      function windowFrameMenu(e){
+        const shell=$('capri-shell');
+        menu(e,[
+          [shell.classList.contains('is-pinned')?'Снять закрепление окна':'Закрепить окно','pin',async()=>{
+            const result=await controlWindow('pin-top');
+            if(!result?.ok)return;
+            shell.classList.toggle('is-pinned',result.pinned);
+            playPinSound(result.pinned);
+          }],
+          ...(floating?[['Закрыть виджет','x',()=>controlWindow('close')]]:[])
+        ]);
+      }
+      $('capri-shell').addEventListener('contextmenu',e=>{
+        if(e.target===$('capri-shell') || e.target.closest('.bar-top,.topbar,.hud,.win-frame-violet,.win-frame-pink')){
+          if(!e.target.closest('button,input,textarea'))windowFrameMenu(e);
+        }
+      });
       $('capri-window').addEventListener('contextmenu', (e) => {
-        if(floating&&e.target.closest('#widgets-grid')){
-          const shell=$('capri-shell');
-          menu(e,[
-            [shell.classList.contains('is-pinned')?'Снять закрепление':'Закрепить поверх окон','pin',async()=>{
-              const result=await controlWindow('pin-top');
-              if(!result?.ok)return;
-              shell.classList.toggle('is-pinned',result.pinned);
-              playPinSound(result.pinned);
-            }],
-            ['Закрыть виджет','x',()=>controlWindow('close')],
-          ]);
+        if(floating&&!desktopFolder&&e.target.closest('#widgets-grid')){
+          windowFrameMenu(e);
           return;
         }
         if(embedded && !e.target.closest?.('.embedded-workspace'))return;
         if(e.target.closest?.('#pane-vault')){
           if(e.target.closest?.('.desk-item,input,textarea'))return;
+          const selectedFiles=chips.filter(file=>selection.has(file.id)).map(file=>file.id);
           menu(e,[
-            ['Вставить','clipboard',()=>action('capture',{tabId:activeFolderId||'main',move:true})],
-            ['Создать папку','folder-plus',createNewFolderPrompt],
+            ['Вставить','clipboard',()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true})],
+            ['Создать папку','folder-plus',()=>document.getElementById('create-folder').click()],
             ['Перенести файлы с диска…','file-input',()=>importPaths(false)],
             ['Перенести папку с диска…','folder-input',()=>importPaths(true)],
-            ['В инвентарь','arrow-left',()=>navigate(null,true,-1),!activeFolderId],
-            ['Назад','undo-2',()=>{if(historyIndex>0)navigate(history[--historyIndex],false,-1);},historyIndex<=0],
+            ['Переместить на диск…','folder-output',()=>action('moveToDirectory',{id:selectedFiles[0],ids:selectedFiles}),!selectedFiles.length],
             ['Показать в Проводнике','folder-open',()=>action('folder',{tabId:activeFolderId,all:!activeFolderId})],
-            [soundOn?'Выключить звуки':'Включить звуки','volume-2',()=>{soundOn=!soundOn;save();sfx.click();}],
-            [$('capri-shell').classList.contains('is-pinned')?'Снять закрепление окна':'Закрепить окно','pin',async()=>{const result=await controlWindow('pin-top');$('capri-shell').classList.toggle('is-pinned',result.pinned);}]
           ]);return;
         }
         // Desktop widgets are managed by the explicit pin menu.
       });
       function showWidgetMenu(){
         const ctx=$('capri-ctx'),button=$('widget-menu-button');ctx.replaceChildren();
+        ctx.innerHTML=`<header>Виджеты рабочего стола<button type="button" aria-label="Закрыть">ESC</button></header>
+          <input type="search" placeholder="Поиск виджетов" aria-label="Поиск виджетов" autocomplete="off">
+          <div class="widget-options"></div>`;
+        const search=ctx.querySelector('input'),options=ctx.querySelector('.widget-options');
+        ctx.querySelector('header button').onclick=()=>{button.click();button.focus();};
+        search.oninput=()=>{
+          const query=search.value.trim().toLowerCase();
+          for(const row of options.children)row.hidden=!row.textContent.toLowerCase().includes(query);
+        };
         for(const definition of DEFAULT_WIDGETS){
-          const row=document.createElement('div');row.className='widget-menu-row';ctx.append(row);
+          const row=document.createElement('div');row.className='widget-menu-row';options.append(row);
           const label=document.createElement('label');label.className='widget-pin-row';
           const input=document.createElement('input');input.type='checkbox';input.dataset.pinWidget=definition.type;input.checked=widgets.some(w=>w.type===definition.type);
           const text=document.createElement('span');text.textContent=definition.title;label.append(input,text);row.append(label);
@@ -1330,6 +1758,7 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         ctx.style.left=Math.max(8,Math.min(innerWidth-width-8,r.right-width))+'px';
         ctx.style.top=Math.max(8,Math.min(innerHeight-height-8,r.bottom+6))+'px';
         button.setAttribute('aria-expanded','true');
+        search.focus({preventScroll:true});
       }
       $('widget-menu-button').onclick=e=>{e.stopPropagation();if(!$('capri-ctx').hidden){$('capri-ctx').hidden=true;e.currentTarget.setAttribute('aria-expanded','false');}else showWidgetMenu();};
 
@@ -1356,7 +1785,11 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
         if (!dialog && !menuOpen && $('capri-ctx').hidden) return;
         event.preventDefault();
         if (dialog) { dialog.close(''); return; }
-        $('capri-ctx').hidden = true;
+        if(!$('capri-ctx').hidden){
+          $('capri-ctx').hidden=true;
+          $('widget-menu-button').setAttribute('aria-expanded','false');
+          $('widget-menu-button').focus();
+        }
         closeFolderPreview();
         vaultMenus.forEach(id=>hideVaultMenu($(id)));
       },true);
@@ -1371,13 +1804,8 @@ import {playPinSound,windowArrival} from './window-effects.mjs';
       icons();
       renderWidgets();
       renderVault();
-      if (!embedded) {
-        const reveal = () => {
-          if (!document.hidden) windowArrival($('capri-shell'),{sound:false});
-        };
-        document.addEventListener('visibilitychange',reveal);
-        reveal();
-      }
+      if(desktopFolder)switchMode('vault');
+      if (!embedded) revealWhenVisible($('capri-shell'));
 
       setTimeout(() => $('capri-window').classList.remove('is-booting'), 400);
     })();

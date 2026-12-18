@@ -124,9 +124,8 @@ export class AudioWaveform {
     const data=buffer.getChannelData(0);
     let last=0;
     for(let i=0;i<data.length;i++){
-      const hiss=(Math.random()*2-1)*.008;
-      const pop=Math.random()<.0012?(Math.random()*2-1)*.14:0;
-      last=last*.7+(hiss+pop)*.3;
+      const hiss=(Math.random()*2-1)*.003;
+      last=last*.86+hiss*.14;
       data[i]=last;
     }
     const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -137,7 +136,7 @@ export class AudioWaveform {
     source.start();
     this.needle={source,gain};
   }
-  const speed=Math.min(4,Math.abs(rate)),now=ctx.currentTime;
+  const speed=Math.min(1.35,Math.abs(rate)),now=ctx.currentTime;
   const {source,gain}=this.needle;
   source.playbackRate.setTargetAtTime(Math.max(.3,speed),now,.012);
   gain.gain.setTargetAtTime(volume*Math.min(1,speed*3.5)*(.35+speed*.16),now,.006);
@@ -173,6 +172,7 @@ export class AudioWaveform {
   const ctx = this.context;
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   const now=ctx.currentTime;
+  if (turnSpeed) turnSpeed = Math.min(1.35,turnSpeed);
   const direction = Math.sign(delta);
   if(turnSpeed && this.groove){
     const groove=this.groove;
@@ -183,7 +183,7 @@ export class AudioWaveform {
       groove.at=now;
       this.previousRate=direction*turnSpeed;
       groove.node.playbackRate.setTargetAtTime(turnSpeed,now,.009);
-      groove.gain.gain.setTargetAtTime(volume*.78*Math.min(1,turnSpeed*3.5),now,.008);
+      groove.gain.gain.setTargetAtTime(volume*.28*Math.min(1,turnSpeed*2),now,.025);
       return;
     }
     this.stopGroove();
@@ -204,8 +204,10 @@ export class AudioWaveform {
   } else if (this.lastAudio && now - this.lastAudioAt < .35) {
     samples.set(this.lastAudio);
   } else return;
-  const speed = turnSpeed ?? Math.min(2.6, .35 + Math.abs(delta) / elapsed / 400);
-  const drive = 1.05 + speed * .15;
+  // Keep the hand sound mellow: fast, saturated grains were perceived as a
+  // high pitched screech during seeks.
+  const speed = turnSpeed ?? Math.min(1.35, .3 + Math.abs(delta) / elapsed / 650);
+  const drive = .82 + speed * .08;
   if (processor && samples.length === processor.data.length) {
     processor.data.set(samples);
     processor.scratch(delta < 0, drive);
@@ -217,11 +219,12 @@ export class AudioWaveform {
       samples[i] = x / (1 + Math.abs(x));
     }
   }
-  const node=ctx.createBufferSource(),gain=ctx.createGain();
+  const node=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+  filter.type='lowpass';filter.frequency.setValueAtTime(1700,now);filter.Q.value=.45;
   node.buffer=buffer;node.playbackRate.value=speed;
   gain.gain.setValueAtTime(0,now);
-  gain.gain.linearRampToValueAtTime((turnSpeed ? .78 : .42)*volume*Math.min(1,speed*3.5),now+.006);
-  node.connect(gain);gain.connect(ctx.destination);
+  gain.gain.linearRampToValueAtTime((turnSpeed ? .3 : .18)*volume*Math.min(1,speed*2),now+.018);
+  node.connect(filter);filter.connect(gain);gain.connect(ctx.destination);
   let offset = 0;
   if(turnSpeed){
     node.loop=true;
@@ -233,8 +236,8 @@ export class AudioWaveform {
   }
   node.start(now,offset);
   if(!turnSpeed){
-    gain.gain.linearRampToValueAtTime(0,now+.06);
-    node.stop(now+.061);
+    gain.gain.linearRampToValueAtTime(0,now+.075);
+    node.stop(now+.076);
   }
  }
  resetScratch(){

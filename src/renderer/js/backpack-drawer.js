@@ -135,7 +135,7 @@ export function createBackpackDrawer(panel, host) {
     const add = button('+ Закинуть файл', async () => {
       const infos = await host.pickFiles?.();
       if (!infos?.length) return;
-      const result = await host.backpackAdd({ files: infos.map(info => info.path).filter(Boolean) });
+      const result = await host.backpackAdd({ files: infos.map(info => info.path).filter(Boolean),move:true });
       if (!result.ok) throw Error(result.error);
       await refresh();
     });

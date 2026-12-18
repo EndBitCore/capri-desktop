@@ -894,10 +894,6 @@ body:not(:has(.island)){align-items:flex-end;padding:0 10px 19px}
 
 .radio-shell[data-player-style=vinyl] .radio-eq-wrap{border-color:var(--cover-accent)}
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-wrap{top:-30px}
-.radio-shell[data-player-style=vinyl]:not(.island) .radio-win{
- --window-reveal-clip:polygon(32px 28px,60px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,32px 100%);
-}
-.radio-shell[data-player-style=vinyl]:not(.island) .window-red-reveal{z-index:2!important}
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-disc-wrap{z-index:3}
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-win::before,
 .radio-shell[data-player-style=vinyl]:not(.island) .radio-win::after{

@@ -14,3 +14,9 @@ test('the playing player comes first, whatever PowerShell put before the JSON', 
   assert.equal(list[0].title, 'Night City');
   assert.deepEqual(music.parse('garbage'), []);
 });
+
+test('shell preview and Capri media sessions are ignored', () => {
+  const rows = ['PowerToys.Peek.exe', 'QuickLook', 'explorer.exe', 'Capri.exe', 'capri.desktop'].map(app => ({ app, playing: true, title: 'Preview' }));
+  rows.push({ app: 'Spotify.exe', playing: true, title: 'Song' });
+  assert.deepEqual(music.parse(JSON.stringify(rows)).map(row => row.app), ['Spotify.exe']);
+});

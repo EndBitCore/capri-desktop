@@ -194,3 +194,36 @@ test('manual placement prevents repeated idle returns to taskbar and player', as
   await capri.goHome();
   capri.wanderStep();
 });
+
+test('idle seats vary across open windows and along each window ledge', () => {
+  const wins = [
+    { id: 'one', x: 100, y: 480, w: 500, h: 300, max: false },
+    { id: 'two', x: 700, y: 520, w: 600, h: 360, max: false },
+  ];
+  const c = Object.assign(Object.create(Capri.prototype), {
+    windows: { wins, fg: 'one' }, view: { w: 1600, h: 1080, floor: 1000 }, scale: 1,
+    covered: () => false,
+  });
+  const original = Math.random;
+  try {
+    Math.random = () => 0;
+    const first = c.pickSeat();
+    Math.random = () => 0.99;
+    const second = c.pickSeat();
+    assert.equal(first.win.id, 'one');
+    assert.equal(second.win.id, 'two');
+    assert.ok(first.dx < wins[0].w * 0.7);
+    assert.ok(second.dx > wins[1].w * 0.3);
+  } finally { Math.random = original; }
+});
+
+test('idle updates preserve the wandering deadline and manual placement expires', () => {
+  const capri = Object.assign(Object.create(Capri.prototype), {
+    mode:'idle', nextMove:123, manuallyPlaced:true, placedUntil:0, wander:true,
+    stance:'stand', pickSeat:()=>null, spot:()=>({}), teleport(){}, peek(){}, flourish(){}
+  });
+  capri.setMode('idle');
+  assert.equal(capri.nextMove,123);
+  capri.wanderStep();
+  assert.equal(capri.manuallyPlaced,false);
+});

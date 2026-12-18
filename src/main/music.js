@@ -8,6 +8,9 @@ const apps = require('./apps');
 
 const WIN = process.platform === 'win32';
 const EVERY_MS = 15000;
+// Windows exposes transient shell previews as media sessions. They are not user playback.
+const IGNORED_APPS = /(?:^|[\\/.])(?:PowerToys(?:\.Peek)?|QuickLook|explorer|Capri)(?:\.exe)?(?:$|[!\\/.])/i;
+function usable(m) { return m && typeof m === 'object' && !IGNORED_APPS.test(String(m.app || '')); }
 
 const NOW = `Add-Type -AssemblyName System.Runtime.WindowsRuntime
 if (-not $global:CapriAsTask) { $global:CapriAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0] }
@@ -34,7 +37,7 @@ function parse(raw) {
   try {
     const s = String(raw || '');
     const list = JSON.parse(s.slice(s.indexOf('[')));
-    return [].concat(list || []).filter((m) => m && typeof m === 'object')
+    return [].concat(list || []).filter(usable)
       .map((m) => ({ app: String(m.app || ''), playing: Boolean(m.playing), title: String(m.title || '').trim(), artist: String(m.artist || '').trim(), album: String(m.album || '').trim() }))
       .sort((a, b) => Number(b.playing) - Number(a.playing));
   } catch {
@@ -166,7 +169,7 @@ async function sessions({artwork=true}={}){
    pending=readSessions().then(raw=>{
      if(ticket!==revision)return;
      const list=JSON.parse(raw.slice(raw.indexOf('[')));
-     cached=list.filter(m=>m.app&&m.title).map(m=>{
+     cached=list.filter(m=>usable(m)&&m.app&&m.title).map(m=>{
        const previous=cached.find(row=>row.app===m.app&&row.title===m.title);
        // Some browsers publish the old timeline while an accepted seek is buffering.
        if(previous?.seekUntil>Date.now()&&m.updated<previous.updated&&previous.playing===m.playing)

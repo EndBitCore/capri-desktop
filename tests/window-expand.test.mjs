@@ -13,6 +13,8 @@ test('expansion resizes once, animates live content and rejects overlapping requ
  const toggle=createWindowExpansion({frame,plan:async()=>({from,to,expanded:true}),commit:async()=>{commits++;return {from,to,expanded:true};},onLayout:()=>events.push('layout')});
  const pending=toggle();await new Promise(setImmediate);await toggle();
  assert.equal(commits,1);assert.equal(events[0],'layout');assert.match(events[1].frames[0].transform,/translate\(1020px,120px\)/);assert.equal(events[1].options.duration,320);
+ assert.ok(events[1].frames.every(frame=>!frame.transform.includes('scale')),'text must keep its natural proportions');
+ assert.equal(events[1].frames[1].maskSize,'100% 100%');
  finish();await pending;assert.equal(commits,1);assert.equal(classes.size,0);
 });
 
@@ -113,4 +115,23 @@ test('Rust clamps browser geometry on a display left of the primary monitor',()=
   {x:-1920,y:560,width:1920,height:480});
  assert.deepEqual(geometry.browserBounds(cur,{x:-1001.5,width:NaN},area),{...cur,x:-1001});
  assert.equal(geometry.transition(area,cur,false).transform,expansionTransform(cur,area));
+});
+
+test('command expansion moves the violet backing in sync with the frame',async()=>{
+ const motions=[];
+ const layer=()=>({animate(frames,options){
+  motions.push({frames,options});
+  return {finished:Promise.resolve(),cancel(){}};
+ }});
+ const backing=layer(),frame=layer();
+ const doc={body:{classList:{add(){},remove(){}}},dispatchEvent(){},querySelector:()=>backing,defaultView:new EventTarget()};
+ globalThis.document=frame.ownerDocument=doc;
+ const plan={expanded:true,from:{x:200,y:80,width:900,height:640},to:{x:0,y:80,width:1340,height:640}};
+ await createWindowExpansion({frame,plan:async()=>plan,commit:async()=>{
+   doc.defaultView.dispatchEvent(new Event('resize'));
+   assert.equal(motions.length,2);
+   return plan;
+ }})();
+ assert.equal(motions.length,2);
+ assert.deepEqual(motions[0],motions[1]);
 });

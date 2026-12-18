@@ -2,15 +2,24 @@ function overlap(a0,a1,b0,b1){return Math.min(a1,b1)-Math.max(a0,b0);}
 
 export function dockOffset(rect, neighbours, range=16){
  let best=null;
+ // The joining edge and the parallel alignment each have their own tolerance.
+ const align=(start,end)=>{
+  const delta=Math.abs(start)<=Math.abs(end)?start:end;
+  return Math.abs(delta)<=range?delta:0;
+ };
  for(const other of neighbours){
   const across=overlap(rect.x,rect.x+rect.width,other.x,other.x+other.width);
   const down=overlap(rect.y,rect.y+rect.height,other.y,other.y+other.height);
-  const offsets=[];
-  if(down>=16)offsets.push({x:other.x+other.width-rect.x,y:0},{x:other.x-rect.x-rect.width,y:0});
-  if(across>=16)offsets.push({x:0,y:other.y+other.height-rect.y},{x:0,y:other.y-rect.y-rect.height});
-  for(const offset of offsets){
-   const distance=Math.abs(offset.x)+Math.abs(offset.y);
-   if(distance<=range&&(!best||distance<best.distance))best={...offset,distance};
+  function consider(x,y,distance){
+   if(distance<=range && (!best || distance<best.distance))best={x,y,distance};
+  }
+  if(down>=16){
+   const y=align(other.y-rect.y,other.y+other.height-rect.y-rect.height);
+   for(const x of [other.x+other.width-rect.x,other.x-rect.x-rect.width])consider(x,y,Math.abs(x));
+  }
+  if(across>=16){
+   const x=align(other.x-rect.x,other.x+other.width-rect.x-rect.width);
+   for(const y of [other.y+other.height-rect.y,other.y-rect.y-rect.height])consider(x,y,Math.abs(y));
   }
  }
  return best;

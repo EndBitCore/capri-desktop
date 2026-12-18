@@ -21,10 +21,11 @@ public static class CapriDrag {
   }
   static bool IsDesktopBackground(P p) {
     var view = WindowFromPoint(p);
-    if (ClassName(view) != "SysListView32") return false;
-    if (ClassName(GetAncestor(view, 1)) != "SHELLDLL_DefView") return false;
     var root = ClassName(GetAncestor(view, 2));
     if (root != "Progman" && root != "WorkerW") return false;
+    var child = ClassName(view);
+    if (child == "Progman" || child == "WorkerW" || child == "SHELLDLL_DefView") return true;
+    if (child != "SysListView32" || ClassName(GetAncestor(view, 1)) != "SHELLDLL_DefView") return false;
     try {
       var hit = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
       var control = hit.Current.ControlType;
@@ -91,10 +92,10 @@ public static class CapriDrag {
       }
       if (lb && !desktopDown) {
         desktopDown = true; desktopX = p.X; desktopY = p.Y; desktopPressedAt = clock.ElapsedMilliseconds;
-        desktopDouble = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p)
+        desktopClick = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p);
+        desktopDouble = desktopClick
           && desktopPressedAt - lastDesktopClick <= GetDoubleClickTime()
           && Math.Abs(desktopX - clickX) <= toleranceX && Math.Abs(desktopY - clickY) <= toleranceY;
-        desktopClick = !ct && !shift && GetAsyncKeyState(0x12) >= 0 && IsDesktopBackground(p);
       } else if (!lb && desktopDown) {
         desktopDown = false;
         var maxTime = GetDoubleClickTime();
@@ -108,7 +109,7 @@ public static class CapriDrag {
       }
       if (armed && tab && !tabDown) { Console.Out.WriteLine(shift ? "page 0 0" : "flip 0 0"); Console.Out.Flush(); }
       tabDown = tab;
-      Thread.Sleep(down || desktopDown ? 16 : 40);
+      Thread.Sleep(down || desktopDown || clock.ElapsedMilliseconds - lastDesktopClick <= GetDoubleClickTime() ? 10 : 24);
     }
   }
 }

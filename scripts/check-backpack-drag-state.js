@@ -167,6 +167,46 @@ app.whenReady().then(async () => {
     assert.equal(fs.existsSync(managed3), true);
     assert.equal((await stateHandler(event)).items.some(item => item.id === id3), true);
 
+    // The OLE target can explicitly confirm an unoptimized move (copy completed, source must remove).
+    cursor={x:100,y:100};mockMods={escPressed:false,rmbPressed:false,ctrlHeld:false,lmbDown:true};
+    const confirmed=new Promise(resolve=>sender.once('backpack:dragDone',resolve));
+    drag([id3]);
+    backpack.finishDrag({effect:'move',confirmedMove:true});
+    assert.equal(await confirmed,'move');
+    assert.equal((await stateHandler(event)).items.some(item=>item.id===id3),false);
+    assert.ok(fs.existsSync(managed3),'source stays recoverable during undo grace period');
+    const undo=await ipcMain._invokeHandlers.get('backpack:action')(event,'undoDrag',{});
+    assert.equal(undo.ok,true);
+    assert.ok((await stateHandler(event)).items.some(item=>item.id===id3));
+    mockMods={escPressed:false,rmbPressed:false,ctrlHeld:false,lmbDown:false};
+
+    // A native drop into another Capri window waits for the current gesture and moves the original chip.
+    const destination=store.createTab('Another window');
+    const target={ getURL:sender.getURL };
+    require('electron').BrowserWindow.fromWebContents=contents=>contents===sender||contents===target?null:originalFromWebContents(contents);
+    mockMods={escPressed:false,rmbPressed:false,ctrlHeld:false,lmbDown:true};
+    drag([id2]);
+    const add=ipcMain._invokeHandlers.get('backpack:add')({sender:target,senderFrame:{url:target.getURL()}},{files:[managed2],tabId:destination.id,move:true});
+    backpack.finishDrag({effect:'move',confirmedMove:true});
+    assert.equal((await add).ok,true);
+    assert.equal((await stateHandler(event)).items.find(item=>item.id===id2).tabId,destination.id);
+    assert.equal(fs.existsSync(managed2),false);
+    mockMods={escPressed:false,rmbPressed:false,ctrlHeld:false,lmbDown:false};
+
+    const clipboard=require('electron').clipboard,fileClipboard=require('../src/main/file-clipboard');
+    const originalText=clipboard.readText,originalFileRead=fileClipboard.read;
+    try{
+      clipboard.readText=async()=>'';
+      for(const move of [true,false]){
+        const source=path.join(temp,move?'cut-from-explorer.txt':'copy-from-explorer.txt');
+        fs.writeFileSync(source,'clipboard transfer');
+        fileClipboard.read=async()=>({files:[source],move});
+        const reply=await ipcMain._invokeHandlers.get('backpack:action')(event,'capture',{tabId:destination.id,move:true});
+        assert.equal(reply.ok,true);assert.equal(fs.existsSync(source),!move);
+        assert.ok((await stateHandler(event)).items.some(item=>item.name===path.basename(source)&&item.tabId===destination.id));
+      }
+    }finally{clipboard.readText=originalText;fileClipboard.read=originalFileRead;}
+
     // 6. Missing file emits error + dragDone('Error') and cleans up ownsDrag
     startDragHook = null;
     fs.unlinkSync(store.file(store.load().items.find(item => item.id === id4)));

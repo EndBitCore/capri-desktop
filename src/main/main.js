@@ -887,7 +887,7 @@ function mainframeState() {
     memoryDir: memory.dir(),
     mood: currentMood().snapshot(),
     more: {
-      ambientChatter: cfg.ambientChatter || 'off', voiceBrief: cfg.voiceBrief !== false,
+      voiceBrief: cfg.voiceBrief !== false,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
@@ -4266,6 +4266,20 @@ function main() {
     windowWatch = startWindowWatch({
       overlay,
       onUpdate: (data) => {
+        const previousFull = lastWindows?.allWins?.find(w=>w.id===lastWindows.fg && (w.fullscreen || w.max));
+        if (previousFull && !data.allWins.some(w=>w.id===data.fg && (w.fullscreen || w.max))) {
+          const origin = overlay.getBounds();
+          const left = origin.x + previousFull.x, top = origin.y + previousFull.y;
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (win===overlay || win.isDestroyed() || !win.isVisible() || win.isMinimized() || win.isAlwaysOnTop()) continue;
+            const r = win.getBounds(), x = r.x+r.width/2, y = r.y+r.height/2;
+            if (x<left || x>=left+previousFull.w || y<top || y>=top+previousFull.h) continue;
+            const url = win.webContents.getURL();
+            if (!url.startsWith('capri://app/src/renderer/') &&
+                !url.startsWith(pathToFileURL(path.join(__dirname,'..','renderer')+path.sep).href)) continue;
+            win.webContents.executeJavaScript("window.dispatchEvent(new Event('capri:fullscreen-ended'))").catch(()=>{});
+          }
+        }
         gameWindowId = require('./resource-policy').gameWindow(gameWindowId, data);
         data.gameActive = gameWindowId !== null;
         if (data.gameActive && !lastWindows?.gameActive) { prewarmAbort?.abort(); summaryAbort?.abort(); }
@@ -4295,7 +4309,7 @@ function main() {
       const bounds = overlay.getBounds();
       sendCommand('cursorClick', { x: point.x - bounds.x, y: point.y - bounds.y });
     }, onDesktopDoubleClick: () => {
-      // Storage now lives in Settings; desktop double click has no separate window.
+      require('./widget-windows').toggleDesktopWidgets();
     }, onMouseBinding: runMouseBinding, onDrag: () => {}, onUp: () => {} });
     // The first time she runs with this fix: whatever a short-lived earlier version of this build put in a `models`
 // folder next to her (a problem on its own when that folder was the Desktop) is copied into %LOCALAPPDATA%\Capri,

@@ -153,7 +153,6 @@ async function boot() {
     ticker: document.getElementById('ticker'),
     labels: linesFor(config.lang),
   });
-  panel.setAmbientMode(config.ambientChatter || 'off');
   panel.setWebSearch(config.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), config.lang === 'ru' ? 'ru' : 'en');
   panel.setEffort(config.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), config.lang === 'ru' ? 'ru' : 'en');
 
@@ -198,14 +197,36 @@ async function boot() {
   const onChip = () => Boolean(chip.visible && mouse && chip.contains(mouse.x, mouse.y, 0));
   let chipDrag = null; // (v59) her visor in the corner, being dragged to another corner
   let chipDragged = false; // that drag's click, swallowed
+  let dropPoint = null;
   const refreshHit = () => {
     if (capri.dragging || chipDrag) return setInteractive(true);
+    if (dropPoint && mouse && Math.hypot(mouse.x-dropPoint.x,mouse.y-dropPoint.y)>14) dropPoint=null;
+    if (dropPoint) return setInteractive(true);
     if (!mouse) return setInteractive(false);
     const r = panel.rect();
     const onPanel = r && mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
     document.body.style.cursor = onChip() ? 'pointer' : '';
     return setInteractive(Boolean(onPanel || panel.backpack?.contains(mouse.x, mouse.y) || capri.hit(mouse.x, mouse.y) || onChip()));
   };
+  // During OLE drag Windows sends dragover instead of regular mouse movement.
+  // Keep the accepted target through a mouseleave until drop or actual drag exit.
+  let dropTimeout;
+  function endDrop(){
+    clearTimeout(dropTimeout);
+    dropPoint=null;
+    refreshHit();
+  }
+  window.addEventListener('dragover',event=>{
+    if (!event.defaultPrevented) return;
+    mouse={x:event.clientX,y:event.clientY};
+    if (!capri.hit(mouse.x,mouse.y) && !onChip()) return;
+    dropPoint=mouse;
+    setInteractive(true);
+    clearTimeout(dropTimeout);
+    dropTimeout=setTimeout(endDrop,450);
+  });
+  window.addEventListener('drop',endDrop,true);
+  window.addEventListener('dragend',endDrop);
   // Her biochip: her eyes on it follow the pointer over it, and she comes out when you click it
   // (only then, so the pointer passing through that corner doesn't call her back).
   // Her mask, asleep: the pointer coming over it stirs her, and a moment of that wakes her up.
@@ -809,7 +830,6 @@ async function boot() {
     const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
     liveCfg = cfg;
     chat.localCommands = cfg.localCommands;
-    panel.setAmbientMode(cfg.ambientChatter || 'off');
     chip.dvd = Boolean(cfg.miniDvd);
     chip.uyu = Boolean(cfg.miniUyu);
     panel.setWebSearch(cfg.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), cfg.lang);
@@ -854,7 +874,7 @@ async function boot() {
     switch (cmd.name) {
       case 'chipChat': await panel.onBackpackTake?.(cmd.item); break;
       case 'chipReaction': {
-        if (performance.now() - lastChipReactionAt < 12000) break;
+        if (cmd.kind !== 'put' && performance.now() - lastChipReactionAt < 12000) break;
         lastChipReactionAt = performance.now();
         const put = cmd.kind === 'put';
         const ru = brain.lang === 'ru';

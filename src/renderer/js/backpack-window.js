@@ -1,4 +1,4 @@
-import {windowArrival} from './window-effects.mjs';
+import {revealWhenVisible} from './window-effects.mjs';
 import { icons, kindIcon, badgeText, formatBytes, formatDate, escapeHtml, showToast } from './backpack-ui.js';
 import { renderFolderMenu, renderContextMenu, renderRenamePopover } from './backpack-popovers.js';
 import { createDeckScroller } from './backpack-scroll.js';
@@ -523,17 +523,13 @@ function renderSelectionBar() {
       <button type="button" class="bp-btn" data-sel="moveToDirectory" title="Переместить в папку…">${icons.folderMove()} В папку…</button>
       <button type="button" class="bp-btn" data-sel="cut" title="Вырезать (Ctrl+X)">${icons.scissors()}</button>
       <button type="button" class="bp-btn is-danger" data-sel="delete" title="Удалить (Delete)">${icons.trash()}</button>
-      <button type="button" class="bp-icon-btn is-close ct-sel-bar__clear" data-sel="clear" title="Снять выделение" aria-label="Снять выделение">${icons.close()}</button>
     </div>
   `;
   selBarEl.querySelector('[data-sel="desktop"]').addEventListener('click', () => performExport('desktop', ids));
   selBarEl.querySelector('[data-sel="moveToDirectory"]').addEventListener('click', () => performExport('moveToDirectory', ids));
   selBarEl.querySelector('[data-sel="cut"]').addEventListener('click', () => performCut(ids));
   selBarEl.querySelector('[data-sel="delete"]').addEventListener('click', () => performDelete(ids));
-  selBarEl.querySelector('[data-sel="clear"]').addEventListener('click', () => {
-    selectedIds.clear();
-    syncCardClasses();
-  });
+
 }
 
 function renderReader(item) {
@@ -1199,8 +1195,10 @@ document.addEventListener('paste', async event => {
   event.preventDefault();
   const files = Array.from(event.clipboardData?.files || [], f => host.pathForFile(f)).filter(Boolean);
   const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text/uri-list');
-  if (files.length || text?.trim()) await importInput(files.length ? { files } : { text }, false);
-  else if (await runAction('paste', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh(undefined, { force: true });
+  const response=await host.action('paste',{tabId:activeFolderId,move:true});
+  if(response?.ok){await refresh(undefined,{force:true});showToast(shell,'Добавлено из буфера');}
+  else if(files.length||text?.trim())await importInput(files.length?{files}:{text},false);
+  else showToast(shell,response?.error||'Не удалось добавить из буфера',true);
 });
 
 document.addEventListener('click', event => {
@@ -1380,8 +1378,4 @@ host.onDragDone(effect => {
 
 refresh(undefined, { force: true });
 
-function revealWindow() {
-  if (!document.hidden) windowArrival(shell,{sound:false});
-}
-document.addEventListener('visibilitychange',revealWindow);
-revealWindow();
+revealWhenVisible(shell);

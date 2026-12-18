@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('chip', {
   widgetDrag:(phase,x,y)=>ipcRenderer.send('widget:drag',phase,x,y),
   widgetControl:action=>ipcRenderer.invoke('widget:control',action),
+  widgetPlan:expanded=>ipcRenderer.invoke('widget:plan',expanded),
   widgetExpand:expanded=>ipcRenderer.invoke('widget:expand',expanded),
   notes: (command, input) => ipcRenderer.invoke('backpack:notes', command, input),
   onNotesChanged: callback => ipcRenderer.on('notes:changed', () => callback()),

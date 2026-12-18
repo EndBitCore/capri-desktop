@@ -1,3 +1,4 @@
+import {acceptVaultDrop,storeDrop,droppedContent} from './vault-drop.mjs';
 // The transmission panel next to Capri, and the one-line ticker she wears while Claude works.
 
 import { clamp, ease, reducedMotion } from './util.js';
@@ -86,7 +87,6 @@ export class Panel {
     this.tickerVerb = ticker.querySelector('.ticker__verb');
     this.tickerTarget = ticker.querySelector('.ticker__target');
     this.current = null;
-    this.ambientMode = 'off';
     this.ambientLastAt = 0;
     this.ambientHistory = [];
     this.lastUserAt = 0;
@@ -157,38 +157,26 @@ export class Panel {
     this.onAsk = null; // (text, files) => void: "what is it?", asked to her
     let depth = 0;
     this.el.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; this.el.classList.add('is-dropping'); });
-    this.el.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    this.el.addEventListener('dragover', e => { e.stopPropagation(); acceptVaultDrop(e); if (e.dataTransfer.effectAllowed !== 'link') e.dataTransfer.dropEffect='copy'; });
     this.el.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; this.el.classList.remove('is-dropping'); } });
     this.el.addEventListener('drop', async (e) => {
       e.preventDefault();
       e.stopPropagation();
       depth = 0;
       this.el.classList.remove('is-dropping');
-      const paths = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
-      if (paths.length) this.onFiles?.(await window.host.filesInfo(paths));
+      const {files}=droppedContent(e.dataTransfer,file=>window.host.pathForFile(file));
+      if (files) this.onFiles?.(await window.host.filesInfo(files));
       else {
-        const text = e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain');
-        if (text?.trim()) {
-          const result = await window.host.backpackAdd({ text });
-          if (!result.ok) this.say({ kind: 'info', line: result.error, hold: 5000 });
-        }
+        try { await storeDrop(window.host,e); }
+        catch(error){ this.say({kind:'info',line:error.message,hold:5000}); }
       }
     });
-    // Drop on Capri herself to store it. The dialogue remains a separate attachment target.
-    document.addEventListener('dragover', (e) => {
+    document.addEventListener('dragenter',acceptVaultDrop);
+    document.addEventListener('dragover',acceptVaultDrop);
+    document.addEventListener('drop',async e=>{
       e.preventDefault();
-      e.dataTransfer.dropEffect = e.ctrlKey ? 'copy' : 'move';
-    });
-    document.addEventListener('drop', async (e) => {
-      e.preventDefault();
-      const files = [...(e.dataTransfer?.files || [])].map((f) => window.host.pathForFile?.(f)).filter(Boolean);
-      const text = e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('text/uri-list');
-      try {
-        if (files.length || text?.trim()) {
-          const result = await window.host.backpackAdd({ files, text, move: !e.ctrlKey });
-          if (!result.ok) throw Error(result.error);
-        }
-      } catch (error) { this.say({ kind: 'info', line: error.message, hold: 5000 }); }
+      try { await storeDrop(window.host,e); }
+      catch(error){ this.say({kind:'info',line:error.message,hold:5000}); }
     });
     this.chatForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -450,14 +438,10 @@ export class Panel {
     return true;
   }
 
-  setAmbientMode(mode) {
-    this.ambientMode = mode === 'rare' ? 'rare' : 'off';
-  }
-
   allowAmbient(msg) {
     const now = performance.now();
     if (!ambientAllowed(msg, {
-      mode: this.ambientMode, now, lastAt: this.ambientLastAt, history: this.ambientHistory,
+      mode: 'rare', now, lastAt: this.ambientLastAt, history: this.ambientHistory,
       lastUserAt: this.lastUserAt, dialogueOpen: Boolean(this.current?.chat),
     })) return false;
     this.ambientLastAt = now;

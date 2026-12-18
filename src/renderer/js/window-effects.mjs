@@ -17,35 +17,79 @@ export function playPinSound(pinned){voice.play(pinned?'blip':'tick');}
 export function configureWindowEffects(settings={}){voice.configure({muted:Boolean(settings.muted),volume:Math.max(0,Math.min(1,Number(settings.volume??.7)))});effectFps=settings.fps==='anime'?24:settings.fps==='30'?30:60;}
 export function transitionBetween(frame,source,target){if(calm()||document.documentElement.dataset.theme==='capri'||!frame||!source||!target)return;const root=frame.getBoundingClientRect(),a=source.getBoundingClientRect(),b=target.getBoundingClientRect();if(!a.width||!b.width)return;const canvas=document.createElement('canvas');canvas.className='window-capri-fx';canvas.setAttribute('aria-hidden','true');frame.append(canvas);const fx=new FxLayer(canvas);fx.maxFps=effectFps;fx.resize(frame.clientWidth,frame.clientHeight);const from={x:a.left+a.width/2-root.left,y:a.top+a.height/2-root.top},to={x:b.left+b.width/2-root.left,y:b.top+b.height/2-root.top};fx.strike(from.x,from.y,{reach:40,count:2,life:150,width:1});fx.travel(from,to,{life:180,reach:35+Math.random()*45,sharp:true});setTimeout(()=>fx.strike(to.x,to.y,{reach:70+Math.random()*45,count:3,life:210,inward:true,width:1.3}),150);setTimeout(()=>{fx.items=[];canvas.remove();},450);}
 const arrivals = new WeakMap();
+// A window can have several surfaces (the player and its vinyl, for example).
+// Only replay the tint. Opening sounds, callbacks and visibility belong to the host.
+const surfaces = new Map();
+// Windows can report the foreground change before Chromium restores the surface.
+let revealUntil = 0;
+window.addEventListener('capri:fullscreen-ended', () => {
+  revealUntil = performance.now() + 300;
+  revealAfterFullscreen();
+});
+document.addEventListener('visibilitychange', revealAfterFullscreen);
+function revealAfterFullscreen() {
+  if (document.hidden || performance.now() >= revealUntil) return;
+  revealUntil = 0;
+  for (const [frame, reduced] of surfaces) {
+    if (!frame.isConnected) { surfaces.delete(frame); continue; }
+    if (arrivals.has(frame) || frame.closest('.cp-pre,.cp-closing,.window-departing,[hidden]') ||
+        reduced() || !frame.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+    redReveal(frame, () => {});
+  }
+}
+export function revealWhenVisible(frame) {
+  if (document.hidden) {
+    document.addEventListener('visibilitychange', () => revealWhenVisible(frame), {once:true});
+    return;
+  }
+  windowArrival(frame,{sound:false});
+}
+
 export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm}={}) {
+  surfaces.set(frame, reduced);
   arrivals.get(frame)?.();
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
+  return redReveal(frame, onReady);
+}
 
-  const veil = document.createElement('div');
-  veil.className = 'window-red-reveal';
-  veil.setAttribute('aria-hidden','true');
-  Object.assign(veil.style,{
-    position:'absolute',inset:'0',pointerEvents:'none',zIndex:'9998',
-    background:'#ff2850',borderRadius:'inherit',clipPath:'var(--window-reveal-clip, inset(0))',
-  });
-  frame.append(veil);
-  const animation = veil.animate([
-    {opacity:.94},{offset:.22,opacity:.78},{opacity:0},
-  ], {duration:280,easing:'ease-out',fill:'both'});
-  let active = true;
+export function revealContent(frame) {
+  if (!calm() && !arrivals.has(frame)) redReveal(frame, () => {});
+}
+
+// Composite once over the painted silhouette, including overhanging controls.
+let tintId = 0;
+function tintSilhouette(frame) {
+  const id = 'capri-tint-' + ++tintId;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.classList.add('window-red-reveal');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('width','0');
+  svg.setAttribute('height','0');
+  svg.style.position = 'absolute';
+  svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
+    <feFlood flood-color="#ff2850" flood-opacity="0">
+      <animate attributeName="flood-opacity" values=".9;.72;0" keyTimes="0;.19;1"
+        calcMode="spline" keySplines=".2 0 .4 1;.2 .5 .4 1" dur="320ms" fill="freeze"/>
+    </feFlood>
+    <feComposite in2="SourceGraphic" operator="atop"/>
+  </filter>`;
+  document.body.append(svg);
+  const old = frame.style.filter;
+  frame.style.filter = `url(#${id})`;
+  return () => { frame.style.filter = old; svg.remove(); };
+}
+
+function redReveal(frame, onReady) {
+  const remove = tintSilhouette(frame);
   const cancel = () => {
-    if (!active) return;
-    active = false;
+    if (arrivals.get(frame)!==cancel) return;
     clearTimeout(timer);
+    remove();
     arrivals.delete(frame);
-    animation.cancel();
-    veil.remove();
   };
-  const finish = () => { if (active) { cancel(); onReady(); } };
-  const timer = setTimeout(finish,350);
-  animation.finished.then(finish,()=>{});
+  const timer = setTimeout(() => { cancel(); onReady(); },330);
   arrivals.set(frame,cancel);
   return cancel;
 }

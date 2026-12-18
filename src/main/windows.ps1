@@ -169,6 +169,22 @@ public static class CapriWindows {
   }
 
   // Use slower window-position refreshes while a game or fullscreen window is in front.
+  // Keep the expensive snapshot interval, but wake immediately on a desktop transition.
+  public static void WaitForChange(int delay) {
+    bool zoomed = IsZoomed(trackedForeground);
+    bool iconic = IsIconic(trackedForeground);
+    while (delay > 0) {
+      int step = Math.Min(20, delay);
+      System.Threading.Thread.Sleep(step);
+      delay -= step;
+      IntPtr fg = GetForegroundWindow();
+      if (fg != trackedForeground || zoomed != IsZoomed(fg) || iconic != IsIconic(fg)) return;
+      RECT bounds;
+      if (slowForeground && DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, out bounds, 16) == 0
+          && (bounds.Left != trackedForegroundBounds.Left || bounds.Top != trackedForegroundBounds.Top
+          || bounds.Right != trackedForegroundBounds.Right || bounds.Bottom != trackedForegroundBounds.Bottom)) return;
+    }
+  }
   public static bool SlowForeground() { return slowForeground; }
   public static bool WindowDragActive() { return windowDragActive; }
 
@@ -420,5 +436,5 @@ while ($true) {
   # Window drags stay smooth; game and fullscreen foregrounds use a slower refresh to save resources.
   $delay = if ([CapriWindows]::SlowForeground()) { 500 } else { 250 }
   if ([CapriWindows]::WindowDragActive()) { $delay = 30 }
-  Start-Sleep -Milliseconds $delay
+  [CapriWindows]::WaitForChange($delay)
 }

@@ -570,7 +570,7 @@ export class Capri {
     if (win.id === 'radio') return false;
     if (win.id === 'taskbar') return true;
     const roomAbove = SPRITE.hip * this.scale + 12;
-    return !win.max && win.w > 260 && win.y > roomAbove && win.y < this.view.floor - 80;
+    return !win.max && !win.fullscreen && win.w > 260 && win.y > roomAbove && win.y < this.view.floor - 80;
   }
 
   // Is her spot on that ledge hidden under a window that's above it?
@@ -606,8 +606,9 @@ export class Capri {
     const post = this.spot('post');
     if (!this.restOnTaskbar()) return this.teleport(post);
     if (this.stance === 'sit' && this.perch?.id === 'taskbar') return Promise.resolve();
-    // left of the clock and the tray icons, right of the middle (the app icons, on Windows 11)
-    return this.sitOn({ win: this.ledge(), dx: clamp(this.view.w - 440, this.view.w * 0.6, post.x) });
+    const left = this.mode === 'idle' && this.wander && Math.random() < .5;
+    const dx = left ? this.view.w * rand(.16,.38) : clamp(this.view.w - 440, this.view.w * .6, post.x);
+    return this.sitOn({ win: this.ledge(), dx });
   }
 
   pickSeat({ frontOnly = false, except = null } = {}) {
@@ -615,13 +616,17 @@ export class Capri {
     for (const win of this.windows.wins) {
       // The player is a ledge only when the user drops Capri onto it; never pick it as an idle seat.
       if (win.id === 'radio' || win.id === except || !this.canSit(win)) continue;
-      const dx = clamp(rand(win.w * 0.18, win.w * 0.6), 60, Math.max(60, win.w - 190));
-      if (this.covered(win, win.x + dx)) continue;
-      options.push({ win, dx });
+      // Vary both the window and the place along its top edge. Keep enough
+      // room for her full pose at either end instead of clustering at the right.
+      const min = Math.max(70, 90*this.scale-win.x);
+      const max = Math.min(win.w-70, this.view.w-90*this.scale-win.x);
+      if (max < min) continue;
+      const dx = [rand(min,max),min,max,(min+max)/2].find(x=>!this.covered(win, win.x+x));
+      if (dx !== undefined) options.push({win,dx});
     }
-    const front = options.find((o) => o.win.id === this.windows.fg);
-    if (frontOnly) return front || null;
-    return front || options[0] || null;
+    const front = options.filter((o) => o.win.id === this.windows.fg);
+    const candidates = frontOnly ? front : options;
+    return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null;
   }
 
   // ---------- frame loop ----------
@@ -817,7 +822,7 @@ export class Capri {
     }
 
     if (this.mode === 'idle' && now > this.nextMove) {
-      this.nextMove = now + (this.stance === 'sit' ? rand(14000, 40000) : rand(25000, 70000)); // sitting on a window she gets restless sooner
+      this.nextMove = now + (this.stance === 'sit' ? rand(35000, 65000) : rand(55000, 95000)); // sitting on a window she gets restless sooner
       this.wanderStep();
     }
 
@@ -837,6 +842,9 @@ export class Capri {
 
   // What she does with herself when nobody needs her.
   wanderStep() {
+    if (this.manuallyPlaced && this.wander && performance.now() >= this.placedUntil) {
+      this.manuallyPlaced = false;
+    }
     if (this.manuallyPlaced || !this.wander || this.stance === 'peek') {
       if (this.stance !== 'peek') this.flourish();
       return;
@@ -848,6 +856,10 @@ export class Capri {
         this.teleport(to, { face: this.mouse.x < to.x ? 1 : -1 }).then(() => this.perform('curious', this.mouse && this.mouse.x < this.pos.x ? -1 : 1));
         return;
       }
+    }
+    if (this.perch?.id !== 'radio' && this.stance === 'sit' && Math.random() < .35) {
+      const seat = this.pickSeat({except:this.perch?.id});
+      if (seat) { this.sitOn(seat); return; }
     }
     if (this.lounge) {
       this.flourish(); // lying there: she stays a while longer, or gets back up
@@ -1222,9 +1234,9 @@ export class Capri {
   setMode(mode) {
     const now = performance.now();
     if (mode !== 'sleep') this.lastActivity = now;
+    if (this.mode === mode) return;
     // after anything happens, stay put a while (so she doesn't wander off right after "done")
     this.nextMove = Math.max(this.nextMove, now + rand(55000, 120000));
-    if (this.mode === mode) return;
     const prev = this.mode;
     this.mode = mode;
     if (mode === 'sleep') this.sleptAt = now;
@@ -2429,6 +2441,8 @@ export class Capri {
         return;
       }
       tween(this.p, { glitch: 0, split: 0 }, 200, ease.out);
+      // Respect the chosen spot for a while, then resume idle wandering.
+      this.placedUntil = performance.now() + rand(90000, 150000);
       const v = this.pointerSpeed();
       // let go while the pointer was still moving fast: she flies off with it
       if (Math.hypot(v.x, v.y) >= THROW_MIN && !reducedMotion.matches) {

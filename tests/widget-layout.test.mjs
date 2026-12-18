@@ -40,3 +40,15 @@ test('desktop displacement uses a free side when the closest slot is below the s
  const fitted=fitWidgetLayout([first,second],900,14,600);
  assert.deepEqual(fitted.get(2),{...second,x:514});
 });
+
+test('docking aligns the closest parallel edge without pulling distant edges',()=>{
+ const anchor={x:100,y:100,width:400,height:300};
+ const place=rect=>{
+   const offset=dockOffset(rect,[anchor]);
+   return [rect.x+offset.x,rect.y+offset.y];
+ };
+ assert.deepEqual(place({x:511,y:109,width:250,height:180}),[500,100]);
+ assert.deepEqual(place({x:494,y:228,width:250,height:180}),[500,220]);
+ assert.deepEqual(place({x:236,y:410,width:250,height:180}),[250,400]);
+ assert.deepEqual(place({x:508,y:155,width:250,height:180}),[500,155]);
+});

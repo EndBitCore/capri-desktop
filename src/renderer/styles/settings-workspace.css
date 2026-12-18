@@ -1101,7 +1101,7 @@ html[data-theme="capri"] body.native-settings .bar-brand,html[data-theme="capri"
 html[data-theme="capri"] body.native-settings .tabs__row {width:max-content!important;max-width:100%;min-width:0;gap:8px!important}
 html[data-theme="capri"] body.native-settings .tabs__list {flex:0 1 auto;width:max-content;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;gap:4px!important;isolation:isolate}
 html[data-theme="capri"] body.native-settings .tabs button.tab {flex:0 0 auto!important;font-size:14.5px!important;padding:0 14px!important;letter-spacing:.06em!important}
-html[data-theme="capri"] body.native-settings .tabs button.key {flex:0 0 24px!important;width:24px!important;min-width:24px!important}
+html[data-theme="capri"] body.native-settings .tabs button.key {flex:0 0 36px!important;width:36px!important;min-width:36px!important}
 html[data-theme="capri"] body.native-settings .tabs__pill {min-width:0!important;right:auto!important;max-width:none!important}
 html[data-theme] body.native-settings.workspace-expanded {padding:0!important;width:100vw!important;height:100vh!important}
 html[data-theme] body.native-settings.workspace-expanded .frame {width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;clip-path:none!important}
@@ -1148,7 +1148,7 @@ html[data-theme="capri"] body.native-settings #main-tabs {scrollbar-width:none!i
 .widget-drag-ghost.imported-notes-card>.widget-body{height:100%;overflow:hidden!important;display:block}
 .widget-drag-ghost.imported-notes-card :is([data-notes-widget],[data-tasks-widget]){display:block;height:100%}
 body.workspace-transitioning>.frame{transform-origin:top left;will-change:transform}
-body.workspace-transitioning>.capri-window-offset{visibility:hidden!important}
+body.workspace-transitioning>.capri-window-offset{transform-origin:top left;will-change:transform}
 body.workspace-transitioning{overflow:hidden}
 body.native-settings .bar-brand{-webkit-app-region:no-drag;user-select:none;cursor:pointer}
 .embedded-workspace #pane-desktop{overflow-x:hidden!important;scrollbar-gutter:stable}

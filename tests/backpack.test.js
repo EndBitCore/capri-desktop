@@ -6,6 +6,33 @@ const os = require('node:os');
 const path = require('node:path');
 const { createBackpackStore } = require('../src/main/backpack-store');
 
+test('Windows shortcuts can be imported, migrated and moved as real .url files',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'capri-link-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const dir=path.join(root,'vault'),store=createBackpackStore(()=>dir);
+  const address='https://example.com/old';
+  const [saved]=store.add({text:address});
+  const old=path.join(dir,'old-link.txt');
+  fs.renameSync(store.file(saved),old);
+  fs.writeFileSync(old,address);
+  const index=path.join(dir,'inventory.json');
+  const legacy=JSON.parse(fs.readFileSync(index,'utf8'));
+  Object.assign(legacy.items[0],{name:'old-link.txt',asset:'old-link.txt'});
+  fs.writeFileSync(index,JSON.stringify(legacy));
+  const [migrated]=store.load().items;
+  assert.equal(migrated.id,saved.id);
+  assert.equal(migrated.name,'old-link.url');
+  assert.equal(fs.existsSync(old),false);
+  const imported=path.join(root,'new.url');
+  fs.writeFileSync(imported,'[InternetShortcut]\r\nURL=https://example.com/new\r\n');
+  const [item]=store.add({files:[imported],move:true});
+  assert.equal(item.kind,'link');assert.equal(item.text,'https://example.com/new');
+  assert.equal(fs.existsSync(imported),false);
+  const output=store.exportTo(item.id,root);
+  assert.equal(fs.existsSync(output.path),true);
+  assert.equal(store.load().items.some(x=>x.id===item.id),false);
+});
+
 test('chips survive restart, source deletion and index corruption; removal preserves originals', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-backpack-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -16,6 +43,9 @@ test('chips survive restart, source deletion and index corruption; removal prese
   assert.equal(store.load().items.length, 1);
   const [link] = store.add({ text: 'https://example.com/hello?a=1' });
   assert.equal(link.kind, 'link');
+  assert.match(link.name, /\.url$/i);
+  assert.match(fs.readFileSync(store.file(link), 'utf8'), /\[InternetShortcut\]\r?\nURL=https:\/\/example\.com\/hello\?a=1/);
+  assert.equal(link.text, 'https://example.com/hello?a=1');
   const original = path.join(root, 'notes.txt'); fs.writeFileSync(original, 'precious');
   const [file] = store.add({ files: [original] });
   fs.unlinkSync(original);

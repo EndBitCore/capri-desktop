@@ -1,0 +1,108 @@
+#capri-ctx:not([hidden]) {
+  --slant: polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);
+  box-sizing:border-box;
+  width:min(440px,calc(100vw - 16px));
+  min-width:0;
+  max-height:calc(100vh - 16px);
+  padding:16px;
+  gap:12px;
+  border:0;
+  background:var(--c-ink);
+  box-shadow:0 10px 24px #0007,inset 0 3px var(--c-pink);
+  filter:none;
+  clip-path:none;
+  overflow:auto;
+  animation:widget-menu-in 220ms cubic-bezier(.2,.8,.2,1) both;
+}
+#capri-ctx header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  color:var(--c-green);
+  font:600 13px var(--font-display);
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+#capri-ctx input[type=search] {
+  flex:none;
+  box-sizing:border-box;
+  width:100%;
+  height:40px;
+  background:var(--c-slab-hi)!important;
+  color:var(--c-paper);
+  padding:0 14px;
+  border:0!important;
+  border-radius:0;
+  caret-color:var(--c-green);
+}
+#capri-ctx .widget-options {
+  overflow-y:auto;
+  scrollbar-color:var(--c-green) transparent;
+  scrollbar-width:thin;
+}
+#capri-ctx .widget-options:not(:has(.widget-menu-row:not([hidden])))::after {
+  content:"Виджеты не найдены";
+  display:block;
+  padding:10px;
+  color:var(--c-paper-2);
+}
+#capri-ctx .widget-menu-row:not([hidden]) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  margin:0;
+  gap:3px;
+}
+#capri-ctx .widget-menu-row:not([hidden]) ~ .widget-menu-row:not([hidden]) {margin-top:6px}
+#capri-ctx :is(button,.widget-pin-row) {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 16px!important;
+  min-height:36px!important;
+  border:0!important;
+  background:var(--c-slab-hi)!important;
+  color:var(--c-paper)!important;
+  clip-path:var(--slant)!important;
+  font:700 14px var(--font-display)!important;
+  text-transform:uppercase;
+  cursor:pointer;
+  transition:background-color .16s,color .16s;
+}
+#capri-ctx .widget-pin-row {justify-content:flex-start;gap:12px}
+#capri-ctx .widget-pin-row input[type=checkbox] {
+  appearance:none;
+  box-sizing:border-box;
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:18px;
+  height:18px;
+  margin:0;
+  padding:0;
+  border:2px solid var(--c-green);
+  border-radius:0;
+  background:rgba(38,255,122,.04);
+  cursor:pointer;
+  transition:background-color 180ms ease;
+}
+#capri-ctx .widget-pin-row input:checked {background:var(--c-green)}
+#capri-ctx .widget-pin-row input::after {
+  content:"";
+  width:9px;
+  height:5px;
+  border:solid var(--c-void);
+  border-width:0 0 2px 2px;
+  transform:translateY(-1px) rotate(-45deg) scale(0);
+  transition:transform 160ms ease;
+}
+#capri-ctx .widget-pin-row input:checked::after {transform:translateY(-1px) rotate(-45deg) scale(1)}
+#capri-ctx :is(button,.widget-pin-row) {border-radius:0!important;box-shadow:none!important;letter-spacing:.04em}
+#capri-ctx [data-widget-reset] {width:100%;flex:none}
+#capri-ctx .widget-menu-detach {width:48px;color:var(--c-green)!important}
+#capri-ctx :is(button,.widget-pin-row):is(:hover,:focus-visible,:focus-within) {
+  background:var(--c-pink)!important;
+  color:var(--c-ink)!important;
+}
+@keyframes widget-menu-in {from {opacity:0;transform:translateY(-8px)} to {opacity:1;transform:none}}
+html[data-motion=reduced] #capri-ctx:not([hidden]) {animation:none}
+@media (prefers-reduced-motion:reduce) {#capri-ctx:not([hidden]) {animation:none}}

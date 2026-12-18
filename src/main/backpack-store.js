@@ -44,6 +44,22 @@ function cleanup(file) {
   try { fs.rmSync(file, { recursive: true, force: true }); } catch { /* Leave the copy available if it is in use. */ }
 }
 
+const webUrl = /^https?:\/\/[^\s]+$/i;
+const shortcutContent = url => Buffer.from(`[InternetShortcut]\r\nURL=${url}\r\n`);
+
+function shortcutUrl(file) {
+  if (!/\.url$/i.test(file)) return '';
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 64*1024) return '';
+    const bytes=fs.readFileSync(file);
+    const text=bytes[0]===0xff && bytes[1]===0xfe ? bytes.toString('utf16le') : bytes.toString('utf8');
+    if (!/^\[InternetShortcut\]/im.test(text.replace(/^\uFEFF/,''))) return '';
+    const url=text.match(/^URL=([^\r\n]+)$/im)?.[1]?.trim();
+    return webUrl.test(url||'') ? url : '';
+  } catch { return ''; }
+}
+
 // Keep the previous path recoverable until the inventory has been saved.
 function transfer(source, destination) {
   try {
@@ -177,7 +193,44 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
         changed=true;
       }
     }
-    if (changed) state=save({...state,tabs,items:present});
+    const migrations=[];
+    try {
+      for (const item of present) {
+        if (item.directory || (!/\.url$/i.test(item.name) && item.kind!=='link')) continue;
+        const source=file(item);
+        if (/\.url$/i.test(item.name)) {
+          const url=shortcutUrl(source);
+          if (url) {
+            const hash=createHash('sha256').update(shortcutContent(url)).digest('hex');
+            if(item.kind!=='link'||item.text!==url||item.hash!==hash){Object.assign(item,{kind:'link',text:url,hash});changed=true;}
+          }
+          continue;
+        }
+        if (item.kind!=='link' || !/\.txt$/i.test(item.name) || !webUrl.test(item.text?.trim()||'')) continue;
+        let url;
+        try {
+          const stat=fs.lstatSync(source);
+          if(!stat.isFile()||stat.size>64*1024)continue;
+          url=fs.readFileSync(source,'utf8').trim();
+        }catch(error){if(error.code==='ENOENT')continue;throw error;}
+        if(!webUrl.test(url))continue;
+        const destination=available(path.dirname(source),path.basename(item.name,path.extname(item.name))+'.url');
+        const staging=path.join(path.dirname(source),`.capri-transfer-${randomUUID()}`);
+        const content=shortcutContent(url);
+        fs.writeFileSync(destination,content,{flag:'wx'});
+        try {fs.renameSync(source,staging);} catch(error){cleanup(destination);throw error;}
+        migrations.push({source,staging,destination});
+        Object.assign(item,{name:path.basename(destination),asset:path.basename(destination),text:url,bytes:content.length,hash:createHash('sha256').update(content).digest('hex')});
+        changed=true;
+      }
+      if (changed) state=save({...state,tabs,items:present});
+    } catch (error) {
+      for (const {source,staging,destination} of migrations.reverse()) {
+        try {fs.renameSync(staging,source);cleanup(destination);} catch { /* Both copies remain recoverable. */ }
+      }
+      throw error;
+    }
+    for (const {staging} of migrations) cleanup(staging);
     return {watch:false,...state,tabs,items:present.map(item=>({tabId:'main',...item}))};
   }
 
@@ -240,8 +293,10 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
             changes.push({ undo: () => cleanup(destination), finish() {} });
             copy(source, destination);
           }
-          record(path.basename(destination), destination, !stat.isDirectory() && media.test(name) ? 'media' : 'file', {
-            directory: stat.isDirectory(), source, bytes: stat.isDirectory() ? 0 : stat.size,
+          const url=shortcutUrl(destination);
+          record(path.basename(destination), destination, url ? 'link' : !stat.isDirectory() && media.test(name) ? 'media' : 'file', {
+            directory: stat.isDirectory(), source, bytes: stat.isDirectory() ? 0 : stat.size,text:url,
+            ...(url?{hash:createHash('sha256').update(shortcutContent(url)).digest('hex')}:{})
           });
         }
       } else {
@@ -251,10 +306,10 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
           content = png; name = 'Буфер.png'; kind = 'media';
         } else if (typeof text === 'string' && text.trim()) {
           if (Buffer.byteLength(text) > 2 * 1024 * 1024) throw Error('Текст чипа — до 2 МБ.');
-          content = Buffer.from(text);
           kind = /^https?:\/\/\S+$/i.test(text.trim()) ? 'link' : 'text';
+          content = kind === 'link' ? shortcutContent(text.trim()) : Buffer.from(text);
           const title = text.trim().split(/\r?\n/, 1)[0].slice(0, 64).replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/[ .]+$/u, '');
-          name = `${title && !reserved.test(title) ? title : 'Запись'}.txt`;
+          name = kind === 'link' ? `${title && !reserved.test(title) ? title : 'Ссылка'}.url` : `${title && !reserved.test(title) ? title : 'Запись'}.txt`;
         } else throw Error('Буфер пуст: скопируйте текст, картинку или файл.');
         const hash = createHash('sha256').update(content).digest('hex');
         const existing = state.items.find(item => item.tabId === group.id && item.hash === hash && item.kind === kind && fs.existsSync(file(item)));
@@ -262,7 +317,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
         const destination = available(directory, name);
         fs.writeFileSync(destination, content, { flag: 'wx' });
         changes.push({ undo: () => cleanup(destination), finish() {} });
-        record(path.basename(destination), destination, kind, { hash, bytes: content.length, text: kind === 'media' ? '' : text });
+        record(path.basename(destination), destination, kind, { hash, bytes: content.length, text: kind === 'link' ? text.trim() : kind === 'media' ? '' : text });
       }
       save(state);
     } catch (error) {
@@ -354,20 +409,37 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
   }
 
   function exportTo(id, destDirectory, { copy: retain = false } = {}) {
-    const state = load(), item = chip(state, id), source = file(item);
+    return exportMany([id],destDirectory,{copy:retain})[0];
+  }
+
+  function exportMany(ids,destDirectory,{copy:retain=false}={}) {
+    const state=load(),items=[...new Set(ids)].map(id=>chip(state,id));
     const directory = fs.realpathSync(destDirectory);
     if (sameTree(fs.realpathSync(dir()), directory) && !sameTree(path.join(fs.realpathSync(dir()), 'released'), directory)) {
       throw Error('Для переноса внутри хранилища выберите вкладку.');
     }
-    const destination = available(directory, item.name, item.directory);
-    if (retain) {
-      try { copy(source, destination); } catch (error) { cleanup(destination); throw error; }
-    } else {
-      const change = transfer(source, destination);
-      try { detach(state, item); } catch (error) { change.undo(); throw error; }
-      change.finish();
+    const changes=[],outputs=[];
+    try {
+      for(const item of items){
+        const source=file(item),destination=available(directory,item.name,item.directory);
+        if(retain){
+          changes.push({undo:()=>cleanup(destination),finish(){}});
+          copy(source,destination);
+        }else changes.push(transfer(source,destination));
+        outputs.push({...item,path:destination});
+      }
+      if(!retain){
+        const moved=new Set(items.map(item=>item.id));
+        state.items=state.items.filter(item=>!moved.has(item.id));
+        save(state);
+        try {fs.copyFileSync(index(),`${index()}.bak`);} catch {}
+      }
+    }catch(error){
+      for(const change of changes.reverse())try{change.undo();}catch{/* Preserve recoverable data. */}
+      throw error;
     }
-    return { ...item, path: destination };
+    changes.forEach(change=>change.finish());
+    return outputs;
   }
 
   function withdraw(id) {
@@ -534,11 +606,28 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
   }
 
   function moveToTab(id, tabId) {
-    const state = load(), item = chip(state, id), group = tab(state, tabId);
-    if (item.tabId === group.id) return item;
+    return moveManyToTab([id],tabId)[0];
+  }
+
+  function moveManyToTab(ids,tabId){
+    const state=load(),items=[...new Set(ids)].map(id=>chip(state,id)),group=tab(state,tabId);
     const folder = path.join(dir(), folderPath(group.folder));
     fs.mkdirSync(folder, { recursive: true });
-    return relocateChip(state, item, available(folder, item.name, item.directory), { folder: group.folder, tabId: group.id });
+    const changes=[];
+    try{
+      for(const item of items){
+        if(item.tabId===group.id)continue;
+        const destination=available(folder,item.name,item.directory);
+        changes.push(transfer(file(item),destination));
+        Object.assign(item,{folder:group.folder,tabId:group.id,name:path.basename(destination),asset:path.basename(destination)});
+      }
+      if(changes.length)save(state);
+    }catch(error){
+      for(const change of changes.reverse())try{change.undo();}catch{/* Preserve recoverable data. */}
+      throw error;
+    }
+    changes.forEach(change=>change.finish());
+    return items;
   }
 
   function moveTab(id, parentId = null) {
@@ -593,7 +682,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return destination;
   }
 
-  return { load, add, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveTab, rename, exportTo, relocate, root: dir,
+  return { load, add, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveManyToTab, moveTab, rename, exportTo,exportMany, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

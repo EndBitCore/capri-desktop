@@ -6,6 +6,7 @@ globalThis.window = globalThis;
 globalThis.Image = class { set src(value) { this._src = value; } };
 const { Chip } = await import('../src/renderer/js/chip.js');
 const { FxLayer } = await import('../src/renderer/js/fx.js');
+const { loadWindowCels } = await import('../src/renderer/js/window-cels.mjs');
 const { Pc } = await import('../src/renderer/js/pc.js');
 
 test('game suppresses unsolicited CPU polls and observation resumes afterwards', async () => {
@@ -66,4 +67,42 @@ test('game caps non-smooth FX at 15 fps while smooth FX keep their display-rate 
   assert.equal(plainDraws, 0);
   assert.equal(smoothDraws, 1);
   assert.equal(rafs, 2);
+});
+
+test('idle desktop backing store shrinks and the next effect restores its full resolution', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const nativeRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => { globalThis.requestAnimationFrame = nativeRaf; });
+  const canvas = {
+    id: 'fx', style: {},
+    getContext: () => ({ setTransform() {}, clearRect() {}, save() {}, restore() {} }),
+  };
+  const fx = new FxLayer(canvas);
+  fx.resize(3840, 2160);
+  fx.stretchArt = {};
+  fx.stretchReady = Promise.resolve(true);
+  fx.lying().stop();
+  fx.frame(performance.now() + 100);
+  t.mock.timers.tick(8000);
+  assert.deepEqual([canvas.width, canvas.height], [1, 1]);
+  assert.equal(canvas.style.width, '3840px');
+  fx.add({ type: 'spark', life: 200 });
+  assert.deepEqual([canvas.width, canvas.height], [3840, 2160]);
+  t.mock.timers.tick(52000);
+  assert.equal(fx.stretchArt, null);
+  assert.equal(fx.stretchReady, null);
+});
+
+test('window effects load only the requested frames and expire after the last use', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const frames = loadWindowCels(['hit']);
+  assert.deepEqual(Object.keys(frames), ['hit']);
+  t.mock.timers.tick(20000);
+  loadWindowCels(['exit']);
+  t.mock.timers.tick(10000);
+  assert.equal(frames.hit.length, 5);
+  assert.equal(frames.exit.length, 6);
+  t.mock.timers.tick(20000);
+  assert.deepEqual(Object.keys(frames), []);
 });

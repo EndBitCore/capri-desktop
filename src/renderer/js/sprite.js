@@ -1,17 +1,19 @@
-// WebGL renderer for the Capri cut-out.
-// One texture, one quad: every bit of life (head tilt, mane sway and flare, both arms, sitting with
-// dangling legs, smear frames, afterimages, line boil, speckles, the violet misregistration, glitch
-// slices, teleport collapse) is done in the fragment shader.
+// The desktop and the portrait draw from the same registered HD cels.
+import { CEL, loadCel } from './cels.js';
+
+import { RIM_OFF, RIM_ALPHA, RIM_COLOR } from './sprite-style.js';
+const RIM_RGB = new Float32Array(RIM_COLOR.match(/[a-f0-9]{2}/gi).map(hex => parseInt(hex, 16) / 255));
 
 const VERT = `
 attribute vec2 aPos;
+uniform vec4 uTransform;
 uniform vec2 uView;
 uniform vec2 uPad;
 varying vec2 vPx;
 void main() {
   vec2 uv = aPos * 0.5 + 0.5;
   vPx = vec2(uv.x, 1.0 - uv.y) * uView - uPad;
-  gl_Position = vec4(aPos, 0.0, 1.0);
+  gl_Position = vec4(mat2(uTransform.xy, uTransform.zw) * aPos, 0.0, 1.0);
 }`;
 
 const FRAG = `
@@ -19,9 +21,12 @@ precision highp float;
 varying vec2 vPx;
 
 uniform sampler2D uTex;
-uniform vec2 uSize;
+uniform vec4 uRect;    // position and extent of the unscaled drawing in sprite space
+uniform vec4 uFace;    // face crop in source pixels
+uniform vec4 uSheet;   // body size, then inverse texture size
+uniform float uExpression;
+uniform float uRig;    // 0 loose limbs, 1 authored pose, 2 fixed, 3 seated, 4 side, 5 top, 7 carry
 uniform float uSeed;
-uniform float uBoil;
 uniform float uHair;
 uniform float uHead;
 uniform float uMane;
@@ -37,29 +42,21 @@ uniform float uCrouch; // perched like a gargoyle on a window: knees up and apar
 uniform float uHunch;  // her shoulders and head dropped toward her knees, in sprite pixels
 uniform vec4 uLegL;    // folded legs (uCrouch): where each knee (xy) and foot (zw) are drawn, sprite pixels
 uniform vec4 uLegR;
-uniform vec2 uSmear;
-uniform vec2 uEcho;
 uniform float uGlitch;
 uniform float uGlitchSeed;
-uniform float uSplit;
 uniform float uCollapse;
 uniform float uDissolve;
 uniform float uPix;     // coming apart into pixels (0 whole, 1 gone), from her feet up; the edge glows red
 uniform float uSparkle;
-uniform float uGrade;
-uniform vec4 uSil;
-uniform vec2 uMisreg;
-uniform vec3 uRim;
-uniform float uAlpha;
+
 uniform float uPx; // sprite pixels per screen pixel
 
-// landmarks, in sprite pixels (capri-full.png is 240x420, see tools/build-sprite.py)
-const vec2 NECK = vec2(118.0, 152.0);   // the head tilts around this
-const vec2 SHOULDER_L = vec2(98.0, 168.0);
-const float MIRROR = 234.0;             // the right arm is the left one flipped around x = 117
-const vec2 SHOULDER_R = vec2(136.0, 168.0);
-const vec2 MANE = vec2(116.0, 92.0);    // middle of the mane, it flares out from here
-const vec2 FACE = vec2(124.0, 132.0);   // her mask, kept rigid when the mane flares
+// Landmarks measured on stand.png, registered at (124,144).
+const vec2 NECK = vec2(122.0, 162.0);
+const vec2 SHOULDER_L = vec2(110.0, 164.0);
+const vec2 SHOULDER_R = vec2(135.0, 169.0);
+const vec2 MANE = vec2(116.0, 92.0);
+const vec2 FACE = vec2(124.0, 144.0);
 const float AXIS = 118.0;
 const float HIP = 232.0;                // bottom of the torso
 const float KNEE = 305.0;               // both knees sit around here
@@ -93,92 +90,40 @@ vec2 rot(vec2 p, vec2 c, float a) {
   return c + vec2(k * p.x - s * p.y, s * p.x + k * p.y);
 }
 
+vec2 source(vec2 p) { return (p - uRect.xy) / uRect.zw * uSheet.xy; }
+
 vec4 tex(vec2 p) {
-  if (p.x < 0.0 || p.y < 0.0 || p.x > uSize.x || p.y > uSize.y) return vec4(0.0);
-  return texture2D(uTex, p / uSize);
+  vec2 px = source(p);
+  if (any(lessThan(px, vec2(0.0))) || any(greaterThanEqual(px, uSheet.xy))) return vec4(0.0);
+  vec2 local = px - uFace.xy;
+  // Leave a gutter for the mip filter. Only the middle of a face tile differs.
+  if (uExpression >= 0.0 && all(greaterThan(local, vec2(6.0))) && all(lessThan(local, uFace.zw - 6.0))) {
+    vec2 face = vec2(uSheet.x + 16.0, uExpression * uFace.w) + local;
+    return texture2D(uTex, face * uSheet.zw, -0.35);
+  }
+  return texture2D(uTex, px * uSheet.zw, -0.35);
 }
 
-vec3 rgb2hsv(vec3 c) {
-  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
-  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-  float d = q.x - min(q.w, q.y);
-  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
-}
-
-vec3 hsv2rgb(vec3 c) {
-  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
-}
-
-// The cut-out is darker and duller than the show; pull every pink/crimson toward the
-// on-screen hot red and the mask toward neon green. "red" says how much of the mane it is.
-vec3 grade(vec3 c, out float red) {
-  vec3 h = rgb2hsv(c);
-  float hx = h.x < 0.5 ? h.x + 1.0 : h.x;               // unwrap around red
-  float lit = smoothstep(0.1, 0.3, h.z);
-  red = smoothstep(0.78, 0.85, hx) * (1.0 - smoothstep(1.06, 1.1, hx)) * lit * smoothstep(0.06, 0.2, h.y);
-  float green = smoothstep(0.22, 0.27, h.x) * (1.0 - smoothstep(0.47, 0.52, h.x)) * lit * smoothstep(0.15, 0.3, h.y);
-  hx = mix(hx, 0.968, red * 0.6 * uGrade);
-  h.x = fract(hx);
-  h.y = mix(h.y, max(h.y, 0.86), red * uGrade);
-  h.y = mix(h.y, min(1.0, h.y * 1.1 + 0.06), green * uGrade);
-  h.z = mix(h.z, min(1.0, h.z * 1.5 + 0.1), (red + green) * uGrade);
-  return hsv2rgb(h);
-}
-
-// (v80) Her black is black: the cut-out's dark parts are a deep violet, with lighter violet lines in them, so on screen
-// her black limbs read half violet. Everything dark and blue-violet goes to ink (her reds and greens are left alone).
-const vec3 INK = vec3(0.035, 0.03, 0.045);
-vec3 inked(vec3 src, vec3 c) {
-  vec3 h = rgb2hsv(src);
-  float dark = 1.0 - smoothstep(0.3, 0.42, h.z);
-  float violet = smoothstep(0.55, 0.6, h.x) * (1.0 - smoothstep(0.86, 0.89, h.x));
-  return mix(c, INK, dark * max(violet, 1.0 - smoothstep(0.08, 0.14, h.z)));
-}
-
-// Graded, speckled, premultiplied sample of the figure.
+// KO's ink and phosphor in premultiplied space, including the mip levels.
 vec4 cel(vec2 s) {
   vec4 c = tex(s);
-  if (c.a <= 0.0) return vec4(0.0);
-  float red;
-  vec3 src = c.rgb;
-  c.rgb = inked(src, grade(c.rgb, red));
-  // speckles on the red parts: a fixed star field plus a few that twinkle per drawing.
-  // One speck is about one screen pixel whatever her size, and sticks to the body.
-  if (red > 0.0 && uSparkle > 0.0) {
-    vec2 cell = floor(s / max(0.8, uPx * 1.2));
-    float star = step(0.976, hash(cell + 3.1)) * 0.85;
-    float tw = step(0.993, hash(cell + uSeed * 1.37));
-    c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.97), clamp((star + tw) * red * uSparkle, 0.0, 1.0));
+  if (c.a < .01) return c;
+  // The AFK export has a 75% layer opacity. Sleep already fades the whole rig.
+  if (uRig == 1. && uExpression < 0.) c = min(c * (255. / 191.), vec4(1.));
+  vec3 rgb = c.rgb / c.a;
+  bool red = rgb.r > .686 && rgb.g < .227 && rgb.b < .49;
+  if (red) c.rgb = vec3(242., 0., 65.) * (c.a / 255.);
+  else if (rgb.g > .66 && rgb.r < .314 && rgb.b < .608) c.rgb = vec3(1., 250., 105.) * (c.a / 255.);
+  else if (rgb.r < .118 && rgb.g < .071 && rgb.b < .173) c.rgb = vec3(12., 0., 24.) * (c.a / 255.);
+  if (red && c.a > .85 && uSparkle > 0.) {
+    // Place highlights relative to the registered mane, including the cropped edge poses.
+    float crown = 1. - smoothstep(uRect.y + 25., max(166.,uRect.y + 145.), s.y);
+    vec2 cell = floor(s / max(.62, uPx * .86));
+    float star = step(.986 - .24 * crown, hash(cell + 3.1)) * (.63 + .25 * crown);
+    float tw = step(.997 - .037 * crown, hash(cell + uSeed * 1.37)) * .96;
+    c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.97) * c.a, clamp((star + tw) * uSparkle, 0.0, 1.0));
   }
-  return vec4(c.rgb * c.a, c.a);
-}
-
-// The right arm: the same drawing as the left, but red like the rest of her right side. Its black
-// fill (and the green at the shoulder) becomes the body's crimson before grading, so it gets the
-// same hot red and speckles; the violet line work stays.
-const vec3 BODY_RED = vec3(0.565, 0.0, 0.19);
-vec4 celRed(vec2 s) {
-  vec4 c = tex(s);
-  if (c.a <= 0.0) return vec4(0.0);
-  vec3 h = rgb2hsv(c.rgb);
-  float dark = 1.0 - smoothstep(0.16, 0.26, h.z);
-  float green = smoothstep(0.22, 0.27, h.x) * (1.0 - smoothstep(0.47, 0.52, h.x)) * smoothstep(0.15, 0.3, h.y);
-  // keep a little of the drawing's shading so it doesn't go flat
-  vec3 red = BODY_RED * mix(0.88, 1.0, smoothstep(0.0, 0.12, h.z));
-  c.rgb = mix(c.rgb, red, max(dark, green));
-  vec3 src = c.rgb;
-  float r;
-  c.rgb = inked(src, grade(c.rgb, r)); // its violet lines go black
-  if (r > 0.0 && uSparkle > 0.0) {
-    vec2 cell = floor(s / max(0.8, uPx * 1.2));
-    float star = step(0.976, hash(cell + 3.1)) * 0.85;
-    float tw = step(0.993, hash(cell + uSeed * 1.37));
-    c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.97), clamp((star + tw) * r * uSparkle, 0.0, 1.0));
-  }
-  return vec4(c.rgb * c.a, c.a);
+  return c;
 }
 
 // Lower legs, in source pixels; the line between them leans with the stance.
@@ -198,29 +143,29 @@ vec2 unsit(vec2 q) {
   return q;
 }
 
-// The reaching arm, on the left of the cut-out, between the hair spike above it and the hip
-// below. The right arm is this same drawing mirrored (the original hanging one was removed).
+// Boundaries run through the transparent gaps between hand, mane and leg.
+// The red arm hangs down, so it has its own pivot and stretch direction.
 float armL(vec2 s) {
-  if (s.x > 101.0 || s.y > 234.0) return 0.0;
-  float top = 159.0 + (98.0 - s.x) * 0.5;
-  float bot = s.x < 50.0 ? 234.0 : 178.0 + (98.0 - s.x) * 0.62;
-  return step(top, s.y) * step(s.y, bot);
+  vec2 p = source(s);
+  float inner = p.y < 590.0 ? 348.0 + (590.0 - p.y) * 1.06 : max(249.0, 348.0 - (p.y - 590.0) * 2.45);
+  float outer = clamp(385.0 - (p.y - 605.0) * 1.17, 230.0, 420.0);
+  return float(p.y >= 545.0 && p.y < 805.0 && p.x < outer && (p.y > 641.0 || p.x > inner));
 }
-
-vec2 mirrorArm(vec2 s) { return vec2(MIRROR - s.x, s.y); }
-
-// An arm drawn longer than it is (anime exaggeration, so a reach reads past the mane):
-// stretched along its length only, from the shoulder, so it stays as thin. In the left arm's
-// rest frame, which is where both arms are looked up.
-const vec2 ARM_DIR = vec2(-0.85954, 0.51108); // shoulder to hand at rest
-vec2 stretchArm(vec2 s, float k) {
-  if (k == 1.0) return s;
-  vec2 v = s - SHOULDER_L;
-  float along = dot(v, ARM_DIR);
-  return SHOULDER_L + ARM_DIR * (along / k) + (v - ARM_DIR * along);
+float armR(vec2 s) {
+  vec2 p = source(s);
+  float left = p.y < 625.0 ? 477.0 : 470.0 + clamp((p.y - 760.0) * 0.34, 0.0, 39.0);
+  return float(p.x >= left && p.x < 605.0 && p.y >= 559.0 && p.y < 996.0);
 }
-vec2 armLeft(vec2 q) { return stretchArm(rot(q, SHOULDER_L, -uArmL), uLongL); }
-vec2 armRight(vec2 q) { return stretchArm(mirrorArm(rot(q, SHOULDER_R, uArmR)), uLongR); }
+float arm(vec2 s) { return max(armL(s), armR(s)); }
+vec2 stretchArm(vec2 s, vec2 pivot, vec2 dir, float k) {
+  return s + dir * dot(s - pivot, dir) * (1.0 / k - 1.0);
+}
+vec2 armLeft(vec2 q) {
+  return stretchArm(rot(q, SHOULDER_L, -uArmL), SHOULDER_L, normalize(vec2(-65.0, 49.0)), uLongL);
+}
+vec2 armRight(vec2 q) {
+  return stretchArm(rot(q, SHOULDER_R, uArmR), SHOULDER_R, normalize(vec2(21.0, 101.0)), uLongR);
+}
 
 bool legsRigged() { return uSit > 0.0 || uKickL != 0.0 || uKickR != 0.0; }
 
@@ -250,7 +195,7 @@ vec4 crouchLeg(vec2 q, bool left) {
   float t;
   vec2 st = bone(q, hip, knee, hip, kneeS, t);
   bool mine = left ? st.x < legSep(st.y) : st.x >= legSep(st.y);
-  vec4 th = t > -0.2 && t < 1.15 && mine && st.y > 230.0 && st.y < 306.0 && armL(st) == 0.0 ? cel(st) : vec4(0.0);
+  vec4 th = t > -0.2 && t < 1.15 && mine && st.y > 230.0 && st.y < 306.0 && arm(st) == 0.0 ? cel(st) : vec4(0.0);
   float u;
   vec2 ss = bone(q, knee, foot, kneeS, footS, u);
   bool mine2 = left ? ss.x < legSep(ss.y) : ss.x >= legSep(ss.y);
@@ -275,7 +220,7 @@ vec2 hips(vec2 q) {
 // Everything but the arms, with each lower leg swung on its knee (outward for positive kicks).
 // Crouched: the body without its legs (qb: hunched and acting), both legs folded in front of it (q: as on screen).
 vec4 crouched(vec2 qb, vec2 q) {
-  vec4 b = qb.y > 236.0 || armL(qb) > 0.0 ? vec4(0.0) : cel(qb);
+  vec4 b = qb.y > 236.0 || arm(qb) > 0.0 ? vec4(0.0) : cel(qb);
   vec4 r = crouchLeg(q, false);
   vec4 l = crouchLeg(q, true);
   vec4 legs = l + r * (1.0 - l.a);
@@ -284,25 +229,19 @@ vec4 crouched(vec2 qb, vec2 q) {
 
 vec4 torso(vec2 q) {
   q = hips(q);
-  if (!legsRigged()) return armL(q) > 0.0 ? vec4(0.0) : cel(q);
+  if (!legsRigged()) return arm(q) > 0.0 ? vec4(0.0) : cel(q);
   float kneeY = HIP + (KNEE - HIP) * thighScale();
   vec2 qB = unsit(q);
-  vec2 qL = unsit(rot(q, vec2(KNEE_LX, kneeY), -uKickL));
-  vec2 qR = unsit(rot(q, vec2(KNEE_RX, kneeY), uKickR));
-  vec4 b = legL(qB) + legR(qB) + armL(qB) > 0.0 ? vec4(0.0) : cel(qB);
-  vec4 l = legL(qL) > 0.0 ? cel(qL) : vec4(0.0);
-  vec4 r = legR(qR) > 0.0 ? cel(qR) : vec4(0.0);
+  // Keep the first pixels below each knee fixed to the thigh. Rotating
+  // the cut edge itself opens a transparent slit as the shin swings.
+  float hinge = smoothstep(kneeY - 5.0, kneeY + 13.0, q.y);
+  vec2 qL = unsit(rot(q, vec2(KNEE_LX, kneeY), -uKickL * hinge));
+  vec2 qR = unsit(rot(q, vec2(KNEE_RX, kneeY), uKickR * hinge));
+  vec4 b = legL(qB) + legR(qB) + arm(qB) > 0.0 ? vec4(0.0) : cel(qB);
+  vec4 l = legL(qL) > 0.0 && arm(qL) == 0.0 ? cel(qL) : vec4(0.0);
+  vec4 r = legR(qR) > 0.0 && arm(qR) == 0.0 ? cel(qR) : vec4(0.0);
   vec4 c = l + b * (1.0 - l.a);
   return r + c * (1.0 - r.a);
-}
-
-// Both arms turned on their shoulders (positive raises them). They pass in front of the body
-// and the mane (a hand reaching up stays visible), except right at the shoulders, which cover the joints.
-float armAlpha(vec2 q) {
-  q = hunch(q);
-  vec2 qL = armLeft(q);
-  vec2 qR = armRight(q);
-  return max(armL(qL) * tex(qL).a, armL(qR) * tex(qR).a);
 }
 
 // The head and mane acting, on the body only: an arm raised up into the mane stays straight.
@@ -310,7 +249,7 @@ vec2 bend(vec2 q) {
   // head tilt: everything above the collar bends around the neck, the body stays put. So do the
   // tips of the mane hanging down on either side of her shoulders: they belong to the head.
   float tips = smoothstep(26.0, 40.0, abs(q.x - AXIS)) * smoothstep(195.0, 175.0, q.y);
-  q = rot(q, NECK, -uHead * max(smoothstep(162.0, 138.0, q.y), tips));
+  q = rot(q, NECK, -uHead * max(smoothstep(175.0, 150.0, q.y), tips));
 
   // mane flare: the shards bristle outward, unevenly, around a rigid face
   if (uMane != 0.0) {
@@ -328,29 +267,52 @@ vec2 bend(vec2 q) {
 }
 
 vec4 rig(vec2 q) {
+  if (uRig == 2.0) return cel(bend(q));
+  if (uRig > 0.0) {
+    // Let her breathe and look around without pulling a hand off its ledge.
+    // The source fingers curl past the cut edge. Fold the wrist inwards
+    // so the claws stay visible while the cropped torso stays off screen.
+    bool peek = uRig == 4.0 || uRig == 5.0;
+    if (peek) {
+      vec2 px = source(q);
+      if (uRig == 4.0) {
+        float wrist = smoothstep(836.0, 910.0, px.x) * smoothstep(402.0, 446.0, px.y)
+                    * (1.0 - smoothstep(709.0, 762.0, px.y));
+        q.x += 56.0 * wrist * uRect.z / uSheet.x;
+      } else {
+        float wrist = smoothstep(99.0, 114.0, abs(px.x - 524.0)) * smoothstep(830.0, 905.0, px.y);
+        q.y += 53.0 * wrist * uRect.w / uSheet.y;
+      }
+    }
+    vec2 b = bend(q);
+    float weight = peek ? smoothstep(166.0, 100.0, q.y) * 0.38 : 0.72;
+    if (uRig == 1.0 && q.y > 290.0) {
+      float sway = mix(uKickL, -uKickR, smoothstep(116.0, 136.0, q.x));
+      q.x += sway * smoothstep(290.0, 418.0, q.y) * 90.0;
+    }
+    if (uRig == 7.0) q.x -= uKickL * smoothstep(290.0, 412.0, q.y);
+    if (uRig == 3.0 && q.y > HIP) {
+      float leg = smoothstep(HIP, 310.0, q.y);
+      q.x += leg * (q.x < 120.0 ? uKickL : -uKickR) * 32.0;
+    }
+    return cel(mix(q, b, weight * smoothstep(218.0, 145.0, q.y)));
+  }
   vec2 qh = hunch(q); // her arms come down with her shoulders
   vec2 qL = armLeft(qh);
   vec2 qR = armRight(qh);
   vec4 l = armL(qL) > 0.0 ? cel(qL) : vec4(0.0);
-  vec4 r = armL(qR) > 0.0 ? celRed(qR) : vec4(0.0);
+  vec4 r = armR(qR) > 0.0 ? cel(qR) : vec4(0.0);
   vec4 arms = l + r * (1.0 - l.a);
   vec4 b = uCrouch > 0.5 ? crouched(bend(qh), q) : torso(bend(q));
   bool joint = distance(qh, SHOULDER_L) < 18.0 || distance(qh, SHOULDER_R) < 18.0;
   if (joint) return b + arms * (1.0 - b.a);
-  // where an arm crosses the body or the mane, ink a violet line around it so it reads
-  if (arms.a < 0.5 && b.a > 0.5 && (uArmL != 0.0 || uArmR != 0.0)) {
-    float edge = max(max(armAlpha(q + vec2(1.8, 0.0)), armAlpha(q - vec2(1.8, 0.0))),
-                     max(armAlpha(q + vec2(0.0, 1.8)), armAlpha(q - vec2(0.0, 1.8))));
-    if (edge > 0.5) return vec4(uRim, 1.0);
-  }
+  // Lowered hands tuck behind the torso. A raised hand stays in front
+  // of the hair, using only the original premultiplied edge.
+  if (uArmL < -0.36 || uArmR < -0.16) return b + arms * (1.0 - b.a);
   return arms + b * (1.0 - arms.a);
 }
 
-float rigAlpha(vec2 q) {
-  return rig(q).a;
-}
-
-// What happens to the whole drawing: the teleport collapse, glitch slices, line boil.
+// What happens to the whole drawing: the teleport collapse and glitch slices.
 vec2 settle(vec2 p) {
   vec2 q = p;
 
@@ -366,8 +328,6 @@ vec2 settle(vec2 p) {
     q.x += on * (hash(vec2(band + 3.0, uGlitchSeed)) - 0.5) * 72.0 * uGlitch;
   }
 
-  // boil: the line wobble you get when every drawing is redone by hand
-  q += (vec2(vnoise(q * 0.075 + uSeed * 13.7), vnoise(q * 0.075 + uSeed * 7.3 + 31.0)) - 0.5) * 2.0 * uBoil;
   return q;
 }
 
@@ -397,13 +357,45 @@ void main() {
 
   vec2 q = settle(p);
   vec4 c = rig(q);
+  if (pixEdge > 0.0 && c.a > 0.0) {
+    vec3 hot = mix(vec3(1.0, 0.13, 0.32), vec3(1.0, 0.96, 0.97), step(0.55, hash(floor(p / 7.0) + 9.0)));
+    c.rgb = mix(c.rgb, hot * c.a, 0.55 + 0.4 * pixEdge);
+  }
+  gl_FragColor = c;
+}`;
+
+// Composite the posed drawing at 1:1. Repeating the entire rig for every
+// coloured edge and afterimage makes some drivers inline it eight times.
+const COMPOSITE = `
+precision highp float;
+varying vec2 vPx;
+uniform sampler2D uTex;
+uniform vec2 uView;
+uniform vec2 uPad;
+uniform vec2 uSmear;
+uniform vec2 uEcho;
+uniform float uSplit;
+uniform vec4 uSil;
+uniform vec2 uMisreg;
+uniform vec3 uRim;
+uniform float uAlpha;
+
+vec4 posed(vec2 p) {
+  vec2 uv = (p + uPad) / uView;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
+  return texture2D(uTex, vec2(uv.x, 1.0 - uv.y));
+}
+
+void main() {
+  vec2 q = vPx;
+  vec4 c = posed(q);
   vec3 col = c.rgb;
   float a = c.a;
 
   // chromatic split: red and blue channels pulled apart
   if (uSplit > 0.0) {
-    vec4 cr = rig(q + vec2(uSplit, 0.0));
-    vec4 cb = rig(q - vec2(uSplit, uSplit * 0.3));
+    vec4 cr = posed(q + vec2(uSplit, 0.0));
+    vec4 cb = posed(q - vec2(uSplit, uSplit * 0.3));
     col = vec3(cr.r, col.g, cb.b);
     a = max(a, max(cr.a, cb.a));
   }
@@ -412,9 +404,10 @@ void main() {
   if (uSmear != vec2(0.0)) {
     float hw = smoothstep(178.0, 140.0, q.y);
     for (int i = 1; i <= 2; i++) {
-      vec4 m = rig(q - uSmear * hw * float(i) * 0.5);
-      col += m.rgb * (1.0 - a);
-      a += m.a * (1.0 - a);
+      vec4 m = posed(q - uSmear * hw * float(i) * 0.5);
+      float trail = (1.0 - a) * (i == 1 ? 0.54 : 0.22);
+      col += m.rgb * trail;
+      a += m.a * trail;
     }
   }
 
@@ -423,48 +416,38 @@ void main() {
 
   // afterimages: the other minds in her, a green and a red copy pulled apart
   if (uEcho != vec2(0.0)) {
-    float e1 = rigAlpha(q - uEcho) * (1.0 - a);
+    float e1 = posed(q - uEcho).a * (1.0 - a);
     col += vec3(0.21, 1.0, 0.48) * e1;
     a += e1;
-    float e2 = rigAlpha(q + uEcho) * (1.0 - a);
+    float e2 = posed(q + uEcho).a * (1.0 - a);
     col += vec3(1.0, 0.13, 0.32) * e2;
     a += e2;
   }
 
   // violet misregistration behind the figure
-  float rim = rigAlpha(q - uMisreg) * (1.0 - a) * 0.4; // (v84) softer
+  float rim = a < 1.0 ? posed(q - uMisreg).a * (1.0 - a) * ${RIM_ALPHA} : 0.0;
   col += uRim * rim;
   a += rim;
 
-  if (pixEdge > 0.0 && a > 0.0) {
-    vec3 hot = mix(vec3(1.0, 0.13, 0.32), vec3(1.0, 0.96, 0.97), step(0.55, hash(floor(p / 7.0) + 9.0)));
-    col = mix(col, hot * a, 0.55 + 0.4 * pixEdge);
-  }
   gl_FragColor = vec4(col, a) * uAlpha;
 }`;
 
 const UNIFORMS = [
-  'uView', 'uPad', 'uTex', 'uSize', 'uSeed', 'uBoil', 'uHair', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
+  'uTransform', 'uView', 'uPad', 'uTex', 'uRect', 'uFace', 'uSheet', 'uExpression', 'uRig', 'uSeed', 'uBoil', 'uHair', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
   'uSit', 'uBend', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
   'uSmear', 'uEcho', 'uGlitch', 'uGlitchSeed',
-  'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uGrade', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
+  'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
 ];
 
 export const SPRITE = {
   width: 240, height: 420, pad: 56,
-  head: { x: 116, y: 132 },
+  head: { x: 124, y: 144 },
   feet: { x: 128, y: 418 },
   hip: 232, // where she sits
-  // the reaching arm, as in the shader; the right arm is it mirrored around x = mirror / 2
-  shoulder: { x: 98, y: 168 },
-  hand: { x: 24, y: 212 },
-  mirror: 234,
-  armL(x, y) {
-    if (x > 101 || y > 234) return false;
-    const top = 159 + (98 - x) * 0.5;
-    const bot = x < 50 ? 234 : 178 + (98 - x) * 0.62;
-    return y >= top && y <= bot;
-  },
+  shoulder: { x: 110, y: 164 },
+  hand: { x: 45, y: 213 },
+  shoulderR: { x: 135, y: 169 },
+  handR: { x: 156, y: 270 },
 };
 
 // The crouch as the shader draws it, for her hit test (capri.js): where on the cut-out a point of her crouched
@@ -554,55 +537,133 @@ export class SpriteRenderer {
 
   // Her shader and picture on the GPU (again, after a reset).
   setup() {
-    const gl = this.canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+    const options = { premultipliedAlpha: true, alpha: true, antialias: false };
+    const gl2 = this.canvas.getContext('webgl2', options);
+    const gl = gl2 || this.canvas.getContext('webgl', options);
+    this.mipmaps = Boolean(gl2);
     if (!gl) throw new Error('WebGL unavailable');
     this.gl = gl;
 
-    const prog = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(prog, sh);
-    }
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    gl.useProgram(prog);
-
+    const compile = fragment => {
+      const prog = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fragment]]) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+        gl.attachShader(prog, sh);
+        gl.deleteShader(sh);
+      }
+      gl.bindAttribLocation(prog, 0, 'aPos');
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      return prog;
+    };
+    this.prog = compile(FRAG);
+    this.post = compile(COMPOSITE);
+    gl.useProgram(this.prog);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, 'aPos');
+    const loc = 0;
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     this.u = {};
-    for (const name of UNIFORMS) this.u[name] = gl.getUniformLocation(prog, name);
-
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    // Keep the original texels: a power-of-two resize followed by trilinear mipmaps
-    // softened the small cut-out twice. CLAMP_TO_EDGE + LINEAR works for NPOT
-    // textures in WebGL 1, including higher-resolution art with the same framing.
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.image);
+    this.v = {};
+    for (const name of UNIFORMS) {
+      this.u[name] = gl.getUniformLocation(this.prog, name);
+      this.v[name] = gl.getUniformLocation(this.post, name);
+    }
+    this.target = gl.createFramebuffer();
+    this.buffer = gl.createTexture();
+    this.bufferSize = null;
+    gl.bindTexture(gl.TEXTURE_2D, this.buffer);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.uniform1i(this.u.uTex, 0);
-    gl.uniform2f(this.u.uSize, SPRITE.width, SPRITE.height);
-    gl.uniform2f(this.u.uPad, SPRITE.pad, SPRITE.pad);
-    gl.uniform2f(this.u.uView, SPRITE.width + SPRITE.pad * 2, SPRITE.height + SPRITE.pad * 2);
+    this.current = null;
+    this.textures = new Map();
+    this.pending = new Map();
+    this.upload('stand', this.image);
     gl.clearColor(0, 0, 0, 0);
   }
 
-  // css size of the canvas for a given sprite scale
+  upload(name, image) {
+    const gl = this.gl;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    if (this.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, this.mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.textures.set(name, { texture, image });
+    // Pin the standing rig. Keep just a few recent gestures on the GPU.
+    if (this.textures.size > 4) {
+      const oldest = [...this.textures.keys()].find(key => key !== 'stand' && key !== this.current);
+      gl.deleteTexture(this.textures.get(oldest).texture);
+      this.textures.delete(oldest);
+    }
+  }
+
+  prepare(name) {
+    const cached = this.textures.get(name);
+    if (cached) {
+      // Preloading for an upcoming action also refreshes eviction order.
+      this.textures.delete(name);
+      this.textures.set(name, cached);
+      return Promise.resolve(true);
+    }
+    const pending = this.pending;
+    if (!pending.has(name)) {
+      pending.set(name, loadCel(name).then(image => {
+        if (!image || pending !== this.pending || this.gl.isContextLost()) return false;
+        this.upload(name, image);
+        pending.delete(name);
+        return true;
+      }));
+    }
+    return pending.get(name);
+  }
+
+  get drawing() {
+    return this.textures.get(this.current)?.image;
+  }
+
+  select(name, expression) {
+    if (!this.textures.has(name)) {
+      this.prepare(name);
+      // A late decode must not flash the standing pose between two gestures.
+      name = this.current && CEL[this.current].face && !['seat', 'edge', 'top'].includes(this.current)
+        ? this.current : 'stand';
+    }
+    const { gl, u } = this;
+    const { texture, image } = this.textures.get(name);
+    const art = CEL[name];
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    if (name !== this.current) {
+      this.current = name;
+      const entry = this.textures.get(name);
+      this.textures.delete(name);
+      this.textures.set(name, entry);
+      gl.uniform4f(u.uRect, ...art.rect);
+      gl.uniform4f(u.uFace, ...(art.face || [0, 0, 0, 0]));
+      gl.uniform4f(u.uSheet, art.width, art.height, 1 / image.width, 1 / image.height);
+      gl.uniform1f(u.uRig, name === 'stand' ? 0 : art.fixed ? 2 :
+        name === 'seat' ? 3 : name === 'edge' ? 4 : name === 'top' ? 5 : name === 'carry' ? 7 : 1);
+    }
+    const tile = Number.isInteger(expression) ? expression : 6 + Math.floor(expression / 2);
+    gl.uniform1f(u.uExpression, art.face ? tile : -1);
+  }
+
   static cssSize(scale) {
     return {
-      width: Math.round((SPRITE.width + SPRITE.pad * 2) * scale),
+      width: Math.round((SPRITE.height + SPRITE.pad * 2) * scale),
       height: Math.round((SPRITE.height + SPRITE.pad * 2) * scale),
     };
   }
@@ -615,7 +676,8 @@ export class SpriteRenderer {
     this.canvas.style.height = `${height}px`;
     this.canvas.width = Math.round(width * dpr);
     this.canvas.height = Math.round(height * dpr);
-    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    // Leave room for a full turn. Only rasterize the narrow sprite quad.
+    this.setView(SPRITE.width + SPRITE.pad * 2, SPRITE.height + SPRITE.pad * 2, SPRITE.pad, SPRITE.pad);
     this.gl.uniform1f(this.u.uPx, 1 / (scale * dpr));
   }
 
@@ -624,17 +686,45 @@ export class SpriteRenderer {
   closeUp(x0, y0, side, n) {
     const { gl, u } = this;
     if (this.canvas.width !== n || this.canvas.height !== n) { this.canvas.width = n; this.canvas.height = n; }
-    gl.viewport(0, 0, n, n);
-    gl.uniform2f(u.uView, side, side);
-    gl.uniform2f(u.uPad, -x0, -y0);
-    gl.uniform1f(u.uPx, Math.max(side / n, 1.4)); // her specks as big, and as few, as on her sprite (not a dust of them)
+    this.setView(side, side, -x0, -y0);
+    gl.uniform1f(u.uPx, Math.max(side / n, .36));
   }
 
-  draw(s) {
+  setView(w, h, x, y) {
+    const { gl, canvas } = this;
+    const size = canvas.width + 'x' + canvas.height;
+    if (size !== this.bufferSize) {
+      gl.bindTexture(gl.TEXTURE_2D, this.buffer);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.buffer, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.bufferSize = size;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(this.post);
+    gl.uniform4f(this.v.uTransform, 1, 0, 0, 1);
+    gl.uniform2f(this.v.uView, h, h);
+    gl.uniform2f(this.v.uPad, x + (h - w) / 2, y);
+    this.aspect = w / h;
+    gl.useProgram(this.prog);
+    gl.uniform2f(this.u.uView, w, h);
+    gl.uniform2f(this.u.uPad, x, y);
+  }
+
+  draw(s, angle = 0, sx = 1, sy = 1) {
     const { gl, u } = this;
+    if (s.alpha <= 0) { gl.clear(gl.COLOR_BUFFER_BIT); return; }
+    gl.useProgram(this.prog);
+    // Rotate the HD source before sampling. The desktop compositor only
+    // translates the finished pixels. Portraits use the identity transform.
+    const c = Math.cos(angle), sn = Math.sin(angle);
+    const x = sx * this.aspect;
+    gl.uniform4f(u.uTransform, c * x, -sn * x, sn * sy, c * sy);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform1f(u.uSeed, s.seed);
-    gl.uniform1f(u.uBoil, s.boil);
+    this.select(s.cel || 'stand', s.expression || 0);
     gl.uniform1f(u.uHair, s.hair);
     gl.uniform1f(u.uHead, s.head);
     gl.uniform1f(u.uMane, s.mane);
@@ -653,20 +743,24 @@ export class SpriteRenderer {
       gl.uniform4f(u.uLegL, ...legs.L.knee, ...legs.L.foot);
       gl.uniform4f(u.uLegR, ...legs.R.knee, ...legs.R.foot);
     }
-    gl.uniform2f(u.uSmear, s.smear[0], s.smear[1]);
-    gl.uniform2f(u.uEcho, s.echo[0], s.echo[1]);
     gl.uniform1f(u.uGlitch, s.glitch);
     gl.uniform1f(u.uGlitchSeed, s.glitchSeed);
-    gl.uniform1f(u.uSplit, s.split);
     gl.uniform1f(u.uCollapse, s.collapse);
     gl.uniform1f(u.uDissolve, s.dissolve);
     gl.uniform1f(u.uPix, s.pix || 0);
     gl.uniform1f(u.uSparkle, s.sparkle);
-    gl.uniform1f(u.uGrade, s.grade);
-    gl.uniform4f(u.uSil, s.sil[0], s.sil[1], s.sil[2], s.silAmount);
-    gl.uniform2f(u.uMisreg, s.misreg[0], s.misreg[1]);
-    gl.uniform3f(u.uRim, 0.48, 0.24, 1.0);
-    gl.uniform1f(u.uAlpha, s.alpha);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.post);
+    gl.bindTexture(gl.TEXTURE_2D, this.buffer);
+    const v = this.v;
+    gl.uniform2f(v.uSmear, s.smear[0], s.smear[1]);
+    gl.uniform2f(v.uEcho, s.echo[0], s.echo[1]);
+    gl.uniform1f(v.uSplit, s.split);
+    gl.uniform4f(v.uSil, s.sil[0], s.sil[1], s.sil[2], s.silAmount);
+    gl.uniform2f(v.uMisreg, RIM_OFF.x + s.misreg[0], RIM_OFF.y + s.misreg[1]);
+    gl.uniform3fv(v.uRim, RIM_RGB);
+    gl.uniform1f(v.uAlpha, s.alpha);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

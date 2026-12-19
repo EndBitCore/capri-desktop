@@ -106,6 +106,12 @@ async function checkCapriControls(win, js, wait) {
 
 
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
+if (process.argv.includes('--click-effect')) {
+ // Embedded dashboard widgets also start when opening the settings panel.
+ for (const [channel, reply] of Object.entries({ timer: {}, diskUsage: [], systemUsage: {}, windowControl: {}, notes: [], state: { items: [] } })) {
+  ipcMain.handle('backpack:' + channel, () => reply);
+ }
+}
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  const win=new BrowserWindow({width:1120,height:880,show:false,webPreferences:{offscreen:true,preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true}});
@@ -117,6 +123,24 @@ app.whenReady().then(async()=>{
   }
   throw Error('Missing page tab: '+name);
  };
+ if(process.argv.includes('--click-effect')){
+  await js("document.querySelector('#home-open-keys').click()");
+  await wait(180);
+  await js("document.querySelector('#settings-sections button[data-group=look]').click()");
+  await wait(180);
+  const toggle = "[...document.querySelectorAll('#m-look .switch')].find(row => row.querySelector('b').textContent === 'Эффект клика').querySelector('input')";
+  assert.equal(await js(toggle + '.checked'), true);
+  for (const enabled of [false, true]) {
+   await js(toggle + '.click()');
+   await wait(150);
+   assert.equal(state.more.clickEffect, enabled);
+   assert.equal(await js(toggle + '.checked'), enabled);
+  }
+  win.destroy();
+  console.log('Click effect toggled off and back on in Appearance.');
+  app.quit();
+  return;
+ }
  if(process.argv.includes('--workflows')){
   await pageTab('settings');
   await js(`(() => {const button=document.querySelector('[data-page="settings"] button[data-group="ext"]');if(!button)throw Error('Missing extension settings navigation');button.click();})()`);

@@ -107,6 +107,27 @@ let trayMenu = null; // also what she opens when you right-click her
 let windowWatch = null;
 // the watcher only speaks when something changes: the overlay asks for this when it (re)loads
 let lastWindows = null;
+let pendingOpening = null;
+// Snapshot before dispatch: Windows can change focus while shell.openPath is pending.
+function watchOpening() {
+  const previous = lastWindows?.fg;
+  return () => {
+    pendingOpening = { previous, until: Date.now() + 4000 };
+    showOpening(lastWindows);
+  };
+}
+launch.observeOpening(watchOpening);
+
+function showOpening(data) {
+  if (!pendingOpening || !data) return;
+  if (Date.now() > pendingOpening.until) { pendingOpening = null; return; }
+  const id = data.fg;
+  if (!id || id === pendingOpening.previous || isOwnHwnd(id)) return;
+  const win = data.wins.find(w => w.id === id);
+  if (!win) return;
+  pendingOpening = null;
+  if (!data.gameActive && !win.fullscreen) sendCommand('windowOpen', { id });
+}
 let gameWindowId = null;
 let chatModels = null; // the provider's models, as last seen (null: not reached)
 let chatError = null;  // why not, when the provider said
@@ -891,7 +912,7 @@ function mainframeState() {
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
-      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false,
+      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false, clickEffect: cfg.clickEffect !== false,
       llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: cfg.llmThinkingDisplay || 'collapsed',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
       replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
@@ -1508,7 +1529,11 @@ async function runQuickBind(slot) {
   if (!bind?.value) return;
   if(bind.type==='action'){
     if(bind.value==='browser')return require('./browser-routing').open('https://duckduckgo.com/');
-    if(bind.value==='files')return shell.openPath(app.getPath('documents'));
+    if (bind.value === 'files') {
+      const opened = watchOpening();
+      if (!await shell.openPath(app.getPath('documents'))) opened();
+      return;
+    }
     if(bind.value==='settings')return mainframe.open();
     if(['playpause','next','previous'].includes(bind.value))return launch.media(bind.value==='playpause'?'pause':bind.value);
     return shortcutAction(bind.value);
@@ -1518,14 +1543,15 @@ async function runQuickBind(slot) {
     if (bind.type === 'app') {
       let item = null;
       if (path.isAbsolute(bind.value) && fs.existsSync(bind.value)) {
+        const opened = watchOpening();
         const err = await shell.openPath(bind.value);
         if (err) throw new Error(err);
+        opened();
       } else {
         item = await launch.find(bind.value);
         if (!item) throw new Error(`Не найдена программа: ${bind.value}`);
         await launch.launch(item);
       }
-      quickLaunchEffect('app');
     }
     if (bind.type === 'site') {
       const url = /^[a-z]+:\/\//i.test(bind.value) ? bind.value : `https://${bind.value}`;
@@ -3533,7 +3559,7 @@ function registerIpc() {
   ipcMain.handle('look:say', (_e, request) => sayAboutSnap(request || {}));
   // how hard the processor works, in %, since the last time she asked (pc.js)
   let cpuBefore = null;
-  ipcMain.handle('pc:cpu', () => {
+  ipcMain.handle('pc:cpu', (_event, details) => {
     const now = os.cpus().map(({ times: t }) => ({ idle: t.idle, total: t.user + t.nice + t.sys + t.idle + t.irq }));
     const before = cpuBefore;
     cpuBefore = now;
@@ -3543,7 +3569,10 @@ function registerIpc() {
       idle += c.idle - (before[i]?.idle || 0);
       total += c.total - (before[i]?.total || 0);
     });
-    return total > 0 ? Math.round(100 * (1 - idle / total)) : null;
+    const cpu = total > 0 ? Math.round(100 * (1 - idle / total)) : null;
+    if (!details) return cpu;
+    const ram = Math.round(100 * (1 - os.freemem() / Math.max(1, os.totalmem())));
+    return { cpu, ram, ...windowWatch?.health?.() };
   });
   // where her AI runs, for what she tells you before she looks: { local, provider, model }
   ipcMain.handle('look:where', () => {
@@ -4289,6 +4318,7 @@ function main() {
         lastWindows = data;
         if (data.fg && !isOwnHwnd(data.fg)) lastUserWindow = data.fg; // where your typing goes back to (none of her windows)
         overlay?.webContents.send('windows:update', data);
+        showOpening(data);
       },
     });
     // (v82) Windows' own reports of trouble (a program crashed or hung, a blue screen she came back from): a word

@@ -175,6 +175,21 @@ html[data-theme="capri"] body.native-settings .bar-brand {
   clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
 }
 
+/* Fine, offset grains like the tips of her mane. Fade them behind the lettering. */
+html[data-theme="capri"] body.native-settings .bar-brand::before,
+html[data-theme="capri"] .capri-home-stage__wedge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 23% 41%, #fffb 0 .85px, transparent 1.15px) 0 0 / 11px 7px,
+    radial-gradient(circle at 72% 21%, #fffa 0 .65px, transparent 1px) 0 0 / 7px 13px,
+    radial-gradient(circle at 18% 68%, #fffc 0 .9px, transparent 1.4px) 0 0 / 17px 19px,
+    radial-gradient(circle at 55% 78%, #fff8 0 .6px, transparent 1px) 0 0 / 6px 9px;
+  mask-image: linear-gradient(150deg, #000 0%, #0001 34%, #0001 57%, #000 92%);
+}
+
 html[data-theme="capri"] body.native-settings .bar-brand h1 {
   position: absolute;
   width: 1px;

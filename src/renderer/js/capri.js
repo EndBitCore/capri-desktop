@@ -8,8 +8,9 @@
 // ("fly"), and knocked down on the floor after a crash ("down").
 
 import { SpriteRenderer, SPRITE, crouchSources } from './sprite.js';
+import { CEL, HANDS, bodyCel, DEFAULT_SCALE, faceCel, mouthFrame } from './cels.js';
 import { ACTS, NEUTRAL, Player } from './acting.js';
-import { LEDGE_REST, LEDGE_POSES } from './rest-poses.js';
+import { REST_CYCLE, LEDGE_POSES, STRETCH_REST } from './rest-poses.js';
 import { sleep, rand, pick, clamp, lerp, ease, tween, reducedMotion, today } from './util.js';
 
 const ON_TWOS = 1000 / 12;
@@ -22,11 +23,106 @@ const GRAVITY = 2600; // px/s²
 const THIGH = 73;     // hip to knee, sprite px (see sprite.js)
 const DEG = Math.PI / 180;
 
+// Keep the full refresh rate. Ease very slightly at each 24 Hz boundary
+// without dropping frames or changing the duration of a movement.
+function motionTime(ms, amount = .01) {
+  const phase = ms * 2 * Math.PI / ON_ONES;
+  return ms - Math.sin(phase) * amount * ON_ONES / (2 * Math.PI);
+}
+
+const STANCES = ['stand', 'relaxed', 'hands'];
+const POSE_MS = 4300;
+const ARM_KEYS = {
+  stand: [0, 0, 1, 1],
+  relaxed: [-.88, -.21, .66, .57],
+  hands: [-.62, -.12, .72, .66],
+  wave: [1.14, -.13, .96, .64],
+  carry: [-.85, -.16, .95, .96],
+};
+function armKey(name) {
+  if (name === 'wave1' || name === 'wave2') return 'wave';
+  return name === 'fold' ? 'relaxed' : name;
+}
+
+function moveArms(pose, a, b, lead, follow) {
+  pose.armL = lerp(a[0], b[0], lead);
+  pose.armR = lerp(a[1], b[1], follow);
+  pose.longL = lerp(a[2], b[2], follow);
+  pose.longR = lerp(a[3], b[3], follow);
+}
+
+function standingCel(c, target, now, action, pose) {
+  // The grip follows the pointer immediately while shoulders and wrists settle.
+  if (target === 'carry' && c.held?.startPose) {
+    const frame = Math.floor(Math.max(0, now - c.heldAt) / ON_TWOS);
+    if (frame < 3) {
+      const { arms, foot } = c.held.startPose;
+      const follow = [.06, .46, .94][frame];
+      moveArms(pose, arms, ARM_KEYS.carry, [.14, .63, .99][frame], follow);
+      pose.kickR = lerp(foot, pose.kickR, follow);
+      return 'stand';
+    }
+    c.held.startPose = null;
+  }
+  const free = c.stance === 'stand' && !c.busy && !c.dragging && !c.braking &&
+    !c.pointing && !c.override && !c.stowing && !reducedMotion.matches;
+  const idle = free && target === 'stand' && !action && c.mode === 'idle' &&
+    !c.thinking && !c.speaking && !c.calm?.();
+  if (idle) {
+    if (c.idleSince == null) {
+      c.idleSince = now;
+      c.sprite?.prepare('relaxed');
+      c.sprite?.prepare('hands');
+    }
+    const index = Math.floor((now - c.idleSince) / POSE_MS) % STANCES.length;
+    target = STANCES[index];
+  } else c.idleSince = null;
+
+  // Fold the elbows on a single rig, then cut to the finished pose.
+  // Never draw two sets of hands, or delay a grab or a physical action.
+  const from = armKey(c.p.cel), to = armKey(target);
+  if (!free || !ARM_KEYS[to] || !ARM_KEYS[from] ||
+      (action && !['curious', 'talk', 'petted'].includes(action) && !c.pet?.since)) {
+    c.armBridge = null;
+    return target;
+  }
+  if (c.armBridge?.to !== to) {
+    const interrupted = Boolean(c.armBridge);
+    c.armBridge = null;
+    if (from === to && !interrupted) return target;
+    c.sprite?.prepare(target);
+    const startPose = from === 'stand'
+      ? [c.p.armL, c.p.armR, c.p.longL, c.p.longR] : ARM_KEYS[from];
+    c.armBridge = {
+      startPose, to, start: now,
+      foot: from === 'stand' ? c.p.kickR : from === 'relaxed' ? -.23 : 0,
+    };
+  }
+  // Use the resting sheets' 12 Hz timing. Shoulders lead, wrists follow,
+  // then hold the last drawing briefly before switching silhouettes.
+  const move = c.armBridge;
+  const frame = Math.floor((now - move.start) / ON_TWOS);
+  if (frame >= 4) {
+    c.armBridge = null;
+    return target;
+  }
+  const a = move.startPose, b = ARM_KEYS[to];
+  const lead = [.13, .44, .81, .98][frame];
+  const follow = [.06, .30, .68, .94][frame];
+  moveArms(pose, a, b, lead, follow);
+  // The relaxed drawing has the heels together. Bring the trailing
+  // foot under the hips before the arms disappear behind the back.
+  pose.kickR = lerp(move.foot ?? 0, to === 'relaxed' ? -.23 : 0, follow);
+  pose.hair += [0, -.55, -1.1, -.4][frame];
+  return 'stand';
+}
+
 // Thrown (throwHer): her middle, where she spins and where she's held while she flies (sprite px),
 // how fast the pointer has to be going when you let go of her for her to fly instead of drop
 // (px/s), and as fast as she goes.
 const MID = { x: 118, y: 232 };
 const THROW_MIN = 650;
+const SPIN_MIN = 1150;
 const THROW_MAX = 4200;
 const THROW_GRAVITY = 2500;
 const LEAP_GRAVITY = 3000;
@@ -35,9 +131,6 @@ const SPUN = new Set(['held', 'fly', 'down']);
 // Lying back on the ledge she sits on (lieDown): how far she's turned over (degrees), how far up
 // that puts her so she rests on it instead of sinking into it (sprite px), and the acts she can
 // do lying there (anything else, she sits back up for it first).
-// (v70) her resting drawing (fx.lying, assets/capri/ko): its size in picture px, how many of them make one of her sprite's
-// units (so she lies as big as she stands), and where her face is on it, from the middle of its bottom edge
-const REST = { w: 1474, h: 718, unit: 3.46, head: { x: 254, y: -180 } };
 const LIE = 60;
 const LIE_LIFT = 18;
 const LYING_ACTS = new Set(['talk', 'look', 'split', 'petted']);
@@ -50,8 +143,10 @@ const PET_ENOUGH = 8000;
 
 
 const GREEN = [0.21, 1, 0.48];
-const INK = [0.08, 0.06, 0.11];
-const RED_SIL = [1, 0.13, 0.32];
+// The three flat transition PNGs are the same silhouette. Apply their
+// colours and opacity to the current drawing so a raised hand stays raised.
+const INK = [18 / 255, 5 / 255, 28 / 255];
+const RED_SIL = [245 / 255, 0, 68 / 255];
 const RED = [1, 0.13, 0.32];
 
 export class Capri {
@@ -75,7 +170,7 @@ export class Capri {
     this.fx = fx;
     this.voice = voice;
 
-    this.scale = 0.6;
+    this.scale = DEFAULT_SCALE;
     this.view = { w: innerWidth, h: innerHeight, floor: innerHeight }; // floor: the top of the taskbar
     this.pos = { x: innerWidth - 200, y: innerHeight - 6 }; // her feet
     this.facing = 1; // 1: as drawn (reaching left), -1: mirrored
@@ -98,45 +193,30 @@ export class Capri {
     this.dragging = false;
     this.track = [];      // where the pointer was lately while it holds her: [{ x, y, t }]
     this.spin = 0;        // degrees she's turned while held, flying or knocked down
-    this.held = null;     // { at: the sprite point you're holding her by, w: how fast she swings }
+    this.held = null;     // Pivot and spring velocity while she follows the pointer.
     this.heldAt = 0;
     this.heldLongSaid = false;
-    this.heldUpsideSaid = false;
+    this.heldDizzySaid = false;
     this.rapidMoveSince = 0;
     this.rapidMoveUntil = 0;
     this.rapidStars = null;
     this.flight = null;   // thrown, or jumping to another screen (see throwHer)
     this.lying = null;    // knocked down: { c: her middle on screen, side }
     this.lounge = null;   // lying back on her ledge: { side, angle, rising }
-    this.nextRest = null; // (v84) the way of resting she turns over into (flourish, restLoop), consumed by restUp()/arrive()
-    this.nextView = null; // (v86) and which of her two drawings: 0 hand on her chest, 1 her arm hanging down
-    // (v77) she did not lie down often enough, or at all: the moment she has been sitting a couple of seconds with nothing
-    // to do (not in her work mode only, and not only when the one chance after arriving came while she was still busy),
-    // she lies back, within a few seconds
-    this.satSince = 0;
-    setInterval(() => {
-      const free = this.stance === 'sit' && !this.lounge && !this.busy && !this.act && !this.pointing && !this.hidden && !this.stowed && !this.dormant && this.perch && !this.calm?.();
-      if (!free) { this.satSince = 0; return; }
-      if (!this.satSince) { this.satSince = Date.now(); return; }
-      // (v81) sitting there with nothing to do, she lies back (no more sitting poses: no legs dangling, no seated drawing)
-      if (Date.now() - this.satSince > 20000) { this.satSince = 0; this.lieDown(); }
-    }, 1500);
     this.restFig = null;  // (v70) her resting drawing on her ledge (fx.lying), while she lies there
     this.restHidden = false; // her sprite is out of it (alpha 0) while that drawing is on
-    this.skid = null;     // sliding on her feet after landing a throw: { v, last }
     this.squash = null;   // flattened against what she just hit, on screen
     this.override = null; // a pose laid over her acts, drawing by drawing (getting back up)
     this.throwId = 0;     // bumped by every throw and every grab: what was going on after a throw stops
-    this.refuseUntil = 0; // thrown once too often: she won't let you pick her up before then
     this.pet = null;      // your pointer stroking her mane: { x, dir, run, turns, last, since, end }
     this.petRefuseUntil = 0; // petted too long: not again before then
     this.fondness = 0;    // how close she is to you, 0 to 4 (bond.js stages)
 
     this.p = {
-      seed: 0, boil: 0.9, hair: 0, head: 0, mane: 0, armL: 0, armR: 0, longL: 1, longR: 1, sit: 0, crouch: 0, hunch: 0, bend: 0, kickL: 0, kickR: 0,
+      seed: 0, hair: 0, head: 0, mane: 0, armL: 0, armR: 0, longL: 1, longR: 1, sit: 0, crouch: 0, hunch: 0, bend: 0, kickL: 0, kickR: 0,
       smear: [0, 0], echo: [0, 0],
-      glitch: 0, glitchSeed: 0, split: 0, collapse: 0, dissolve: 0, pix: 0, sparkle: 1, grade: 1,
-      sil: INK, silAmount: 0, misreg: [1.6, 1.5], alpha: 1,
+      glitch: 0, glitchSeed: 0, split: 0, collapse: 0, dissolve: 0, pix: 0, sparkle: 1,
+      sil: INK, silAmount: 0, misreg: [0, 0], alpha: 1,
     };
     this.bob = 0;
     this.tilt = 0;
@@ -148,8 +228,10 @@ export class Capri {
 
     const now = performance.now();
     this.lastActivity = now;
+    this.restAt = now + 12000;
     this.nextTwitch = now + rand(4000, 9000);
-    this.nextMove = now + rand(40000, 80000);
+    this.nextMove = now + rand(38000, 62000);
+    this.nextPeek = now + rand(65000, 105000);
     this.nextShed = now + rand(3000, 8000);
     this.nextNotice = 0;
     this.peekUntil = 0;
@@ -168,13 +250,13 @@ export class Capri {
     this.chipAt = null;   // () => the biochip's middle on screen
     this.onDoze = null;   // ('start', face) | 'waking' | 'end': down to her mask and back
     this.onThrown = null; // ({ how: 'ko' | 'feet' | 'ledge' | 'leap', hard, hits }) once she's back to herself
-    this.onHeld = null;   // ('long' | 'upside'): a rare ambient line while she is being held
-    this.onDodge = null;  // she got away from your pointer instead of letting you pick her up
+    this.onHeld = null;   // ('long' | 'dizzy'): a reaction while she is being held
     this.canCross = null; // (side, y) => is there another screen past that side's edge, at that height
     this.onCross = null;  // async (side, at) => moves her window over to it: { y } there, or null
     this.onScreenOf = null; // async (cursor) => her window moved to the screen the pointer is on: the pointer there
 
-    this.alphaMap = this.buildAlphaMap(image);
+    this.alphaMap = this.buildAlphaMap(image, CEL.stand);
+    this.hitMaps = new Map([['stand', this.alphaMap]]);
     this.hull = buildHull(this.alphaMap);
     this.setScale(this.scale);
     this.bindPointer();
@@ -184,29 +266,24 @@ export class Capri {
 
   // ---------- geometry ----------
 
-  // Her silhouette at rest, for hit tests: the cut-out plus the mirrored right arm the shader adds.
-  buildAlphaMap(image) {
-    const { width: w, height: h, mirror } = SPRITE;
+  // Read each body's silhouette once at logical size, excluding the face strip.
+  buildAlphaMap(image, art) {
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    c.width = SPRITE.width;
+    c.height = SPRITE.height;
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0, w, h); // (v81) her picture may be an upscaled one: her silhouette at cut-out size
-    const data = ctx.getImageData(0, 0, w, h).data;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (!SPRITE.armL(x, y) || mirror - x >= w) continue;
-        const to = (y * w + mirror - x) * 4 + 3;
-        data[to] = Math.max(data[to], data[(y * w + x) * 4 + 3]);
-      }
-    }
-    return data;
+    ctx.drawImage(image, 0, 0, art.width, art.height, ...art.rect);
+    return ctx.getImageData(0, 0, c.width, c.height).data;
   }
 
-  setScale(scale) {
+  setScale(scale = DEFAULT_SCALE) {
     this.scale = scale;
+    if (this.stance === 'peek' && !this.busy) this.alignPeek();
+    if (this.stance === 'sit' && this.perch) {
+      const win = this.perchWin(this.perch.id);
+      if (win) this.pos.y = this.seat(win, this.perch.dx).y;
+    }
     this.sprite.resize(scale);
-    this.pivot();
     this.place();
   }
 
@@ -218,12 +295,6 @@ export class Capri {
     if (this.stance === 'fly' || this.stance === 'down') return MID;
     if (this.stance === 'sit') return { x: SPRITE.feet.x, y: SPRITE.hip };
     return SPRITE.feet;
-  }
-
-  pivot() {
-    const s = this.scale;
-    const P = this.pivotPoint();
-    this.canvas.style.transformOrigin = `${(SPRITE.pad + P.x) * s}px ${(SPRITE.pad + P.y) * s}px`;
   }
 
   // A point of the sprite on screen, as it's drawn before she's turned: from her feet, the way she faces.
@@ -239,21 +310,21 @@ export class Capri {
 
   // ...and where that point really is, once she's turned around her pivot.
   screenPoint(sx, sy) {
-    const p = this.flat(sx, sy);
-    if (!this.turn) return p;
     const P = this.pivotPoint();
-    return turnAround(p, this.flat(P.x, P.y), this.turn * DEG);
+    const o = this.flat(P.x, P.y);
+    const p = this.flat(P.x + (sx - P.x) * (this.sx ?? 1), P.y + (sy - P.y) * (this.sy ?? 1));
+    return this.turn ? turnAround(p, o, this.turn * DEG) : p;
   }
 
-  // The other way: the point of the sprite under screen point (x, y).
+  // Inverse of the drawing transform for hit testing and pickup.
   spritePoint(x, y) {
-    let at = { x, y };
-    if (this.turn) {
-      const P = this.pivotPoint();
-      at = turnAround(at, this.flat(P.x, P.y), -this.turn * DEG);
-    }
-    const s = this.scale;
-    return { x: SPRITE.feet.x + ((at.x - this.pos.x) / s) * this.facing, y: SPRITE.feet.y - (this.pos.y + this.bob - at.y) / s };
+    const P = this.pivotPoint();
+    const o = this.flat(P.x, P.y);
+    const at = this.turn ? turnAround({ x, y }, o, -this.turn * DEG) : { x, y };
+    return {
+      x: P.x + (at.x - o.x) * this.facing / (this.scale * (this.sx || 1)),
+      y: P.y + (at.y - o.y) / (this.scale * (this.sy || 1)),
+    };
   }
 
   // How far her outline reaches from her middle on screen once turned `deg` (px): { minX, maxX,
@@ -262,7 +333,8 @@ export class Capri {
   reachAt(deg, facing = this.facing) {
     const a = deg * DEG, c = Math.cos(a), sn = Math.sin(a), s = this.scale;
     const r = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, low: 0 };
-    for (const [hx, hy] of this.hull) {
+    const hull = this.flight?.tumble && this.spinHulls?.get(this.flight.cel);
+    for (const [hx, hy] of hull || this.hull) {
       const x = hx * facing;
       const X = (x * c - hy * sn) * s, Y = (x * sn + hy * c) * s;
       if (X < r.minX) r.minX = X;
@@ -284,12 +356,16 @@ export class Capri {
 
   setView(w, h, floor = h) {
     this.view = { w, h, floor };
+    if (this.stance === 'peek' && !this.busy) this.alignPeek();
+    if (this.stance === 'sit' && this.perch?.id === 'taskbar' && !this.busy) {
+      this.pos = this.seat(this.ledge(), clamp(this.perch.dx, 50, w - 60));
+    }
     if (this.stance === 'stand') {
       this.pos.x = clamp(this.pos.x, 60, w - 60);
       this.pos.y = clamp(this.pos.y, SPRITE.height * this.scale, floor - 4);
     }
     this.place();
-    if(this.restOn==='auto'&&this.perch?.id==='taskbar'&&!this.restOnTaskbar()&&!this.busy&&!this.dragging)this.goHome();
+    if (this.lostTaskbar() && !this.busy && !this.dragging) this.goHome();
   }
 
   get upside() {
@@ -299,16 +375,18 @@ export class Capri {
   place() {
     const s = this.scale;
     if (this.restFig) { // her resting drawing goes where her ledge goes (a window being moved)
+      this.restFig.k = this.restK();
       const at = this.restSpot();
       this.restFig.x = at.x;
       this.restFig.y = at.y;
       // Move the drawing with the window at 60 Hz; its own cels keep their original timing.
       this.restFig.smooth = this.stance === 'sit' && performance.now() - (this.riding ?? -Infinity) < 800;
     }
-    const P = this.pivotPoint();
-    const o = this.flat(P.x, P.y);
-    const left = Math.round(o.x - (SPRITE.pad + P.x) * s);
-    const top = Math.round(o.y - (SPRITE.pad + P.y) * s);
+    const center = this.screenPoint(SPRITE.width / 2, SPRITE.height / 2);
+    const half = Math.round((SPRITE.height + 2 * SPRITE.pad) * s) / 2;
+    const dpr = globalThis.devicePixelRatio || 1;
+    const left = Math.round((center.x - half) * dpr) / dpr;
+    const top = Math.round((center.y - half) * dpr) / dpr;
     let move = `translate3d(${left}px, ${top}px, 0)`;
     // flattened against a wall or the floor: squashed on screen, around where she hit it
     const sq = this.squashNow();
@@ -317,7 +395,6 @@ export class Capri {
       move += ` translate(${ox}px, ${oy}px) scale(${sq.x.toFixed(3)}, ${sq.y.toFixed(3)}) translate(${-ox}px, ${-oy}px)`;
     }
     this.root.style.transform = move;
-    this.canvas.style.transform = `rotate(${this.turn.toFixed(2)}deg) scale(${(this.facing * this.sx).toFixed(3)}, ${this.sy.toFixed(3)})`;
     // lying on her ledge, she rests on it: nothing of her shows below its edge
     const edge = this.lyingOn();
     this.root.style.clipPath = edge === null ? '' : `polygon(-9999px -9999px, 9999px -9999px, 9999px ${edge - top}px, -9999px ${edge - top}px)`;
@@ -328,7 +405,7 @@ export class Capri {
   // the y of its edge on screen, else null.
   lyingOn() {
     if (!this.lounge || Math.abs(this.lounge.angle) < LIE - 6 || !this.perch) return null;
-    if(this.restOn==='auto'&&this.perch.id==='taskbar'&&!this.restOnTaskbar())return null;
+    if (this.lostTaskbar()) return null;
     const win = this.perchWin(this.perch.id);
     return win ? win.y + 1 : null;
   }
@@ -339,10 +416,14 @@ export class Capri {
     const s = this.scale;
     const bob = at === this.pos ? this.bob : 0;
     const dx = (SPRITE.head.x - SPRITE.feet.x) * s * facing;
-    const dy = (SPRITE.feet.y - SPRITE.head.y) * s;
+    const dy = (SPRITE.feet.y - (at === this.pos && this.stance === 'sit' ? CEL.seat.faceY : SPRITE.head.y)) * s;
     if (at === this.pos && this.upside) {
       const y = at.y + dy + bob;
       return { x: at.x - dx, y, top: y - 30 * s };
+    }
+    if (at === this.pos && !SPUN.has(this.stance) && !this.lounge && (this.tilt || (this.sy ?? 1) !== 1 || (this.sx ?? 1) !== 1)) {
+      const face = this.screenPoint(SPRITE.head.x, this.stance === 'sit' ? CEL.seat.faceY : SPRITE.head.y);
+      return { ...face, top: this.screenPoint(SPRITE.head.x, 0).y };
     }
     if (at === this.pos && (SPUN.has(this.stance) || this.lounge) && this.tilt) {
       // turned around (held, thrown, lying there): her face where it really is, the tips of her mane above it
@@ -355,7 +436,7 @@ export class Capri {
   // Is this screen point on her body? Uses the cut-out's alpha so empty space stays click-through.
   hit(x, y) {
     if (this.restFig && !this.hidden) { // lying as her drawing: its box (a bit in from the corners)
-      const f = this.restFig, art = f.layout || REST;
+      const f = this.restFig, art = f.layout || STRETCH_REST;
       const w = art.w * f.k, top = f.y - (art.anchor ?? art.h) * f.k;
       if (this.perch?.id === 'taskbar' && y > this.view.floor) return false;
       return x >= f.x - w / 2 + 6 && x <= f.x + w / 2 - 6 && y >= top + 6 && y <= top + art.h * f.k;
@@ -385,7 +466,24 @@ export class Capri {
       }
       return false;
     }
-    if (this.p.sit > 0 && sy > SPRITE.hip) {
+    const name = this.sprite?.current || 'stand';
+    const art = CEL[name];
+    if (this.hitMaps && !this.hitMaps.has(name) && this.sprite?.drawing) {
+      const rect = [...art.rect];
+      if (name === 'edge' || name === 'top') {
+        rect[0] = rect[1] = 0;
+        rect[2] = SPRITE.width;
+        rect[3] = SPRITE.height;
+      }
+      this.hitMaps.set(name, this.buildAlphaMap(this.sprite.drawing, { ...art, rect }));
+    }
+    const alpha = this.hitMaps?.get(name) || this.alphaMap;
+    if (name === 'edge' || name === 'top') {
+      // The side drawing extends into the canvas padding left of the rig.
+      sx = (sx - art.rect[0]) * SPRITE.width / art.rect[2];
+      sy = (sy - art.rect[1]) * SPRITE.height / art.rect[3];
+    }
+    if (this.p.sit > 0 && name !== 'seat' && sy > SPRITE.hip) {
       // same fold as the shader: short thighs, legs ridden up
       const c = lerp(1, 0.3, this.p.sit);
       sy = sy <= SPRITE.hip + THIGH * c ? SPRITE.hip + (sy - SPRITE.hip) / c : sy + THIGH * (1 - c);
@@ -393,7 +491,7 @@ export class Capri {
     for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
       const px = Math.round(sx + dx), py = Math.round(sy + dy);
       if (px < 0 || py < 0 || px >= SPRITE.width || py >= SPRITE.height) continue;
-      if (this.alphaMap[(py * SPRITE.width + px) * 4 + 3] > 40) return true;
+      if (alpha[(py * SPRITE.width + px) * 4 + 3] > 40) return true;
     }
     return false;
   }
@@ -442,7 +540,7 @@ export class Capri {
     this.windows = data;
     if (this.crossing) return; // (v84) her window is crossing to another screen with her: she handles the list from there herself
     if (this.stance !== 'sit' || this.busy || this.dragging) { this.air = null; return; }
-    if(this.restOn==='auto'&&this.perch.id==='taskbar'&&!this.restOnTaskbar()){this.goHome();return;}
+    if (this.lostTaskbar()) { this.goHome(); return; }
     const win = this.perchWin(this.perch.id);
     const dx = win ? clamp(this.perch.dx, 50, win.w - 60) : 0;
     const to = win ? this.seat(win, dx) : null;
@@ -474,7 +572,7 @@ export class Capri {
     } else this.ledgeV = 0;
     this.ledgeAt = { id: this.perch.id, y: to.y, t: now };
     this.seatAt = to;
-    if (!reducedMotion.matches && this.perch.id !== 'taskbar') {
+    if (!reducedMotion.matches && !this.lounge && this.perch.id !== 'taskbar') {
       if (this.air) {
         // in the air over it: the ledge coming up under her pushes her up with it
         if (to.y < this.air.y) { this.air.y = to.y; this.air.vy = Math.min(this.air.vy, this.ledgeV); }
@@ -569,7 +667,11 @@ export class Capri {
   canSit(win) {
     if (win.id === 'radio') return false;
     if (win.id === 'taskbar') return true;
-    const roomAbove = SPRITE.hip * this.scale + 12;
+    // A window can move higher while she is lying flat. Keep it until
+    // there is no longer room for this drawing above the title bar.
+    const resting = this.restFig && this.perch?.id === win.id;
+    const roomAbove = resting ? (this.restFig.layout.anchor ?? this.restFig.layout.h) * this.restK() + 4
+      : SPRITE.hip * this.scale + 12;
     return !win.max && !win.fullscreen && win.w > 260 && win.y > roomAbove && win.y < this.view.floor - 80;
   }
 
@@ -599,6 +701,13 @@ export class Capri {
   }
 
   restOnTaskbar(){return this.restOn==='taskbar'||this.restOn==='auto'&&this.view.h-this.view.floor>4;}
+
+  // A deliberately chosen spot at the bottom of the desktop still exists
+  // when the taskbar auto-hides. Only an automatic taskbar seat can be lost.
+  lostTaskbar() {
+    return this.perch?.id === 'taskbar' && !this.perch.floor && !this.manuallyPlaced &&
+      this.restOn === 'auto' && !this.restOnTaskbar();
+  }
 
   // Back to where she rests: her corner, or sitting on the taskbar below it.
   goHome() {
@@ -635,11 +744,13 @@ export class Capri {
     // (v101) her frame rate (Settings › Look › Frames): 60 or 30 drawn smoothly (her moves follow the clock, her drawings
     // still change at their own pace); 'anime' keeps the old way, on twos and ones
     const riding = this.stance === 'sit' && performance.now() - (this.riding ?? -Infinity) < 800;
-    const urgent = this.busy || (this.dragging && this.stance !== 'sit') || this.stance === 'held' || this.air || this.stance === 'fall' || SPUN.has(this.stance)
-      || this.skid || this.act?.player.act.fps === 24 || riding;
+    const urgent = this.recovery || this.busy || (this.dragging && this.stance !== 'sit') || this.stance === 'held' || this.air || this.stance === 'fall' || SPUN.has(this.stance)
+      || this.braking || this.act?.player.act.fps === 24 || riding;
     let ms = this.frameMs || (riding ? ON_SIXTY : urgent ? ON_ONES : this.mode === 'sleep' ? ASLEEP : ON_TWOS);
     if (this.mode === 'sleep') ms = Math.max(ms, ASLEEP);
     if (this.gameActive && !urgent) ms = Math.max(ms, 1000 / 15);
+    // Drop idle drawings only. Grabs, throws and following a window stay on the physics clock.
+    if (this.underLoad && !urgent && !reducedMotion.matches) ms = Math.max(ms, 1000 / 9);
     return ms;
   }
 
@@ -654,17 +765,37 @@ export class Capri {
     requestAnimationFrame(this.loop);
     if (now - this.lastDraw < this.interval() - 1) return;
     if (this.air) this.flyOffLedge(now); // (v58) on her drawings: she moves when she's drawn
+    // Sample the position and the limbs at the same instant.
+    const moving = this.recovery || this.braking || this.stance === 'fall' || this.stance === 'fly' || this.stance === 'held';
+    if (moving) this.behave(now);
     this.drawFrame(now);
-    this.behave(now);
+    if (!moving) this.behave(now);
   }
 
   drawFrame(now = performance.now()) {
     this.lastDraw = now;
     this.animate(now);
-    this.sprite.draw(this.p);
+    // Keep teleport frames local to this draw so a new grab cancels them immediately.
+    const r = this.recovery;
+    let drawing = this.p;
+    if (r && !reducedMotion.matches) {
+      const elapsed = now - (now >= r.returnAt ? r.returnAt : r.start);
+      if (elapsed < 0) drawing = { ...this.p, alpha: 0 };
+      else if (elapsed < 2 * ON_ONES) drawing = {
+        ...this.p, sil: elapsed < ON_ONES ? GREEN : INK, silAmount: .12, glitch: .32, split: 3,
+      };
+    }
+    if (!reducedMotion.matches && !this.dragging && !this.gameActive) {
+      const noise = now < this.interferenceUntil;
+      if (noise || (this.underLoad && now % 3600 < 200)) {
+        const step=Math.floor(now/85);
+        drawing={...drawing,glitchSeed:step%97,glitch:noise ? .58 : .19,split:noise?3+step%4:1.6};
+      }
+    }
+    this.sprite.draw(drawing, this.turn * DEG, this.facing * this.sx, this.sy);
     // (v97) her window's icon copies her only while her face is where it should be: lying on a ledge, held, flying or
     // knocked down it showed a piece of her body instead — then her last good face (or her still portrait) stays
-    const faceOk = !this.lounge && !this.restFig && !this.restHidden && !this.lying && !SPUN.has(this.stance) && this.p.alpha > 0.6 && !(this.p.silAmount > 0.3);
+    const faceOk = !this.lounge && !this.restFig && !this.restHidden && !this.lying && !SPUN.has(this.stance) && drawing.alpha > 0.6 && !(drawing.silAmount > 0.3);
     this.onDrawn?.(this.canvas, this.facing, this.faceShot, faceOk); // (a WebGL drawing can be copied only now)
     this.place();
   }
@@ -672,10 +803,11 @@ export class Capri {
   // Pick the drawing: the stance's cycle underneath, the current act on top.
   animate(now) {
     const p = this.p;
-    // a fresh drawing, so the line boils: at most 24 times a second (at 60 fps, riding a window, it would fizz)
-    if (!(now - (this.seedAt || 0) < ON_ONES - 1)) { p.seed = Math.random() * 100; this.seedAt = now; }
+    // Hold highlights for a drawing, and freeze them completely while carried.
+    if (!this.dragging && now - (this.seedAt || 0) >= ON_TWOS - 1) { p.seed = Math.random() * 100; this.seedAt = now; }
 
-    const under = this.base.sample(now);
+    const sampleAt = player => player.start + motionTime(now - player.start);
+    const under = this.base.sample(sampleAt(this.base));
     const base = under ? this.base.resolve(under.pose, this.facing) : {};
     let act = null;
     let cue = null;
@@ -684,7 +816,7 @@ export class Capri {
       if (!this.act) cue = under.cue; // the stance's own cues, when no act is on top
     }
     if (this.act) {
-      const drawing = this.act.player.sample(now);
+      const drawing = this.act.player.sample(sampleAt(this.act.player));
       if (drawing) {
         act = this.act.player.resolve(drawing.pose, this.facing);
         if (drawing.index !== this.act.index) {
@@ -695,7 +827,31 @@ export class Capri {
         this.endAct(true);
       }
     }
+    // Keep the idle motion continuous across pose changes and frame rates.
+    if (!reducedMotion.matches && this.mode !== 'sleep' && !this.lounge && !this.busy) {
+      const elapsed = motionTime(now - this.base.start);
+      if (this.base.name === 'stand') {
+        // Four pixels of lift in 20 sheet frames. Only the extremities
+        // trail the torso; the hips stay centred under the face.
+        const phase = elapsed * 2 * Math.PI / (20 * ON_TWOS);
+        const breath = Math.cos(phase);
+        Object.assign(base, {
+          bob: -2 + 2 * breath, hair: -2.5 * Math.cos(phase - .18),
+          head: .009 * Math.sin(phase - .35), tilt: 0,
+          armL: .045 * breath - .005, armR: .04 * Math.cos(phase - .28),
+          kickL: .009 * Math.sin(phase - .6), kickR: .008 * Math.sin(phase + .3),
+        });
+      } else if (this.stance === 'sit' && !this.p.crouch) {
+        const phase = elapsed * 2 * Math.PI / 2250;
+        const swing = Math.cos(phase);
+        base.kickL = .11 + .105 * swing;
+        base.kickR = .11 - .105 * swing;
+        base.hair = -2.5 * Math.sin(phase);
+        base.head = -.025 * Math.sin(phase - .25);
+      }
+    }
     const pose = { ...NEUTRAL, ...base, ...act };
+    const action = this.act?.player.name;
     if (this.lounge && act) {
       // lying there, her head stays up on her arm: a look or a nod moves it from there
       pose.head = (base.head ?? 0) + (act.head ?? 0);
@@ -709,9 +865,79 @@ export class Capri {
       else Object.assign(pose, { head: 0.12, mane: -0.1, kickL: 0.03, kickR: 0.03, armL: -0.45, armR: -0.45 }); // dozing on the ledge
     }
     if (this.stance === 'fly') this.flyPose(pose);
-    else if (this.stance === 'held') this.heldPose(pose);
+    if (this.stance === 'held' && this.held && !reducedMotion.matches) {
+      // Open the free arm for balance. Keep a grabbed limb anchored.
+      const age = motionTime(Math.max(0, now - this.heldAt));
+      pose.sy = 1 + .035 * Math.exp(-age / 100) * Math.cos(age / 64);
+      pose.sx = 1 - (pose.sy - 1) * .5;
+      const breath = Math.sin(age * .00236);
+      pose.hair = breath * 1.6 - this.spin * this.facing * .22;
+      pose.head = .035 * breath - this.spin * this.facing * .004;
+      pose.mane = Math.min(.13, Math.abs(this.spin) * .007);
+      // The shins trail behind a sweep, unless the grab itself is on a leg.
+      const { x, y } = this.held.at;
+      const lean = this.spin * this.facing / 19;
+      const lift = 1 - Math.exp(-age / 90);
+      const hand = y > 150 && y < 292;
+      pose.armL = hand && x < 111 ? 0 : lift * (-.27 + .08 * breath - .18 * lean);
+      pose.armR = hand && x > 134 ? 0 : lift * (.48 - .09 * breath + .25 * lean);
+      const freeLegs = clamp((300 - y) / 80, 0, 1);
+      const lag = clamp(lean * .15 + this.facing * this.held.velocity * .0005, -.23, .23);
+      pose.kickL = freeLegs * lift * (.17 + lag + .055 * breath);
+      pose.kickR = freeLegs * lift * (.04 - lag - .05 * breath);
+
+      // The carry rig takes a single lateral displacement in logical pixels.
+      if (!this.held.startPose || now - this.heldAt >= 3 * ON_TWOS) pose.kickL = (pose.kickL - pose.kickR) * 28;
+    }
+    if (this.stance === 'fall' && !reducedMotion.matches) {
+      const speed = clamp(this.vy / 1250, 0, 1);
+      pose.armL = .16 + .28 * speed;
+      pose.armR = .38 + .47 * speed;
+      pose.kickL = .16 * (1 - speed);
+      pose.kickR = .1 * speed;
+      pose.mane = .21 * speed;
+      pose.head = .06 * speed;
+    }
+    if (this.braking) {
+      const b = this.braking;
+      const age = motionTime(Math.max(0, now - b.start));
+      const stop = clamp((now - b.start) / b.duration, 0, 1);
+      const settle = Math.max(0, age - b.duration) / 260;
+      const weight = 1 - ease.inOut(clamp(settle, 0, 1));
+      const spring = Math.exp(-age / 118) * Math.sin(age / 52);
+      const slide = b.dir * this.facing;
+      const key = Math.floor(age / ON_TWOS) * ON_TWOS;
+      const armAge = lerp(age, key, .24);
+      const brace = 1 - ease.inOut(clamp((armAge - b.duration) / 220, 0, 1));
+      const spread = brace * (1 + .14 * Math.sin(Math.PI * clamp(armAge / 115, 0, 1)));
+      Object.assign(pose, {
+        sy: 1 - b.power * (.065 * weight + .13 * spring),
+        sx: 1 + b.power * (.045 * weight + .05 * spring),
+        tilt: -b.dir * (7 - stop * 5) * weight,
+        bob: -Math.abs(b.dir) * (4 - stop * 3) * weight * this.scale,
+        armL: lerp(base.armL ?? 0, .19 + .27 * slide, spread),
+        armR: lerp(base.armR ?? 0, .49 - .29 * slide, spread),
+        kickL: (.16 + .06 * slide) * weight, kickR: (.16 - .06 * slide) * weight,
+        head: (.1 * spring + .04 * weight) * b.power, hair: -slide * 5 * weight,
+      });
+    }
+    if (this.recovery && !reducedMotion.matches) {
+      const { start, shake } = this.recovery;
+      // Hold the weight shifts on twos. The hand follows the head through the shake.
+      const t = Math.floor(Math.max(0, now - start) / ON_TWOS) * ON_TWOS;
+      const weight = clamp((shake - now) / 420, 0, 1);
+      const sway = Math.sin(t * .006) * weight;
+      const snap = Math.max(0, Math.floor((now - shake) / ON_ONES));
+      const nod = [0, -.12, -.16, .14, .11, -.09, -.05, .045, .02][snap] || 0;
+      Object.assign(pose, {
+        tilt: 2.2 * sway, head: nod - .035 * sway, hair: 1.5 * sway - 16 * nod,
+        kickL: 0, kickR: 0, bob: -1 * sway * sway * this.scale,
+      });
+    }
     if (this.override) Object.assign(pose, this.override);
 
+    const target = bodyCel(this, action, now, reducedMotion.matches);
+    p.cel = this.stowCel || standingCel(this, target, now, action, pose);
     p.head = pose.head;
     p.mane = pose.mane;
     p.hair = pose.hair;
@@ -723,8 +949,12 @@ export class Capri {
     p.kickR = pose.kickR;
     p.bend = pose.bend;
     p.hunch = p.crouch > 0.5 ? pose.hunch : 0;
-    // no copies of her drawing, ever: the smear (her head trailing behind) and the green/red afterimages read as
-    // her model doubled on top of itself
+    p.expression = faceCel(this, action, now, reducedMotion.matches);
+    if (this.stance === 'peek') {
+      // Keep her grip on the edge.
+      pose.tilt = pose.bob = 0;
+      pose.sx = pose.sy = 1;
+    }
     p.smear = [0, 0];
     p.echo = [0, 0];
     // on a ledge she stays seated: no lifting off it, no sinking through it
@@ -732,7 +962,7 @@ export class Capri {
     const spun = SPUN.has(this.stance);
     this.bob = spun || this.dragging ? 0 : bob;
     this.tilt = spun ? this.spin + pose.tilt : pose.tilt;
-    if (this.lounge) {
+    if (this.lounge && !this.lounge.art) {
       const { side, angle } = this.lounge;
       this.tilt += side * angle;
       this.bob -= LIE_LIFT * this.scale * Math.max(0, Math.sin(angle * DEG));
@@ -754,6 +984,7 @@ export class Capri {
     }
     if (this.stance === 'held') {
       this.swing(now);
+      if (this.rapidStars && now >= this.rapidStars.born + this.rapidStars.life) this.rapidStars = null;
       const points = this.track || [];
       let distance = 0;
       for (let i = 1; i < points.length; i++) distance += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
@@ -767,9 +998,9 @@ export class Capri {
             this.rapidStars = this.fx.dizzy(() => { const h = this.head(); return { x: h.x, y: h.top + 10 }; }, { life: 3200 });
           }
           this.rapidStars.life = now - this.rapidStars.born + 3200;
-          if (!this.heldUpsideSaid) {
-            this.heldUpsideSaid = true;
-            this.onHeld?.('upside');
+          if (!this.heldDizzySaid) {
+            this.heldDizzySaid = true;
+            this.onHeld?.('dizzy');
           }
         }
       } else {
@@ -781,8 +1012,25 @@ export class Capri {
       }
       return;
     }
-    if (this.skid) this.updateSkid(now);
-    if (this.busy || this.dragging) return;
+    if (this.recovery) {
+      const r = this.recovery;
+      if (now >= r.shake) this.rapidStars = null;
+      if (now >= r.returnAt + 2 * ON_ONES || reducedMotion.matches) this.recovery = null;
+      else if (now >= r.returnAt && !r.returned) {
+        r.returned = true;
+        this.recoveryStrike();
+      } else if (now >= r.start && !r.arrived) {
+        r.arrived = true;
+        this.recoveryStrike();
+      }
+      if (this.recovery && !this.braking) return;
+    }
+    if (this.braking) {
+      if (!this.pressed) this.advanceBrake(now);
+      return;
+    }
+    if (this.pressed) return;
+    if (this.busy || this.dragging || this.stowing) return;
     // (v98) her line or her chat is up: she keeps still so it can be read — no twitches, no wandering off, no lying
     // down, no teleports (her panel follows her, so every move of hers jerked the text away). Afterwards a moment more.
     if (this.calm?.()) {
@@ -813,16 +1061,12 @@ export class Capri {
       return;
     }
 
-    // resting on the taskbar: a little while after anything happens, she goes back to sit on it
-    if (!this.manuallyPlaced && this.restOnTaskbar() && this.mode === 'idle' && this.stance === 'stand'
-      && now - this.lastActivity > 6000 && now > this.nextHome) {
-      this.nextHome = now + 8000;
-      this.goHome();
-      return;
-    }
+    if (this.restWhenFree(now)) return;
 
-    if (this.mode === 'idle' && now > this.nextMove) {
-      this.nextMove = now + (this.stance === 'sit' ? rand(35000, 65000) : rand(55000, 95000)); // sitting on a window she gets restless sooner
+    if (this.mode === 'idle' && now > this.nextMove && !this.act && !this.speaking && !this.thinking &&
+        !this.pointing && !this.pet?.since && !this.lounge?.rising && !this.restFig?.talkLoop &&
+        (!this.lounge || this.restFig)) {
+      this.nextMove = now + (this.stance === 'sit' ? rand(36000, 58000) : rand(43000, 71000)); // sitting on a window she gets restless sooner
       this.wanderStep();
     }
 
@@ -840,6 +1084,34 @@ export class Capri {
     }
   }
 
+  // Count from landing. A short action delays a change of pose without
+  // starting the wait all over again. The frame loop already pauses for chat.
+  restWhenFree(now) {
+    if (this.lounge || this.busy || this.dragging || this.air || this.act ||
+        this.pointing || this.speaking || this.thinking || this.pet?.since || this.override ||
+        this.hidden || this.stowed || this.dormant || this.crossing) return false;
+    if (this.stance === 'sit' && this.perch && now >= this.restAt) {
+      this.restAt = now + 1000; // retry if the pose changed during image decoding
+      this.lieDown();
+      return true;
+    }
+    if (this.stance !== 'stand' || this.mode !== 'idle' || now < this.nextHome) return false;
+    if (this.armBridge || (this.idleSince != null && now - this.idleSince >= POSE_MS &&
+        now - this.idleSince < POSE_MS * STANCES.length)) return false;
+    if (!this.manuallyPlaced && this.restOnTaskbar() && now >= this.restAt && now - this.lastActivity > 12000) {
+      this.nextHome = now + 8000;
+      this.goHome();
+      return true;
+    }
+    if (now < this.restAt || now - this.lastActivity < 12000 || Math.abs(this.pos.y - this.floor) > 8) return false;
+    // Keep her where she was dropped, even with wandering disabled.
+    const dx = this.pos.x;
+    this.teleport(this.seat(this.ledge(), dx), {
+      stance: 'sit', perch: { id: 'taskbar', dx, floor: true }, face: this.facing,
+    });
+    return true;
+  }
+
   // What she does with herself when nobody needs her.
   wanderStep() {
     if (this.manuallyPlaced && this.wander && performance.now() >= this.placedUntil) {
@@ -847,6 +1119,15 @@ export class Capri {
     }
     if (this.manuallyPlaced || !this.wander || this.stance === 'peek') {
       if (this.stance !== 'peek') this.flourish();
+      return;
+    }
+    // A wall visit is available from a ledge too. Space it out and avoid
+    // repeating the same edge. An active conversation always takes priority.
+    const now = performance.now();
+    if (this.perch?.id !== 'radio' && !reducedMotion.matches && now >= this.nextPeek) {
+      this.nextPeek = now + rand(135000, 210000);
+      this.lastEdge = pick(['left', 'right', 'top'].filter(edge => edge !== this.lastEdge));
+      this.peek(this.lastEdge);
       return;
     }
     // attached to you (bond.js): now and then she just comes over to where your pointer is
@@ -885,41 +1166,38 @@ export class Capri {
     const seat = this.pickSeat();
     const r = Math.random();
     if (seat && r < 0.5) this.sitOn(seat);
-    else if (r < 0.6) this.peek();
-    else if (r < 0.85) this.teleport(this.spot('random'));
+    else if (r < 0.72) this.teleport(this.spot('random'));
     else this.flourish();
   }
 
   flourish() {
     if(this.perch?.id==='radio')return;
-    if (this.lounge?.art && this.lounge.layout === LEDGE_REST && Math.random() < 0.25) {
-      // (v86) lying there as her ledge drawing: now and then she turns over, into her other one (arm hanging / hand on
-      // her chest)
+    if (this.lounge?.art && !reducedMotion.matches && !this.restFig?.talkLoop && Date.now() >= this.lounge.turnAt && Math.random() < 0.25) {
       this.turnOver();
     } else if (this.lounge) {
-      if (Math.random() < 0.8) this.perform('look'); // (v75) she stays down longer
-      else this.getUp();
+      if (Math.random() < .4) this.getUp();
+      else if (this.restFig && !reducedMotion.matches) this.restFig.lookAt = performance.now();
     } else if (this.stance === 'sit') {
       if (Math.random() < 0.75) this.lieDown();
-      else this.perform(pick(['look', 'look', 'split', 'stretch']));
+      else this.perform(pick(['look', 'look', 'split']));
+    } else if (!reducedMotion.matches && Math.random() < .22) {
+      this.waveUntil = performance.now() + 2000;
     } else this.perform(pick(['spin', 'look', 'hop', 'curious', 'split']), this.towardCenter());
   }
 
-  // Bored on her ledge (the taskbar, a window), she rests (v70): one flat drawing of her, and she's a hard bolt of lightning
-  // that strikes the spot, where she lies back as her own drawing (fx.lying: four faces, her mane speckled), her sprite
-  // out of it. She stays like that (the 'lounge' cycle, lounge.art) until something calls her up (getUp: the same way back).
-  async lieDown({ pose = this.perch?.id === 'radio' ? 'classic' : 'ledge', force = false, quick = false } = {}) {
+  // Decode before hiding the seat. A slow load must not leave the ledge empty.
+  async lieDown({ pose, force = false } = {}) {
     if (this.lounge || this.stance !== 'sit' || (this.busy && !force) || this.act || this.pointing) return;
-    if (force) this.p.alpha = 0; // (v84) her sprite is never seen on its way into a drawing
-    if (LEDGE_POSES[pose]) {
-      if (!await this.fx.prepareLedge(pose)) pose = 'classic'; // her drawings are missing: the old way
-      if (this.lounge || this.stance !== 'sit' || (this.busy && !force) || this.act || this.pointing || this.hidden || this.stowed || this.dormant) return;
-    }
+    const perch = this.perch;
+    pose ??= REST_CYCLE[this.restIndex ?? 0];
+    if (!await this.fx.prepareLedge()) return;
+    if (this.perch !== perch || (!force && (this.calm?.() || this.dragging))) return;
+    if (this.lounge || this.stance !== 'sit' || (this.busy && !force) || this.act || this.pointing || this.hidden || this.stowed || this.dormant) return;
+    if (force) this.p.alpha = 0;
     const from = this.head();
-    const layout = LEDGE_POSES[pose] || REST;
-    const view = this.nextView ?? (Math.random() < 0.5 ? 0 : 1);
-    this.nextView = null;
-    const lounge = { side: this.facing, view, angle: LIE, rising: null, art: true, fig: null, layout };
+    const layout = LEDGE_POSES[pose];
+    this.restIndex = (REST_CYCLE.indexOf(pose) + 1) % REST_CYCLE.length;
+    const lounge = { side: this.facing, angle: LIE, rising: null, art: true, fig: null, layout };
     this.lounge = lounge;
     this.restHidden = true; // her sprite is out of it from here: nothing may bring it back until she gets up
     this.p.crouch = 0;
@@ -928,7 +1206,7 @@ export class Capri {
     const gone = () => this.lounge !== lounge;
     if (!calm && !force) {
       p.sil = RED_SIL;
-      p.silAmount = 1;
+      p.silAmount = .13;
       this.drawFrame();
       await sleep(ON_ONES);
       if (gone()) return;
@@ -941,12 +1219,12 @@ export class Capri {
       if (gone()) return;
     } else p.alpha = 0;
     const at = this.restSpot();
-    const fig = this.fx.lying({ x: at.x, y: at.y, side: lounge.side, view, k, pose, face: 1,
+    const fig = this.fx.lying({ x: at.x, y: at.y, side: lounge.side, k, pose,
       still: calm, sparkle: () => this.p.sparkle, asleep: () => this.mode === 'sleep',
       visible: () => !(this.hidden || this.stowed || this.dormant) });
     fig.layout = layout;
-    fig.music = () => Boolean(this.music);
     this.restFig = fig;
+    if (this.speaking) this.restTalking(true);
     lounge.fig = fig;
     this.place(); // publish the resting head position to the dialog immediately
     this.voice.play('land');
@@ -956,41 +1234,35 @@ export class Capri {
       fig.shake = 5;
       await sleep(ON_ONES);
       if (gone()) return;
-      if (!quick) { // (v84) quick: from one drawing of hers straight into the next, one impact frame
-        fig.flash = 2;
-        await sleep(ON_ONES);
-        if (gone()) return;
-      }
+      fig.flash = 2;
+      await sleep(ON_ONES);
+      if (gone()) return;
       fig.flash = 0;
       fig.enter?.(); // the supplied glitch entry starts after the lightning
-      if (!quick) await sleep(ON_TWOS);
+      await sleep(ON_TWOS);
       fig.shake = 0;
     }
     this.restLoop(lounge, fig);
   }
 
-  // Lying there: a gasp as she settles, then her little bite, and now and then her eyes (or, asleep, her eyes crossed out).
+  // Leave the pose in place through conversation, sleep and petting.
   async restLoop(lounge, fig) {
     const alive = () => this.lounge === lounge && this.restFig === fig;
-    const base = () => (this.mode === 'sleep' ? 2 : 0);
     await sleep(ON_TWOS * 2);
     // (v86) she does not lie the same way for ever: after a while (and now and then again) she turns over
-    let turnAt = Date.now() + rand(25000, 50000);
+    lounge.turnAt = Date.now() + rand(38000, 62000);
     while (alive()) {
-      if (Date.now() > turnAt) {
+      if (Date.now() > lounge.turnAt && !fig.talkLoop && !this.pet?.since && !this.calm?.() && !reducedMotion.matches) {
         if (!this.busy && !this.act && !this.pointing && !this.dormant && !this.stowed && this.mode === 'idle' && Math.random() < 0.6) {
-          this.turnOver();
-          return;
-        }
-        turnAt = Date.now() + rand(15000, 30000);
+          await this.turnOver();
+          if (!alive()) return;
+          lounge.turnAt = Date.now() + rand(38000, 62000);
+        } else lounge.turnAt = Date.now() + rand(15000, 30000);
       }
-      if (!fig.talkLoop) fig.face = base();
-      if (this.mode !== 'sleep' && Math.random() < 0.45) fig.glitchBurst?.(rand(140, 320), rand(0.5, 1)); // now and then she slips
-      fig.wiggle = this.mode === 'sleep' ? 0 : 1; // her raised leg waves while she is awake
-      await sleep(rand(2200, 4200));
-      if (!alive()) return;
-      if (!fig.talkLoop) fig.face = this.mode === 'sleep' ? 0 : 3;
-      await sleep(ON_TWOS * 2);
+      if (!fig.talkLoop && !reducedMotion.matches && this.mode !== 'sleep' && Math.random() < .12) {
+        fig.glitchBurst?.(rand(110, 180), .5);
+      }
+      await sleep(rand(3200, 5500));
     }
   }
 
@@ -1007,41 +1279,46 @@ export class Capri {
     if (!on) { fig.talkUntil = 0; return; }
     fig.talkUntil = ms ? Math.max(fig.talkUntil || 0, Date.now() + ms) : Infinity;
     if (fig.talkLoop) return;
-    fig.glitchBurst?.(200, 0.7); // her voice comes through as a glitch
+    if (!reducedMotion.matches) fig.glitchBurst?.(100, .35);
     fig.talkLoop = true;
     (async () => {
-      let open = true;
-      while (this.restFig === fig && Date.now() < (fig.talkUntil || 0)) {
-        fig.face = open ? 1 : 0;
-        open = !open;
-        await sleep(ON_TWOS * (Math.random() < 0.3 ? 2 : 1));
+      const start = performance.now();
+      while (this.restFig === fig) {
+        if (Date.now() < (fig.talkUntil || 0)) {
+          fig.face = reducedMotion.matches ? 1 : mouthFrame(performance.now() - start);
+        } else if (fig.face === 1 && !reducedMotion.matches) {
+          fig.face = .5;
+        } else break;
+        await sleep(ON_TWOS);
       }
       fig.talkLoop = false;
-      if (this.restFig === fig) fig.face = this.mode === 'sleep' ? 2 : 0;
+      if (this.restFig === fig) fig.face = 0;
     })();
   }
 
   restK() {
-    const art=this.lounge?.layout || REST;
-    const k=this.scale/art.unit;
-    return this.perch?.id==='radio'&&this.playerLedge?Math.min(k,(this.playerLedge.w-8)/art.w):k;
+    const art = this.lounge?.layout || STRETCH_REST;
+    const win = this.perch && this.perchWin(this.perch.id);
+    const available = Math.min(this.view.w, win?.w ?? this.view.w);
+    return Math.min(this.scale / art.unit, (available - 8) / art.w);
   }
 
   // The middle of its bottom edge: on her ledge, where she sits (kept inside her window).
   restSpot() {
-    const art = this.lounge?.layout || REST;
+    const art = this.lounge?.layout || STRETCH_REST;
     const s = this.scale, w = art.w * this.restK();
     let x = this.pos.x;
     const win = this.perch ? this.perchWin(this.perch.id) : null;
     if(win?.id==='radio')return {x:win.x+win.w/2,y:win.y+Math.round(115*this.restK())};
-    if (win && win.id !== 'taskbar' && win.w > w + 8) x = clamp(x, win.x + w / 2 + 4, win.x + win.w - w / 2 - 4);
-    return { x: clamp(x, w / 2 + 4, this.view.w - w / 2 - 4), y: this.pos.y - (SPRITE.feet.y - SPRITE.hip) * s + (art === LEDGE_REST ? -2 : 16 * (s / 0.6)) };
+    if (win && win.id !== 'taskbar') x = clamp(x, win.x + w / 2 + 4, win.x + win.w - w / 2 - 4);
+    return { x: clamp(x, w / 2 + 4, this.view.w - w / 2 - 4), y: this.pos.y - (SPRITE.feet.y - SPRITE.hip) * s - 2 };
   }
 
   // Her face on that drawing, and the tips of her mane.
   restHead(fig) {
-    const art = fig.layout || REST;
-    return { x: fig.x + fig.side * art.head.x * fig.k, y: fig.y + art.head.y * fig.k, top: fig.y - (art.anchor ?? art.h) * fig.k };
+    const art = fig.layout || STRETCH_REST;
+    const head = fig.reaching ? art.reachHead : art.head;
+    return { x: fig.x + fig.side * head.x * fig.k, y: fig.y + head.y * fig.k, top: fig.y - (art.anchor ?? art.h) * fig.k };
   }
 
   // Getting up (or leaving) as lightning: the bolt runs the length of her as she lies, her drawing tears, two impact
@@ -1076,36 +1353,15 @@ export class Capri {
       return;
     }
     const head = this.restHead(fig);
-    // (v86) turning over: no getting up in between, her drawing torn and the other one struck in on the lightning
-    const swap = Boolean(this.nextRest);
-    if (swap) {
-      if (!reducedMotion.matches) {
-        // (v91) turning over is lightning too, a short one: a bolt across her, her drawing torn, and the other one struck in
-        this.fx.strike(fig.x, (head.top + fig.y) / 2, { reach: 90 * this.scale + 40, count: 2, life: 220, dir: fig.side >= 0 ? 0 : Math.PI, cone: 0.3, width: 1.2 });
-        fig.glitchBurst?.(ON_ONES * 3, 1.4);
-        fig.shake = 4;
-        this.voice.play('teleport-out');
-        await sleep(ON_ONES * 2);
-        fig.flash = 1;
-        fig.flashUntil = performance.now() + ON_ONES;
-        await sleep(ON_ONES);
-      }
-    } else await this.restFlash(fig);
+    await this.restFlash(fig);
     if (this.lounge !== lounge) return;
     const perch = this.perch;
     const to = { ...this.pos };
     fig.stop();
     this.restFig = null;
-    this.restHidden = swap; // (p.alpha stays 0: arrive() brings her in on the strike)
+    this.restHidden = false;
     this.lounge = null;
-    Object.assign(p, { silAmount: 0, alpha: swap ? 0 : p.alpha });
-    if (swap) {
-      const pose = this.nextRest;
-      this.nextRest = null;
-      await this.lieDown({ pose, force: true, quick: true });
-      if (this.lounge) return;
-      this.restHidden = false;
-    }
+    p.silAmount = 0;
     await this.arrive(to, { stance: 'sit', perch, face: lounge.side, fromHead: head });
   }
 
@@ -1131,16 +1387,34 @@ export class Capri {
     this.restFig?.stop();
     this.restFig = null;
     Object.assign(this.p, { alpha: this.mode === 'sleep' ? 0.55 : 1, silAmount: 0, glitch: 0, split: 0 });
-    this.twitch();
+    if (!this.dragging) this.twitch();
   }
 
-  // (v86) Over onto her other drawing (arm hanging <-> hand on her chest), through the lightning.
-  turnOver() {
-    const lounge = this.lounge;
-    if (!lounge?.art || lounge.layout !== LEDGE_REST || lounge.rising) return Promise.resolve(); // her ledge drawing only
-    this.nextRest = 'ledge';
-    this.nextView = lounge.view === 0 ? 1 : 0;
-    return this.getUp();
+  // Keep the ledge, speech loop and pointer target through a roll. The renderer
+  // carries the last coloured drawing into the next one, just as for a yawn.
+  async turnOver() {
+    const lounge = this.lounge, fig = this.restFig;
+    if (!lounge?.art || !fig || lounge.turning || fig.reaching || fig.roll) return;
+    const interrupted = () => this.lounge !== lounge || this.restFig !== fig || lounge.rising ||
+      this.dragging || this.busy || fig.talkLoop || this.pet?.since || this.mode === 'sleep';
+    if (interrupted()) return;
+    lounge.turning = true;
+    try {
+      if (!reducedMotion.matches) {
+        fig.lookAt = performance.now();
+        await sleep(ON_TWOS * 1.5);
+        if (interrupted() || fig.reaching) return;
+      }
+      fig.pose = REST_CYCLE[this.restIndex];
+      this.restIndex = (this.restIndex + 1) % REST_CYCLE.length;
+      lounge.layout = fig.layout = LEDGE_POSES[fig.pose];
+      fig.skipYawn = null;
+      fig.enter();
+      this.place();
+      if (!reducedMotion.matches) await sleep(360);
+    } finally {
+      lounge.turning = false;
+    }
   }
 
   // Back up from lying there: a push, her arms coming back out of her, her legs swinging back down
@@ -1167,15 +1441,19 @@ export class Capri {
   // Play an act from acting.js. Resolves when it's over (or cut off by a stronger one).
   perform(name, dir = 0, { reach = 1 } = {}) {
     if (this.stowed || this.dormant) return Promise.resolve(); // nobody to act: she's in her biochip, or just her mask
-    if (SPUN.has(this.stance) && name !== 'grabbed') return Promise.resolve(); // held, flying or knocked down: not now
+    if (SPUN.has(this.stance)) return Promise.resolve(); // held, flying or knocked down: not now
     if (this.lounge?.art && this.restFig && LYING_ACTS.has(name)) return name === 'talk' ? this.restTalk() : Promise.resolve(); // her drawing has only its faces
     if (this.lounge && !LYING_ACTS.has(name)) return this.getUp().then(() => this.perform(name, dir, { reach }));
     const act = ACTS[name];
+    if (!act) return Promise.resolve();
     if (reducedMotion.matches && act.fps === 24) {
       if (act.flip) this.facing *= -1;
       return Promise.resolve();
     }
     const next = new Player(name, { dir, reach });
+    // If she is already looking with her hands behind her, keep that
+    // drawing when the pointer reaches her instead of resetting her arms.
+    if (name === 'curious' && this.p.cel === 'relaxed') next.start -= 6 * ON_TWOS;
     if (this.act && this.act.player.priority > next.priority) return Promise.resolve();
     this.endAct(false);
     return new Promise((done) => {
@@ -1192,12 +1470,24 @@ export class Capri {
   }
 
   setStance(stance, { perch = null, peekSide = null, dir = 0 } = {}) {
+    this.braking = null;
+    this.idleSince = this.armBridge = null;
+    if (stance !== 'sit') this.air = null;
+    this.recovery = null;
+    if (this.rapidStars && !['stand', 'fly', 'fall'].includes(stance)) {
+      this.rapidStars.life = 0;
+      this.rapidStars = null;
+    }
     if (this.restHidden) this.liftRest(); // picked up, dropped, anything: her resting drawing goes, she's herself
     this.stance = stance;
     this.perch = perch;
     this.peekSide = peekSide;
     this.p.sit = stance === 'sit' ? 1 : 0;
-    // (v81, back in v88) no sitting poses (no legs swinging on a window's edge): on a ledge she lies back
+    this.restAt = performance.now() + (stance === 'sit' ? rand(11000, 19000) : rand(20000, 33000));
+    if (stance === 'sit') {
+      this.sprite?.prepare('seat');
+    }
+    // The drawn seat holds until she is free to lie back.
     this.perchStyle = stance !== 'sit' ? 'dangle' : 'rest';
     if (!SPUN.has(stance)) this.spin = 0;
     if (stance !== 'held') this.held = null;
@@ -1205,7 +1495,6 @@ export class Capri {
     this.lounge = null;
     this.p.crouch = this.crouchSeat();
     this.base = this.restBase(dir);
-    this.pivot();
   }
 
   // The cycle under her acts: her stance's, or holding her arm out at what she's showing you.
@@ -1224,10 +1513,8 @@ export class Capri {
   baseAct() {
     if (this.stance === 'sit') return this.lounge ? 'lounge' : this.perchStyle === 'dangle' ? 'sit' : ['sitStill', 'perch', 'sideSit', 'slump'][this.crouchSeat()];
     if (this.stance === 'peek') return 'peek';
-    if (this.stance === 'fall') return 'fall';
-    if (this.stance === 'held') return this.held?.legs ? 'hangLeg' : 'held';
-    if (this.stance === 'fly') return this.flight?.kind === 'leap' ? 'leap' : 'tumble';
-    if (this.stance === 'down') return 'ko';
+    if (this.stance === 'fall' || this.stance === 'held' || this.stance === 'down') return 'held';
+    if (this.stance === 'fly') return this.flight?.kind === 'leap' ? 'leap' : 'held';
     return this.mode === 'sleep' ? 'sleep' : 'stand';
   }
 
@@ -1236,7 +1523,7 @@ export class Capri {
     if (mode !== 'sleep') this.lastActivity = now;
     if (this.mode === mode) return;
     // after anything happens, stay put a while (so she doesn't wander off right after "done")
-    this.nextMove = Math.max(this.nextMove, now + rand(55000, 120000));
+    this.nextMove = Math.max(this.nextMove, now + rand(25000, 48000));
     const prev = this.mode;
     this.mode = mode;
     if (mode === 'sleep') this.sleptAt = now;
@@ -1245,8 +1532,8 @@ export class Capri {
     if (this.stance === 'stand') this.base = this.restBase();
     const p = this.p;
     if (this.restHidden) return; // lying as her drawing: her sprite stays out of it
-    if (mode === 'sleep') tween(p, { alpha: 0.55, sparkle: 0.35, boil: 0.4 }, 900, ease.inOut);
-    else tween(p, { alpha: 1, sparkle: 1, boil: 0.9 }, 250, ease.out);
+    if (mode === 'sleep') tween(p, { alpha: 0.55, sparkle: 0.35 }, 900, ease.inOut);
+    else tween(p, { alpha: 1, sparkle: 1 }, 250, ease.out);
   }
 
   wake() {
@@ -1255,27 +1542,17 @@ export class Capri {
     if (this.dormant) this.rouse(); // down to her mask: she comes back
   }
 
-  // Hanging: thinking for a while (her chat waiting on her brain).
-  setDazed(on) {
-    clearTimeout(this.dazeTimer);
-    this.stare?.end();
-    this.stare = null;
-    if (!on) {
-      return;
-    }
-    // (the staring eyes over her face are gone, by your wish: her own green mask stays while she thinks)
-  }
-
   // Where her face is drawn now (her mask on the cut-out, turned with her head, dropped with her shoulders)
   facePoints() {
     if (this.hidden || this.stowed || this.dormant || this.p.alpha < 0.5) return null;
-    const NECK = { x: 118, y: 152 };
+    const NECK = { x: 122, y: 162 };
     const a = this.p.head || 0;
     const turn = (x, y) => {
       const dx = x - NECK.x, dy = y - NECK.y, c = Math.cos(a), sn = Math.sin(a);
       return { x: NECK.x + c * dx - sn * dy, y: NECK.y + sn * dx + c * dy + (this.p.hunch || 0) };
     };
-    const c = turn(127, 131);
+    const art = CEL[this.p.cel];
+    const c = turn(art?.faceX ?? SPRITE.head.x, art?.faceY ?? SPRITE.head.y);
     const face = this.screenPoint(c.x, c.y);
     return { face, s: this.scale, tilt: a * this.facing + (this.turn || 0) * DEG };
   }
@@ -1317,7 +1594,7 @@ export class Capri {
 
   // a small jolt each time Claude touches something
   pulse() {
-    if (this.busy || reducedMotion.matches) return;
+    if (this.busy || this.dragging || reducedMotion.matches) return;
     const p = this.p;
     p.glitchSeed = Math.random() * 100;
     p.glitch = 0.12;
@@ -1348,18 +1625,19 @@ export class Capri {
 
   // Shoulder and hand of one arm on screen, at the arm's current angle (same turn as the shader).
   limb(side) {
-    const { shoulder, hand, mirror } = SPRITE;
-    const a = side === 'L' ? this.p.armL : this.p.armR;
-    const k = side === 'L' ? this.p.longL : this.p.longR;
-    const vx = (hand.x - shoulder.x) * k, vy = (hand.y - shoulder.y) * k;
-    let hx = shoulder.x + Math.cos(a) * vx - Math.sin(a) * vy;
-    const hy = shoulder.y + Math.sin(a) * vx + Math.cos(a) * vy;
-    let sx = shoulder.x;
-    if (side === 'R') {
-      hx = mirror - hx;
-      sx = mirror - sx;
+    const left = side === 'L';
+    const shoulder = left ? SPRITE.shoulder : SPRITE.shoulderR;
+    const tips = HANDS[this.p.cel];
+    if (tips) {
+      return { shoulder: this.screenPoint(shoulder.x, shoulder.y), hand: this.screenPoint(...tips[left ? 0 : 1]) };
     }
-    return { shoulder: this.toScreen(sx, shoulder.y), hand: this.toScreen(hx, hy) };
+    const hand = left ? SPRITE.hand : SPRITE.handR;
+    const a = left ? this.p.armL : -this.p.armR;
+    const k = left ? this.p.longL : this.p.longR;
+    const vx = (hand.x - shoulder.x) * k, vy = (hand.y - shoulder.y) * k;
+    const hx = shoulder.x + Math.cos(a) * vx - Math.sin(a) * vy;
+    const hy = shoulder.y + Math.sin(a) * vx + Math.cos(a) * vy;
+    return { shoulder: this.screenPoint(shoulder.x, shoulder.y), hand: this.screenPoint(hx, hy) };
   }
 
   // Red sparks off her fingers: she's hacking something. On a window, she jacks into it:
@@ -1392,7 +1670,7 @@ export class Capri {
     const side = this.armToward(dir);
     const reach = () => {
       const sh = this.limb(side).shoulder;
-      return clamp(Math.atan2(sh.y - y, Math.abs(x - sh.x)) + 0.52, -0.3, 1.6);
+      return clamp(Math.atan2(sh.y - y, Math.abs(x - sh.x)) + (side === 'L' ? 0.65 : 1.37), -0.3, 2.45);
     };
     this.zapAt = { x, y, side, dir };
     this.perform('zap', dir, { reach });
@@ -1545,9 +1823,8 @@ export class Capri {
 
   // ---------- moving around ----------
 
-  // Gone in a strike of red lightning, the way the show does it: the bolts burst out of her, she flashes red, then
-  // black, and she's simply not there any more (no column of light, no coming apart into pixels). Leaves her
-  // invisible; the caller puts her somewhere. (`beam` is kept for the callers: there's no beam any more.)
+  // Flash the current silhouette as the lightning strikes.
+  // Leaves her invisible until the caller brings her back at the destination.
   // (v54) toward: where she's going (a point on screen): her lightning leans that way, no burst out of her.
   async vanish({ beam = true, toward = null } = {}) { // eslint-disable-line no-unused-vars
     if (this.restFig) return this.restVanish(); // lying as her drawing: it goes in lightning
@@ -1573,15 +1850,18 @@ export class Capri {
     this.fx.strike(mid.x, mid.y, { reach: tall * 0.55 + 30, count: 3, cross: 1, life: 380, dir: lean, cone: 0.3, follow: () => ({ x: this.pos.x, y: this.pos.y + dy }) });
     this.drawFrame();
     await sleep(ON_ONES * 2);
-    // two impact frames: red, then ink
     p.sil = RED_SIL;
-    p.silAmount = 1;
+    p.silAmount = .13;
     this.drawFrame();
     await sleep(ON_ONES * 2);
-    p.sil = INK;
+    p.sil = RED_SIL;
+    p.alpha = 229 / 255;
     this.drawFrame();
     await sleep(ON_ONES);
-    // and gone, at once
+    p.sil = RED_SIL;
+    p.alpha = 114 / 255;
+    this.drawFrame();
+    await sleep(ON_ONES);
     Object.assign(p, { silAmount: 0, alpha: 0, glitch: 0, split: 0, collapse: 0, dissolve: 0, pix: 0 });
     return head;
   }
@@ -1592,6 +1872,8 @@ export class Capri {
   async arrive(to, { face = null, stance = 'stand', perch = null, peekSide = null, dir = 0, fromHead = null, beam = true, way = null } = {}) { // eslint-disable-line no-unused-vars
     const p = this.p;
     const s = this.scale;
+    const grab = this.throwId;
+    if (stance === 'sit') this.sprite?.prepare('seat');
     const facing = face ?? (to.x > this.view.w / 2 ? 1 : -1);
     const toHead = this.head(to, facing);
     // her lightning flies from where she was to where she's going, and she arrives where it lands
@@ -1602,6 +1884,8 @@ export class Capri {
       if (way === null) way = Math.atan2(toHead.y + 40 * this.scale - fromHead.y, toHead.x - fromHead.x);
       await sleep(life - ON_ONES);
     }
+    // A delayed return from the resting drawing cannot take over a new grab.
+    if (grab !== this.throwId || this.dragging || this.stowed) return;
     this.pos = { ...to };
     this.facing = facing;
     this.setStance(stance, { perch, peekSide, dir });
@@ -1624,11 +1908,11 @@ export class Capri {
     await sleep(ON_ONES * 2);
     // she's there on the strike: two impact frames, the anime way, then herself
     Object.assign(p, { alpha: this.mode === 'sleep' ? 0.55 : 1, collapse: 0, dissolve: 0, pix: 0, glitchSeed: Math.random() * 100, glitch: 0.45, split: 4 });
-    p.sil = GREEN;
-    p.silAmount = 1;
+    p.sil = RED_SIL;
+    p.silAmount = .13;
     this.drawFrame();
     await sleep(ON_ONES);
-    p.sil = INK;
+    p.sil = RED_SIL;
     this.drawFrame();
     await sleep(ON_ONES);
     p.silAmount = 0;
@@ -1638,7 +1922,7 @@ export class Capri {
 
   // Leave in a strike of red lightning, reappear somewhere else.
   async teleport(to, opts = {}) {
-    if (this.stowed) return; // put away: she stays in her biochip
+    if (this.stowed || this.stowing || this.dragging || this.pressed) return;
     if (this.busy || this.dormant) {
       this.pending = { to, opts };
       if (this.dormant) this.rouse(); // asleep, down to her mask: she comes back first, then goes
@@ -1658,41 +1942,55 @@ export class Capri {
     this.busy = false;
     this.nextMove = Math.max(this.nextMove, performance.now() + rand(25000, 60000));
     this.onTeleport?.('end');
-    if (this.pending) {
+    if (this.pending && !this.stowing) {
       const next = this.pending;
       this.pending = null;
       await this.teleport(next.to, next.opts);
     }
   }
 
-  // Ctrl+Alt+C: she folds herself into her biochip in the corner (she pulls in, collapses, and
-  // a streak runs from her to the chip). Asleep down to her mask, it's the mask that goes.
+  // Ctrl+Alt+C: one flash and a streak into the chip.
   async stow() {
     if (this.stowed || this.stowing) return;
     this.stowing = true;
-    for (let i = 0; this.busy && i < 30; i++) await sleep(100); // let a move finish
+    this.pending = null;
+    this.cancelGrab?.();
+    if (this.flight && !this.flight.crossing) {
+      this.throwId++;
+      this.flight = this.squash = null;
+      this.busy = false;
+      this.setStance('stand');
+    }
+    // Never start a second teleport while the first is still changing windows.
+    while (this.busy || this.dragCrossing) await sleep(ON_ONES);
     this.busy = true;
     this.endAct(false);
     this.onTeleport?.('start');
-    let from = null;
+    const from = this.head();
     if (this.dormant) {
-      from = this.head();
       this.dormant = false;
       this.onDoze?.('end');
     }
-    if (reducedMotion.matches) {
-      await tween(this.p, { alpha: 0 }, 160, ease.linear);
-    } else {
-      if (!from) {
-        await this.perform('fold');
-        from = await this.vanish({ beam: false });
-      }
+    if (!reducedMotion.matches) {
+      // Keep her current silhouette, including a lying pose, for one flash.
       const chip = this.chipAt();
+      this.voice.play('teleport-out');
+      if (this.restFig) this.restFig.flash = 1;
+      else {
+        this.stowCel = this.sprite.current;
+        Object.assign(this.p, { sil: RED_SIL, silAmount: .13 });
+        this.drawFrame();
+      }
       this.fx.streak(from.x, from.y, chip.x, chip.y);
-      await sleep(60);
-      this.fx.strike(chip.x, chip.y, { reach: 90, count: 3, cross: 0, life: 260, inward: true, width: 0.7 });
-      this.voice.play('land');
+      await sleep(ON_ONES);
+      this.fx.strike(chip.x, chip.y, { reach: 90, count: 3, cross: 0, life: 260, inward: true, width: .7 });
     }
+    this.stowCel = null;
+    if (this.rapidStars) this.rapidStars.life = 0;
+    if (this.restFig) this.restFig.stop();
+    this.lounge = this.restFig = null;
+    this.restHidden = false;
+    Object.assign(this.p, { alpha: 0, silAmount: 0, glitch: 0, split: 0 });
     this.setStance('stand');
     this.stowed = true;
     this.stowing = false;
@@ -1814,11 +2112,8 @@ export class Capri {
   }
 
   sitOn({ win, dx }) {
-    if(win.id==='radio'){
-      return Promise.resolve();
-    }
-    return this.teleport(this.seat(win, dx), { stance: 'sit', perch: { id: win.id, dx }, face: this.facing })
-      .then(() => (this.stance === 'sit' && !this.lounge ? this.lieDown() : null));
+    if (win.id === 'radio') return Promise.resolve();
+    return this.teleport(this.seat(win, dx), { stance: 'sit', perch: { id: win.id, dx }, face: this.facing });
   }
 
   windowCanBeTaken(win) {
@@ -1894,73 +2189,63 @@ export class Capri {
     return true;
   }
 
-  // Lean in from an edge of the screen: vanish, then slide in on twos, three drawings.
+  // The cut edge of the artwork rests just outside the monitor. The top
+  // drawing rotates around the feet the same way as the original peek.
+  peekPositions(side, along) {
+    const s = this.scale, w = this.view.w;
+    if (side === 'top') {
+      const grip = CEL.top.rect[1] + 964 * CEL.top.rect[3] / CEL.top.height;
+      return { at: { x: along, y: (grip - SPRITE.feet.y) * s }, from: { x: along, y: -510 * s } };
+    }
+    const grip = (CEL.edge.rect[0] + 962 * CEL.edge.rect[2] / CEL.edge.width - SPRITE.feet.x) * s;
+    const left = side === 'left';
+    return {
+      at: { x: left ? grip : w - grip, y: along },
+      from: { x: left ? -290 * s : w + 290 * s, y: along },
+    };
+  }
+
+  alignPeek() {
+    const along = this.upside ? this.pos.x : this.pos.y;
+    const { at, from } = this.peekPositions(this.peekSide, along);
+    this.pos = at;
+    this.peekFrom = from;
+  }
+
   async peek(side = pick(['left', 'right', 'top'])) {
     if (this.busy) return;
-    const s = this.scale;
     const { w, h } = this.view;
-    let at, from, facing, dir;
-    if (side === 'left') {
-      const y = rand(h * 0.55, this.floor);
-      facing = -1;
-      dir = 1;
-      at = { x: 14 * s, y };
-      from = { x: -170 * s, y };
-    } else if (side === 'right') {
-      const y = rand(h * 0.55, this.floor);
-      facing = 1;
-      dir = -1;
-      at = { x: w - 14 * s, y };
-      from = { x: w + 170 * s, y };
-    } else {
-      // hanging upside down from the top edge, only the head and the mane showing
-      const x = rand(w * 0.2, w * 0.8);
-      facing = pick([1, -1]);
-      dir = x > w / 2 ? -1 : 1;
-      at = { x, y: -226 * s };
-      from = { x, y: -470 * s };
-    }
-
+    const top = side === 'top';
+    const along = top ? rand(w * .2, w * .8) : rand(Math.max(h * .5, 400 * this.scale), this.floor);
+    const facing = top ? pick([1, -1]) : side === 'left' ? -1 : 1;
+    const { at, from } = this.peekPositions(side, along);
     this.busy = true;
     this.wake();
     this.onTeleport?.('start');
-    if (this.p.alpha > 0) await this.vanish();
+    const ready = this.sprite.prepare(top ? 'top' : 'edge');
+    const origin = (this.restFig || this.p.alpha > 0) ? await this.vanish() : null;
     this.pos = { ...from };
     this.facing = facing;
-    this.setStance('peek', { peekSide: side, dir });
-    this.p.collapse = 0;
-    this.p.dissolve = 0;
-    this.p.glitch = 0;
-    this.p.split = 0;
-    this.p.alpha = this.mode === 'sleep' ? 0.55 : 1;
-    if (reducedMotion.matches) {
-      this.pos = at;
-    } else {
-      for (const k of [0.45, 0.8, 1]) {
-        this.pos = { x: lerp(from.x, at.x, k), y: lerp(from.y, at.y, k) };
-        this.drawFrame();
-        await sleep(ON_TWOS);
-      }
+    this.setStance('peek', { peekSide: side, dir: -facing });
+    if (!reducedMotion.matches && origin) {
+      const grip = top ? { x: along, y: 0 } : { x: side === 'left' ? 0 : w, y: along - 274 * this.scale };
+      this.fx.travel(origin, grip, { life: 145, reach: 30, sharp: true });
+      await sleep(130);
     }
+    await ready;
+    Object.assign(this.p, { collapse: 0, dissolve: 0, glitch: 0, split: 0, alpha: 1 });
+    await tween(this.pos, at, reducedMotion.matches ? 0 : ON_ONES * 9, ease.out);
     this.peekFrom = from;
     this.peekUntil = performance.now() + rand(15000, 40000);
-    this.busy = false;
-    this.onTeleport?.('end');
+    await this.settle();
   }
 
   // Duck back out of view, then show up somewhere else (or peek from another edge, if shy).
   async unpeek({ shy = false } = {}) {
     if (this.busy || this.stance !== 'peek') return;
     this.busy = true;
-    const at = { ...this.pos };
-    const from = this.peekFrom || at;
-    if (!reducedMotion.matches) {
-      for (const k of [0.4, 0.8, 1]) {
-        this.pos = { x: lerp(at.x, from.x, k), y: lerp(at.y, from.y, k) };
-        this.drawFrame();
-        await sleep(ON_TWOS);
-      }
-    }
+    const origin = this.head();
+    await tween(this.pos, this.peekFrom || this.pos, reducedMotion.matches ? 0 : ON_ONES * 6, ease.in);
     this.p.alpha = 0;
     this.p.collapse = 1;
     this.p.dissolve = 0.5;
@@ -1975,12 +2260,11 @@ export class Capri {
     this.onTeleport?.('start');
     const seat = this.wander ? this.pickSeat() : null;
     if (seat && Math.random() < 0.4) {
-      await this.arrive(this.seat(seat.win, seat.dx), { stance: 'sit', perch: { id: seat.win.id, dx: seat.dx } });
+      await this.arrive(this.seat(seat.win, seat.dx), { stance: 'sit', perch: { id: seat.win.id, dx: seat.dx }, fromHead: origin });
     } else {
-      await this.arrive(this.spot('random'));
+      await this.arrive(this.spot('random'), { fromHead: origin });
     }
-    this.busy = false;
-    this.onTeleport?.('end');
+    await this.settle();
   }
 
   // Where she'd end up falling straight down from here: a free ledge under her, or the floor.
@@ -2006,33 +2290,32 @@ export class Capri {
     this.setStance('fall');
     this.vy = 0;
     this.lastFall = performance.now();
+    this.nextFallMark = this.lastFall;
     if (reducedMotion.matches) this.updateFall(this.lastFall + 10000);
   }
 
   updateFall(now) {
     const target = this.landingSpot;
-    const dt = Math.min(0.05, (now - this.lastFall) / 1000);
+    const dt = clamp((now - this.lastFall) / 1000, 0, .05);
     this.lastFall = now;
     this.vy = Math.min(this.vy + GRAVITY * dt, 1900);
     const y = reducedMotion.matches ? target.y : this.pos.y + this.vy * dt;
     if (y < target.y) {
       this.pos.y = y;
+      if (this.vy > 300 && now >= this.nextFallMark) {
+        this.fx.speedMarks(this.pos.x, y - 175 * this.scale, 0, this.vy, this.scale);
+        this.nextFallMark = now + 80;
+      }
       return;
     }
     this.pos.y = target.y;
     this.setStance(target.stance, { perch: target.perch });
-    const s = this.scale;
     if (target.stance === 'sit') {
       this.perform('plop');
     } else {
-      this.perform('land');
-      this.fx.burst(this.pos.x, this.pos.y - 20 * s, { count: 12, power: 0.6, spread: 60 * s });
+      this.beginBrake(0, this.vy, now);
     }
     this.voice.play('land');
-    const p = this.p;
-    p.glitchSeed = Math.random() * 100;
-    p.glitch = 0.3;
-    setTimeout(() => { p.glitch = 0; }, ON_ONES * 3);
   }
 
   // First appearance: drop in from the top of the screen.
@@ -2294,10 +2577,10 @@ export class Capri {
     const aim = this.aimPoint(rect);
     const dir = aim.x < this.pos.x ? -1 : 1;
     const side = this.armToward(dir);
-    // how far up the arm comes to point at it (it hangs ~30 degrees low at rest)
+    // Compensate for each arm’s own resting angle.
     const reach = () => {
       const sh = this.limb(side).shoulder;
-      return clamp(Math.atan2(sh.y - aim.y, Math.abs(aim.x - sh.x)) + 0.52, -0.6, 1.7);
+      return clamp(Math.atan2(sh.y - aim.y, Math.abs(aim.x - sh.x)) + (side === 'L' ? 0.65 : 1.37), -0.6, 2.45);
     };
     this.pointing = { rect, aim, dir, side, reach, label, pointer: null };
     this.base = this.restBase();
@@ -2385,11 +2668,8 @@ export class Capri {
       if (e.button !== 0 || onControl(e) || !this.hit(e.clientX, e.clientY)) return;
       // thrown: you can catch her on the fly, or pick her up off the floor
       const thrown = this.stance === 'fly' || this.stance === 'down';
-      if (this.busy && !thrown) return;
-      if (!thrown && performance.now() < this.refuseUntil) {
-        this.dodge(); // thrown around once too often: not again
-        return;
-      }
+      if (this.stowing || (this.busy && !thrown)) return;
+      this.pressed = true;
       down = { x: e.clientX, y: e.clientY, pos: { ...this.pos }, at: this.spritePoint(e.clientX, e.clientY) };
       this.track = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
       if (thrown) this.pickUp(down);
@@ -2397,6 +2677,7 @@ export class Capri {
     window.addEventListener('mousemove', (e) => {
       this.mouse = { x: e.clientX, y: e.clientY }; // a window she's in watches it
       if (down) {
+        if (e.isTrusted && !(e.buttons & 1) && !this.dragCrossing) { this.cancelGrab(); return; }
         const now = performance.now();
         this.track.push({ x: e.clientX, y: e.clientY, t: now });
         while (this.track.length > 2 && now - this.track[0].t > 160) this.track.shift();
@@ -2417,13 +2698,10 @@ export class Capri {
             this.dragCross(side, e.clientY, down);
             return;
           }
-          // held by a leg she hangs down from your pointer: her head stays above the floor
-          const hang = this.held?.legs ? this.held.at.y * this.scale : 0;
           this.pos = {
             x: clamp(down.pos.x + dx, 40, this.view.w - 40),
-            y: clamp(down.pos.y + dy, SPRITE.height * this.scale * 0.5, this.floor - hang - (this.held?.legs ? (this.held.at.y - SPRITE.feet.y) * this.scale : 0)),
+            y: clamp(down.pos.y + dy, SPRITE.height * this.scale * 0.5, this.floor),
           };
-          this.p.glitchSeed = Math.random() * 100;
           this.place();
         }
         return;
@@ -2431,38 +2709,32 @@ export class Capri {
       this.stroke(e.clientX, e.clientY);
       this.notice(e.clientX, e.clientY);
     });
-    window.addEventListener('mouseup', () => {
+    const release = (cancel = false) => {
       if (!down) return;
+      if (this.dragCrossing) { down.releaseOnArrival = true; return; }
+      this.pressed = false;
       const wasDragging = this.dragging;
       down = null;
       this.dragging = false;
       if (!wasDragging) {
-        this.onClick?.();
+        if (!cancel) this.onClick?.();
         return;
       }
-      tween(this.p, { glitch: 0, split: 0 }, 200, ease.out);
       // Respect the chosen spot for a while, then resume idle wandering.
       this.placedUntil = performance.now() + rand(90000, 150000);
       const v = this.pointerSpeed();
       // let go while the pointer was still moving fast: she flies off with it
-      if (Math.hypot(v.x, v.y) >= THROW_MIN && !reducedMotion.matches) {
+      if (!cancel && Math.hypot(v.x, v.y) >= THROW_MIN && !reducedMotion.matches) {
         this.throwHer(v.x, v.y); // the panel stays away until she's back to herself
         return;
       }
-      // (v58) turned over in your hand (held by a leg, swung round): she turns back upright first, in her own
-      // drawings, around the point you held, then drops
-      if (this.held && Math.abs(norm(this.spin)) > 20 && !reducedMotion.matches) {
-        this.rightHerself().then(() => {
-          this.setStance('stand');
-          this.onTeleport?.('end');
-          this.drop();
-        });
-        return;
-      }
-      this.setStance('stand'); // upright again, under where you held her
-      this.onTeleport?.('end');
+      this.setStance('stand');
       this.drop();
-    });
+    };
+    this.cancelGrab = () => release(true);
+    window.addEventListener('mouseup', e => { if (!e || e.button === 0) release(); });
+    window.addEventListener('blur', this.cancelGrab);
+    window.addEventListener('pointercancel', this.cancelGrab);
   }
 
   // Carried over the edge to another of your screens: a portal opens where she goes through, her window moves
@@ -2495,11 +2767,11 @@ export class Capri {
     this.place();
     down.rebase = true; // the pointer is somewhere else in her window now
     this.dragCrossing = false;
+    if (down.releaseOnArrival) this.cancelGrab?.();
   }
 
   // How fast the pointer holding her was going just now (px/s): none if it had stopped.
-  pointerSpeed() {
-    const now = performance.now();
+  pointerSpeed(now = performance.now()) {
     const pts = this.track.filter((p) => now - p.t < 80);
     if (pts.length < 2 || now - pts.at(-1).t > 60) return { x: 0, y: 0 };
     const a = pts[0], b = pts.at(-1);
@@ -2507,95 +2779,64 @@ export class Capri {
     return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt };
   }
 
-  // Picked up, or caught in the air: she hangs from the point you hold her by, turned as she was.
+  // Always upright, including catches and grabs below the hips.
   pickUp(down) {
     const was = this.stance;
-    const spin = SPUN.has(was) ? norm(this.spin) : 0;
+    const from = armKey(this.p.cel);
+    const startPose = was === 'stand' && !reducedMotion.matches && ARM_KEYS[from]
+      ? { arms: from === 'stand' ? [this.p.armL, this.p.armR, this.p.longL, this.p.longR] : ARM_KEYS[from],
+          foot: from === 'relaxed' ? -.23 : this.p.kickR }
+      : null;
+    this.unpet();
+    this.wake();
+    this.sprite?.prepare('carry');
+    this.prepareFlight();
+    if (this.rapidStars) this.rapidStars.life = 0;
     this.throwId += 1; // whatever was going on after a throw is over
     this.flight = null;
-    this.skid = null;
     this.squash = null;
     this.override = null;
     this.busy = false;
     this.dragging = true;
     this.manuallyPlaced = true;
     this.heldAt = performance.now();
+    this.lastActivity = this.heldAt;
     this.heldLongSaid = false;
-    this.heldUpsideSaid = false;
+    this.heldDizzySaid = false;
     this.rapidMoveSince = 0;
     this.rapidMoveUntil = 0;
     this.rapidStars = null;
     if (this.upside) down.at = { x: SPRITE.head.x, y: SPRITE.head.y }; // hanging from the top: upright again, by the head
     this.endAct(false);
     const at = { x: clamp(down.at.x, 24, SPRITE.width - 24), y: clamp(down.at.y, 24, SPRITE.height - 24) };
-    // by a leg (below her hips): she swings over and hangs upside down from it, the way she turned
-    const legs = at.y > SPRITE.hip + 6;
-    const over = legs ? (spin < 0 || (spin === 0 && this.facing < 0) ? -180 : 180) : 0;
-    this.held = { at, w: legs ? -this.facing * 120 : 0, last: performance.now(), legs, base: over };
+    this.held = { at, startPose, velocity: 0, last: this.heldAt };
     this.setStance('held');
-    this.spin = spin;
+    this.spin = 0;
     // the point you hold stays right under the pointer, whatever she does around it
     const s = this.scale;
     this.pos = { x: down.x - (at.x - SPRITE.feet.x) * s * this.facing, y: down.y - (at.y - SPRITE.feet.y) * s };
     down.pos = { ...this.pos };
-    this.perform('grabbed');
-    this.p.glitchSeed = Math.random() * 100;
-    this.p.glitch = 0.18;
-    this.p.split = 2;
-    tween(this.p, { glitch: 0, split: 0 }, 220, ease.out); // a jolt as she's grabbed, then one clean drawing of her (no doubled copies while carried)
-    this.onTeleport?.('start');
+    Object.assign(this.p, { glitch: 0, split: 0, silAmount: 0 });
+    this.drawFrame();
+    // A catch can interrupt a throw before its landing resumes the panel.
+    if (was === 'fly') this.onTeleport?.('end');
     this.voice.play('tick');
     this.place();
   }
 
-  // Held: moving the pointer swings her the other way, like something hanging from it, and she
-  // swings back and forth a little once it stops. A spring, in degrees.
+  // A damped pendulum with a dead zone for mouse noise. Even at high
+  // speed the drawing remains upright and the grab point stays fixed.
   swing(now) {
     const h = this.held;
-    if (!h || h.righting) return; // (v58) turning back upright: rightHerself() has her
-    const dt = Math.min(0.05, (now - h.last) / 1000);
+    if (!h || reducedMotion.matches) { this.spin = 0; return; }
+    const dt = clamp((now - h.last) / 1000, 0, .05);
     h.last = now;
-    const v = this.pointerSpeed();
-    const target = (h.base || 0) + clamp(v.x * 0.014, -40, 40);
-    h.w += ((target - this.spin) * 95 - h.w * 8.5) * dt;
-    this.spin += h.w * dt;
-  }
-
-  // (v58) Let go of upside down (or tipped over) without a throw: she flips back upright over a few of her drawings
-  // (on ones, like her other moves), the shorter way round, her mane flung the way she turns, a little jolt as she
-  // comes round; the point you held stays put.
-  async rightHerself() {
-    const h = this.held;
-    this.busy = true;
-    h.righting = true;
-    const from = norm(this.spin);
-    const n = clamp(Math.round(Math.abs(from) / 40), 3, 6); // drawings
-    this.voice.play('throw');
-    for (let i = 1; i <= n; i++) {
-      const k = i / n;
-      const e = k < 1 ? 1 - Math.pow(1 - k, 2.2) : 1;
-      this.spin = from * (1 - e);
-      this.override = { hair: clamp(-Math.sign(from) * 6 * (1 - k), -7, 7), mane: 0.3 * (1 - k), armL: -0.6 * (1 - k), armR: -0.6 * (1 - k) };
-      if (i === n - 1) { this.p.glitchSeed = Math.random() * 100; this.p.glitch = 0.15; }
-      this.place();
-      await sleep(ON_ONES);
-    }
-    this.spin = 0;
-    this.override = null;
-    this.p.glitch = 0;
-    this.busy = false;
-  }
-
-  // Held: her mane trailing the way the pointer drags her, a smear when it goes fast.
-  heldPose(pose) {
-    const v = this.pointerSpeed();
-    const speed = Math.hypot(v.x, v.y);
-    if (speed < 80) return;
-    const [ux, uy] = this.inFrame(v.x / speed, v.y / speed);
-    const k = Math.min(1, speed / 2200);
-    pose.hair = clamp(-ux * 7 * k, -7, 7);
-    pose.mane += 0.25 * k;
-    // (no smear here: a trail of her copies behind her looked like her drawing doubled while you carry her)
+    const vx = this.pointerSpeed(now).x;
+    const target = clamp(Math.sign(vx) * Math.max(0, Math.abs(vx) - 65) * .012, -17, 17);
+    h.velocity += (target - this.spin) * 145 * dt;
+    h.velocity *= Math.exp(-14 * dt);
+    this.spin = clamp(this.spin + h.velocity * dt, -19, 19);
+    if (!target && Math.abs(this.spin) < .04 && Math.abs(h.velocity) < .5) this.spin = h.velocity = 0;
   }
 
   // A direction on screen in the frame of her drawing (turned and mirrored like it).
@@ -2606,13 +2847,22 @@ export class Capri {
 
   // ---------- thrown ----------
 
-  // Let go of her while the pointer was moving: she flies off with its speed (px/s), tumbling.
-  // For the first two drawings she's one long streak along the throw, head first (or feet first,
-  // held by the legs), then she spins. She bounces off the edges of the screen (or goes through to
-  // the next screen, if there's one there), catches a window ledge if she comes down on it slowly
-  // enough or bounces off it, lands on her feet if she comes down upright, or crashes, slides along
-  // the floor and lies there a moment, seeing stars, before she gets back up and shakes it off.
-  // onThrown tells app.js how it went, for what she says about it.
+  prepareFlight() {
+    this.spinHulls ??= new Map();
+    for (const name of ['spin']) {
+      this.sprite.prepare(name).then(ready => {
+        if (!ready || this.spinHulls.has(name)) return;
+        const image = this.sprite.textures.get(name)?.image;
+        if (!image) return;
+        const alpha = this.buildAlphaMap(image, CEL[name]);
+        this.hitMaps.set(name, alpha);
+        this.spinHulls.set(name, buildHull(alpha));
+      });
+    }
+  }
+
+  // Only release starts a tumble. The point that was grabbed has no
+  // effect on the direction of the throw.
   throwHer(vx, vy) {
     if (reducedMotion.matches || this.stowed || this.dormant) {
       this.setStance('stand');
@@ -2628,26 +2878,31 @@ export class Capri {
     }
     // where her middle is right now (held, she turns on where you held her)
     const c = this.screenPoint(MID.x, MID.y);
-    const feetFirst = this.held && this.held.at.y > MID.y;
+    this.onTeleport?.('start');
     this.throwId += 1;
     this.busy = true;
     this.setStance('fly');
-    // her body along the throw, for the streak
-    const along = Math.atan2(vx, -vy) / DEG + (feetFirst ? 180 : 0);
-    // the faster sideways, the faster she spins; thrown straight up or down she spins anyway
-    const w = clamp(vx * 0.32, -900, 900) + rand(-80, 80) + (Math.abs(vx) < 300 ? pick([-1, 1]) * rand(220, 420) : 0);
+    // Decide at release, not at the apex where vertical speed crosses zero.
+    const tossUp = vy < 0 && Math.abs(vx) <= -vy * .5;
+    const tumble = !tossUp && speed >= SPIN_MIN;
+    const along = clamp(this.spin, -19, 19);
+    const dir = Math.abs(vx) > 120 ? Math.sign(vx) : this.facing;
+    const w = tumble ? dir * clamp(920 + (speed - SPIN_MIN) * .12, 920, 1260)
+      : clamp(vx * .19, -370, 370);
+    // A sideways flick from floor level needs clearance for the first turn.
+    if (tumble && Math.abs(vx) > Math.abs(vy) * 2 && this.floor - this.pos.y < 95 * s) {
+      vy = Math.min(vy, -560);
+    }
     this.flight = {
       kind: 'throw', id: this.throwId, c, v: { x: vx, y: vy }, a: along, w,
-      last: performance.now(), freezeUntil: 0, release: 2, frame: 0, phase: 'air', lie: 0, hits: 0, hard: 0,
+      tumble, cel: tossUp ? 'stand' : 'spin', arc: 0,
+      last: performance.now(), freezeUntil: 0, release: 2, frame: 0, hits: 0, hard: 0,
     };
     this.spin = along;
     this.setMid(c);
     this.voice.play('throw', { power: Math.min(1, Math.hypot(vx, vy) / THROW_MAX) });
-    this.fx.burst(c.x, c.y, { count: 8, power: 0.45, spread: 50 * s });
-    this.p.glitchSeed = Math.random() * 100;
-    this.p.glitch = 0.22;
-    this.p.split = 3;
-    tween(this.p, { glitch: 0, split: 0 }, 260, ease.out);
+    this.fx.speedMarks(c.x, c.y, vx, vy, s);
+    this.flight.nextMark = this.flight.last + 55;
     this.place();
   }
 
@@ -2655,18 +2910,24 @@ export class Capri {
   flyPose(pose) {
     const f = this.flight;
     if (!f) return;
+    if (f.tumble) {
+      pose.hair = 3.2 * Math.sin(f.arc * DEG + .4) - clamp(f.v.x / 550, -3, 3) * this.facing;
+      pose.mane = .065;
+      pose.head = 0;
+      return;
+    }
     const speed = Math.hypot(f.v.x, f.v.y);
     if (speed < 1) return;
     const [ux, uy] = this.inFrame(f.v.x / speed, f.v.y / speed);
     const k = Math.min(1, speed / 2400);
     pose.hair = clamp(-ux * 9 * k, -8, 8);
     pose.mane = Math.max(pose.mane, 0.28 + 0.4 * k);
-    // a short trail only when she's really flying fast; no copies of her pulled out alongside (they read as her doubled)
-    pose.smear = k > 0.55 ? [-ux * 12 * k, -uy * 12 * k] : [0, 0];
-    pose.echo = [0, 0];
-    if (f.release > 0) {
-      // the drawings right as she leaves: one long streak, her other minds pulled out along it
-      Object.assign(pose, { sy: 1.32, sx: 0.76, mane: 0.7, smear: [-ux * 22, -uy * 22] });
+    if (f.kind === 'throw') {
+      pose.armL = -.23 + .18 * uy;
+      pose.armR = .31 - .18 * uy;
+      pose.kickL = .1 - .14 * ux;
+      pose.kickR = .1 + .14 * ux;
+      if (f.release > 0) Object.assign(pose, { sy: 1.09, sx: .95 });
     }
   }
 
@@ -2676,6 +2937,15 @@ export class Capri {
     if (!f || f.crossing) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - f.last) / 1000));
     f.last = now;
+    if (f.floorHit) {
+      const t = clamp((now - f.floorHit.start) / 260, 0, 1);
+      if (t >= 1) return this.landOnFeet(f);
+      const rise = ease.inOut(clamp((t - .36) / .64, 0, 1));
+      f.a = this.spin = f.floorHit.angle * (1 - rise);
+      f.c.y = this.view.floor - 2 - this.reachAt(f.a).maxY - 24 * this.scale * Math.sin(Math.PI * rise);
+      this.setMid(f.c);
+      return;
+    }
     if (now < f.freezeUntil) {
       this.place(); // the hit stop: stuck to what she hit for a few drawings
       return;
@@ -2686,18 +2956,23 @@ export class Capri {
     const ground = this.view.floor - 2;
     const before = this.reachAt(f.a);
     const prev = { ...f.c };
-    if (f.phase === 'air') {
-      f.v.y += (f.kind === 'leap' ? LEAP_GRAVITY : THROW_GRAVITY) * dt;
-      f.v.x *= Math.pow(0.8, dt);
-      f.a += f.w * dt;
-      f.c.x += f.v.x * dt;
-      f.c.y += f.v.y * dt;
-    } else {
-      // down on the floor: sliding on her side, slowing down, settling flat
-      f.a += clamp(f.lie - f.a, -540 * dt, 540 * dt);
-      const brake = 2800 * dt;
-      f.v.x = Math.abs(f.v.x) <= brake ? 0 : f.v.x - Math.sign(f.v.x) * brake;
-      f.c.x += f.v.x * dt;
+    f.v.y += (f.kind === 'leap' ? LEAP_GRAVITY : THROW_GRAVITY) * dt;
+    f.v.x *= Math.pow(0.8, dt);
+    if (f.tumble) {
+      f.w *= Math.exp(-.32 * dt);
+      f.arc += Math.abs(f.w) * dt;
+      f.cel = 'spin';
+    } else if (f.kind === 'throw') {
+      const bank = clamp(f.v.x * .026, -36, 36) * clamp(1 - f.v.y / 1150, 0, 1);
+      f.w += (bank - f.a) * 145 * dt;
+      f.w *= Math.exp(-13 * dt);
+    }
+    f.a += f.w * dt;
+    f.c.x += f.v.x * dt;
+    f.c.y += f.v.y * dt;
+    if (f.kind === 'throw' && now >= f.nextMark && Math.hypot(f.v.x, f.v.y) > 450) {
+      this.fx.speedMarks(f.c.x, f.c.y, f.v.x, f.v.y, this.scale);
+      f.nextMark = now + 55;
     }
     const r = this.reachAt(f.a);
 
@@ -2705,7 +2980,7 @@ export class Capri {
     for (const side of [-1, 1]) {
       const out = side < 0 ? f.c.x + r.minX < 0 : f.c.x + r.maxX > w;
       if (!out || Math.sign(f.v.x) !== side) continue;
-      if (f.phase === 'air' && this.canCross?.(side, f.c.y)) {
+      if (this.canCross?.(side, f.c.y)) {
         if (side < 0 ? f.c.x + r.maxX < -6 : f.c.x + r.minX > w + 6) {
           this.crossOver(side);
           return;
@@ -2719,39 +2994,29 @@ export class Capri {
       f.w = -f.w * 0.55 + rand(-90, 90);
     }
 
-    if (f.phase === 'air') {
-      // the top of the screen
-      if (f.c.y + r.minY < 0 && f.v.y < 0) {
-        f.c.y = -r.minY;
-        this.impact({ x: 0, y: 1 }, -f.v.y, { x: f.c.x, y: 0 });
-        f.v.y = -f.v.y * 0.35;
-        f.w *= 0.7;
-      }
-      // the top edge of a window, on her way down
-      if (f.v.y > 0) {
-        const win = this.ledgeUnder(prev.y + before.maxY, f.c.y + r.maxY, f.c.x);
-        if (win && this.onLedge(f, win, r)) return;
-      }
-      if (f.c.y + r.maxY >= ground) {
-        f.c.y = ground - r.maxY;
-        if (this.onFloor(f, r)) return;
-      }
-      // her trail: shards of her mane left hanging in the air behind her
-      if (f.frame % 3 === 0 && Math.hypot(f.v.x, f.v.y) > 900) {
-        const h = this.screenPoint(SPRITE.head.x, SPRITE.head.y - 30);
-        this.fx.drift(h.x, h.y, Math.atan2(-f.v.y, -f.v.x) + rand(-0.5, 0.5));
-      }
-    } else {
+    // the top of the screen
+    if (f.c.y + r.minY < 0 && f.v.y < 0) {
+      f.c.y = -r.minY;
+      this.impact({ x: 0, y: 1 }, -f.v.y, { x: f.c.x, y: 0 });
+      f.v.y = -f.v.y * 0.35;
+      f.w *= 0.7;
+    }
+    // the top edge of a window, on her way down
+    if (f.v.y > 0) {
+      const win = this.ledgeUnder(prev.y + before.maxY, f.c.y + r.maxY, f.c.x);
+      if (win && this.onLedge(f, win, r)) return;
+    }
+    if (f.c.y + r.maxY >= ground) {
       f.c.y = ground - r.maxY;
-      if (Math.abs(f.v.x) > 140 && f.frame % 2 === 0) this.fx.sparks(f.c.x + r.low, ground, -Math.sign(f.v.x));
-      if (!f.v.x && Math.abs(f.lie - f.a) < 0.5) {
-        this.knockedDown();
-        return;
-      }
+      if ((!f.tumble || f.v.y >= 0) && this.onFloor(f, r)) return;
+    }
+    // her trail: shards of her mane left hanging in the air behind her
+    if (f.kind === 'leap' && f.frame % 3 === 0 && Math.hypot(f.v.x, f.v.y) > 900) {
+      const h = this.screenPoint(SPRITE.head.x, SPRITE.head.y - 30);
+      this.fx.drift(h.x, h.y, Math.atan2(-f.v.y, -f.v.x) + rand(-0.5, 0.5));
     }
     this.spin = f.a;
     this.setMid(f.c);
-    this.place();
   }
 
   // She hits something at `speed` px/s, at screen point `at`, `n` pointing away from what she hit:
@@ -2801,11 +3066,20 @@ export class Capri {
   }
 
   // Coming down on the floor: on her feet if she's upright, a bounce if she comes down hard, else
-  // she's down: she slides along it and settles on her side. True when she's done flying.
+  // a soft sideways landing on the floor. True when she's done flying.
   onFloor(f, r) {
     const n = norm(f.a);
     const at = { x: f.c.x + r.low, y: this.view.floor - 2 };
-    if (Math.abs(n) < 30) {
+    if (f.tumble && Math.abs(n) >= 30) {
+      f.cel = 'spin';
+      f.floorHit = { start: f.last, angle: n };
+      this.spin = n;
+      this.setMid(f.c);
+      this.impact({ x: 0, y: -1 }, f.v.y, at);
+      f.v.x *= .55;
+      return true;
+    }
+    if (Math.abs(n) < 30 || Math.abs(f.v.x) > 250) {
       this.landOnFeet(f);
       return true;
     }
@@ -2816,11 +3090,8 @@ export class Capri {
       f.w = f.w * 0.5 - f.v.x * 0.12;
       return false;
     }
-    f.phase = 'slide';
-    f.v.y = 0;
-    f.lie = f.a + ((n >= 0 ? 90 : -90) - n); // the nearest way to lie on her side, without spinning round
-    this.voice.play('land');
-    return false;
+    this.landOnFeet(f);
+    return true;
   }
 
   // The window ledge she's coming down onto this drawing (her lowest point went from fromY to toY), if any.
@@ -2850,121 +3121,60 @@ export class Capri {
   }
 
   catchLedge(f, win) {
-    const id = f.id;
-    this.flight = null;
+    this.flight = this.squash = null;
     const dx = clamp(f.c.x - win.x, 50, win.w - 60);
     this.pos = this.seat(win, dx);
     this.setStance('sit', { perch: { id: win.id, dx } });
     this.voice.play('land');
     this.fx.burst(this.pos.x, win.y, { count: 8, power: 0.4, spread: 40 });
     this.place();
-    this.perform('plop').then(async () => {
-      if (id !== this.throwId) return;
-      await this.settle();
-      this.onThrown?.({ how: 'ledge', hard: f.hard, hits: f.hits });
-    });
+    this.perform('plop');
+    this.settle();
+    this.onThrown?.({ how: 'ledge', hard: f.hard, hits: f.hits });
   }
 
-  // Down on her feet: the hard landing, sliding on along the floor if she was going sideways.
   landOnFeet(f) {
-    const id = f.id;
-    const s = this.scale;
-    this.flight = null;
+    this.flight = this.squash = null;
     this.setStance('stand');
-    this.pos = { x: clamp(f.c.x - (MID.x - SPRITE.feet.x) * s * this.facing, 40, this.view.w - 40), y: this.floor };
-    this.skid = Math.abs(f.v.x) > 150 ? { v: f.v.x * 0.8, last: performance.now() } : null;
+    const margin = 90 * this.scale;
+    this.pos = { x: clamp(f.c.x, margin, this.view.w - margin), y: this.floor };
     const hard = clamp((f.v.y - 250) / 2300, 0, 1);
-    this.voice.play(hard > 0.3 ? 'crash' : 'land', { power: hard * 0.7 });
-    this.fx.ring(this.pos.x, this.pos.y, { size: 0.25 + hard * 0.4 });
-    this.fx.burst(this.pos.x, this.pos.y - 10 * s, { count: 10 + Math.round(hard * 10), power: 0.5 + hard * 0.5, spread: 70 * s });
-    this.place();
-    this.perform('touchdown').then(async () => {
-      if (id !== this.throwId) return;
-      this.skid = null;
-      await this.settle();
-      this.onThrown?.({ how: f.kind === 'leap' ? 'leap' : 'feet', hard: f.hard, hits: f.hits });
-    });
+    if (!f.floorHit) this.voice.play(hard > .3 ? 'crash' : 'land', { power: hard * .7 });
+    if (hard > .55) this.fx.ring(this.pos.x, this.pos.y, { size: .22 + hard * .13 });
+    this.beginBrake(f.kind === 'throw' ? f.v.x : 0, f.v.y, performance.now());
+    this.settle();
+    this.onThrown?.({ how: f.kind === 'leap' ? 'leap' : 'feet', hard: f.hard, hits: f.hits });
   }
 
-  // Sliding on along the floor on her feet after a landing, sparks under them.
-  updateSkid(now) {
-    const k = this.skid;
-    const dt = Math.min(0.05, (now - k.last) / 1000);
-    k.last = now;
-    const brake = 3200 * dt;
-    k.v = Math.abs(k.v) <= brake ? 0 : k.v - Math.sign(k.v) * brake;
-    this.pos.x = clamp(this.pos.x + k.v * dt, 40, this.view.w - 40);
-    if (Math.abs(k.v) > 120) this.fx.sparks(this.pos.x, this.view.floor - 2, -Math.sign(k.v), { count: 2 });
-    if (!k.v) this.skid = null;
-    this.place();
-  }
-
-  // Knocked down: on her side on the floor, seeing stars, until she gets back up (or you pick her
-  // up). Just tossed onto it (nothing hit hard), she's back up in a moment, no stars.
-  knockedDown() {
-    const f = this.flight;
-    const side = norm(f.a) >= 0 ? 1 : -1;
-    const soft = f.hard < 0.15;
-    this.flight = null;
-    this.setStance('down');
-    this.spin = side * 90;
-    this.lying = { c: { ...f.c }, side };
-    this.layDown();
-    this.place();
-    if (!soft) this.fx.dizzy(() => this.screenPoint(SPRITE.head.x, SPRITE.head.y - 20), { life: 2400 });
-    this.koSequence(f.id, side, { hard: f.hard, hits: f.hits, soft });
-  }
-
-  // Lying there (or getting up): her middle just high enough for her outline to rest on the floor.
-  layDown() {
-    const r = this.reachAt(this.spin);
-    const c = this.lying.c;
-    c.y = this.view.floor - 2 - r.maxY;
-    c.x = clamp(c.x, -r.minX, this.view.w - r.maxX);
-    this.setMid(c);
-  }
-
-  async koSequence(id, side, outcome) {
-    // a moment on the floor, a twitch now and then
-    const until = performance.now() + (outcome.soft ? rand(400, 700) : rand(1500, 2100));
-    while (performance.now() < until) {
-      await sleep(ON_TWOS * 4);
-      if (id !== this.throwId) return;
-      if (Math.random() < 0.3) this.twitch();
+  // Braking never takes ownership of input. The first new grab cancels it.
+  beginBrake(vx, vy, now) {
+    if (reducedMotion.matches) return;
+    if (this.rapidStars) this.recoverOnFloor(now);
+    const s = this.scale;
+    const power = clamp(Math.hypot(vx, vy) / 1350, .28, 1);
+    const x = this.pos.x;
+    const duration = Math.abs(vx) > 220 ? 180 + power * 195 : 95;
+    const distance = Math.abs(vx) > 220 ? clamp(vx * duration / 2500, -235 * s, 235 * s) : 0;
+    const margin = 90 * s;
+    const dx = distance ? clamp(x + distance, margin, this.view.w - margin) - x : 0;
+    this.braking = { x, dx, dir: Math.sign(dx), power, start: now, duration, next: now };
+    for (const dir of [-1, 1]) {
+      this.fx.speedMarks(x + dir * 16 * s, this.floor - 3, dir * 1300 * power, 0, s, true);
+      this.fx.sparks(x + dir * 22 * s, this.floor - 4, dir, { count: 3 });
     }
-    // back up: she curls up a little further first, springs up past upright, lands on her feet
-    const steps = [
-      [3, 97, { mane: -0.28, armL: -0.45, armR: -0.4, kickL: 0.3, kickR: 0.3, sy: 0.93, sx: 1.05 }],
-      [1, 62, { mane: 0.3, armL: 0.55, armR: 0.45, sy: 1.15, sx: 0.9, smear: [0, 16] }],
-      [1, 28, { mane: 0.4, armL: 0.38, armR: 0.32, sy: 1.08, sx: 0.94, smear: [0, 10] }],
-      [2, -8, { mane: 0.22, armL: 0.06, armR: 0.06, sy: 0.86, sx: 1.12 }],
-      [2, 3, { mane: 0.14, sy: 1.03, sx: 0.98 }],
-    ];
-    this.voice.play('rise');
-    for (const [hold, deg, pose] of steps) {
-      this.spin = side * deg;
-      this.override = pose;
-      this.layDown();
-      this.drawFrame();
-      await sleep(hold * ON_ONES);
-      if (id !== this.throwId) return;
-    }
-    this.override = null;
-    this.setStance('stand');
-    this.pos = { x: clamp(this.pos.x, 60, this.view.w - 60), y: this.floor };
-    this.place();
-    this.voice.play('land');
-    await this.perform('shake');
-    if (id !== this.throwId) return;
-    await this.settle();
-    this.onThrown?.({ how: 'ko', ...outcome });
   }
 
-  // Thrown around once too often: she won't be picked up, and goes somewhere else instead.
-  dodge() {
-    if (this.busy) return;
-    this.onDodge?.();
-    this.teleport(this.spot('random'));
+  advanceBrake(now) {
+    const b = this.braking;
+    const t = clamp((now - b.start) / b.duration, 0, 1);
+    this.pos.x = b.x + b.dx * t * (2 - t);
+    if (b.dir && t < .85 && now >= b.next) {
+      const x = this.pos.x - b.dir * 25 * this.scale;
+      this.fx.speedMarks(x, this.floor - 3, b.dir * (1 - t) * 1450, 0, this.scale, true);
+      this.fx.sparks(x, this.floor - 4, -b.dir, { count: 2 });
+      b.next = now + 65;
+    }
+    if (now >= b.start + b.duration + 260) this.braking = null;
   }
 
   // ---------- other screens ----------
@@ -3017,7 +3227,7 @@ export class Capri {
     this.throwId += 1;
     this.flight = {
       kind: 'leap', id: this.throwId, c, v: { x: (side * dist) / T, y: (through - c.y - 0.5 * LEAP_GRAVITY * T * T) / T },
-      a: side * 10, w: 0, last: performance.now(), freezeUntil: 0, release: 1, frame: 0, phase: 'air', lie: 0, hits: 0, hard: 0,
+      a: side * 10, w: 0, last: performance.now(), freezeUntil: 0, release: 1, frame: 0, hits: 0, hard: 0,
     };
     this.setStance('fly', { dir: side });
     this.spin = side * 10;
@@ -3183,7 +3393,7 @@ export class Capri {
     const side = this.armToward(dir);
     const reach = () => {
       const sh = this.limb(side).shoulder;
-      return clamp(Math.atan2(sh.y - at.y, Math.abs(at.x - sh.x)) + 0.52, -0.3, 1.6);
+      return clamp(Math.atan2(sh.y - at.y, Math.abs(at.x - sh.x)) + (side === 'L' ? 0.65 : 1.37), -0.3, 2.45);
     };
     const zap = { ...at, side, dir, hit: null };
     zap.onHit = () => {
@@ -3198,6 +3408,30 @@ export class Capri {
   }
 
   // Let go of her: onto a ledge if her hips are right at one, otherwise she falls.
+  recoveryStrike() {
+    const half = 209 * this.scale;
+    this.fx.strike(this.pos.x, this.floor - half, {
+      reach: half + 30, count: 3, cross: 1, life: 320, inward: true, cone: .25,
+    });
+    this.voice.play('teleport-in');
+  }
+
+  recoverOnFloor(now) {
+    const stars = this.rapidStars;
+    if (!stars || reducedMotion.matches || now >= stars.born + stars.life) return;
+    const distance = this.floor - this.pos.y;
+    const travel = distance > 30 ? clamp(distance * .2, 110, 220) : 0;
+    if (travel) {
+      this.fx.travel(this.head(), { x: this.pos.x, y: this.floor - 209 * this.scale },
+        { life: travel, reach: 50 * this.scale + 20, sharp: true });
+    }
+    this.pos.y = this.floor;
+    const start = now + travel;
+    stars.life = start + 3200 - stars.born;
+    this.recovery = { start, shake: start + 3200, returnAt: start + 3620, arrived: !travel };
+    if (!travel) this.recoveryStrike();
+  }
+
   drop() {
     const s = this.scale;
     const hip = this.pos.y - (SPRITE.feet.y - SPRITE.hip) * s;
@@ -3211,8 +3445,10 @@ export class Capri {
       this.voice.play('land');
       return;
     }
+    if (this.rapidStars && (this.pos.y >= this.floor - 2 || this.landing().stance === 'stand')) {
+      this.recoverOnFloor(performance.now());
+    }
     if (this.pos.y < this.floor - 2) this.fall();
-    else this.perform('land');
   }
 
   // Your pointer stroking her mane (no button down), back and forth a few times running: she
@@ -3280,7 +3516,7 @@ export class Capri {
   // When the pointer comes close she turns around to face it and cocks her head;
   // if she's peeking, she's shy and ducks away.
   notice(x, y) {
-    if (this.busy || this.hidden || this.stance === 'fall') return
+    if (this.pet?.since || this.busy || this.hidden || this.lounge || this.braking || this.dragging || this.stance === 'fall') return;
     const h = this.head();
     if (Math.hypot(x - h.x, y - h.y) > 230) return;
     const now = performance.now();

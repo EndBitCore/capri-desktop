@@ -12,9 +12,10 @@ test('floating widgets remember position and explicit pinning and disappear afte
   showInactive(){this.visible=true;}hide(){this.visible=false;}isVisible(){return this.visible;}isDestroyed(){return false;}
   setIgnoreMouseEvents(value){this.clickThrough=value;}
   loadURL(url){this.url=url;this.emit('ready-to-show');return Promise.resolve();}
+  destroy(){this.destroyed=true;this.visible=false;}
   close(){this.emit('close');this.emit('closed');}
  }
- const electron={BrowserWindow:Window,app,ipcMain:{handle:(k,v)=>handlers.set(k,v)},screen:{getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1280,height:800}})}};
+ const electron={BrowserWindow:Window,app,ipcMain:{on:(k,v)=>handlers.set(k,v),handle:(k,v)=>handlers.set(k,v)},screen:{getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1280,height:800}})}};
  const load=Module._load;
  Module._load=function(name,...args){
   if(name==='electron')return electron;
@@ -63,6 +64,26 @@ test('floating widgets remember position and explicit pinning and disappear afte
   expand({sender:widget.webContents},false);
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.deepEqual(widget.getBounds(),rect);
+  const preview=handlers.get('widget:detachPreview'),before=instances.length;
+  preview({sender:{}},'move','note',rect);
+  assert.equal(instances.length,before);
+  preview({sender},'move','note',rect);
+  const ghost=instances.at(-1);
+  assert.equal(ghost.clickThrough,true);
+  assert.equal(ghost.visible,true);
+  assert.match(ghost.url,/widget-grid.html#note/);
+  preview({sender},'move','note',{...rect,x:800});
+  assert.equal(ghost.getBounds().x,800);
+  assert.equal(instances.length,before+1);
+  preview({sender},'hide');
+  assert.ok(ghost.destroyed);
+  preview({sender},'move','folder',{...rect,width:190,height:42});
+  const folder=instances.at(-1);
+  assert.match(folder.url,/widget-grid.html#folder/);
+  assert.equal(folder.getBounds().width,285);
+  assert.equal(folder.getBounds().height,42);
+  preview({sender},'hide');
+  assert.ok(folder.destroyed);
   handlers.get('widget:control')({sender:instances[0].webContents},'pin-top');
   app.emit('before-quit');instances[0].close();
   assert.deepEqual(cfg.desktopFloaters.note,{...rect,pinned:true});

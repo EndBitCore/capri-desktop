@@ -23,7 +23,7 @@ function resting(side = 1) {
   const capri = Object.create(Capri.prototype);
   Object.assign(capri, {
     scale: 0.6, pos: { x: 500, y: 600 }, facing: side, stance: 'sit',
-    restFig: { x: 500, y: 450, k: 0.6 / 3.46, side },
+    restFig: { x: 500, y: 450, k: 0.6 / 3.36, side, layout: STRETCH_REST },
     p: { alpha: 0, sparkle: 1 }, petRefuseUntil: 0, pet: null,
     voice: { play() {} }, fx: { hearts() {} }, perform() {},
   });
@@ -34,6 +34,8 @@ test('resting art stays clickable when the standing sprite is invisible, in both
   for (const side of [1, -1]) {
     const c = resting(side), h = c.head();
     assert.ok(c.hit(h.x, h.y));
+    assert.ok(!c.hit(500, 510));
+    c.perch = { id: 'taskbar' }; c.view = { floor: 450 };
     assert.ok(!c.hit(500, 451));
     assert.ok(!c.hit(500, 300));
   }
@@ -87,12 +89,12 @@ test('click and menu outside the standing canvas reach the resting figure; panel
   assert.equal(menus, 1);
 });
 
-const { LEDGE_REST } = await import('../src/renderer/js/rest-poses.js');
+const { LEDGE_POSES, STRETCH_REST } = await import('../src/renderer/js/rest-poses.js');
 
 test('new ledge pose head and hanging limbs stay interactive in both directions', () => {
   for (const side of [1, -1]) {
     const c = resting(side);
-    Object.assign(c.restFig, { layout: LEDGE_REST, k: c.scale / LEDGE_REST.unit });
+    Object.assign(c.restFig, { layout: LEDGE_POSES.long, k: c.scale / LEDGE_POSES.long.unit });
     const h = c.head();
     assert.ok(c.hit(h.x, h.y));
     for (const dx of [-15, 15, -15, 15, -15]) c.stroke(h.x + dx, h.y - 10);
@@ -105,8 +107,8 @@ test('new ledge pose head and hanging limbs stay interactive in both directions'
   }
 });
 
-test('both ledge poses fit inside their window and follow the ledge', () => {
-  for (const layout of [undefined, LEDGE_REST]) {
+test('all ledge poses fit inside their window and follow the ledge', () => {
+  for (const layout of Object.values(LEDGE_POSES)) {
     const c = resting();
     c.lounge = { layout }; c.perch = { id: 'window' };
     c.view = { w: 1000 }; c.pos = { x: 300, y: 600 };
@@ -115,53 +117,55 @@ test('both ledge poses fit inside their window and follow the ledge', () => {
     const a = c.restSpot();
     c.pos.y += 50;
     assert.equal(c.restSpot().y, a.y + 50);
-    const width = (layout?.w || 1474) * c.restK();
+    const width = layout.w * c.restK();
     assert.ok(a.x - width / 2 >= win.x);
     assert.ok(a.x + width / 2 <= win.x + win.w);
   }
 });
 
-test('(v88) a missing strip falls back to her old way of lying (the cut-out with her legs swinging is back)', async () => {
+test('only decoded rest artwork can replace the seated pose', async () => {
   const { reducedMotion } = await import('../src/renderer/js/util.js');
   reducedMotion.setting = 'reduced';
   try {
-    for (const loaded of [false, true]) {
+    for (const loaded of ['stretch', 'long', 'knees', undefined]) {
       const c = resting();
       c.restFig = null; c.lounge = null; c.view = { w: 1000 };
-      c.fx.prepareLedge = async () => loaded;
+      c.p.alpha = 1;
+      c.fx.prepareLedge = async () => Boolean(loaded);
       let selected;
       c.fx.lying = (options) => { selected = options.pose; return {}; };
       c.place = () => {}; c.restLoop = () => {};
-      await c.lieDown({ pose: 'ledge' });
-      assert.equal(selected, loaded ? 'ledge' : 'classic');
-      assert.equal(c.restFig.layout === LEDGE_REST, loaded);
+      await c.lieDown({ pose: loaded });
+      assert.equal(selected, loaded);
+      if (loaded) assert.equal(c.restFig.layout, LEDGE_POSES[loaded]);
+      else { assert.equal(c.p.alpha, 1); assert.equal(c.lounge, null); }
     }
   } finally { reducedMotion.setting = 'auto'; }
 });
 
-
-const { LEDGE_GLITCH, ledgeFrame, tintLedgePixels } = await import('../src/renderer/js/rest-poses.js');
-
-test('teleport entry plays every supplied glitch frame once, then loops the idle strip', () => {
-  const start = 1000;
-  for (let frame = 0; frame < 10; frame++) {
-    assert.deepEqual(ledgeFrame(start + (frame + 0.5) * LEDGE_GLITCH.frameMs, start, false, true), { glitch: true, frame });
-  }
-  const end = start + 10 * LEDGE_GLITCH.frameMs;
-  assert.deepEqual(ledgeFrame(end, start, false, true), { glitch: false, frame: 0 });
-  assert.deepEqual(ledgeFrame(end + 59 * 1000 / 12 + 1, start, false, true), { glitch: false, frame: 0 });
-  assert.deepEqual(ledgeFrame(start + 100, start, true, true), { glitch: false, frame: 0 });
-  assert.deepEqual(ledgeFrame(start + 100, null, false, true), { glitch: false, frame: 0 });
-  assert.deepEqual(ledgeFrame(start + 100, start, false, false), { glitch: false, frame: 1 });
+test('wandering can reach the walls from standing, sitting and lying and respects manual placement', () => {
+  const c = resting();
+  const visits = [];
+  Object.assign(c, { wander: true, nextPeek: 0, peek: side => visits.push(side), flourish() {} });
+  c.lounge = { art: true };
+  c.wanderStep();
+  c.lounge = null;
+  c.nextPeek = 0;
+  c.wanderStep();
+  c.stance = 'stand';
+  c.nextPeek = 0;
+  c.wanderStep();
+  assert.equal(visits.length, 3);
+  assert.notEqual(visits[0], visits[1]);
+  assert.notEqual(visits[1], visits[2]);
+  assert.ok(c.nextPeek >= performance.now() + 134000);
+  Object.assign(c, { manuallyPlaced: true, placedUntil: Infinity, nextPeek: 0 });
+  c.wanderStep();
+  Object.assign(c, { manuallyPlaced: false, wander: false });
+  c.wanderStep();
+  assert.equal(visits.length, 3);
 });
 
-test('rose grading preserves green eyes, violet, white, ink, and alpha', () => {
-  const values = [255, 0, 65, 255, 0, 255, 112, 255, 122, 61, 255, 255, 255, 244, 246, 255, 8, 7, 11, 255, 255, 0, 65, 0];
-  const result = tintLedgePixels(new Uint8ClampedArray(values));
-  assert.ok(result[1] > values[1]); assert.ok(result[2] > values[2]);
-  assert.equal(result[0], 255); assert.equal(result[3], 255);
-  assert.deepEqual([...result.slice(4)], values.slice(4));
-});
 
  test('automatic home uses the taskbar only when its ledge exists',async()=>{
  const c=Object.create(Capri.prototype),calls=[];
@@ -226,4 +230,48 @@ test('idle updates preserve the wandering deadline and manual placement expires'
   assert.equal(capri.nextMove,123);
   capri.wanderStep();
   assert.equal(capri.manuallyPlaced,false);
+});
+
+test('a short action delays resting without resetting the seated deadline', () => {
+  for (const id of ['taskbar', 'window']) {
+    let calls = 0;
+    const c = Object.assign(Object.create(Capri.prototype), {
+      p: {}, manuallyPlaced: true, wander: false, lieDown() { calls++; },
+    });
+    c.setStance('sit', { perch: { id, dx: 360 } });
+    const at = c.restAt;
+    assert.equal(c.restWhenFree(at - 1), false);
+    c.act = { player: { name: 'look' } };
+    assert.equal(c.restWhenFree(at + 1), false);
+    c.act = null;
+    assert.equal(c.restWhenFree(at + 50), true);
+    assert.equal(c.restWhenFree(at + 51), false);
+    assert.equal(calls, 1);
+  }
+});
+
+test('a manual drop on the desktop leads to a rest at the same x even with no visible taskbar', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    manuallyPlaced: true, restOn: 'auto', wander: false, stance: 'stand', mode: 'idle',
+    view: { w: 1600, h: 960, floor: 960 }, pos: { x: 580, y: 954 }, scale: 1.05,
+    lastActivity: 500, restAt: 12500, nextHome: 0, p: {},
+    teleport(to, options) { this.pos = to; this.setStance(options.stance, options); },
+  });
+  assert.equal(c.restWhenFree(12499), false);
+  assert.equal(c.restWhenFree(12500), true);
+  assert.equal(c.stance, 'sit');
+  assert.equal(c.lostTaskbar(), false);
+  assert.equal(c.pos.x, 580);
+  c.lounge = { layout: LEDGE_POSES.long };
+  assert.deepEqual(c.restSpot(), { x: 580, y: 961 });
+});
+
+test('resting drawing fits a narrow window at the largest size', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    view: { w: 1600 }, scale: 1.4, pos: { x: 530, y: 700 }, perch: { id: 8 },
+    windows: { wins: [{ id: 8, x: 300, w: 330 }] }, lounge: { layout: LEDGE_POSES.long },
+  });
+  const w = c.restK() * LEDGE_POSES.long.w;
+  assert.ok(w <= 322);
+  assert.ok(Math.abs(c.restSpot().x - 465) < .001);
 });

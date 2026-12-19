@@ -36,6 +36,7 @@ public static class CapriWindows {
       && r.Right >= info.Monitor.Right - 2 && r.Bottom >= info.Monitor.Bottom - 2;
   }
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
@@ -249,11 +250,100 @@ public static class CapriWindows {
     return "";
   }
 
+  // Requested by the existing health poll. Never block Win32 tracking or launch a
+  // second PowerShell process. Missing driver counters are unknown, not zero.
+  static int sampling;
+  [StructLayout(LayoutKind.Sequential)] struct NvUsage { public uint gpu, memory; }
+  [DllImport("nvml.dll")] static extern int nvmlInit_v2();
+  [DllImport("nvml.dll")] static extern int nvmlShutdown();
+  [DllImport("nvml.dll")] static extern int nvmlDeviceGetHandleByIndex_v2(uint index,out IntPtr device);
+  [DllImport("nvml.dll")] static extern int nvmlDeviceGetUtilizationRates(IntPtr device,out NvUsage usage);
+  [DllImport("nvml.dll")] static extern int nvmlDeviceGetTemperature(IntPtr device,int sensor,out uint temp);
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
+  static IntPtr nvml;
+  static bool checkedNvml;
+  static void Nvidia(ref int gpu, ref int temp) {
+    if (!checkedNvml) {
+      checkedNvml=true;
+      nvml=LoadLibraryEx(System.IO.Path.Combine(Environment.SystemDirectory,"nvml.dll"),IntPtr.Zero,0x800);
+    }
+    if (nvml==IntPtr.Zero || nvmlInit_v2()!=0) return;
+    try {
+      IntPtr device;
+      for(uint i=0;i<8 && nvmlDeviceGetHandleByIndex_v2(i,out device)==0;i++){
+        uint degrees;
+        NvUsage usage;
+        if(nvmlDeviceGetUtilizationRates(device,out usage)==0) gpu=Math.Max(gpu,(int)usage.gpu);
+        if(nvmlDeviceGetTemperature(device,0,out degrees)==0 && degrees<130) temp=Math.Max(temp,(int)degrees);
+      }
+    } finally { nvmlShutdown(); }
+  }
+  static int GpuLoad() {
+    var engines = new Dictionary<string,int>();
+    using (var q = new ManagementObjectSearcher("SELECT Name,UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"))
+    using (var rows = q.Get()) {
+      foreach (ManagementBaseObject row in rows) {
+        string name = (string)row["Name"];
+        int start = name.IndexOf("luid_",StringComparison.Ordinal);
+        if (start < 0) continue;
+        string key = name.Substring(start);
+        int load;
+        engines.TryGetValue(key,out load);
+        engines[key] = load + Convert.ToInt32(row["UtilizationPercentage"]);
+      }
+    }
+    int peak = -1;
+    foreach (int value in engines.Values) peak = Math.Max(peak,value);
+    return Math.Min(100,peak);
+  }
+  static int Temperature() {
+    int peak = -1;
+    foreach (string sensor in new string[]{"LibreHardwareMonitor","OpenHardwareMonitor","WMI"}) {
+      bool acpi = sensor == "WMI";
+      try {
+        using (var q = new ManagementObjectSearcher("root\\" + sensor, acpi ?
+          "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature" :
+          "SELECT Identifier,Value FROM Sensor WHERE SensorType='Temperature'"))
+        using (var rows = q.Get()) {
+          foreach (ManagementBaseObject row in rows) {
+            if (!acpi && !Regex.IsMatch(Convert.ToString(row["Identifier"]), "(cpu|gpu)", RegexOptions.IgnoreCase)) continue;
+            double temp = acpi ? Convert.ToDouble(row["CurrentTemperature"])/10.0 - 273.15 : Convert.ToDouble(row["Value"]);
+            if (temp > 0 && temp < 130) peak = Math.Max(peak,(int)Math.Round(temp));
+          }
+        }
+      } catch {}
+      if (peak >= 0) break;
+    }
+    return peak;
+  }
+  static void Sample() {
+    if (System.Threading.Interlocked.Exchange(ref sampling,1) != 0) return;
+    System.Threading.ThreadPool.QueueUserWorkItem(delegate(object unused) {
+      try {
+        int gpu=-1, temp=-1, internet=-1;
+        try { Nvidia(ref gpu, ref temp); } catch {}
+        if (gpu < 0) try { gpu=GpuLoad(); } catch {}
+        try { temp=Math.Max(temp,Temperature()); } catch {}
+        // Windows Network List Manager uses the OS connectivity state (no extra probes).
+        try {
+          Type type=Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
+          object manager=Activator.CreateInstance(type);
+          try {
+            internet=(bool)type.InvokeMember("IsConnectedToInternet",System.Reflection.BindingFlags.GetProperty,null,manager,null) ? 1 : 0;
+          } finally { Marshal.ReleaseComObject(manager); }
+        } catch {}
+        Console.Out.WriteLine("{\"health\":true,\"gpu\":"+gpu+",\"temp\":"+temp+",\"internet\":"+internet+"}");
+        Console.Out.Flush();
+      } finally { System.Threading.Interlocked.Exchange(ref sampling,0); }
+    });
+  }
+
   // What Capri asks, one line at a time on our input, each answered with a line of its own.
   public static void Listen() {
     var reader = new System.Threading.Thread(() => {
       string line;
       while ((line = Console.In.ReadLine()) != null) {
+        if (line == "health") { Sample(); continue; }
         var ask = line.Split(' ');
         if (ask.Length != 4 || ask[0] != "close") continue;
         string why;
@@ -336,6 +426,9 @@ public static class CapriWindows {
     return name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd";
   }
 
+  // A minimized or cloaked window still owns its HWND. Remember the previous
+  // foreground briefly because the hide notification often precedes destruction.
+  static readonly Dictionary<IntPtr,DateTime> departed = new Dictionary<IntPtr,DateTime>();
   public static string Snapshot(long self) {
     var sb = new StringBuilder();
     IntPtr fg = GetForegroundWindow();
@@ -356,6 +449,18 @@ public static class CapriWindows {
         && (fgBounds.Left != trackedForegroundBounds.Left || fgBounds.Top != trackedForegroundBounds.Top
           || fgBounds.Right != trackedForegroundBounds.Right || fgBounds.Bottom != trackedForegroundBounds.Bottom)) {
       foregroundMovedAt = DateTime.UtcNow;
+    }
+    if (fg != trackedForeground && trackedForeground != IntPtr.Zero)
+      departed[trackedForeground] = DateTime.UtcNow.AddSeconds(2);
+    departed.Remove(fg);
+    if (departed.Count > 0) {
+      var removed = new List<string>();
+      foreach (IntPtr handle in new List<IntPtr>(departed.Keys)) {
+        bool gone = !IsWindow(handle);
+        if (gone) removed.Add(handle.ToInt64().ToString());
+        if (gone || departed[handle] < DateTime.UtcNow) departed.Remove(handle);
+      }
+      if (removed.Count > 0) sb.Append(",\"destroyed\":[").Append(string.Join(",",removed.ToArray())).Append("]");
     }
     trackedForeground = fg;
     if (hasFgBounds) trackedForegroundBounds = fgBounds;

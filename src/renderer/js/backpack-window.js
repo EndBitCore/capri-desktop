@@ -1,4 +1,4 @@
-import {revealWhenVisible} from './window-effects.mjs';
+import {revealWhenVisible,sharpExit} from './window-effects.mjs';
 import { icons, kindIcon, badgeText, formatBytes, formatDate, escapeHtml, showToast } from './backpack-ui.js';
 import { renderFolderMenu, renderContextMenu, renderRenamePopover } from './backpack-popovers.js';
 import { createDeckScroller } from './backpack-scroll.js';
@@ -1079,7 +1079,7 @@ captureBtn.addEventListener('click', async () => {
   if (await runAction('capture', { tabId: activeFolderId }, 'Добавлено из буфера')) await refresh(undefined, { force: true });
 });
 closeBtn.addEventListener('click', () => {
-  host.close();
+  sharpExit(shell, () => host.close(), {sound:false});
 });
 document.getElementById('btn-minimize').addEventListener('click', () => host.minimize());
 document.getElementById('btn-maximize').addEventListener('click', () => host.maximize());

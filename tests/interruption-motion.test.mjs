@@ -198,8 +198,8 @@ test('falling, flight and release physics continue normally', () => {
     updateFall() { calls.push('fall'); }, updateFly() { calls.push('fly'); },
     swing() { calls.push('held'); }, updateSkid() { calls.push('skid'); } });
   for (const stance of ['fall', 'fly', 'held']) { c.stance = stance; c.behave(performance.now()); }
-  c.stance = 'stand'; c.skid = {}; c.busy = true; c.behave(performance.now());
-  assert.deepEqual(calls, ['fall', 'fly', 'held', 'skid']);
+  c.stance = 'stand'; c.busy = true; c.behave(performance.now());
+  assert.deepEqual(calls, ['fall', 'fly', 'held']);
 });
 
 const { Panel } = await import('../src/renderer/js/panel.js');

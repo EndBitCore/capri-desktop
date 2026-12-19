@@ -2,6 +2,7 @@ import { watchCursor } from './cursor-watch.js';
 import { applyTheme as applyUiTheme } from './themes.mjs';
 import { installClickEffect } from './cursor-click.js';
 import { Capri } from './capri.js';
+import { loadCel } from './cels.js';
 import { createScreenFollower } from './screen-follow.js';
 import { jumpRoute } from './screen-route.js';
 import { FxLayer } from './fx.js';
@@ -30,16 +31,6 @@ const until = async (test, ms = 5000) => {
 };
 
 const host = window.host;
-installClickEffect(host);
-
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
-  });
-}
 
 const WATCH_MS = 2000; // how often she checks the pointer still reaches her
 const FOLLOW_AFTER = 2; // checks in a row with the pointer on another screen before she follows it there
@@ -98,11 +89,13 @@ async function splashReel() {
     },
     get(i) { return cels[i]; },
     release() { gen++; pending.clear(); for (let i = 0; i < SPLASH_CELS; i++) drop(i); },
+    dispose() { reel.release(); blobs.length = 0; },
   };
   return reel;
 }
 function releaseSplash(fx) {
-  fx.splashFrames?.release?.();
+  fx.splashFrames?.dispose?.();
+  fx.splashFrames = null;
 }
 // (v55) her intro waits this long after she starts: everything else starting up (her brain, her ears, the windows'
 // list) had made it stutter
@@ -111,7 +104,7 @@ const INTRO_DELAY_MS = 1200; // (v56) was 3000: too long
 async function boot() {
   const [config, image, intro] = await Promise.all([
     host.getConfig(),
-    loadImage('../../assets/capri/capri-full.png'),
+    loadCel('stand'),
     // her splash: its 22 drawings (assets/capri/splash, 3840x2880 since v55), compressed; decoded as it plays
     splashReel(),
     document.fonts.load('600 16px "Chakra Petch"'),
@@ -199,7 +192,7 @@ async function boot() {
   let chipDragged = false; // that drag's click, swallowed
   let dropPoint = null;
   const refreshHit = () => {
-    if (capri.dragging || chipDrag) return setInteractive(true);
+    if (capri.pressed || capri.dragging || chipDrag) return setInteractive(true);
     if (dropPoint && mouse && Math.hypot(mouse.x-dropPoint.x,mouse.y-dropPoint.y)>14) dropPoint=null;
     if (dropPoint) return setInteractive(true);
     if (!mouse) return setInteractive(false);
@@ -377,7 +370,14 @@ async function boot() {
   };
   capri.onMode = (mode, prev) => chip.setMode(mode, prev);
   panel.onChar = (kind) => voice.play('blip', { mood: kind });
-  panel.onTalk = (talking) => { if (talking) capri.perform('talk'); capri.restTalking?.(Boolean(talking), 0); };
+  panel.onTalk = on => {
+    capri.speaking = on;
+    if (on && !capri.restFig) capri.perform('talk');
+    if (!on && capri.act?.player.name === 'talk') capri.endAct(false);
+    capri.restTalking(on);
+  };
+  panel.onFace = name => { capri.mood = name; };
+  panel.onBusy = busy => { capri.thinking = busy; };
   capri.onMenu = () => host.openMenu();
 
   // Her guide (guide.js): her welcome on first launch, and "How does it work?" in her menu,
@@ -409,6 +409,8 @@ async function boot() {
       fx.miniBolt(() => chip.lightningHead());
       fx.strike(from.x, from.y, { reach: 32, count: 3, cross: 0, life: 130, inward: true, width: 0.4 });
       voice.play('bolt', { soft: true });
+    } else if (phase === 'move') {
+      fx.miniWindowPass(capri, from, to);
     } else if (phase === 'charge') {
       voice.play('teleport-out');
     } else if (phase === 'impact') {
@@ -429,6 +431,7 @@ async function boot() {
   const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
   // Prepared notices may be spoken without entering the conversation archive.
   let liveCfg = config;
+  installClickEffect(host, () => liveCfg.clickEffect !== false, reducedMotion);
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
     let display = msg;
@@ -443,7 +446,7 @@ async function boot() {
     }
     return shown;
   };
-  vc.onTalking = (on) => { if (on && !capri.stowed) capri.perform('talk'); capri.restTalking?.(on, 0); panel.setSpeaking('voice', on); }; // (v59) her mouth as her voice starts
+  vc.onTalking = on => panel.setSpeaking('voice', on);
   vc.configure(config);
   // (v83) Settings › Behaviour › "When folded away (Ctrl+Alt+C)": she talks as usual, or keeps quiet
   let stowedTalk = config.stowedTalk || 'talk';
@@ -474,7 +477,7 @@ async function boot() {
   look.configure(config);
   chat.look = look; // "regarde mon écran" in her chat
   // your PC as she feels it (pc.js): the processor, the battery, the network, a USB stick, a game
-  const pc = new Pc({ capri, panel, brain, host, voice, chat, guide, look });
+  const pc = new Pc({ capri, panel, brain, host, voice, chat, guide, look, chip });
   pc.enabled = config.pcReact !== false;
   pc.winErrors = config.winErrors !== false;
   let wantsOut = config.visible !== false; // not put away in your settings (Ctrl+Alt+C, her menu)
@@ -484,6 +487,10 @@ async function boot() {
   // About to close one of your other AIs' pages, she leaves it.
   capri.onClick = () => {
     if (jealousy.spare()) return;
+    if (panel.suspended && !capri.busy && !capri.stowed) {
+      panel.resume();
+      if (panel.visible) return;
+    }
     if (panel.visible) { if (!keepChatOpen()) panel.hide(); }
     else if (!jealousy.onClick()) {
       brain.status();
@@ -500,16 +507,17 @@ async function boot() {
 
   // Thrown around (capri.js throwHer): she says how it was. The first time she's shaken (or she
   // loves it, once she's attached to you); twice in a row she's dizzy and fed up; three times in
-  // two minutes she zaps your pointer and won't let you pick her up for a bit.
+  // two minutes she protests, but the next click or grab still works.
   const throws = [];
   const reactQuietly = (message) => {
-    if (chat.open || vc.speaking || panel.visible) return;
-    panel.say({ ...message, ambient: true });
+    if (chat.open || vc.speaking || panel.visible || panel.suspended) return;
+    // A direct reaction to a gesture is independent of unsolicited chatter.
+    panel.say(message);
   };
   capri.onThrown = ({ how, hard = 0 }) => {
     const t = brain.t.thrown;
     if (how === 'leap') {
-      if (Math.random() < 0.2) reactQuietly({ kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 2500 });
+      if (Math.random() < 0.2) reactQuietly({ ambient: true, kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 2500 });
       return;
     }
     const now = performance.now();
@@ -522,7 +530,6 @@ async function boot() {
       line = pick(t.angry);
       face = 'many';
       feel = 'angry';
-      capri.refuseUntil = now + 25000;
       bond.lose(1);
       if (mouse) capri.zap(mouse.x, mouse.y);
     } else if (how === 'ledge') line = pick(t.ledge);
@@ -547,16 +554,11 @@ async function boot() {
     if (feel && bond.feeling !== 'angry') bond.feel(feel);
     reactQuietly({ kind: 'info', face, line, hold: 2500 });
   };
-  // you said sorry in her chat: she lets it go (and lets you pick her up again)
-  bond.onCalm = () => {
-    jealousy.forgive();
-    capri.refuseUntil = 0;
-  };
-  capri.onDodge = () => reactQuietly({ kind: 'info', face: 'smug', line: pick(brain.t.thrown.dodge), hold: 2500 });
+  bond.onCalm = () => jealousy.forgive();
   capri.onHeld = (phase) => {
     const t = brain.t.thrown;
-    const lines = phase === 'upside' ? t.upside : t.held;
-    if (lines?.length) reactQuietly({ kind: 'info', face: phase === 'upside' ? 'wide' : 'aside', line: pick(lines), hold: 2500 });
+    const lines = phase === 'dizzy' ? t.upside : t.held;
+    if (lines?.length) reactQuietly({ kind: 'info', face: phase === 'dizzy' ? 'wide' : 'aside', line: pick(lines), hold: 2500 });
   };
 
   // Petted (your pointer back and forth over her mane): she purrs, says something now and then
@@ -671,7 +673,7 @@ async function boot() {
     capri.wake();
     await until(() => !capri.busy && !capri.dragging, 8000);
     await capri.toPointer(await host.cursor().catch(() => null));
-    capri.perform('hop');
+    if (!reducedMotion.matches) capri.perform('alarm');
     const shownAt = performance.now();
     const shown = panel.say({
       kind: 'remind', face: 'look', line, quote: missed ? '' : fmt(t.asked, { time }), actions, onAction, hold: null,
@@ -688,17 +690,31 @@ async function boot() {
     console.error('[capri] reminder', err);
     reminders.snooze(r.id, 60 * 1000);
   });
-  // clear any lingering eye overlay while her brain thinks; her green mask stays visible
-  const chatBusy = panel.setChatBusy.bind(panel);
-  panel.setChatBusy = (busy) => { chatBusy(busy); capri.setDazed(Boolean(busy)); };
-
   // what's in here, for --dev scripts (debug route `eval`)
   window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, vc, host, screens: () => screens };
 
+  const launched = new Map();
   const updateWindows = (data) => {
     if (!data) return;
     capri.gameActive = data.gameActive === true;
     chip.gameActive = fx.gameActive = capri.gameActive;
+    // Snapshots arrive only on change. A window closed after a long, quiet
+    // foreground session may disappear in the very same update as focus moves.
+    const now = performance.now();
+    const previousFront = launched.get(capri.windows?.fg);
+    if (previousFront) previousFront.frontAt = now;
+    for (const id of data.destroyed || []) {
+      const previous = launched.get(id);
+      launched.delete(id);
+      if (previous && !data.gameActive && !reducedMotion.matches && now - previous.frontAt < 2500)
+        fx.windowClose(previous.rect);
+    }
+    for (const rect of data.wins) {
+      const record=launched.get(rect.id);
+      if (!record) continue;
+      record.rect=rect;
+      if (data.fg===rect.id) record.frontAt=now;
+    }
     capri.setWindows(data);
     jealousy.onWindows(data);
     pc.onWindows(data);
@@ -843,7 +859,7 @@ async function boot() {
     vc.configure(cfg);
     if (dvdStarted && stowedTalk !== 'quiet') {
       lastDvdLine = pick(dvdLines.filter(line => line !== lastDvdLine));
-      reactQuietly({ kind: 'info', line: lastDvdLine, face: 'smug', hold: 4000 });
+      reactQuietly({ ambient: true, kind: 'info', line: lastDvdLine, face: 'smug', hold: 4000 });
     }
     pc.enabled = cfg.pcReact !== false;
     pc.winErrors = cfg.winErrors !== false;
@@ -872,6 +888,15 @@ async function boot() {
   host.onCommand(async (cmd) => {
     const t = brain.t;
     switch (cmd.name) {
+      case 'windowOpen':
+        if (!reducedMotion.matches && !capri.gameActive) {
+          const rect=capri.windows.wins.find(w=>w.id===cmd.id);
+          if (!rect) break;
+          if (launched.size>=40) launched.delete(launched.keys().next().value);
+          launched.set(cmd.id,{rect,frontAt:performance.now()});
+          fx.windowOpen(capri, cmd.id);
+        }
+        break;
       case 'chipChat': await panel.onBackpackTake?.(cmd.item); break;
       case 'chipReaction': {
         if (cmd.kind !== 'put' && performance.now() - lastChipReactionAt < 12000) break;
@@ -1040,6 +1065,7 @@ async function boot() {
       // --dev helpers
       case 'intro': // her intro again, as when she starts (still: as with Windows' animations off)
         panel.hide();
+        fx.splashFrames ??= await splashReel();
         await capri.intro(capri.spot('post'), cmd.still ? { still: true } : {});
         releaseSplash(fx);
         break;
@@ -1081,6 +1107,10 @@ async function boot() {
     }
   });
 
+  if (config.visible !== false && !reducedMotion.matches) {
+    capri.sprite.prepare('wave1');
+    capri.sprite.prepare('wave2');
+  }
   // entrance: her face big in the corner says hi, then she dives down to her spot
   // (put away last time: she starts in her biochip)
   // A saved hidden state stays hidden after restart.
@@ -1109,6 +1139,7 @@ async function boot() {
     capri.root.hidden = false;
     await capri.materialize(capri.spot('post'));
   }
+  if (!capri.stowed && !capri.hidden && !reducedMotion.matches) capri.waveUntil = performance.now() + 2000;
   releaseSplash(fx); // (v54) played (or not needed): its big drawings let go of
   // Windows has its animations off and she's following it: she barely moves. The first time, she
   // says so and asks whether to move anyway (her menu › Animations changes it later).

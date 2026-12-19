@@ -463,6 +463,9 @@ async function runningTarget(item) {
   } catch { return null; }
 }
 
+let onOpening;
+function observeOpening(listener) { onOpening = listener; }
+
 async function launch(target = {}) {
   const { kind, id } = target;
   // Inventory metadata is authoritative, including paths used for observation.
@@ -476,7 +479,9 @@ async function launch(target = {}) {
   if (!item) throw new Error('not found');
   const before = await runningTarget(item);
   if (before && ['steam','epic'].includes(kind)) return { status: 'alreadyRunning' };
+  const opened = onOpening?.();
   await dispatchLaunch(target);
+  opened?.();
   if (before) return { status: 'alreadyRunning' };
   const after = await runningTarget(item);
   return { status: after ? 'running' : 'launchRequested' };
@@ -631,4 +636,4 @@ async function site(address) {
   return true;
 }
 
-module.exports = { blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, resumeMusic, music, youtube, openBrowser, roblox, site, siteUrl, risky };
+module.exports = { observeOpening, blocked, sound, spelled, systemApp, launchables, match, find, fromIndex, fromFiles, launch, media, resumeMusic, music, youtube, openBrowser, roblox, site, siteUrl, risky };

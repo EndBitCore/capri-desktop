@@ -10,6 +10,30 @@ let quitting=false, widgetsHidden=false;
 const GRID=8;
 const displayFor=rect=>screen.getDisplayNearestPoint({x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)});
 let guide=null,guideOwner=null,guideDisplay=null,guideTimer=null;
+let detachGuide=null, detachTimer=null;
+function hideDetachGuide(){
+ clearTimeout(detachTimer);
+ const ghost=detachGuide;
+ if(!ghost)return;
+ detachGuide=null;
+ if(!ghost.isDestroyed())ghost.destroy();
+}
+function previewDetach(type,rect){
+ if(quitting||(!types.includes(type)&&type!=='folder')||!['x','y','width','height'].every(k=>Number.isFinite(rect?.[k])&&Math.abs(rect[k])<100000))return;
+ const {x,y,width,height}=widgetBounds(type,rect);
+ const bounds={x,y,width,height};
+ if(!detachGuide||detachGuide.isDestroyed()){
+   const ghost=detachGuide=new BrowserWindow({...bounds,frame:false,transparent:true,backgroundColor:'#00000000',
+     hasShadow:false,show:false,skipTaskbar:true,resizable:false,focusable:false,alwaysOnTop:true,
+     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+   ghost.setIgnoreMouseEvents(true);
+   ghost.setAlwaysOnTop(true,'screen-saver');
+   ghost.once('ready-to-show',()=>{if(detachGuide===ghost&&!ghost.isDestroyed())ghost.showInactive();});
+   ghost.loadURL('capri://app/src/renderer/widget-grid.html#'+type).catch(()=>{if(detachGuide===ghost)hideDetachGuide();});
+ }else detachGuide.setBounds(bounds);
+ clearTimeout(detachTimer);
+ detachTimer=setTimeout(hideDetachGuide,3500);
+}
 let lastPreview='',latestPlacement;
 function makeRoom(win,target,area,originals=null){
  const neighbours=[...windows.values()].filter(other=>other!==win&&!other.isDestroyed()&&!other.isAlwaysOnTop())
@@ -91,17 +115,21 @@ function remember(type,bounds){
  config.save({desktopFloaters:saved});
 }
 const isFolder = type => /^folder-[a-f0-9-]{36}$/i.test(type);
-function show(type,rect){
- if(!types.includes(type)&&!isFolder(type))return;
+function widgetBounds(type,rect){
  const area=screen.getDisplayNearestPoint({x:Math.round(rect.x),y:Math.round(rect.y)}).workArea;
  const [minWidth,minHeight]=minimums[type] || [285,42];
  const width=Math.min(area.width,Math.max(minWidth,Math.round(rect.width||460)));
  const height=Math.min(area.height,Math.max(minHeight,Math.round(rect.height||380)));
  const x=Math.max(area.x,Math.min(area.x+area.width-width,Math.round(rect.x)));
  const y=Math.max(area.y,Math.min(area.y+area.height-height,Math.round(rect.y)));
+ return {x,y,width,height,minWidth,minHeight,area};
+}
+function show(type,rect){
+ if(!types.includes(type)&&!isFolder(type))return;
+ const {x,y,width,height,minWidth,minHeight,area}=widgetBounds(type,rect);
  if(widgetsHidden)toggleDesktopWidgets();
  const old=windows.get(type);
- if(old){placeOnDesktop(old,true);return;}
+ if(old){old.setBounds({x,y,width,height});old.widgetSave();placeOnDesktop(old,true);return;}
  const pinned=rect.pinned===true;
  const win=new BrowserWindow({x,y,width,height,minWidth:Math.min(minWidth,area.width),minHeight:Math.min(minHeight,area.height),show:false,frame:false,transparent:true,hasShadow:false,
    skipTaskbar:true,minimizable:false,resizable:true,alwaysOnTop:pinned,title:'Capri · '+type,
@@ -207,6 +235,11 @@ function register(){
  const visibility=setInterval(()=>{if(widgetsHidden||quitting)return;for(const win of windows.values())placeOnDesktop(win);dockWidgets();},180);
  visibility.unref?.();
  app.on('before-quit',()=>{freeze();clearInterval(visibility);});
+ ipcMain.on?.('widget:detachPreview',(event,phase,type,rect)=>{
+   if(event.sender!==require('./mainframe').workspaceOwner()?.webContents)return;
+   if(phase==='hide')hideDetachGuide();
+   else if(phase==='move')previewDetach(type,rect);
+ });
  ipcMain.on?.('widget:drag',(event,phase,x,y)=>{
    if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>100000||Math.abs(y)>100000)return;
    const win=[...windows.values()].find(w=>w.webContents===event.sender);
@@ -279,7 +312,7 @@ function register(){
    if(Number.isFinite(rect?.x)&&Number.isFinite(rect.y))show(type,rect);
  }
 }
-function freeze(){quitting=true;hideGrid();for(const win of windows.values())win.widgetSave();}
+function freeze(){quitting=true;hideDetachGuide();hideGrid();for(const win of windows.values())win.widgetSave();}
 function showFolder(id,rect){show('folder-'+id,rect);}
 function hasVisibleFolder(){return [...windows].some(([type,win])=>isFolder(type)&&!win.isDestroyed()&&win.isVisible());}
 module.exports={toggleDesktopWidgets,register,freeze,showFolder,hasVisibleFolder};

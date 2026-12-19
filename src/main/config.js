@@ -10,13 +10,14 @@ const DEFAULTS = {
   llmReasoning: 'auto',
   llmThinkingDisplay: 'collapsed',
   chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
-  scale: 0.6,        // sprite scale, 0.6 ≈ 250px tall
+  scale: 0.6,        // size preset, 0.6 ≈ 250px tall
   muted: false,
   volume: 0.7,
   lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
   translateTo: 'auto', // use the source and Capri's current language to choose a target
   snipEnabled: true,
   displayId: null,   // null = primary display
+  clickEffect: true,
   wander: true,      // random teleports when idle
   possess: true,     // now and then she dives into the window she sits on and takes it over
   visible: true,

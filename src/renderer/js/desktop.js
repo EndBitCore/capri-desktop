@@ -8,7 +8,7 @@ import {fitWidgetLayout} from './widget-layout.mjs';
 import {dockOffset} from './widget-docking.mjs';
 import {createNotesController} from './notes-widget.mjs';
 import {renderTimerDials} from './timer-dials.mjs';
-import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs';
+import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-effects.mjs';
 
     (function () {
       'use strict';
@@ -19,7 +19,13 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
       const floating=!embedded&&new URLSearchParams(location.search).get('widget');
       const desktopFolder = floating && floating.startsWith('folder-') ? floating.slice(7) : null;
       if (desktopFolder) document.body.classList.add('floating-folder');
-      const controlWindow=action=>floating?host.widgetControl(action):host.windowControl(action);
+      const controlWindow=action=>{
+        if(!floating)return host.windowControl(action);
+        if(action!=='close')return host.widgetControl(action);
+        const shell=$('capri-shell');
+        if(!shell.classList.contains('window-departing'))
+          sharpExit(shell,()=>host.widgetControl('close'),{sound:false});
+      };
       if(floating){
         document.body.classList.add('floating-widget');
       }
@@ -306,9 +312,23 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
             for(const item of group){const initial=initialPositions.get(item.id);item.x=initial.x+dx;item.y=initial.y+dy;}
             resolveWidgetCollisions(w,grid,initialPositions,group);animatePositions(grid,'.w-card',before);
           }
+          let previewing=false, lastPreview=0, pointer=e;
           function tick(){
             if(!active)return;
             ghost.style.transform=`translate(${px-startX}px,${py-startY}px)`;
+            if(embedded){
+              const outside=px<0||py<0||px>=innerWidth||py>=innerHeight;
+              if(outside){
+                ghost.style.visibility='hidden';
+                if(!previewing||dirty||performance.now()-lastPreview>1000){
+                  host.widgetDetachPreview('move',w.type,{x:pointer.screenX-startX+startRect.left,
+                    y:pointer.screenY-startY+startRect.top,width:startRect.width,height:startRect.height});
+                  lastPreview=performance.now();
+                }
+                dirty=false;previewing=true;return;
+              }
+              if(previewing){host.widgetDetachPreview('hide');ghost.style.visibility='';previewing=false;}
+            }
             for(const el of scrollParents){const r=el.getBoundingClientRect(),top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom),zone=60;
               const speed=py<top+zone?-Math.min(20,(top+zone-py)*.35):py>bottom-zone?Math.min(20,(py-bottom+zone)*.35):0;
               const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
@@ -319,18 +339,25 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
             if(dirty && performance.now()-lastReorder>90){reorder();dirty=false;lastReorder=performance.now();}
           }
           const move=m=>{
+            pointer=m;
             if(px!==m.clientX || py!==m.clientY)dirty=true;px=m.clientX;py=m.clientY;if(!active && Math.hypot(px-startX,py-startY)<6)return;
             if(!active){active=true;dragWidgetId=w.id;applyWidgetPositions(grid);card.classList.add('widget-drag-source');ghost=cloneWidgetPreview(card);ghost.classList.remove('widget-drag-source');ghost.classList.add('widget-drag-ghost','embedded-workspace');ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));ghost.style.opacity='.85';ghost.style.left=startRect.left+'px';ghost.style.top=startRect.top+'px';ghost.style.width=startRect.width+'px';ghost.style.height=startRect.height+'px';document.body.append(ghost);document.body.classList.add('dragging-widget');raf=setInterval(tick,25);}
             tick();m.preventDefault();
           };
+          const cancel=()=>end({type:'pointercancel'});
           const end=m=>{
+            window.removeEventListener('blur',cancel);
+            head.removeEventListener('lostpointercapture',cancel);
             if(active&&m.type==='pointerup'){px=m.clientX;py=m.clientY;reorder();}
             clearInterval(raf);document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',end,true);document.removeEventListener('pointercancel',end,true);
             if(active){ghost.remove();card.classList.remove('widget-drag-source');document.body.classList.remove('dragging-widget');const outside=embedded&&m.type==='pointerup'&&(m.clientX<0||m.clientY<0||m.clientX>=innerWidth||m.clientY>=innerHeight);
             if(outside)host.detach(w.type,{x:m.screenX-(startX-startRect.left),y:m.screenY-(startY-startRect.top),width:startRect.width,height:startRect.height}).catch(error=>toast(error.message));
+            if(previewing)host.widgetDetachPreview('hide');
             if(outside||m.type==='pointercancel'){for(const w of widgets)Object.assign(w,initialPositions.get(w.id));applyWidgetPositions(grid);}else{widgets.sort((a,b)=>a.y-b.y||a.x-b.x);widgets.forEach(w=>grid.append(grid.querySelector(`[data-wid="${w.id}"]`)));commitWidgetLayout();save();}}
             active=false;dragWidgetId=null;applyWidgetPositions(grid);if(pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}try{head.releasePointerCapture(e.pointerId);}catch{}
           };
+          window.addEventListener('blur',cancel);
+          head.addEventListener('lostpointercapture',cancel);
           document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',end,true);document.addEventListener('pointercancel',end,true);
         };
       }
@@ -935,7 +962,7 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
           grip.onlostpointercapture = () => { grip.onpointermove=null; };
         };
 
-        card.title = folder.name;
+        card.title = embedded ? folder.name+' · Потяните за заголовок, чтобы вынести на рабочий стол' : folder.name;
         card.onclick = event => { if (!event.target.closest('button,input')) {selectInventoryItem(event,wrap);sfx.tone(430,430,.055,.12,'sine');} };
         card.ondblclick = event => {
           if (event.target.closest('button,input')) return;
@@ -967,7 +994,18 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
           if (focused || down.button!==0 || down.target.closest('button,input') || folderDrag) return;
           const start = wrap.getBoundingClientRect();
           const grabX = down.clientX-start.left, grabY = down.clientY-start.top;
-          let probing=false, exported=false, outside=false;
+          let probing=false, exported=false, outside=false, previewTimer;
+          const boundsAt=e=>({x:Math.round(e.screenX-grabX),y:Math.round(e.screenY-grabY),width:start.width,height:start.height});
+          const hidePreview=()=>{
+            if(!previewTimer)return;
+            clearInterval(previewTimer);
+            previewTimer=null;
+            host.widgetDetachPreview('hide');
+          };
+          const cancel=()=>card.onpointercancel?.({pointerId:down.pointerId,type:'pointercancel'});
+          window.addEventListener('blur',cancel);
+          document.addEventListener('lostpointercapture',lost,true);
+          function lost(e){if(e.pointerId===down.pointerId)cancel();}
           const out=e=>e.clientX<0||e.clientY<0||e.clientX>=innerWidth||e.clientY>=innerHeight;
           card.setPointerCapture(down.pointerId);
           card.onpointermove = move => {
@@ -981,6 +1019,16 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
             outside=out(move);
             if(outside){
               restoreSlots();
+              // The header places a widget even when the path crosses other apps.
+              // The dotted grip still starts a native Explorer drag.
+              if(embedded){
+                const rect=boundsAt(move);
+                const preview=()=>host.widgetDetachPreview('move','folder',rect);
+                preview();
+                clearInterval(previewTimer);
+                previewTimer=setInterval(preview,1200);
+                return;
+              }
               if(!probing && !exported){
                 probing=true;
                 host.action('folderTarget',{}).then(target=>{
@@ -992,6 +1040,7 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
               }
               return;
             }
+            hidePreview();
             const bounds=board.getBoundingClientRect();
             if(move.clientY<bounds.top+24)board.scrollTop-=14;
             else if(move.clientY>bounds.bottom-24)board.scrollTop+=14;
@@ -1002,12 +1051,16 @@ import {playPinSound,revealWhenVisible,revealContent} from './window-effects.mjs
           };
           card.onpointerup=card.onpointercancel=card.onlostpointercapture=end=>{
             if(end.pointerId!==down.pointerId)return;
+            window.removeEventListener('blur',cancel);
+            document.removeEventListener('lostpointercapture',lost,true);
+            hidePreview();
             card.onpointermove=card.onpointerup=card.onpointercancel=card.onlostpointercapture=null;
             if(folderDrag!==wrap)return;
             outside=false;
             if(end.type==='pointerup' && out(end) && !exported){
-              const rect={x:Math.round(end.screenX-grabX),y:Math.round(end.screenY-grabY),width:start.width,height:start.height};
+              const rect=boundsAt(end);
               run(async()=>{
+                if(embedded)return action('desktopFolder',{id:folder.id,...rect});
                 const target=await host.action('folderTarget',{});
                 if(target.desktop)await action('desktopFolder',{id:folder.id,...rect});
                 else toast('Для переноса в Проводник потяните за точки слева от названия');

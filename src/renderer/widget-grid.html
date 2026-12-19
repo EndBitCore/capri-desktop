@@ -17,8 +17,23 @@
       html { animation: appear 150ms ease-out both; }
       @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
     }
-    #placement {position:absolute;box-sizing:border-box;border:1px solid #26ff7a;background:#26ff7a12;box-shadow:0 0 0 1px #26ff7a}
+    #placement {position:absolute;box-sizing:border-box;border:1px solid #8df9b5;border-radius:12px;background:linear-gradient(135deg,#a8ffd31c,#58ed9d10);box-shadow:0 0 0 1px #26ff7a,0 0 24px #26ff7a40;overflow:hidden;animation: settle 420ms cubic-bezier(.2,.8,.2,1) both}
+    #placement::before {content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#d9ffe822 48%,transparent 72%);transform:translateX(-100%);animation: sweep 1.1s ease-in-out infinite}
+    #placement::after {content:"";position:absolute;left:12px;right:12px;top:11px;height:7px;border-radius:8px;background:linear-gradient(90deg,#c8ffdcaa 0 22%,transparent 22% 30%,#c8ffdc44 30% 54%,transparent 54%);opacity:.8}
+    @keyframes settle {from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+    @keyframes sweep {to{transform:translateX(100%)}}
+    @media (prefers-reduced-motion: reduce) {#placement,#placement::before{animation:none}}
+    html:has(:target){background:none}
+    html:has(:target) #placement{inset:2px;display:grid;place-items:center;
+      background:linear-gradient(135deg,#251837e8,#100b1dea);border:2px solid #00fa69;
+      box-shadow:inset 4px 0 #f20041;clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,20px 100%,0 calc(100% - 20px));
+      border-radius:0;color:white;font:600 16px "Segoe UI",sans-serif}
+    #placement span{display:none}
+    #placement span:target{display:block;text-align:center}
+    #placement span:target::after{content:"Отпустите на рабочем столе";display:block;margin-top:8px;color:#67ffad;font-size:12px}
   </style>
 </head>
-<body><div id="placement" aria-hidden="true"></div></body>
+<body><div id="placement" aria-hidden="true">
+  <span id="folder">Папка хранилища</span><span id="timer">Таймер</span><span id="queue">Очередь</span><span id="note">Заметки</span>
+  <span id="tasks">Задачи</span><span id="sys">Система</span></div></body>
 </html>

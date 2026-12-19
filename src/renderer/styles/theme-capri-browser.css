@@ -49,9 +49,9 @@ html[data-theme="capri"] .brw-heading-capri {
    -------------------------------------------------------------------------- */
 html[data-theme="capri"] {
   background: transparent !important;
-  --app-tr-cut: 0px;
-  --app-br-cut: 0px;
-  --app-bl-cut: 0px;
+  --app-tr-cut: 34px;
+  --app-br-cut: 14px;
+  --app-bl-cut: 34px;
   --app-win-poly: polygon(
     0 0,
     calc(100% - var(--app-tr-cut)) 0,
@@ -61,18 +61,6 @@ html[data-theme="capri"] {
     var(--app-bl-cut) 100%,
     0 calc(100% - var(--app-bl-cut))
   );
-}
-
-html[data-theme="capri"]:has(.browser-frame.top-open) {
-  --app-tr-cut: 34px;
-}
-
-html[data-theme="capri"]:has(.browser-frame.side-open) {
-  --app-bl-cut: 34px;
-}
-
-html[data-theme="capri"]:has(.browser-frame.settings-open) {
-  --app-br-cut: 14px;
 }
 
 html[data-theme="capri"] body {
@@ -177,7 +165,7 @@ html[data-theme="capri"] .win-resize-edge[data-resize="se"] { bottom: 0; right: 
 html[data-theme="capri"] #top-panel {
   background: var(--c-slab) !important;
   border-bottom: 0 !important;
-  transition: transform 170ms var(--ease-snap) !important;
+  transition: transform 210ms cubic-bezier(.2,.72,.24,1), visibility 0s 210ms !important;
 }
 
 html[data-theme="capri"] #top-panel .desktop-titlebar {
@@ -743,7 +731,7 @@ html[data-theme="capri"] #side-panel {
   display: flex;
   flex-direction: column;
   gap: 10px !important;
-  transition: transform 170ms var(--ease-snap), top 170ms var(--ease-snap) !important;
+  transition: transform 210ms cubic-bezier(.2,.72,.24,1), top 210ms cubic-bezier(.2,.72,.24,1), visibility 0s 210ms !important;
 }
 
 html[data-theme="capri"] #side-panel .sidebar-heading {
@@ -927,60 +915,59 @@ html[data-theme="capri"] #side-panel #tab-new:active {
 /* --------------------------------------------------------------------------
    6. Seamless L-Frame Reveal Strips & Viewport Area
    -------------------------------------------------------------------------- */
+/* Keep a usable hover strip inside the five-pixel resize border. */
 html[data-theme="capri"] .panel-reveal {
-  background: var(--c-pink) !important;
+  background: var(--c-ink) !important;
   border: 0 !important;
-  opacity: 1 !important;
   padding: 0 !important;
-  color: var(--c-void) !important;
-  transition: background-color 140ms ease !important;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-app-region: no-drag;
 }
-
-html[data-theme="capri"] #top-reveal {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6px;
-  z-index: 6;
-}
-
-html[data-theme="capri"] #side-reveal {
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  z-index: 5;
-}
-
-html[data-theme="capri"] #top-reveal::after,
-html[data-theme="capri"] #side-reveal::after {
+html[data-theme="capri"] #top-reveal { height: 19px; z-index: 6; }
+html[data-theme="capri"] #side-reveal { width: 19px; z-index: 5; top: max(19px,var(--top-space,0px)); }
+html[data-theme="capri"] .panel-reveal::after {
   content: '';
   position: absolute;
-  background: var(--c-void);
+  background: var(--c-pink);
+  transition: background-color 140ms ease, scale 140ms ease;
 }
-
 html[data-theme="capri"] #top-reveal::after {
-  top: 2px;
-  left: 50%;
-  width: 56px;
-  height: 2px;
-  transform: translateX(-50%);
+  top: 8px; left: 50%; width: 72px; height: 5px;
+  transform: translateX(-50%) skewX(-24deg);
 }
-
 html[data-theme="capri"] #side-reveal::after {
-  left: 2px;
-  top: 50%;
-  width: 2px;
-  height: 56px;
-  transform: translateY(-50%);
+  left: 8px; top: 50%; width: 5px; height: 72px;
+  transform: translateY(-50%) skewY(-24deg);
 }
-
-html[data-theme="capri"] .panel-reveal:hover,
-html[data-theme="capri"] .panel-reveal:focus-visible {
-  background: var(--c-green) !important;
+html[data-theme="capri"] .panel-reveal:is(:hover,:focus-visible)::after {
+  background: var(--c-green);
+  scale: 1.12;
 }
 
 html[data-theme="capri"] #browser-area {
   background: var(--c-ink) !important;
   border: 0 !important;
+}
+
+/* Preserve the same bevels while the native page is clipped by sliding panels. */
+html[data-theme="capri"] .top-open #top-panel,
+html[data-theme="capri"] .side-open #side-panel { transition-delay: 0s !important; }
+html[data-theme="capri"]:not(.is-maximized) .browser-frame { --page-safe: 17px; }
+html[data-theme="capri"] #browser-area {
+  bottom: var(--page-safe, 0px);
+  right: max(var(--page-safe, 0px), var(--right-space));
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="capri"] #top-panel, html[data-theme="capri"] #side-panel { transition:none !important; }
+}
+
+/* Visible only behind the native page during its first paint or suspension. */
+html[data-theme="capri"] #browser-area::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: center / 100% 100% no-repeat url(../../../assets/capri/window-fx/open-2.png);
+  opacity: .53;
+  pointer-events: none;
 }

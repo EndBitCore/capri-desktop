@@ -1,5 +1,5 @@
 // Pose-to-pose acting, timed the way cel animation is: an act is an exposure sheet,
-// a list of drawings, each held for a number of frames. Nothing is tweened. A move is
+// a list of drawings, each held for a number of frames. Quiet gestures ease between keys. A move is
 // a couple of key drawings, an anticipation the other way, sometimes a smear frame, and holds.
 //
 // Pose fields (anything left out falls back to the stance underneath):
@@ -190,11 +190,15 @@ export const ACTS = {
     priority: 1,
     directional: true,
     keys: [
-      [1, { head: -0.05, mane: 0.04 }],
-      [1, { head: 0.12, mane: 0.15, tilt: 1, smear: [-12, 4] }],
-      [10, { head: 0.19, mane: 0.14, tilt: 2 }],
-      [6, { head: 0.16, mane: 0.1, tilt: 1.6 }],
-      [1, { head: 0.07, tilt: 0.6 }],
+      [2, { head: -.05, mane: .04 }],
+      [2, { armL: -.32, head: .02, tilt: .4 }],
+      [2, { armL: -.78, head: .08, tilt: 1 }],
+      [3, { head: .14, mane: .12, tilt: 1.7 }],
+      [16, { head: .19, mane: .14, tilt: 2 }],
+      [12, { head: .12, mane: .06, tilt: 1.3 }],
+      [2, { armL: -.72, head: .07, tilt: 1 }],
+      [2, { armL: -.33, head: .03, tilt: .5 }],
+      [2, {}],
     ],
   },
 
@@ -308,18 +312,6 @@ export const ACTS = {
     ],
   },
 
-  // Folding herself away into her biochip: a little cock of the head at you, then the mane
-  // and the arms pulled in tight, crouching small.
-  fold: {
-    priority: 3,
-    fps: 24,
-    keys: [
-      [4, { head: 0.12, mane: 0.12 }],
-      [2, { head: 0.06, mane: -0.18, arms: -0.5, sy: 0.93, sx: 1.04 }],
-      [3, { mane: -0.36, arms: -0.72, sy: 0.84, sx: 1.08, bob: 4 }],
-    ],
-  },
-
   // Before she dives into the window she sits on: head cocked at it, the legs swing up, she
   // coils with the mane pulled in and the arms tucked, then stretches down into it.
   dive: {
@@ -351,14 +343,16 @@ export const ACTS = {
     ],
   },
 
-  // bristling, flickering, arms flared, leaning toward you; she stares with all her eyes
+  // A reminder catches her attention. Two accents and a brief hold.
   alarm: {
     priority: 2,
     directional: true,
     keys: [
-      [1, { mane: 0.34, head: 0.1, tilt: 3, arms: 0.36 }, 'stare'],
-      [1, { mane: 0.12, head: 0.1, tilt: 3, arms: 0.24 }],
-      ...rep(14, [[1, { mane: 0.34, head: 0.1, tilt: 3, arms: 0.36 }], [1, { mane: 0.12, head: 0.1, tilt: 3, arms: 0.24 }]]),
+      [2, { mane: .08, head: .04, tilt: 1, arms: .12 }],
+      [2, { mane: .25, head: .1, tilt: 3, arms: .32, bob: -4 }],
+      [4, { mane: .14, head: .08, tilt: 2, arms: .24, bob: -2 }],
+      [2, { mane: .2, head: .06, tilt: 2, arms: .26 }],
+      [3, { mane: .06, head: .03, tilt: 1, arms: .09 }],
     ],
   },
 
@@ -423,18 +417,6 @@ export const ACTS = {
     ],
   },
 
-  // landing after a fall: the impact pushes the arms down, they bounce back past rest
-  land: {
-    priority: 3,
-    fps: 24,
-    keys: [
-      [2, { sy: 0.72, sx: 1.22, bob: 6, mane: -0.22, arms: -0.4 }],
-      [2, { sy: 0.88, sx: 1.08, bob: 3, mane: -0.1, arms: -0.15 }],
-      [2, { sy: 1.05, sx: 0.97, mane: 0.1, arms: 0.1 }],
-      [1, {}],
-    ],
-  },
-
   // plopping down on a window ledge
   plop: {
     priority: 3,
@@ -462,59 +444,8 @@ export const ACTS = {
     ],
   },
 
-  // while falling: stretched, mane blown up, arms flailing every other drawing
-  fall: {
-    loop: true,
-    fps: 24,
-    keys: [
-      [2, { sy: 1.12, sx: 0.92, mane: 0.36, head: 0.05, smear: [0, -16], armL: 0.8, armR: 0.55 }],
-      [2, { sy: 1.1, sx: 0.93, mane: 0.26, head: -0.04, smear: [0, -12], armL: 0.55, armR: 0.82 }],
-    ],
-  },
-
-  // ---- thrown around (capri.js throwHer) ----
-
-  // picked up: a jolt, arms flung up, the mane bristling, stretched for one drawing
-  grabbed: {
-    priority: 3,
-    fps: 24,
-    keys: [
-      [1, { sy: 1.1, sx: 0.92, mane: 0.55, armL: 0.95, armR: 0.85, head: -0.06, smear: [0, 10] }],
-      [2, { sy: 1.04, sx: 0.97, mane: 0.42, armL: 0.8, armR: 0.72, head: 0.04 }],
-      [2, { mane: 0.3, armL: 0.62, armR: 0.5 }],
-    ],
-  },
-
-  // held up by the pointer: dangling from where you grabbed her (she swings around it, capri.js),
-  // legs kicking one after the other, arms up and out
-  held: {
-    loop: true,
-    keys: [
-      [3, { armL: 0.62, armR: 0.36, mane: 0.22, head: 0.06, kickL: 0.24, kickR: -0.06, hair: -1.5 }],
-      [3, { armL: 0.4, armR: 0.6, mane: 0.17, head: -0.04, kickL: -0.06, kickR: 0.26, hair: 1.5 }],
-    ],
-  },
-
-  // held by a leg: she hangs upside down from it (capri.js turns her over), arms dangling past her head toward the
-  // floor and swaying, the mane hanging down, her head lifting now and then to glare at you
-  hangLeg: {
-    loop: true,
-    keys: [
-      [4, { armL: 1.35, armR: 1.2, longL: 1.08, longR: 1.06, mane: 0.12, head: 0.1, hair: -2 }],
-      [4, { armL: 1.2, armR: 1.38, longL: 1.06, longR: 1.08, mane: 0.08, head: 0.04, hair: 2 }],
-      [3, { armL: 1.3, armR: 1.28, longL: 1.07, longR: 1.07, mane: 0.1, head: -0.12, hair: 0 }],
-    ],
-  },
-
-  // flying through the air: limbs flailing on ones (her spin, trail and mane come from capri.js)
-  tumble: {
-    loop: true,
-    fps: 24,
-    keys: [
-      [2, { armL: 1.1, armR: 0.32, mane: 0.5, head: 0.12, kickL: 0.32, kickR: -0.08, sx: 0.95, sy: 1.06 }],
-      [2, { armL: 0.38, armR: 1.15, mane: 0.42, head: -0.1, kickL: -0.08, kickR: 0.34, sx: 0.96, sy: 1.05 }],
-    ],
-  },
+  // Full drawings for carrying, falling and landing are selected in bodyCel.
+  held: { loop: true, keys: [[1, {}]] },
 
   // before she jumps over to another screen: she sinks, leaning toward it, arms pulled back
   crouch: {
@@ -536,46 +467,6 @@ export const ACTS = {
     keys: [
       [3, { reach: 0.75, long: 1.25, mane: 0.42, head: 0.14, kickL: 0.36, kickR: 0.3, sy: 1.08, sx: 0.94 }],
       [3, { reach: 0.82, long: 1.3, mane: 0.5, head: 0.16, kickL: 0.3, kickR: 0.38, sy: 1.1, sx: 0.93 }],
-    ],
-  },
-
-  // knocked down, lying on her side (capri.js turns her): limp, the mane flat, a leg twitching
-  ko: {
-    loop: true,
-    keys: [
-      [10, { armL: 0.34, armR: 0.1, mane: -0.18, head: 0.16, kickL: 0.2, kickR: 0.05 }],
-      [1, { armL: 0.38, armR: 0.14, mane: -0.14, head: 0.22, kickL: 0.3, kickR: 0.06 }],
-      [7, { armL: 0.34, armR: 0.1, mane: -0.18, head: 0.14, kickL: 0.18, kickR: 0.04 }],
-    ],
-  },
-
-  // back on her feet after a crash: her head shaken hard both ways, then the mane flares the dust off
-  shake: {
-    priority: 3,
-    fps: 24,
-    keys: [
-      [2, { head: 0.2, mane: 0.3, tilt: 2, smear: [-10, 0] }],
-      [2, { head: -0.2, mane: 0.34, tilt: -2, smear: [10, 0] }],
-      ...rep(2, [[2, { head: 0.16, mane: 0.3, tilt: 1.5 }], [2, { head: -0.16, mane: 0.32, tilt: -1.5 }]]),
-      [1, { head: 0.04, mane: 0.6, sy: 1.05, sx: 0.97 }, 'dust'],
-      [3, { head: 0, mane: 0.32 }],
-      [4, { mane: 0.12 }],
-      [1, {}],
-    ],
-  },
-
-  // thrown, and down on her feet anyway: a deep crouch, a hand slammed down, a beat, then up
-  touchdown: {
-    priority: 3,
-    fps: 24,
-    keys: [
-      [2, { sy: 0.62, sx: 1.3, bob: 8, mane: -0.32, armL: -0.95, armR: 0.28, head: 0.12, smear: [0, -12] }],
-      [4, { sy: 0.7, sx: 1.22, bob: 7, mane: -0.22, armL: -0.9, armR: 0.22, head: 0.14 }],
-      [6, { sy: 0.74, sx: 1.18, bob: 6, mane: -0.16, armL: -0.85, armR: 0.2, head: 0.1 }],
-      [1, { sy: 1.12, sx: 0.92, bob: -6, mane: 0.36, armL: 0.2, armR: 0.3, smear: [0, 14] }],
-      [2, { sy: 1.03, sx: 0.98, bob: -2, mane: 0.26 }],
-      [3, { mane: 0.12 }],
-      [1, {}],
     ],
   },
 
@@ -630,15 +521,19 @@ export const ACTS = {
     priority: 1,
     directional: true,
     keys: [
-      [2, { head: 0.1, mane: 0.12, tilt: 1, sy: 0.98, sx: 1.01 }],
-      [3, { head: 0.22, mane: 0.22, tilt: 2.5, sy: 0.96, sx: 1.03, bob: 2 }],
-      [3, { head: 0.24, mane: 0.15, tilt: 3, sy: 0.96, sx: 1.03, bob: 3 }],
-      [3, { head: 0.23, mane: 0.24, tilt: 2.6, sy: 0.965, sx: 1.025, bob: 2 }],
-      [3, { head: 0.25, mane: 0.15, tilt: 3, sy: 0.96, sx: 1.03, bob: 3 }],
-      [3, { head: 0.23, mane: 0.23, tilt: 2.6, sy: 0.965, sx: 1.025, bob: 2 }],
-      [3, { head: 0.24, mane: 0.16, tilt: 3, sy: 0.96, sx: 1.03, bob: 3 }],
-      [2, { head: 0.12, mane: 0.08, tilt: 1.2 }],
-      [1, {}],
+      [2, { head: .025, mane: .03, tilt: .2 }],
+      [1, { head: .05, mane: .06, tilt: .5, sy: .995 }],
+      [1, { head: .09, mane: .1, tilt: .9, sy: .99 }],
+      [1, { head: .14, mane: .14, tilt: 1.4, sy: .984 }],
+      [2, { head: .18, mane: .18, tilt: 2, sy: .98 }],
+      [3, { head: .2, mane: .14, tilt: 2.2, sy: .98 }],
+      [3, { head: .18, mane: .1, tilt: 2, sy: .983 }],
+      [3, { head: .21, mane: .16, tilt: 2.3, sy: .98 }],
+      [2, { head: .17, mane: .13, tilt: 1.9, sy: .983 }],
+      [1, { head: .13, mane: .1, tilt: 1.5, sy: .987 }],
+      [1, { head: .09, mane: .07, tilt: 1, sy: .992 }],
+      [1, { head: .045, mane: .03, tilt: .5, sy: .996 }],
+      [2, {}],
     ],
   },
 
@@ -672,7 +567,8 @@ export class Player {
   // The drawing on screen at `now` ({ pose, index, cue }), or null once a one-shot act is over.
   sample(now) {
     const fps = this.act.fps || SHEET_FPS;
-    let f = Math.floor((now - this.start) / (1000 / fps));
+    const time = Math.max(0, now - this.start) * fps / 1000;
+    let f = Math.floor(time);
     if (f >= this.total) {
       if (!this.act.loop) return null;
       f %= this.total;
@@ -680,7 +576,21 @@ export class Player {
     const { keys } = this.act;
     for (let i = 0; i < keys.length; i++) {
       const [hold, pose, cue] = keys[i];
-      if (f < hold) return { pose, index: i, cue };
+      if (f < hold) {
+        // Keep accents and cues on their drawings. Ease only the neck,
+        // shoulders and weight between the quieter acting keys.
+        if (this.name === 'curious' || this.name === 'talk' || this.name === 'peek') {
+          const next = keys[i + 1]?.[1] ?? (this.act.loop ? keys[0][1] : {});
+          const t = (f + time % 1) / hold;
+          const weight = t * t * (3 - 2 * t);
+          const sampled = { ...pose };
+          for (const key of ['head', 'mane', 'tilt', 'armL', 'armR']) {
+            if (key in pose || key in next) sampled[key] = (pose[key] ?? 0) * (1 - weight) + (next[key] ?? 0) * weight;
+          }
+          return { pose: sampled, index: i, cue };
+        }
+        return { pose, index: i, cue };
+      }
       f -= hold;
     }
     return null;

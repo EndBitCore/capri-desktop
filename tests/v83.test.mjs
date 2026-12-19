@@ -70,46 +70,14 @@ test('(v83) her hands take her native sibling’s hints: a cookie banner, a sear
   assert.equal(c.parseReply('{"done":true,"say":"ok"}').done, true);
 });
 
-test('(v86) one way of lying on a ledge, in two drawings (hand on her chest, arm hanging), tinted like the rest', async () => {
+test('the ledge loads only the current KO and three resting drawings with their face assets', async () => {
   const fs = await import('node:fs');
-  const { LEDGE_REST, LEDGE_POSES, tintLedgePixels } = await import('../src/renderer/js/rest-poses.js');
-  assert.deepEqual(Object.keys(LEDGE_POSES), ['ledge']);
-  assert.equal(LEDGE_POSES.ledge, LEDGE_REST);
-  for (const n of ['laydown', 'laydown_talk', 'laydown_sleep', 'laydown_blink', 'laydown_blink_glitch', 'laydown_glitch']) {
-    for (const f of ['', '_flipped']) assert.ok(fs.existsSync(new URL(`../assets/capri/ledge/${n}${f}.png`, import.meta.url)), n + f);
-  }
-  // her sheet's crimson becomes her main model's pink
-  const px = tintLedgePixels(new Uint8ClampedArray([250, 3, 62, 255]));
-  assert.ok(px[1] >= 12 && px[1] <= 18 && px[2] >= 84 && px[2] <= 90, `pink: ${[...px]}`);
+  const { STRETCH_REST, REST_CYCLE, stretchFrame } = await import('../src/renderer/js/rest-poses.js');
+  assert.deepEqual(REST_CYCLE, ['stretch', 'long', 'knees']);
+  const files = fs.readdirSync(new URL('../assets/capri/ledge/', import.meta.url));
+  assert.deepEqual(files.sort(), [...STRETCH_REST.files].sort());
+  assert.deepEqual([-1, 0, 3, 10, 18, 21, 22].map(stretchFrame), [0, 1, 2, 3, 2, 1, 0]);
 });
-
-test('(v86) no sitting drawing any more, and she turns over between her two drawings through the lightning', async () => {
-  const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../src/renderer/js/capri.js', import.meta.url), 'utf8');
-  assert.ok(!/pose: 'perch'|'ledge2'/.test(src));
-  assert.match(src, /turnOver\(\) \{/);
-  assert.match(src, /this\.nextView = lounge\.view === 0 \? 1 : 0/);
-  const fx = fs.readFileSync(new URL('../src/renderer/js/fx.js', import.meta.url), 'utf8');
-  assert.match(fx, /const v = view \?\? \(side === 1 \? 0 : 1\)/);
-});
-
-test('(v83) her ledge pose comes as sheets: the blink sits over idle frames 28–35', async () => {
-  const { BLINK_AT, BLINK_FRAMES, LEDGE_REST } = await import('../src/renderer/js/rest-poses.js');
-  assert.equal(BLINK_AT, 28);
-  assert.equal(BLINK_FRAMES, 8);
-  assert.ok(BLINK_AT + BLINK_FRAMES <= LEDGE_REST.frames);
-});
-
-test('(v84) her idle loop has no repeated drawing (59, not 60), and her ledge poses sit on the same line', async () => {
-  const { LEDGE_REST, ledgeFrame } = await import('../src/renderer/js/rest-poses.js');
-  assert.equal(LEDGE_REST.frames, 59);
-  const start = 1000;
-  const seen = new Set();
-  for (let i = 0; i < 59; i++) seen.add(ledgeFrame(start + (i + 0.5) * 1000 / 12, start, false, false).frame);
-  assert.equal(seen.size, 59);
-  assert.equal(ledgeFrame(start + (59.5) * 1000 / 12, start, false, false).frame, 0);
-});
-
 
 test('(v91) her second voice takes the chatbot phrasing out, whole or piece by piece', async () => {
   const { whole, stream } = await import('../src/main/humanize.js');

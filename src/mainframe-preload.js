@@ -6,6 +6,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // main process only for this trusted mainframe webContents.
 contextBridge.exposeInMainWorld('chip', {
   detach: (type,rect)=>ipcRenderer.invoke('widget:detach',type,rect),
+  widgetDetachPreview: (phase,type,rect)=>ipcRenderer.send('widget:detachPreview',phase,type,rect),
   notes: (command, input) => ipcRenderer.invoke('backpack:notes', command, input),
   onNotesChanged: callback => ipcRenderer.on('notes:changed', () => callback()),
   state: () => ipcRenderer.invoke('backpack:state'),

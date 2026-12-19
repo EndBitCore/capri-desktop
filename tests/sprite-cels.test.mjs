@@ -1,0 +1,286 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { CEL, bodyCel, DEFAULT_SCALE, faceCel } from '../src/renderer/js/cels.js';
+
+globalThis.matchMedia = () => ({ matches: false });
+const { Panel, FACES } = await import('../src/renderer/js/panel.js');
+const { Capri } = await import('../src/renderer/js/capri.js');
+const { SPRITE } = await import('../src/renderer/js/sprite.js');
+const { ACTS, Player, SHEET_FPS } = await import('../src/renderer/js/acting.js');
+
+test('all motion keys resolve in both directions and finish or loop without dropping a drawing', () => {
+  for (const [name, act] of Object.entries(ACTS)) {
+    const player = new Player(name, { at: 0, dir: 1 });
+    const frame = 1000 / (act.fps || SHEET_FPS);
+    let start = 0;
+    for (const [index, [hold]] of act.keys.entries()) {
+      assert.ok(hold > 0, name);
+      for (let i = 0; i < hold; i++) {
+        const sample = player.sample((start + i + .5) * frame);
+        assert.equal(sample.index, index, name);
+        for (const side of [-1, 1]) {
+          const pose = player.resolve(sample.pose, side);
+          for (const value of Object.values(pose).flat()) {
+            if (typeof value === 'number') assert.ok(Number.isFinite(value), name);
+          }
+        }
+      }
+      start += hold;
+    }
+    assert.equal(player.sample((start + .5) * frame)?.index, act.loop ? 0 : undefined, name);
+  }
+});
+
+const standing = () => ({ stance: 'stand', mode: 'idle', p: {}, nextBlink: 2000 });
+
+test('all body and portrait references resolve to the packaged artwork', () => {
+  for (const file of [...Object.keys(CEL).map(k => k + '.webp'), ...Object.values(FACES)]) {
+    assert.ok(existsSync(new URL('../assets/capri/poses/' + file, import.meta.url)), file);
+  }
+});
+
+test('thinking, dialogue and reactions respect the physical stance', () => {
+  const c = standing();
+  const pose = action => bodyCel(c, action, 1000, false);
+  assert.equal(pose(), 'stand');
+  c.thinking = true;
+  assert.equal(pose('curious'), 'think');
+  c.speaking = true;
+  assert.equal(pose('talk'), 'fold');
+  c.mood = 'smug';
+  assert.equal(pose('talk'), 'hands');
+  c.mood = 'laugh';
+  assert.equal(pose('talk'), 'nice');
+  for (const action of ['point', 'zap', 'victory', 'hop']) assert.equal(pose(action), 'stand');
+  c.stance = 'sit';
+  assert.equal(pose('talk'), 'seat');
+  c.stance = 'peek';
+  assert.equal(pose('talk'), 'edge');
+  c.peekSide = 'top';
+  assert.equal(pose('talk'), 'top');
+  c.stance = 'held';
+  assert.equal(pose(), 'stand');
+});
+
+test('voice, streamed answers and typing do not stop each other', () => {
+  const changes = [];
+  const panel = Object.assign(Object.create(Panel.prototype), {
+    el: { classList: { toggle() {} } }, onTalk: on => changes.push(on),
+  });
+  panel.setSpeaking('type', true);
+  panel.setSpeaking('voice', true);
+  panel.setSpeaking('type', false);
+  panel.setSpeaking('stream', true);
+  panel.setSpeaking('voice', false);
+  assert.deepEqual(changes, [true]);
+  panel.setSpeaking('stream', false);
+  assert.deepEqual(changes, [true, false]);
+});
+
+test('a blink preserves the three-step speech cycle, then restores the selected expression', () => {
+  const c = { ...standing(), speaking: true, mood: 'smug', nextBlink: 2400 };
+  const face = now => faceCel(c, null, now, false);
+  assert.equal(face(2304), 4.5);
+  assert.equal(face(2400), 3);
+  assert.equal(face(2496), 2.5);
+  assert.equal(face(2592), 4);
+  c.mode = 'sleep';
+  assert.equal(face(2688), 2);
+  c.mode = 'idle';
+  c.waveUntil = 5000;
+  assert.equal(bodyCel(c, null, 4100, false), 'wave1');
+  assert.equal(bodyCel(c, null, 4400, false), 'wave2');
+  assert.equal(bodyCel(c, null, 4280, true), 'hands');
+});
+
+test('ending speech and changing a smile use the bite for one drawing without delaying the eyes', () => {
+  const c = { ...standing(), speaking: true };
+  const face = now => faceCel(c, null, now, false);
+  assert.equal(face(0), .5);
+  assert.equal(face(90), 1);
+  c.speaking = false;
+  c.mood = 'smug';
+  assert.equal(face(115), 4.5);
+  assert.equal(face(205), 4);
+  c.mood = 'laugh';
+  assert.equal(face(220), 4.5);
+  assert.equal(face(310), 5);
+});
+
+test('the drawn palms stay on the ledge and the edge grips stay on screen at all scales', () => {
+  const [x, y, w, h] = CEL.seat.rect;
+  assert.ok(Math.abs(y + h * 795 / CEL.seat.height - SPRITE.hip) < .001);
+  assert.ok(Math.abs(x + w * 427 / CEL.seat.width - SPRITE.head.x) < .001);
+  const c = Object.assign(Object.create(Capri.prototype), { view: { w: 1600 }, bob: 0, tilt: 0, stance: 'peek' });
+  for (const scale of [.4, .6, 1, 1.5]) {
+    c.scale = scale;
+    for (const side of ['left', 'right', 'top']) {
+      c.peekSide = side;
+      c.facing = side === 'left' ? -1 : 1;
+      const { at, from } = c.peekPositions(side, 600);
+      c.pos = at;
+      const face = c.head();
+      assert.ok(face.x > 0 && face.x < c.view.w && face.y > 0);
+      c.pos = from;
+      const hidden = c.head();
+      assert.ok(hidden.x < 0 || hidden.x > c.view.w || hidden.y < 0);
+    }
+  }
+});
+
+test('the three desktop presets retain their original height and use the HD drawing', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    stance: 'stand', sprite: { resize(scale) { assert.equal(scale, c.scale); } }, place() {},
+  });
+  const heights = [.45, undefined, .8].map(size => {
+    c.setScale(size);
+    return Math.round(c.scale * CEL.stand.rect[3]);
+  });
+  assert.deepEqual(heights, [188, 251, 334]);
+  assert.equal(CEL.stand.height, 1438);
+});
+
+test('stroking keeps the arm down even during a laugh or greeting', () => {
+  const c = { ...standing(), speaking: true, mood: 'laugh', waveUntil: 5000 };
+  assert.equal(bodyCel(c, 'petted', 1000, false), 'relaxed');
+  c.pet = { since: 500 };
+  assert.equal(bodyCel(c, 'talk', 1000, false), 'relaxed');
+  c.stance = 'sit';
+  assert.equal(bodyCel(c, 'petted', 1000, false), 'seat');
+});
+
+test('the spring follows velocity, stays upright and settles without losing the grip', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    ...standing(), stance: 'held', scale: DEFAULT_SCALE, pos: { x: 400, y: 680 },
+    spin: 0, facing: -1, dragging: true, heldAt: 500, bob: 0, tilt: 0,
+    held: { at: { x: 135, y: 380 }, velocity: 0, last: 500 },
+    track: [{ x: 20, y: 5, t: 500 }, { x: 400, y: 30, t: 540 }],
+  });
+  c.base = c.restBase();
+  const grip = c.screenPoint(135, 380);
+  for (let now = 540; now < 2200; now += 20) {
+    c.swing(now);
+    c.animate(now);
+    if (now === 540) assert.ok(c.tilt > 0);
+    assert.ok(Math.abs(c.tilt) < 20);
+    assert.equal(c.p.cel, 'carry');
+    assert.deepEqual(c.screenPoint(135, 380), grip);
+  }
+  assert.equal(c.tilt, 0);
+});
+
+test('screen anchors and hit testing agree for leaning and mirrored poses', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    ...standing(), pos: { x: 450, y: 690 }, bob: -4, tilt: 8, sx: .96, sy: 1.08,
+  });
+  for (const scale of [.45, .6, .8]) for (const facing of [-1, 1]) {
+    Object.assign(c, { facing, scale });
+    const h = c.head(), local = c.spritePoint(h.x, h.y);
+    assert.ok(Math.hypot(local.x - SPRITE.head.x, local.y - SPRITE.head.y) < .001);
+  }
+});
+
+test('upward toss keeps articulated limbs even with pointer drift, sideways flick spins', () => {
+  for (const [vx,vy,spin] of [[0,-2000,false],[310,-1600,false],[-160,-620,false],[1350,-850,true],[-1500,0,true]]) {
+    const pet = Object.assign(Object.create(Capri.prototype), {
+      ...standing(), scale: 1, spin: 0, throwId: 0, pos: { y: 200 }, view: {floor: 650},
+      screenPoint: () => ({x:200,y:200}), setMid(){}, place(){}, setStance(s){this.stance=s;},
+      voice: {play(){}}, fx: {speedMarks(){}},
+    });
+    pet.throwHer(vx,vy);
+    assert.equal(pet.flight.tumble,spin);
+    pet.flight.v.y=800;
+    assert.equal(bodyCel(pet,null,4200,false),spin?'spin':'stand');
+  }
+});
+
+test('throws use spin while falling and landing keep the standing rig', () => {
+  for (const stance of ['fall', 'fly', 'stand']) {
+    const c = { ...standing(), stance, flight: { kind: 'throw' } };
+    assert.equal(bodyCel(c, null, 4200, false), stance === 'fly' ? 'spin' : 'stand');
+  }
+});
+
+test('pose changes keep the original four-pixel breathing cycle without sweeping arms', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    ...standing(), facing: 1, sprite: { prepare() {} },
+  });
+  c.base = c.restBase();
+  const draw = t => c.animate(c.base.start + t);
+  draw(0);
+  assert.equal(c.bob, 0);
+  draw(1000 * 5 / 6);
+  assert.equal(c.bob, -4);
+  draw(1100);
+  const height = c.bob;
+  c.waveUntil = c.base.start + 2200;
+  draw(1100);
+  assert.equal(c.bob, height);
+  draw(1450);
+  assert.match(c.p.cel, /^wave[12]$/);
+  c.thinking = true;
+  draw(2200);
+  assert.equal(c.p.cel, 'think');
+  c.thinking = false;
+  draw(3000);
+  draw(7301);
+  assert.equal(c.p.cel, 'stand');
+  assert.ok(c.p.armL < -.05 && c.p.longR < 1);
+  draw(7660);
+  assert.equal(c.p.cel, 'relaxed');
+  assert.ok(Math.abs(c.p.armL) < .06);
+  assert.deepEqual(c.p.echo, [0, 0]);
+  draw(11601);
+  assert.equal(c.p.cel, 'stand');
+  assert.ok(c.p.armL < -.5 && c.p.longL < 1);
+  draw(11960);
+  assert.equal(c.p.cel, 'hands');
+  draw(15901);
+  draw(16260);
+  assert.equal(c.p.cel, 'stand');
+});
+
+test('braking follows throw direction and stops at the desktop edge without locking a grab', () => {
+  for (const dir of [-1, 1]) {
+    const marks = [];
+    const c = Object.assign(Object.create(Capri.prototype), {
+      ...standing(), facing: 1, scale: .6, view: { w: 800, floor: 750 },
+      pos: { x: dir > 0 ? 710 : 90, y: 744 }, place() {},
+      fx: { speedMarks(...args) { marks.push(args); }, sparks() {} },
+    });
+    c.beginBrake(dir * 1450, 600, 0);
+    c.advanceBrake(100);
+    assert.ok(c.pos.x >= 54 && c.pos.x <= 746);
+    assert.equal(Math.sign(c.pos.x - 400), dir);
+    assert.equal(marks.length, 3);
+    c.setStance('held');
+    assert.equal(c.braking, null);
+  }
+});
+
+test('petting holds each arm drawing for a resting frame and releases in reverse', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    ...standing(), facing: 1, sprite: { prepare() {} },
+  });
+  c.base = c.restBase();
+  const draw = t => c.animate(c.base.start + t);
+  draw(0);
+  c.pet = { since: 1 };
+  draw(1);
+  const first = c.p.armL;
+  draw(70);
+  assert.equal(c.p.armL, first);
+  draw(100);
+  assert.ok(c.p.armL < first);
+  draw(300);
+  assert.ok(c.p.kickR < -.2);
+  draw(350);
+  assert.equal(c.p.cel, 'relaxed');
+  c.pet = null;
+  draw(500);
+  assert.ok(c.p.longL < .8);
+  draw(850);
+  assert.equal(c.p.cel, 'stand');
+  assert.equal(c.p.longL, 1);
+});

@@ -5,13 +5,10 @@
 // the cut-ins (real frames of her from the show).
 // Drawn on whole frames (24 fps) and only while something is alive.
 
+import { loadWindowCels, drawWindowCel, crossings } from './window-cels.mjs';
 import { rand, pick, clamp } from './util.js';
-// (v84) her ledge poses that come as sets of sheets (each in two views, name.png and name_flipped.png; the hiccup, her
-// little glitch while sitting, has the one view): the folder and the sheet of each part
-const SHEET_SETS = {
-  ledge: { dir: 'ledge', names: { idle: 'laydown', talk: 'laydown_talk', sleep: 'laydown_sleep', blink: 'laydown_blink', blinkGlitch: 'laydown_blink_glitch', glitch: 'laydown_glitch' } },
-};
-import { LEDGE_REST, LEDGE_POSES, LEDGE_GLITCH, BLINK_AT, BLINK_FRAMES, ledgeFrame, tintLedgePixels } from './rest-poses.js';
+import { drawKO, drawReach, drawReclined, loadRestArt } from './rest-art.js';
+import { LEDGE_POSES, STRETCH_REST, stretchFrame } from './rest-poses.js';
 
 export const COLORS = {
   red: '#ff2152',
@@ -33,18 +30,9 @@ const SPLASH_LAST = 21;     // End before the removed yellow glitch slide.
 const SPLASH_GONE_MS = 140; // (v54) she's gone into her lightning: no flash, a beat before the hit
 const SPLASH_IN_MS = 360;   // (v54) how it comes on: a slit tearing open across the screen, slices settling, zooming in
 const SPLASH_FIG = { x: 0.47, y: 0.63 }; // (v54) where she is in its last drawings (of the picture): where her lightning leaves from
-// (v67) her lying drawing (lying()): its four faces' size in picture px, and the cell her specks are laid out on
-const KO_FACES = 4, KO_W = 1474, KO_H = 718;
-// her raised leg, in the lying pictures' own pixels: the shin (everything from the knee up and to the left) and the knee it turns on
-const LEG_KNEE = { x: 470, y: 590 };
-const LEG_SHIN = [[170, 170], [620, 170], [620, 440], [540, 545], [470, 590], [400, 540], [170, 520]];
-const LEG_WIGGLE = [0, 1.6, 3, 4, 3, 1.6, 0, -1.4, -2.4, -1.4]; // degrees, one per drawing
 // (v80) her resting drawings go a little slower than her sprite (on twos, 12 fps): on threes, 8 fps
 const REST_MS = FRAME_MS * 3;
-// (v80) the violet misregistration her sprite has (capri.js misreg, sprite px) behind her drawings too, and its colour
-const RIM_OFF = { x: 1.5, y: 1.4 }; // (v84) toward her lower right on screen, not as far, and softer (RIM_ALPHA)
-const RIM_ALPHA = 0.4;
-const RIM_COLOR = '#7a3dff';
+import { RIM_OFF, RIM_ALPHA, RIM_COLOR } from './sprite-style.js';
 const SPLASH_MS = 1000 / 12;
 const SPLASH_HOLD = 6;
 const SPLASH_HOLD_MS = 300;
@@ -371,6 +359,10 @@ export class FxLayer {
   }
 
   add(item) {
+    if (this.sleepingBuffer) {
+      this.sleepingBuffer = false;
+      this.resize(this.size.w, this.size.h);
+    }
     item.born = performance.now();
     this.items.push(item);
     if (!this.running) {
@@ -631,6 +623,14 @@ export class FxLayer {
   }
 
   // Sparks off the floor where she skids along it, flying back the way she came from (`dir`: -1 or 1).
+  // One short-lived pair of tapered strokes. Leave the silhouette clear.
+  speedMarks(x, y, vx, vy, scale, ground = false) {
+    const speed = Math.hypot(vx, vy);
+    if (speed < 100) return;
+    this.add({ type: 'speed-marks', x, y, angle: Math.atan2(vy, vx),
+      scale, ground, strength: Math.min(1, speed / 1500), life: ground ? 220 : 155 });
+  }
+
   sparks(x, y, dir, { count = 3 } = {}) {
     for (let i = 0; i < count; i++) {
       this.add({
@@ -646,81 +646,78 @@ export class FxLayer {
     return this.add({ type: 'dizzy', life, at, phase: rand(0, Math.PI * 2) });
   }
 
-  // (v70) Resting: she lies on her ledge (the taskbar, a window) as her own drawing (assets/capri/ko: four faces of the same
-  // pose, 1474x718, her mane red and speckled like the one she stands with). (x, y) = the middle of its bottom edge, side
-  // -1 mirrors it, k = css px per picture px (capri.js sizes it so she's as big as standing), visible() = is she out.
-  // Stays until stop().
-  // face: 0 her little bite, 1 mouth wide open, 2 eyes crossed out, 3 eyes open with a wavy mouth; flash: 1 the paper
-  // silhouette, 2 the ink one (her impact frames), 0 as drawn.
-  lying({ x, y, side = 1, view = null, k = 0.17, unit = 3.46, face = 1, visible = null, pose = 'classic', still = false, sparkle = () => 1, asleep = () => false } = {}) {
-    if (LEDGE_POSES[pose]) {
-      const layout = LEDGE_POSES[pose];
-      // (v86) two drawings of her lying there, either one whichever way she lies (mirrored for the other way): `view` 0,
-      // her hand on her chest (green in front), or 1, her red arm hanging down over the edge. Each comes with its
-      // idle, talking, asleep, a blink (plain or glitchy) over idle frames 28–35, and its glitch entry
-      const v = view ?? (side === 1 ? 0 : 1);
-      const sheets = SHEET_SETS[pose] ? this.ledgeSets?.[pose]?.[v] : null;
-      const sheetImg = SHEET_SETS[pose] ? null : this.ledgeImgs?.[pose]?.[v];
-      const it = this.add({ type: 'ledgeLying', life: 1e12, x, y, side, k, visible, still, sparkle, asleep,
-        layout, sheets, img: sheets ? sheets.idle : sheetImg, glitchImg: sheets?.glitch || null, entered: null, flash: 0, shake: 0, drawn: -1,
-        blink: null, lastFrame: -1, blinks: 0 , hiccup: null, nextHiccup: performance.now() + rand(14000, 30000) });
-      it.stop = () => { it.life = 0; };
-      it.size = () => ({ w: layout.w * it.k, h: layout.h * it.k });
-      it.enter = () => { it.entered = performance.now(); };
-      // (v84) a burst of formless glitch over her drawing: bands of it torn sideways, a violet ghost dragged after them
-      it.glitchBurst = (ms = 240, power = 1) => { it.glitchUntil = performance.now() + ms; it.glitchPower = power; };
-      return it;
-    }
-    const imgs = (this.koImgs ||= Array.from({ length: KO_FACES }, (_, i) => {
-      const im = new Image();
-      im.decoding = 'async';
-      im.src = new URL(`../../../assets/capri/ko/ko${i}.webp`, import.meta.url).href;
-      return im;
-    }));
-    const it = this.add({ type: 'lying', life: 1e12, x, y, side, k, unit, face, visible, flash: 0, shake: 0, imgs, drawn: -1, glints: [], wiggle: 1, sparkle });
-    it.stop = () => { it.life = 0; };
-    it.size = () => ({ w: KO_W * it.k, h: KO_H * it.k });
+  // Both rest cycles use the same ledge, mirroring, lightning and hit testing.
+  lying({ x, y, side = 1, k = .17, visible, pose = 'stretch', still = false, sparkle = () => 1, asleep = () => false } = {}) {
+    const layout = LEDGE_POSES[pose] || STRETCH_REST;
+    const it = this.add({ type: 'ledgeLying', life: 1e12, x, y, side, k, visible, still, sparkle, asleep,
+      layout, pose, entered: null, flash: 0, shake: 0, drawn: -1, face: 0 });
+    it.stop = () => {
+      it.life = 0;
+      clearTimeout(this.releaseRest);
+      this.releaseRest=setTimeout(()=>{
+        if (!this.items.some(i=>i.type==='ledgeLying' && i.life)) {
+          this.stretchArt=null;
+          this.stretchReady=null;
+        }
+      },60000);
+    };
+    it.size = () => ({ w: layout.w * it.k, h: layout.h * it.k });
+    it.enter = () => { it.entered = performance.now(); };
+    it.glitchBurst = (ms = 240, power = 1) => { it.glitchUntil = performance.now() + ms; it.glitchPower = power; };
     return it;
   }
 
-  // Decode before hiding the standing figure, so a missing strip can fall back to the classic pose.
-  async prepareLedge(pose = 'ledge') {
-    if (!SHEET_SETS[pose]) { // (v83) her other ledge poses: one sheet each, no glitch entry
-      const layout = LEDGE_POSES[pose];
-      if (!layout) return false;
-      this.ledgeImgs ||= {};
-      this.ledgeReadies ||= {};
-      if (!this.ledgeReadies[pose]) {
-        const file = layout.file;
-        const ims = this.ledgeImgs[pose] = ['', '_flipped'].map((f) => {
-          const im = new Image();
-          im.src = new URL('../../../assets/capri/ledge/' + file.replace('.png', f + '.png'), import.meta.url).href;
-          return im;
-        });
-        this.ledgeReadies[pose] = Promise.all(ims.map((im) => im.decode().then(() => true, () => false))).then((r) => r.every(Boolean));
-      }
-      return this.ledgeReadies[pose];
+  async prepareLedge() {
+    clearTimeout(this.releaseRest);
+    this.stretchReady ??= loadRestArt().then(art => {
+      this.stretchArt = art;
+      return true;
+    }, error => {
+      console.warn('Rest artwork unavailable', error);
+      this.stretchReady = null;
+      return false;
+    });
+    return this.stretchReady;
+  }
+
+  drawStretch(it, now) {
+    const sleeping = it.asleep();
+    const tick = it.still || it.entered == null || sleeping ? 0 : Math.floor(Math.max(0, now - it.entered) * .012);
+    const cycle = Math.floor(tick / 480);
+    // Let speech interrupt a yawn, without resuming halfway through the lift.
+    if (it.talkLoop && tick % 480 >= 156) it.skipYawn = cycle;
+    const lift = it.skipYawn === cycle ? 0 : stretchFrame(tick % 480 - 156);
+    const silhouette = lift ? 'reach' : it.pose;
+    if (it.roll && (now - it.roll.start >= it.roll.duration || it.flash || it.still)) it.roll = null;
+    if (it.cel && silhouette !== it.maneKey && !it.still && !it.flash) {
+      // Only a change of silhouette gets a wipe. Eyes, lips and the three arm
+      // drawings stay on their original clock. Release the old canvas at the end.
+      it.roll = { cel: it.cel, sway: it.sway, start: now, duration: lift ? 210 : 300 };
+      it.cel = null;
+      it.glitchUntil = 0;
     }
-    this.ledgeSets ||= {};
-    this.ledgeSetReady ||= {};
-    if (!this.ledgeSetReady[pose]) {
-      const { dir, names, single } = SHEET_SETS[pose];
-      const load = (name) => {
-        const im = new Image();
-        im.src = new URL(`../../../assets/capri/${dir}/${name}.png`, import.meta.url).href;
-        im.ready = im.decode().then(() => true, () => false);
-        return im;
-      };
-      // [side 1: green in front, side -1: red arm in front (mirrored)]: name.png and name_flipped.png
-      // (a set with one view, `single`, is mirrored for the other side)
-      const views = ['', '_flipped'].map((f) => Object.fromEntries(Object.entries(names).map(([k, n]) => [k, load(n + (single || k === 'hiccup' ? '' : f))])));
-      const sets = this.ledgeSets[pose] = single ? [views[0], views[0]] : views;
-      const all = sets.flatMap((sh) => Object.values(sh));
-      // she appears once her idle drawings (both sides) are in; the rest may still be on their way (a missing one
-      // just isn't used: idle stands in for it)
-      this.ledgeSetReady[pose] = Promise.all([sets[0].idle.ready, sets[1].idle.ready, ...all.map((im) => im.ready)]).then(([a, b]) => a && b);
+    it.reaching = Boolean(lift);
+    const blink = sleeping || (it.lookAt != null && now - it.lookAt < 160) || [49, 50, 101, 102].includes(tick % 103);
+    const mouth = !sleeping && it.talkLoop ? it.face : 0;
+    const key = [silhouette, tick, lift, blink, mouth].join('/');
+    const { w, h, anchor } = STRETCH_REST;
+    if (!it.cel) {
+      it.cel = document.createElement('canvas');
+      it.cel.width = w;
+      it.cel.height = h;
     }
-    return this.ledgeSetReady[pose];
+    if (it.drawn !== key) {
+      const o = it.cel.getContext('2d');
+      o.clearRect(0, 0, w, h);
+      if (lift) drawReach(o, this.stretchArt, tick, lift);
+      else if (it.pose !== 'stretch') drawReclined(o, this.stretchArt, it.pose, tick, blink, mouth);
+      else drawKO(o, this.stretchArt, tick, blink, mouth);
+      it.cel.rimDirty = true;
+      it.maneKey = silhouette;
+      it.sway = .031 * Math.sin(tick * Math.PI / 19) + .008 * Math.sin(tick * Math.PI / 9);
+      it.drawn = key;
+    }
+    this.paintRest(it, now, w, h, anchor);
   }
 
   drawLedgeRest(it, now) {
@@ -728,75 +725,11 @@ export class FxLayer {
     // Impact silhouettes are single-cel flashes. If a transition promise stalls, age them out
     // on the render clock so the white cut-out cannot remain over the desktop.
     if (it.flash && it.flashUntil && now >= it.flashUntil) it.flash = 0;
-    const glitchReady = it.glitchImg?.complete && it.glitchImg.naturalWidth > 0;
-    const layout = it.layout || LEDGE_REST;
-    const { frame, glitch } = ledgeFrame(now, it.entered, it.still, glitchReady, layout);
-    const blinkAt = layout.blinkAt ?? BLINK_AT, blinkFrames = layout.blinkFrames ?? BLINK_FRAMES;
-    const ok = (im) => im?.complete && im.naturalWidth > 0;
-    // (v83) which of her sheets this drawing comes from: asleep, a blink (over idle frames 28–35, where it was drawn),
-    // talking, or idle — all of them the same breathing, frame for frame, so a swap never jumps
-    let im = glitch ? it.glitchImg : it.img, sheet = glitch ? 'entry' : 'idle', srcFrame = frame;
-    const sh = it.sheets;
-    if (sh && !glitch) {
-      const asleep = it.asleep?.();
-      if (frame !== it.lastFrame) {
-        // once per loop, as the idle comes round to frame 28: a blink (plain, now and then glitchy), unless asleep
-        if (frame === blinkAt && it.lastFrame !== blinkAt && !asleep && !it.blink) {
-          it.blinks++;
-          if (now >= (it.nextBlink || 0) && Math.random() < (it.blinks === 1 ? 0.35 : 0.7)) { it.blink = { kind: Math.random() < 0.18 && ok(sh.blinkGlitch) ? 'blinkGlitch' : 'blink' }; it.nextBlink = now + rand(3500, 9000); } // (never one blink right after another)
-        }
-        it.lastFrame = frame;
-      }
-      if (it.blink && (frame < blinkAt || frame >= blinkAt + blinkFrames)) it.blink = null;
-      if (asleep && ok(sh.sleep)) { im = sh.sleep; sheet = 'sleep'; }
-      else if (it.blink && ok(sh[it.blink.kind])) { im = sh[it.blink.kind]; sheet = it.blink.kind; srcFrame = frame - blinkAt; }
-      else if (Date.now() < (it.talkUntil || 0) && ok(sh.talk)) { im = sh.talk; sheet = 'talk'; }
-      // (v84) now and then her drawing glitches for a moment (perch_glitch), then goes on where it was
-      if (sh.hiccup && !asleep && sheet !== 'talk') {
-        if (!it.hiccup && now > it.nextHiccup && ok(sh.hiccup)) it.hiccup = { start: now };
-        if (it.hiccup) {
-          const hf = Math.floor((now - it.hiccup.start) / LEDGE_GLITCH.frameMs);
-          if (hf >= 10) { it.hiccup = null; it.nextHiccup = now + rand(16000, 38000); }
-          else { im = sh.hiccup; sheet = 'hiccup'; srcFrame = hf; }
-        }
-      }
-    }
-    if (!ok(im)) return;
-    // Keep the strip's extra 34 px on each side, without stretching the pose.
-    const { h, anchor } = layout;
-    const w = (layout.entry || LEDGE_GLITCH).w, sourceW = glitch || sheet === 'hiccup' ? w : layout.w;
-    // her sparkles: the fixed ones stay; the glints change a few times a second, not with every drawing (that read
-    // as flickering)
-    const glint = Math.floor(now / 320);
-    const drawing = `${sheet}:${srcFrame}:${glint}`;
-    const cell = Math.max(1, Math.round(1.2 / it.k));
-    const sparkle = it.sparkle();
-    const intensity = Math.min(1, sparkle / 1.7);
-    if (it.drawn !== drawing || it.sparkleLevel !== intensity || !it.cel) {
-      it.drawn = drawing;
-      it.sparkleLevel = intensity;
-      const cel = it.cel ||= document.createElement('canvas');
-      cel.width = w; cel.height = h;
-      const o = cel.getContext('2d', { willReadFrequently: true });
-      o.drawImage(im, srcFrame * sourceW, 0, sourceW, h, (w - sourceW) / 2, 0, sourceW, h);
-      const image = o.getImageData(0, 0, w, h);
-      const pixels = tintLedgePixels(image.data);
-      o.putImageData(image, 0, 0);
-      delete cel.rim;
-      o.fillStyle = '#fff2f7';
-      for (let y = 0; y < h; y += cell) for (let x = 0; x < w; x += cell) {
-        const i = (Math.min(h - 1, y + Math.floor(cell / 2)) * w + Math.min(w - 1, x + Math.floor(cell / 2))) * 4;
-        if (pixels[i + 3] < 200 || pixels[i] < 200 || pixels[i + 1] > 70 || pixels[i + 2] > 130) continue;
-        const fixed = hash(x / cell + 3.1, y / cell + 3.1) > 0.976;
-        const twinkle = hash(x / cell + glint * 1.37, y / cell + glint * 1.37) > 0.991;
-        if (!fixed && !twinkle) continue;
-        o.globalAlpha = Math.min(1, (fixed ? 0.85 : 1) * sparkle);
-        // Preserve the cut-out, including the edge of her mane.
-        o.globalCompositeOperation = 'source-atop';
-        o.fillRect(x, y, cell, cell);
-      }
-      o.globalAlpha = 1;
-    }
+    this.drawStretch(it, now);
+  }
+
+  paintRest(it, now, w, h, anchor) {
+    const layout = it.layout;
     const ctx = this.ctx;
     ctx.save();
     // (v91) `shake`: she trembles while the lightning takes her (capri.js restFlash / lieDown)
@@ -806,27 +739,28 @@ export class FxLayer {
     if (layout.tilt) ctx.rotate(layout.tilt * Math.PI / 180); // (about her heel, at the ledge) straightens a drawing that leans
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    if (it.flash) {
-      const flat = it.flat ||= document.createElement('canvas');
-      flat.width = w; flat.height = h;
-      const o = flat.getContext('2d');
-      o.drawImage(it.cel, 0, 0);
-      o.globalCompositeOperation = 'source-in';
-      o.fillStyle = it.flash === 1 ? COLORS.paper : COLORS.ink;
-      o.fillRect(0, 0, w, h);
-      ctx.drawImage(flat, -w / 2, -anchor);
-    } else {
-      const rim = this.rimOf(it.cel, w, h);
-      const unit = layout.unit;
-      if (it.glitchUntil > now) {
+    // Bake the glints into the coloured drawing before slicing it. Both the
+    // entry cels and the torn bands then retain the same palette and highlights.
+    if (it.glintFrame !== it.drawn) {
+      const o = it.cel.getContext('2d');
+      o.save();
+      this.maneGlints(it, now, w, h, 0, o);
+      o.restore();
+      it.glintFrame = it.drawn;
+    }
+    {
+      if (!it.roll && it.glitchUntil > now) {
+        const rim = this.rimOf(it.cel, w, h);
+        const unit = layout.unit;
+        const ratio = unit;
         // torn in bands (on twos), some bands gone, each dragged sideways, its violet ghost after it
         const step = Math.floor(now / 70), pw = it.glitchPower || 1;
         for (let y = 0, i = 0; y < h; i++) {
-          const bh = Math.max(6, Math.round(8 + hash(i + 0.5, step * 0.37) * 34));
-          const r = hash(step * 1.7 + i, i * 3.1), sx = (hash(i * 2.3, step * 0.9) - 0.5) * 2 * pw * (r > 0.55 ? 26 : 5);
+          const bh = Math.max(6, Math.round((8 + hash(i + 0.5, step * 0.37) * 34) * ratio));
+          const r = hash(step * 1.7 + i, i * 3.1), sx = (hash(i * 2.3, step * 0.9) - 0.5) * 2 * pw * ratio * (r > 0.55 ? 26 : 5);
           const hh = Math.min(bh, h - y);
           if (r < 0.1) { y += hh; continue; }
-          ctx.globalAlpha = RIM_ALPHA + 0.25;
+          ctx.globalAlpha = .65;
           ctx.drawImage(rim, 0, y, w, hh, -w / 2 + sx * 1.7 + RIM_OFF.x * it.side * unit, -anchor + y + RIM_OFF.y * unit, w, hh);
           ctx.globalAlpha = 1;
           ctx.drawImage(it.cel, 0, y, w, hh, -w / 2 + sx, -anchor + y, w, hh);
@@ -835,51 +769,120 @@ export class FxLayer {
         ctx.restore();
         return;
       }
-      // The same violet misregistration as the main sprite: to her lower right (on screen, whichever way she faces), soft
-      ctx.globalAlpha = RIM_ALPHA;
-      ctx.drawImage(rim, -w / 2 + RIM_OFF.x * it.side * unit, -anchor + RIM_OFF.y * unit);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(it.cel, -w / 2, -anchor);
+      ctx.translate(-w / 2, -anchor);
+      const draw = (image, sway, dx, dy) => {
+        const hinge = sway ? 320 : 0;
+        ctx.drawImage(image, hinge, 0, w - hinge, h, dx + hinge, dy, w - hinge, h);
+        if (!hinge) return;
+        ctx.save();
+        ctx.translate(dx, dy - hinge * sway);
+        ctx.transform(1, sway, 0, 1, 0, 0);
+        ctx.drawImage(image, 0, 0, hinge + 1, h, 0, 0, hinge + 1, h);
+        ctx.restore();
+      };
+      const paint = ({cel, sway}) => {
+        ctx.globalAlpha = RIM_ALPHA;
+        draw(this.rimOf(cel, w, h), sway, RIM_OFF.x * it.side * layout.unit, RIM_OFF.y * layout.unit);
+        ctx.globalAlpha = 1;
+        draw(cel, sway, 0, 0);
+      };
+      if (it.roll) {
+        const t = clamp((now - it.roll.start) / it.roll.duration, 0, 1);
+        // Complementary masks keep one face and one pair of legs visible.
+        // The seam follows the drawing in local coordinates on a moving ledge.
+        const x = -100 + (w + 200) * t * t * (3 - 2 * t);
+        const seam = new Path2D();
+        seam.moveTo(x + 95, -30);
+        seam.lineTo(x + 40, 315);
+        seam.lineTo(x - 25, 490);
+        seam.lineTo(x + 29, 462);
+        seam.lineTo(x - 45, 654);
+        seam.lineTo(x - 95, h + 30);
+        for (const [part, edge] of [[it.roll, w + 40], [it, -40]]) {
+          const mask = new Path2D(seam);
+          mask.lineTo(edge, h + 30);
+          mask.lineTo(edge, -30);
+          ctx.save();
+          ctx.clip(mask);
+          paint(part);
+          ctx.restore();
+        }
+        ctx.save();
+        const glow = ctx.createLinearGradient(0, 130, 0, 810);
+        glow.addColorStop(0, 'transparent');
+        glow.addColorStop(.52, COLORS.red);
+        glow.addColorStop(1, 'transparent');
+        ctx.globalAlpha = Math.sin(Math.PI * t);
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = 14;
+        ctx.stroke(seam);
+        ctx.strokeStyle = COLORS.paper;
+        ctx.lineWidth = 4;
+        ctx.stroke(new Path2D('M'+(x+40)+' 315 l-65 175 54 -28 -74 192'));
+        ctx.restore();
+      } else paint(it);
+      if (it.flash) {
+        ctx.globalAlpha = .17;
+        draw(this.rimOf(it.cel, w, h), it.sway, (it.flash === 1 ? -1 : 1) * layout.unit * 3, 0);
+      }
     }
     ctx.restore();
   }
 
-  // Her violet rim behind a drawing: the same shape in flat violet, a little down and to the left (cached per picture).
+  // Sample the red interior once per pose. Keep glints away from the face,
+  // fingers and moving edges without reading back a full canvas each frame.
+  maneGlints(it, now, w, h, hinge, ctx) {
+    const strength = it.sparkle();
+    if (!strength) return;
+    const key = it.maneKey;
+    const cache = it.glintCache ??= new Map();
+    if (!cache.has(key)) {
+      const sample = document.createElement('canvas');
+      sample.width = 124;
+      sample.height = 156;
+      const o = sample.getContext('2d');
+      const x = 75, y = key === 'stretch' ? 8 : 145;
+      const width = 640, height = 730;
+      o.drawImage(it.cel, x, y, width, height, 0, 0, 124, 156);
+      const data = o.getImageData(0, 0, 124, 156).data;
+      const red = i => data[i] > 193 && data[i + 1] < 80 && data[i + 2] < 145 && data[i + 3] > 245;
+      const points = [];
+      for (let j = 3; j < 153; j++) for (let i = 3; i < 121; i++) {
+        const n = (j * 124 + i) * 4;
+        if (!red(n) || !red(n - 8) || !red(n + 8) || !red(n - 992) || !red(n + 992)) continue;
+        const seed = hash(i, j);
+        const density = .055 + .26 * (1 - j / 156) ** 2;
+        if (seed > density + .065) continue;
+        points.push([x + (i + hash(j, i)) * width / 124, y + (j + hash(i, 2 * j)) * height / 156,
+          seed < density, hash(i, j + 13)]);
+      }
+      cache.set(key, points);
+    }
+    const tick = it.still || it.asleep() ? 0 : Math.floor(now / REST_MS);
+    ctx.fillStyle = '#fff2f7';
+    const size = Math.min(1.15 / it.k, it.layout.unit * 1.65);
+    for (const [x, y, fixed, seed] of cache.get(key)) {
+      const glint = (seed * 137 + tick * .38197) % 1;
+      if (!fixed && glint > .16) continue;
+      const radius = size * (.66 + seed * .62);
+      ctx.globalAlpha = Math.min(1, strength * (fixed ? .5 + seed * .4 : .98));
+      ctx.fillRect(x, y + (x < hinge ? (x - hinge) * it.sway : 0), radius, radius);
+    }
+  }
+
+  // Reuse the silhouette buffer when the next animation frame arrives.
   rimOf(im, w, h) {
-    if (im.rim) return im.rim;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    if (im.rim && !im.rimDirty) return im.rim;
+    const c = im.rim || document.createElement('canvas');
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const o = c.getContext('2d');
+    o.globalCompositeOperation = 'copy';
     o.drawImage(im, 0, 0, w, h);
     o.globalCompositeOperation = 'source-in';
     o.fillStyle = RIM_COLOR;
     o.fillRect(0, 0, w, h);
+    im.rimDirty = false;
     return (im.rim = c);
-  }
-
-  // The red parts of her lying picture, in cells of about one screen pixel (`cell` picture px): [x, y] pairs, found once
-  // per size (the mane is the same in all four faces). Her specks: a fixed star field on them, and a few that twinkle each
-  // drawing, as on the one standing.
-  koSpecks(im, cell) {
-    if (this.koCells?.cell === cell) return this.koCells;
-    const c = document.createElement('canvas');
-    c.width = KO_W;
-    c.height = KO_H;
-    const o = c.getContext('2d', { willReadFrequently: true });
-    o.drawImage(im, 0, 0);
-    const px = o.getImageData(0, 0, KO_W, KO_H).data;
-    const fixed = [], cells = [];
-    const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
-    for (let cy = 0; cy + cell < KO_H; cy += cell) {
-      for (let cx = 0; cx + cell < KO_W; cx += cell) {
-        const i = (Math.floor(cy + cell / 2) * KO_W + Math.floor(cx + cell / 2)) * 4;
-        if (!(px[i + 3] >= 200 && px[i] >= 200 && px[i + 1] <= 70 && px[i + 2] <= 130)) continue; // not her red
-        cells.push(cx, cy);
-        if (hash(cx, cy) > 0.976) fixed.push(cx, cy);
-      }
-    }
-    return (this.koCells = { cell, fixed, cells });
   }
 
   // The edge of the screen torn open where she comes through it from the next screen: a black
@@ -889,11 +892,22 @@ export class FxLayer {
     this.burst(x + side * 10, y, { count: 12, power: 0.7, spread: h * 0.5 });
   }
 
-  // A window shaking under the hit she gave it: its frame knocked side to side over a few drawings,
-  // a couple of slices of it thrown off. Only on it (rect(), covers(), like possess).
+  windowOpen(capri, id) {
+    loadWindowCels(['open']);
+    this.add({ type: 'windowOpen', frames: 7, life: FRAME_MS * 10,
+      rect: () => capri.windows.wins.find(w => w.id === id), covers: () => capri.coversOf(id) });
+  }
+
+  windowClose(rect) {
+    if(rect.fullscreen)return;
+    loadWindowCels(['open','hit']);
+    this.add({type:'windowClose',frames:5,life:FRAME_MS*6,rect:()=>rect,covers:()=>[]});
+  }
+
   jolt(rect, { covers = () => [], power = 1 } = {}) {
     if (!rect?.()) return;
-    this.add({ type: 'jolt', life: FRAME_MS * 9, rect, covers, power });
+    loadWindowCels(['hit']);
+    this.add({ type: 'jolt', frames: 5, life: FRAME_MS * 6, rect, covers, power });
   }
 
   // ---------- her splash ----------
@@ -1196,10 +1210,11 @@ export class FxLayer {
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
     const smooth = this.items.some((it) => it.smooth);
+    const resting = !smooth && this.items.length === 1 && this.items[0].type === 'ledgeLying' && !this.items[0].roll;
     const interval = this.gameActive && !smooth
       ? Math.max(this.maxFps ? 1000 / this.maxFps : this.frameMs || FRAME_MS, 1000 / 15)
       : this.maxFps ? 1000 / this.maxFps : smooth ? 1000 / 60 : (this.frameMs || FRAME_MS); // (v101) 60/30 fps when picked
-    if (now - this.last < interval - 2) {
+    if (now - this.last < (resting ? Math.max(interval, FRAME_MS * 2) : interval) - 2) {
       requestAnimationFrame((t) => this.frame(t));
       return;
     }
@@ -1239,6 +1254,16 @@ export class FxLayer {
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.running = false;
       this.last = 0;
+      // The desktop layer can be a full 4K RGBA texture. Retain its CSS bounds
+      // but release its pixel backing store between bursts of activity.
+      if (this.canvas.id==='fx') {
+        clearTimeout(this.idleBuffer);
+        this.idleBuffer=setTimeout(()=>{
+          if(this.running || !this.size)return;
+          this.canvas.width=this.canvas.height=1;
+          this.sleepingBuffer=true;
+        },8000);
+      }
     }
   }
 
@@ -1585,7 +1610,31 @@ export class FxLayer {
     }
   }
 
+  // The moving bolt can cross a whole window between two rendered frames.
+  miniWindowPass(capri, from, to, now = performance.now()) {
+    if (!capri.possessWindows || !this.miniContacts) return;
+    for (const win of capri.windows.wins) {
+      const { id } = win;
+      if (id === 'radio') continue;
+      for (const contact of crossings(win, from, to)) {
+        if (!capri.takeoverRect(id)) continue;
+        const x = win.x + contact.u * win.w, y = win.y + contact.v * win.h;
+        if (capri.coversOf(id).some(c => x >= c.x && x <= c.x+c.w && y >= c.y && y <= c.y+c.h)) continue;
+        const key = id + ':' + contact.kind;
+        if (now < this.miniContacts.get(key)) continue;
+        this.miniContacts.set(key, now + 110);
+        loadWindowCels(['open',contact.kind,'window_glitch']);
+        const background = !this.items.some(i => i.type === 'miniInterference' && i.id === id &&
+          i.background && now - i.born < 120);
+        this.add({ type: 'miniInterference', id, contact, background, frames: 6, life: FRAME_MS * 7,
+          rect: () => capri.takeoverRect(id), covers: () => capri.coversOf(id) });
+      }
+    }
+  }
+
   miniBolt(follow) {
+    loadWindowCels(['open','entry','exit','window_glitch']);
+    this.miniContacts = new Map();
     this.items = this.items.filter(it => it.type !== 'miniBolt');
     this.add({ type: 'miniBolt', life: Infinity, follow, trail: [], smooth: true });
   }
@@ -1899,6 +1948,33 @@ export class FxLayer {
   draw(it, t, dt, now) {
     const { ctx } = this;
     switch (it.type) {
+      case 'speed-marks': {
+        const k = it.strength, ground = it.ground;
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        if (ground) ctx.scale(Math.sign(Math.cos(it.angle)), 1);
+        else ctx.rotate(it.angle);
+        ctx.scale(it.scale, it.scale);
+        ctx.globalAlpha *= (1 - t * t) * .93;
+        for (const side of [-1, 1]) {
+          const length = (ground ? 42 + 68 * k : 62 + 96 * k) * (1 - .6 * t);
+          const x = -t * 44 - (side > 0 ? 14 : 0);
+          const y = ground ? -4 - (side > 0 ? 22 : 9) * Math.sin(t * Math.PI) : side * (62 + t * 22);
+          const rise = ground ? (side > 0 ? -18 : -3) : side * 4;
+          ctx.fillStyle = side > 0 ? COLORS.green : COLORS.bolt;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - length * .53, y + rise * .5 - 4);
+          ctx.lineTo(x - length * .45, y + rise * .5);
+          ctx.lineTo(x - length, y + rise);
+          ctx.lineTo(x - length * .33, y + rise * .5 + 5);
+          ctx.lineTo(x - length * .41, y + rise * .5 + 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        break;
+      }
       case 'chip-trail': {
         const progress = 1 - Math.pow(1 - t, 3);
         const tail = Math.max(0, progress - 0.32);
@@ -2277,80 +2353,6 @@ export class FxLayer {
         this.drawLedgeRest(it, now);
         break;
       }
-      case 'lying': {
-        if (it.visible && !it.visible()) break; // she's put away, or down to her mask
-        if (it.flash && it.flashUntil && now >= it.flashUntil) it.flash = 0;
-        const im = it.imgs[it.face]?.complete && it.imgs[it.face].naturalWidth ? it.imgs[it.face] : it.imgs[0];
-        if (!im?.complete || !im.naturalWidth) break;
-        const dpr = window.devicePixelRatio || 1;
-        const cell = Math.max(2, Math.round(1.2 / it.k)); // about one screen pixel, in picture px
-        const rep = this.koSpecks(im, cell);
-        const drawing = Math.floor((now - it.born) / REST_MS); // (v80) on threes, a little slower than her sprite
-        if (it.drawn !== drawing) {
-          it.drawn = drawing;
-          // a handful of her specks catch the light this drawing (about one in a hundred of her red)
-          const n = Math.round((rep.cells.length / 2) * 0.012);
-          it.glints = [];
-          for (let i = 0; i < n; i++) { const j = Math.floor(Math.random() * (rep.cells.length / 2)) * 2; it.glints.push(rep.cells[j], rep.cells[j + 1]); }
-        }
-        const sx = it.shake ? rand(-it.shake, it.shake) : 0;
-        ctx.save();
-        ctx.translate(Math.round(it.x + sx), Math.round(it.y));
-        ctx.scale(it.side * it.k, it.k);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        if (it.flash) {
-          // an impact frame: one flat colour, her outline only
-          const f = it.flat || (it.flat = document.createElement('canvas'));
-          if (f.width !== KO_W) { f.width = KO_W; f.height = KO_H; }
-          const o = f.getContext('2d');
-          o.globalCompositeOperation = 'source-over';
-          o.clearRect(0, 0, KO_W, KO_H);
-          o.drawImage(im, 0, 0);
-          o.globalCompositeOperation = 'source-in';
-          o.fillStyle = it.flash === 1 ? COLORS.paper : COLORS.ink;
-          o.fillRect(0, 0, KO_W, KO_H);
-          ctx.drawImage(f, -KO_W / 2, -KO_H);
-        } else {
-          const ang = it.wiggle ? (LEG_WIGGLE[drawing % LEG_WIGGLE.length] * Math.PI) / 180 * it.wiggle : 0;
-          // (v80) her violet rim first (the same picture, flat violet, offset as on her sprite), then her
-          const unit = it.unit || 3.46;
-          const rim = this.rimOf(im, KO_W, KO_H);
-          for (const [pic, ox, oy] of [[rim, -KO_W / 2 + RIM_OFF.x * it.side * unit, -KO_H + RIM_OFF.y * unit], [im, -KO_W / 2, -KO_H]]) {
-          ctx.globalAlpha = pic === rim ? RIM_ALPHA : 1;
-          if (!ang) ctx.drawImage(pic, ox, oy);
-          else {
-            // her raised leg waves from the knee (on twos): the picture without that shin, and the shin turned a little
-            const leg = () => { ctx.beginPath(); LEG_SHIN.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, oy + y) : ctx.moveTo(ox + x, oy + y))); ctx.closePath(); };
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(ox, oy, KO_W, KO_H);
-            LEG_SHIN.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, oy + y) : ctx.moveTo(ox + x, oy + y)));
-            ctx.closePath();
-            ctx.clip('evenodd');
-            ctx.drawImage(pic, ox, oy);
-            ctx.restore();
-            ctx.save();
-            leg();
-            ctx.clip();
-            ctx.translate(ox + LEG_KNEE.x, oy + LEG_KNEE.y);
-            ctx.rotate(-ang);
-            ctx.translate(-(ox + LEG_KNEE.x), -(oy + LEG_KNEE.y));
-            ctx.drawImage(pic, ox, oy);
-            ctx.restore();
-          }
-          }
-          // her specks, a screen pixel each whatever her size
-          const sz = cell;
-          ctx.fillStyle = '#fff2f7';
-          ctx.globalAlpha = 0.85;
-          for (let i = 0; i < rep.fixed.length; i += 2) ctx.fillRect(-KO_W / 2 + rep.fixed[i], -KO_H + rep.fixed[i + 1], sz, sz);
-          ctx.globalAlpha = 1;
-          for (let i = 0; i < it.glints.length; i += 2) ctx.fillRect(-KO_W / 2 + it.glints[i], -KO_H + it.glints[i + 1], sz, sz);
-        }
-        ctx.restore();
-        break;
-      }
       case 'dizzy': {
         const c = it.at();
         const step = Math.floor((now - it.born) / (FRAME_MS * 2)); // on twos
@@ -2518,35 +2520,12 @@ export class FxLayer {
         });
         break;
       }
-      case 'jolt': {
-        const r = it.rect();
-        if (!r) {
-          it.life = 0;
-          break;
-        }
-        const frame = Math.floor((now - it.born) / FRAME_MS);
-        const dx = [7, -6, 5, -4, 3, -2, 1, 0, 0][Math.min(8, frame)] * it.power;
-        this.onWindow(it, r, it.covers, () => {
-          const c = this.ctx;
-          c.save();
-          c.lineJoin = 'miter';
-          for (const [ox, oy, color, lw] of [[-2, 2, COLORS.violet, 4], [0, 0, COLORS.red, 2.5], [0, 0, COLORS.paper, 0.8]]) {
-            c.strokeStyle = color;
-            c.lineWidth = lw;
-            c.strokeRect(r.x + dx + ox, r.y + oy, r.w, r.h);
-          }
-          if (frame < 4) {
-            // slices of it thrown off, near the top where she hit it
-            for (let i = 0; i < 3; i++) {
-              c.fillStyle = COLORS[pick(['red', 'violet', 'paper'])];
-              c.globalAlpha = 0.85;
-              c.fillRect(r.x + rand(0, r.w * 0.6) + dx * 3, r.y + rand(0, Math.min(90, r.h)), rand(r.w * 0.15, r.w * 0.5), rand(2, 6));
-            }
-          }
-          c.restore();
-        });
+      case 'windowClose':
+      case 'windowOpen':
+      case 'jolt':
+      case 'miniInterference':
+        drawWindowCel(this.ctx, it, t);
         break;
-      }
       case 'crackle': {
         // small wild bolts off a point (it can move: a function), a fresh lot every drawing, now and then none
         const d = Math.floor((now - it.born) / FRAME_MS);

@@ -24,6 +24,7 @@ function startWindowWatch({ overlay, onUpdate }) {
   let stopped = false;
   let restarts = 0;
   let last = null; // the helper's last snapshot: it only speaks when something changes
+  let health = null, nextSample = 0;
   let asks = 0;
   const asked = new Map(); // what we asked the helper, waiting for its answer: number -> resolve
 
@@ -44,7 +45,7 @@ function startWindowWatch({ overlay, onUpdate }) {
       // only what overlaps Capri's screen
       .filter((w) => w.x < bounds.width && w.x + w.w > 0 && w.y < bounds.height && w.y + w.h > 0);
     onUpdate({
-      fg: last.fg, taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering), ai: Array.isArray(last.ai) ? last.ai : [],
+      fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering), ai: Array.isArray(last.ai) ? last.ai : [],
       pages: Array.isArray(last.pages) ? last.pages : [], dl: Boolean(last.dl),
       game: last.game || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
       wins, allWins: last.wins.map((w) => toOverlay(w, bounds)),
@@ -69,6 +70,10 @@ function startWindowWatch({ overlay, onUpdate }) {
       } catch {
         return;
       }
+      if (msg.health) {
+        health = { gpu: msg.gpu, temp: msg.temp, internet: msg.internet, at: Date.now() };
+        return;
+      }
       if ('closed' in msg) return answer(msg.closed, String(msg.why ?? 'error'));
       last = msg;
       send();
@@ -90,6 +95,14 @@ function startWindowWatch({ overlay, onUpdate }) {
     },
     // her window moved (another screen, the taskbar in it or not): the same windows, from there
     refresh: send,
+    health() {
+      const now = Date.now();
+      if (child?.stdin.writable && now >= nextSample) {
+        nextSample = now + 9000;
+        child.stdin.write('health\n');
+      }
+      return health && now-health.at < 24000 ? health : null;
+    },
     // Close the page of AI `key` (a tab, Ctrl+W) in window `id`, if it's still that page and in
     // front: '' once done, else why not ('front', 'browser', 'page', 'keys', 'gone', 'late').
     close(id, key) {

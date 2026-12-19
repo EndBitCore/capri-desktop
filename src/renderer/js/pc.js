@@ -2,10 +2,10 @@
 // network, things you plug in (a USB stick, a phone, a controller...) and the games you play.
 // Her menu › React to my PC turns it off.
 
-import { pick, fmt } from './util.js';
+import { pick, fmt, reducedMotion } from './util.js';
 
 const HOT = 85; // % of the processor, for HOT_FOR
-const HOT_FOR = 15000;
+const HOT_FOR = 12000;
 const HOT_EVERY = 30 * 60 * 1000;
 const CHARGER_EVERY = 60 * 1000;
 const PLUG_EVERY = 15 * 1000;
@@ -26,9 +26,17 @@ function kindOf({ name = '', class: cls = '' }) {
   return 'device';
 }
 
+export function loadReason({cpu, ram, gpu, temp}) {
+  if (temp >= 90) return 'heat';
+  if (ram >= 92) return 'ram';
+  if (gpu >= 95) return 'gpu';
+  if (cpu >= HOT) return 'cpu';
+  return null;
+}
+
 export class Pc {
-  constructor({ capri, panel, brain, host, voice, chat, guide, look }) {
-    Object.assign(this, { capri, panel, brain, host, voice, chat, guide, look });
+  constructor({ capri, panel, brain, host, voice, chat, guide, look, chip }) {
+    Object.assign(this, { capri, panel, brain, host, voice, chat, guide, look, chip });
     this.enabled = true;
     this.wantsOut = () => true; // not put away in her settings
     this.hotSince = 0;
@@ -48,6 +56,9 @@ export class Pc {
     this.watchBattery();
     window.addEventListener('offline', () => this.offline());
     window.addEventListener('online', () => this.online());
+    this.rtt = navigator.connection?.rtt;
+    navigator.connection?.addEventListener?.('change', () => this.checkLatency(navigator.connection.rtt));
+    if (!navigator.onLine) this.offline();
   }
 
   get t() {
@@ -99,27 +110,70 @@ export class Pc {
     return this.capri.free;
   }
 
+  interference(network=false) {
+    if (!this.enabled || this.capri.gameActive || reducedMotion.matches) return;
+    const now=performance.now();
+    this.capri.interferenceUntil=now+(network ? 1150 : 680);
+    this.capri.restFig?.glitchBurst?.(network ? 650 : 360,network ? 1 : .6);
+    if(this.chip) this.chip.glitchAt=now;
+  }
+
+  // Chromium estimates round trip time from existing traffic. Never send test
+  // requests to an external server, and do not treat an unknown RTT as a loss.
+  checkLatency(rtt) {
+    if(!this.enabled || this.capri.gameActive || this.cutOff || !Number.isFinite(rtt) || rtt<=0)return;
+    const previous=this.rtt;
+    this.rtt=rtt;
+    if(rtt<350 && !(previous && rtt>=200 && rtt>=previous*3))return;
+    if(Date.now()-(this.pingAt||0)<90000)return;
+    this.pingAt=Date.now();
+    this.interference(true);
+    this.say(fmt(pick(this.t.latency||['Network lag. {ms} ms!']),{ms:rtt}),'aside',4200,'',{ambient:false});
+  }
+
   async checkCpu() {
-    if (!this.enabled || this.capri.gameActive) { this.hotSince = 0; return; }
-    const cpu = await this.host.cpu().catch(() => null);
-    if (cpu == null) return;
-    const now = Date.now();
-    if (cpu < HOT) {
-      this.hotSince = 0;
-      if (this.hot && cpu < 55) {
-        this.hot = false;
-        if (!this.panel.visible) this.say(pick(this.t.cool), 'calm', 3000, 'The processor has calmed down after being maxed out.');
+    if (!this.enabled || this.capri.gameActive) {
+      this.hotSince=0;
+      this.hot=this.capri.underLoad=false;
+      return;
+    }
+    const result=await this.host.cpu().catch(()=>null);
+    if (result==null || !this.enabled || this.capri.gameActive) return;
+    const sample=typeof result==='number'?{cpu:result}:result;
+    const now=Date.now();
+    if(sample.at && sample.at!==this.networkSample){
+      this.networkSample=sample.at;
+      if(sample.internet===0) {
+        this.misses=(this.misses||0)+1;
+        if(this.misses>=2)this.lostConnection();
+      } else if(sample.internet===1) {
+        this.misses=0;
+        if(this.cutOff && navigator.onLine)this.online();
+      }
+    }
+    const reason=loadReason(sample);
+    if (!reason) {
+      this.hotSince=0;
+      if(this.hot && sample.cpu<75 && !(sample.ram>=88 || sample.gpu>=85 || sample.temp>=84)){
+        this.hot=this.capri.underLoad=false;
+        if(this.announced && !this.panel.visible)this.say(pick(this.t.recovered||this.t.cool),'calm',3000);
+        this.announced=false;
       }
       return;
     }
     this.hotSince ||= now;
-    if (this.hot || now - this.hotSince < HOT_FOR || now - this.hotAt < HOT_EVERY || !this.quiet) return;
-    this.hot = true;
-    this.hotAt = now;
+    if(now-this.hotSince < (reason==='heat'?3000:HOT_FOR))return;
+    this.hot=this.capri.underLoad=true;
+    if (now-this.hotAt < HOT_EVERY || !this.quiet || this.panel.visible) return;
+    this.hotAt=now;
+    this.announced=true;
+    this.interference();
     this.capri.wake();
-    this.say(fmt(pick(this.t.hot), { cpu }), 'wide', 5000, `The processor has been at ${cpu}% for a while, the PC is straining.`);
+    const lines={cpu:this.t.hot,heat:this.t.heat||['{temp} °C! Too hot in here.'],
+      ram:this.t.ram||['RAM at {ram}%. I need some space!'],gpu:this.t.gpu||['GPU at {gpu}%. Dropping frames!']};
+    this.say(fmt(pick(lines[reason]),sample),'wide',5000,'',{ambient:false});
     this.voice.play('charge');
-    if (await this.whenFree()) this.capri.perform('overheat');
+    if (await this.whenFree() && this.enabled && this.hot) this.capri.perform('overheat');
   }
 
   async watchBattery() {
@@ -160,18 +214,25 @@ export class Pc {
     clearTimeout(this.offlineTimer);
     // a blip isn't worth it
     this.offlineTimer = setTimeout(() => {
-      if (navigator.onLine || !this.enabled) return;
-      this.cutOff = true;
-      this.voice.play('error');
-      this.say(pick(this.t.offline), 'wide', 5000, 'The internet connection just dropped.');
-      this.capri.hurt();
+      if (!navigator.onLine) this.lostConnection();
     }, 4000);
   }
 
+  lostConnection() {
+    if(this.cutOff || !this.enabled || this.capri.gameActive)return;
+    this.cutOff=true;
+    this.interference(true);
+    this.voice.play('error');
+    this.say(pick(this.t.offline),'wide',5000,'',{ambient:false});
+    if(this.capri.free)this.capri.perform('flinch');
+  }
+
   online() {
+    this.misses=0;
     clearTimeout(this.offlineTimer);
     if (!this.cutOff) return;
     this.cutOff = false;
+    if (!this.enabled || this.capri.gameActive) return;
     this.voice.play('hello');
     this.say(pick(this.t.online), 'laugh', 3500, 'The internet is back.');
     if (this.capri.free) this.capri.perform('hop');

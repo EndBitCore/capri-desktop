@@ -13,21 +13,13 @@ import { ambientAllowed, rememberAmbient } from './ambient-policy.mjs';
 
 const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
-// Her faces, frames of her from the show (tools/build-cutins.py). A message can ask for one;
-// otherwise it goes with what kind of message it is.
-const FACE_DIR = '../../assets/capri/';
+const FACE_DIR = '../../assets/capri/poses/';
 export const FACES = {
-  calm: 'face-calm.png',   // watching, mouth shut
-  aside: 'face-aside.png', // turned away: a sigh, thinking
-  smug: 'face-smug.png',   // the fang grin, head cocked
-  wide: 'face-wide.png',   // eyes gone round: surprised
-  look: 'face-calm.png',   // looking right at you (the toothy one-big-eye drawing was too scary: her calm face instead)
-  laugh: 'face-laugh.png', // mouth wide open
-  many: 'face-many.png',   // all her eyes on you
-  grin: 'capri-face.png',
+  calm: 'face-calm.webp', aside: 'face-think.webp', smug: 'face-smug.webp',
+  wide: 'face-grin.webp', look: 'face-calm.webp', laugh: 'face-laugh.webp',
+  many: 'face-smug.webp', grin: 'face-grin.webp',
 };
-// (v54) her face on her cut-out (capri-full.png, 240x420): its middle, from the top of her mane, and the square round it
-const FACE_SPOT = { x: 124, y: 126, side: 104 };
+const FACE_SPOT = { x: 124, y: 144, side: 104 };
 const KIND_FACE = { alert: 'many', done: 'look', error: 'laugh', work: 'calm', idle: 'calm', report: 'smug', chat: 'look', remind: 'look' };
 const PRIORITY = { info: 1, idle: 1, work: 2, done: 3, error: 3, report: 3, chat: 3, alert: 4, remind: 4 };
 const DECODE_STEP_MS = 28;
@@ -68,9 +60,9 @@ export class Panel {
       const still = new Image();
       still.onload = () => {
         if (this.liveAt) return; // she's been drawn in it already
-        this.paintFace(still, FACE_SPOT.x, FACE_SPOT.y, FACE_SPOT.side, still.naturalWidth / 240); // (v81) upscaled or not
+        this.paintFace(still, 160, 160, 320);
       };
-      still.src = FACE_DIR + 'capri-full.png';
+      still.src = FACE_DIR + FACES.calm;
     }
     this.quote = panel.querySelector('.panel__quote');
     this.progress = panel.querySelector('.panel__progress');
@@ -269,8 +261,10 @@ export class Panel {
   // Who says she's speaking: her line typing in ('type'), her answer streaming in ('stream'), her voice ('voice').
   setSpeaking(source, on) {
     this.speakers ||= new Set();
+    const wasSpeaking = this.speakers.size > 0;
     if (on) this.speakers.add(source); else this.speakers.delete(source);
     this.el.classList.toggle('is-speaking', this.speakers.size > 0);
+    if (wasSpeaking !== (this.speakers.size > 0)) this.onTalk?.(!wasSpeaking);
     if (source === 'voice' && this.current?.chat) this.updateSendButton();
   }
 
@@ -468,11 +462,11 @@ export class Panel {
   // close round her face (her visor and the mane round it), on a see-through background. Called by capri.js right
   // after each drawing (a WebGL canvas can be copied only then). The last one stays there when no drawings come.
   mirror(sprite, facing = 1, shot = null) {
-    if (!this.liveCtx || this.el.hidden) return;
+    if (!this.liveCtx || this.el.hidden || !this.face.clientWidth) return;
     const now = performance.now();
     if (now - this.liveAt < 33) return; // 30 drawings a second is plenty for an icon
-    // her sprite's canvas: the cut-out (SPRITE 240x420) with a 56px margin round it, at the screen's scale
-    const k = sprite.width / (240 + 56 * 2);
+    // The full sprite rotates in a square, with 56 logical pixels above and below.
+    const k = sprite.height / (420 + 56 * 2);
     // (v88) where her face is: worked out, never read back from the GPU. Reading her WebGL canvas (getImageData) eight
     // times a second stalled the whole window while her brain was busy on the same graphics card — her live talk froze
     // for seconds and her answers came out all at once. Her face sits at the same spot of her cut-out; it follows her
@@ -492,7 +486,11 @@ export class Panel {
     const n = Math.max(192, Math.round((this.face.clientWidth || 96) * dpr));
     if (this.live.width !== n) { this.live.width = n; this.live.height = n; }
     const img = shot?.(this.liveFace.x / k - 56 - side / 2, this.liveFace.y / k - 56 - side / 2, side, n);
-    if (!img) { this.paintFace(sprite, this.liveFace.x / k, this.liveFace.y / k, side, k, facing); return; }
+    if (!img) {
+      // The desktop shader has already mirrored this fallback image.
+      this.paintFace(sprite, 266 + facing * (this.liveFace.x / k - 176), this.liveFace.y / k, side, k);
+      return;
+    }
     const c = this.liveCtx;
     c.clearRect(0, 0, n, n);
     c.save();
@@ -563,6 +561,7 @@ export class Panel {
 
   // Change her expression; the swap glitches across a couple of drawings.
   setFace(name) {
+    this.onFace?.(name);
     const src = FACE_DIR + (FACES[name] || FACES.grin);
     if (this.portrait.getAttribute('src') === src) return;
     this.portrait.setAttribute('src', src);
@@ -694,6 +693,7 @@ export class Panel {
     this.chatSend.dataset.stop = '0';
     this.chatSend.classList.remove('is-stop');
     this.chatBusy = false;
+    this.onBusy?.(false);
     this.updateSendButton();
     this.chatMic.hidden = !chat.mic;
     if (chat.mic) {
@@ -794,6 +794,8 @@ export class Panel {
     this.setTaskProgress(null);
     clearInterval(this.decodeTimer);
     this.stopStream();
+    this.setSpeaking('type', false);
+    this.setSpeaking('stream', false);
     // no log here: your new message replaces the last one, her answer replaces hers
     this.setFace(face);
     this.quote.textContent = quote;
@@ -823,9 +825,9 @@ export class Panel {
 
   // Her answer so far (done: all of it). It decodes in through noise like her other lines, catching
   // up faster the further behind it is (Claude Code's answer comes in one piece), and glitches once done.
-  stream(text, { done = false } = {}) {
+  stream(text, { done = false, speaking = true } = {}) {
     if (!done && text && text !== this.streamed) { this.lastTalk = performance.now(); this.beat(); } // (v57) her answer coming in
-    this.setSpeaking('stream', !done && Boolean(text));
+    this.setSpeaking('stream', speaking && !done && Boolean(text?.trim()) && text.trim() !== '…');
     this.streamed = text;
     if (!this.current?.chat) return;
     this.lineText = text;
@@ -964,6 +966,7 @@ export class Panel {
 
   setChatBusy(busy) {
     this.chatBusy = busy;
+    this.onBusy?.(Boolean(busy));
     if (!busy && this.taskProgressTask && ['running','waiting','stopping'].includes(this.taskProgressTask.status)) this.setTaskProgress({ ...this.taskProgressTask, status: 'interrupted' });
     this.chatInput.disabled = busy;
     this.updateSendButton();
@@ -1044,9 +1047,11 @@ export class Panel {
     clearTimeout(this.hideTimer);
     clearInterval(this.decodeTimer);
     this.stopStream();
-    this.onTalk?.(false);
-    this.speakers?.delete('type'); this.speakers?.delete('stream');
-    this.el.classList.toggle('is-speaking', Boolean(this.speakers?.size)); this.el.classList.remove('is-beat');
+    this.setSpeaking('type', false);
+    this.setSpeaking('stream', false);
+    this.onFace?.(null);
+    this.onBusy?.(false);
+    this.el.classList.remove('is-beat');
     if (this.el.hidden || this.leaving) return;
     if (this.keysForCopy) { this.keysForCopy = false; if (!this.current?.chat) window.host.focusOverlay?.(false); }
     const gone = this.current;
@@ -1108,12 +1113,12 @@ export class Panel {
     clearInterval(this.decodeTimer);
     this.lineText = text;
     if (reducedMotion.matches || !text || (kind === 'chat' && INSTANT())) {
+      this.setSpeaking('type', false);
       this.line.textContent = text;
       return;
     }
     const chars = [...text];
     let done = 0;
-    this.onTalk?.(true);
     this.setSpeaking('type', true);
     const step = () => {
       done = Math.min(chars.length, done + 2);
@@ -1129,7 +1134,6 @@ export class Panel {
       if (done >= chars.length) {
         clearInterval(this.decodeTimer);
         this.line.textContent = text;
-        this.onTalk?.(false);
         this.setSpeaking('type', false);
       }
     };

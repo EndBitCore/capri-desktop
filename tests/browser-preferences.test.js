@@ -20,7 +20,8 @@ test('quick bindings grow beyond five, reject conflicts and reindex after remova
  const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');const start=source.indexOf("    case 'quickBind': {");const body=source.slice(start,source.indexOf("    case 'quickBindFile':",start));
  let cfg={quickBinds:[]};const registered=new Map();const updateConfig=patch=>(cfg={...cfg,...patch});const globalShortcut={register:(key,fn)=>{if(registered.has(key))return false;registered.set(key,fn);return true;},unregister:key=>registered.delete(key),unregisterAll:()=>registered.clear()};
  const calls=[];const runQuickBind=slot=>calls.push(slot);const registerShortcuts=()=>cfg.quickBinds.forEach((b,i)=>{if(b.key)globalShortcut.register(b.key,()=>runQuickBind(i));});
- const context=vm.createContext({config:{load:()=>cfg},updateConfig,globalShortcut,runQuickBind,registerShortcuts,validBindKey:()=>true,isMouseBind:()=>false,SHORTCUTS:{},shortcutKey:()=>''});
+ const app={},pin={register(target){assert.equal(target,app);}};
+ const context=vm.createContext({app,require(name){assert.equal(name,'./window-pin');return pin;},config:{load:()=>cfg},updateConfig,globalShortcut,runQuickBind,registerShortcuts,validBindKey:()=>true,isMouseBind:()=>false,SHORTCUTS:{},shortcutKey:()=>''});
  const run=vm.runInContext(`(async arg=>{switch('quickBind'){${body}}})`,context);
  for(let slot=0;slot<8;slot++)await run({slot,key:'Control+Alt+F'+(slot+1),type:'prompt',value:'Task '+slot});assert.equal(cfg.quickBinds.length,8);
  await assert.rejects(()=>run({slot:8,key:cfg.quickBinds[0].key,type:'prompt',value:'Duplicate'}),/already used/);

@@ -212,7 +212,7 @@ const status = (text, kind = '') => { $('status').textContent = text || ''; $('s
 let cancelArrival=null;
 function glitch() {
   cancelArrival?.();
-  cancelArrival=windowArrival(document.querySelector('.frame'));
+  cancelArrival=windowArrival(document.querySelector('.frame'),{glitch:true});
 }
 
 async function act(name, arg) {
@@ -1201,6 +1201,7 @@ function renderLook() {
     field(t.size, choice(t.sizes.map(([l, v]) => [v, l]), nearest, set('scale'))),
     field(t.fps || 'FPS', choice(t.fpsList || [['60', '60'], ['30', '30'], ['anime', 'anime']], m.fps || '60', set('fps'))),
     field(t.motion, choice(t.motions, m.motion, set('motion'))),
+    switchLine(ru ? ['Эффект клика', 'Короткая вспышка под курсором'] : ['Click effect', 'A brief flash at the pointer'], m.clickEffect !== false, set('clickEffect')),
     el('div', { className: 'row' },
       el('button', { type: 'button', textContent: t.introAgain, onclick: () => act('intro') }),
       el('button', { type: 'button', textContent: ru ? 'Роль и характер →' : 'Role & character →', onclick: () => { personaTab = 'role'; setPage('notes'); } }),
@@ -3238,7 +3239,7 @@ function renderChangedPanels() {
     [renderYou, m.userName, m.lang, m.langs],
     [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
-    [renderLook, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderLook, m.clickEffect, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],
     [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, s.platform],
     [renderExtras],

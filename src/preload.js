@@ -92,7 +92,7 @@ contextBridge.exposeInMainWorld('host', {
   lookSnap: () => ipcRenderer.invoke('look:snap'),
   lookSay: (request) => ipcRenderer.invoke('look:say', request),
   lookWhere: () => ipcRenderer.invoke('look:where'),
-  cpu: () => ipcRenderer.invoke('pc:cpu'),
+  cpu: () => ipcRenderer.invoke('pc:cpu', true),
   matchCommandGraph: (text,voice) => ipcRenderer.invoke('commands:match',text,voice),
   pcDo: (req) => ipcRenderer.invoke('pc:do', req),
   readText: (req) => ipcRenderer.invoke('pc:readText', req),

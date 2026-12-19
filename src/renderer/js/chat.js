@@ -920,7 +920,7 @@ export class Chat {
     // or Claude Code is at work
     const wait = this.agent ? this.t.working : this.cold ? this.t.loading : null;
     const slow = wait && setTimeout(() => {
-      if (this.turn === id && !this.answer) this.panel.stream(wait);
+      if (this.turn === id && !this.answer) this.panel.stream(wait, { speaking: false });
     }, LOADING_AFTER_MS);
     // her hands for this message, unless what you asked was already done plainly above (no doing it twice)
     // a tool on a file she's handed can throw or hang on the other side without ever answering back (a bad

@@ -166,6 +166,10 @@ async function boot() {
     chip.frameMs = ms;
     fx.frameMs = ms;
   };
+  function applyGlitter(cfg) {
+    capri.glitterDensity = cfg.glitterEnabled === false ? 0 : Math.min(2, Math.max(0, (cfg.glitterAmount ?? 100) / 100));
+  }
+  applyGlitter(config);
   applyFps(config.fps);
   // (v98) she keeps still while her chat is open, or for a while after a new line of hers (as long as it's up)
   capri.calm = () => !panel.el.hidden && !panel.leaving && (Boolean(panel.current?.chat) || performance.now() - (panel.shownAt || 0) < 15000 || Boolean(panel.lastTalk && performance.now() - panel.lastTalk < 4000));
@@ -344,6 +348,9 @@ async function boot() {
   };
   capri.onTeleport = (phase) => (phase === 'start' ? panel.suspend() : panel.resume());
   capri.chipAt = () => chip.center();
+  capri.waitForChip = async () => {
+    while (chip.visible && (chip.flight || chip.morphing(performance.now()))) await sleep(1000 / 24);
+  };
   capri.onStow = () => {
     chip.setMode(capri.mode);
     chip.show();
@@ -412,7 +419,8 @@ async function boot() {
     } else if (phase === 'move') {
       fx.miniWindowPass(capri, from, to);
     } else if (phase === 'charge') {
-      voice.play('teleport-out');
+      voice.play('charge');
+      fx.strike(from.x, from.y, { reach: 58, count: 4, life: 208, inward: true, width: .65 });
     } else if (phase === 'impact') {
       fx.miniImpact(to, nx, ny, impact);
       if (!dvd) voice.play('bolt', { soft: impact < 0.65 });
@@ -845,6 +853,7 @@ async function boot() {
   host.onConfig((cfg) => {
     const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
     liveCfg = cfg;
+    applyGlitter(cfg);
     chat.localCommands = cfg.localCommands;
     chip.dvd = Boolean(cfg.miniDvd);
     chip.uyu = Boolean(cfg.miniUyu);

@@ -540,6 +540,6 @@ while ($true) {
   if ($ParentPid -and ($tick % 20 -eq 0) -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
   # Window drags stay smooth; game and fullscreen foregrounds use a slower refresh to save resources.
   $delay = if ([CapriWindows]::SlowForeground()) { 500 } else { 250 }
-  if ([CapriWindows]::WindowDragActive()) { $delay = 30 }
+  if ([CapriWindows]::WindowDragActive()) { $delay = 16 }
   [CapriWindows]::WaitForChange($delay)
 }

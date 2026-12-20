@@ -47,7 +47,7 @@ uniform float uGlitchSeed;
 uniform float uCollapse;
 uniform float uDissolve;
 uniform float uPix;     // coming apart into pixels (0 whole, 1 gone), from her feet up; the edge glows red
-uniform float uSparkle;
+uniform float uSparkle, uGlitterDensity;
 
 uniform float uPx; // sprite pixels per screen pixel
 
@@ -117,11 +117,12 @@ vec4 cel(vec2 s) {
   else if (rgb.r < .118 && rgb.g < .071 && rgb.b < .173) c.rgb = vec3(12., 0., 24.) * (c.a / 255.);
   if (red && c.a > .85 && uSparkle > 0.) {
     // Place highlights relative to the registered mane, including the cropped edge poses.
-    float crown = 1. - smoothstep(uRect.y + 25., max(166.,uRect.y + 145.), s.y);
+    float crown = 1. - smoothstep(uRect.y + 25., uRect.y + 116., s.y);
     vec2 cell = floor(s / max(.62, uPx * .86));
-    float star = step(.986 - .24 * crown, hash(cell + 3.1)) * (.63 + .25 * crown);
-    float tw = step(.997 - .037 * crown, hash(cell + uSeed * 1.37)) * .96;
-    c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.97) * c.a, clamp((star + tw) * uSparkle, 0.0, 1.0));
+    float body = .046 * smoothstep(1., 2., uGlitterDensity);
+    float star = step(1. - max(body, .175 * crown * uGlitterDensity), hash(cell + 3.1)) * (.63 + .25 * crown);
+    float tw = step(1. - .02 * crown * uGlitterDensity, hash(cell + uSeed * 1.37)) * .96;
+    c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.97) * c.a, clamp((star + tw) * min(1., crown * 4. + body * 16.) * uSparkle, 0.0, 1.0));
   }
   return c;
 }
@@ -436,7 +437,7 @@ const UNIFORMS = [
   'uTransform', 'uView', 'uPad', 'uTex', 'uRect', 'uFace', 'uSheet', 'uExpression', 'uRig', 'uSeed', 'uBoil', 'uHair', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
   'uSit', 'uBend', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
   'uSmear', 'uEcho', 'uGlitch', 'uGlitchSeed',
-  'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
+  'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uGlitterDensity', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
 ];
 
 export const SPRITE = {
@@ -749,6 +750,7 @@ export class SpriteRenderer {
     gl.uniform1f(u.uDissolve, s.dissolve);
     gl.uniform1f(u.uPix, s.pix || 0);
     gl.uniform1f(u.uSparkle, s.sparkle);
+    gl.uniform1f(u.uGlitterDensity, s.glitterDensity ?? 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.post);

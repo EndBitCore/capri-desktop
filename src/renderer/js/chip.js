@@ -74,16 +74,16 @@ class Small {
       this.loopTimer ||= setTimeout(() => {
         this.loopTimer = 0;
         this.loop(performance.now());
-      }, STEP);
+      }, 1000 / 24);
     } else requestAnimationFrame(this.loop);
     this.updateDrag?.(now);
-    const drawStep = morphing ? 1000 / 24 : STEP;
+    const drawStep = 1000 / 24;
     if (now - this.last < drawStep - 1) return;
-    this.last = now;
+    this.last = this.last ? this.last + Math.max(1, Math.floor((now - this.last + 1) / drawStep)) * drawStep : now;
     const dpr = window.devicePixelRatio || 1;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.clearRect(0, 0, this.w, this.h);
-    this.draw(now, Math.floor(now / STEP));
+    this.draw(now, Math.floor(now / drawStep));
   }
 
   // it lands as a white silhouette, one drawing, like her impact frames
@@ -320,6 +320,7 @@ export class Chip extends Small {
     if (!f && from.x === to.x && from.y === to.y) return;
     let done = false;
     if (f) {
+      if (now < f.start) return;
       const dt = Math.max(0, Math.min(32, now - f.last));
       f.last = now;
       const decay = Math.exp(-dt / 150);
@@ -361,7 +362,8 @@ export class Chip extends Small {
     }
     this.onDrag?.({ phase: 'charge', from: this.center(), to: this.center() });
     return new Promise(resolve => {
-      this.flight = { vx, vy, start: now, last: now, resolve };
+      const start = Math.max(now + 5 * 1000 / 24, (this.morph?.start ?? now) + (this.morph?.duration ?? 0));
+      this.flight = { vx, vy, start, last: start, resolve };
     });
   }
 

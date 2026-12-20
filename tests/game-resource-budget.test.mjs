@@ -23,7 +23,7 @@ test('game suppresses unsolicited CPU polls and observation resumes afterwards',
   assert.equal(polls, 1);
 });
 
-test('stowed chip uses a 12 fps timer during games and retains RAF for drag/morph', () => {
+test('stowed chip uses a 24 fps timer during games and retains RAF for drag/morph', () => {
   const nativeTimeout = globalThis.setTimeout;
   const nativeRaf = globalThis.requestAnimationFrame;
   const timers = [];
@@ -36,7 +36,7 @@ test('stowed chip uses a 12 fps timer during games and retains RAF for drag/morp
   }, overrides);
   try {
     makeChip().loop(1000);
-    assert.equal(timers[0], 1000 / 12);
+    assert.equal(timers[0], 1000 / 24);
     assert.equal(rafs, 0);
     assert.equal(draws, 1);
     makeChip({ dragging: true }).loop(1000);
@@ -49,7 +49,7 @@ test('stowed chip uses a 12 fps timer during games and retains RAF for drag/morp
   }
 });
 
-test('game caps non-smooth FX at 15 fps while smooth FX keep their display-rate cadence', () => {
+test('smooth and regular effects use the same 24 Hz budget', () => {
   const nativeRaf = globalThis.requestAnimationFrame;
   let rafs = 0, plainDraws = 0, smoothDraws = 0;
   globalThis.requestAnimationFrame = () => { rafs++; };
@@ -59,7 +59,7 @@ test('game caps non-smooth FX at 15 fps while smooth FX keep their display-rate 
     size: { w: 1, h: 1 }, excludeRects: [], items: [{ smooth, born: 0, life: 5000 }], draw,
   });
   try {
-    layer(false, () => plainDraws++).frame(1050);
+    layer(false, () => plainDraws++).frame(1030);
     layer(true, () => smoothDraws++).frame(1050);
   } finally {
     globalThis.requestAnimationFrame = nativeRaf;

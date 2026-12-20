@@ -76,7 +76,8 @@ test('the ledge loads only the current KO and three resting drawings with their 
   assert.deepEqual(REST_CYCLE, ['stretch', 'long', 'knees']);
   const files = fs.readdirSync(new URL('../assets/capri/ledge/', import.meta.url));
   assert.deepEqual(files.sort(), [...STRETCH_REST.files].sort());
-  assert.deepEqual([-1, 0, 3, 10, 18, 21, 22].map(stretchFrame), [0, 1, 2, 3, 2, 1, 0]);
+  assert.equal(Array.from({ length: 52 }, (_, i) => stretchFrame(i / 2)).filter(lift => lift === 3).length, 24);
+  assert.deepEqual([-1, 0, 5, 10, 20.5, 25, 26].map(stretchFrame), [0, 1, 2, 3, 2, 1, 0]);
 });
 
 test('(v91) her second voice takes the chatbot phrasing out, whole or piece by piece', async () => {

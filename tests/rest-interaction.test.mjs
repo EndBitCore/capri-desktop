@@ -23,7 +23,7 @@ function resting(side = 1) {
   const capri = Object.create(Capri.prototype);
   Object.assign(capri, {
     scale: 0.6, pos: { x: 500, y: 600 }, facing: side, stance: 'sit',
-    restFig: { x: 500, y: 450, k: 0.6 / 3.36, side, layout: STRETCH_REST },
+    restFig: { x: 500, y: 450, k: 0.6 / STRETCH_REST.unit, side, layout: STRETCH_REST },
     p: { alpha: 0, sparkle: 1 }, petRefuseUntil: 0, pet: null,
     voice: { play() {} }, fx: { hearts() {} }, perform() {},
   });
@@ -143,9 +143,11 @@ test('only decoded rest artwork can replace the seated pose', async () => {
   } finally { reducedMotion.setting = 'auto'; }
 });
 
-test('wandering can reach the walls from standing, sitting and lying and respects manual placement', () => {
+test('wandering can peek around clear windows from standing, sitting and lying and respects manual placement', () => {
   const c = resting();
   const visits = [];
+  c.view = {w:1200,floor:900};
+  c.windows = {wins:[{id:5,x:300,y:300,w:500,h:400}]};
   Object.assign(c, { wander: true, nextPeek: 0, peek: side => visits.push(side), flourish() {} });
   c.lounge = { art: true };
   c.wanderStep();
@@ -266,12 +268,12 @@ test('a manual drop on the desktop leads to a rest at the same x even with no vi
   assert.deepEqual(c.restSpot(), { x: 580, y: 961 });
 });
 
-test('resting drawing fits a narrow window at the largest size', () => {
+test('resting drawing stays centred without shrinking on narrow windows', () => {
   const c = Object.assign(Object.create(Capri.prototype), {
     view: { w: 1600 }, scale: 1.4, pos: { x: 530, y: 700 }, perch: { id: 8 },
     windows: { wins: [{ id: 8, x: 300, w: 330 }] }, lounge: { layout: LEDGE_POSES.long },
   });
   const w = c.restK() * LEDGE_POSES.long.w;
-  assert.ok(w <= 322);
+  assert.equal(w, 1.4 / LEDGE_POSES.long.unit * LEDGE_POSES.long.w);
   assert.ok(Math.abs(c.restSpot().x - 465) < .001);
 });

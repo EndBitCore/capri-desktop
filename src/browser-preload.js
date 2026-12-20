@@ -1,5 +1,17 @@
 'use strict';
-const {contextBridge}=require('electron');
+const {contextBridge,ipcRenderer}=require('electron');
+// The page is a native child view above the browser controls.
+if (process.isMainFrame) {
+ let lastEdge = '';
+ window.addEventListener('pointermove', e => {
+   if (!e.isTrusted || e.buttons) return;
+   const edge = e.clientY < 18 ? 'top' : e.clientX < 18 ? 'side' : '';
+   if (edge === lastEdge) return;
+   lastEdge = edge;
+   if (edge) ipcRenderer.send('browser:near-edge',edge);
+ },true);
+ window.addEventListener('pointerout', e => { if (!e.relatedTarget) lastEdge = ''; },true);
+}
 contextBridge.executeInMainWorld({func:()=>{
  if(window.__capriMedia)return;
  const handlers=new Map(),session=navigator.mediaSession;let position=null,running=session?.playbackState==='playing';

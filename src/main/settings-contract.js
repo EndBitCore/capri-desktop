@@ -6,6 +6,7 @@ const { THEME_IDS } = require('./themes');
 // no longer have an effect (liveMode, voiceFast, hearPc) are intentionally rejected.
 function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [10,20,30,40,60,80,100], fishvoice = require('./fishvoice') } = {}) {
   return {
+        glitterEnabled: 'bool', glitterAmount: Array.from({length: 201}, (_, i) => i),
         ambientChatter: ['off','rare'], voiceBrief: 'bool',
         scale: [0.45, 0.6, 0.8], theme: THEME_IDS, fps: ['60', '30', 'anime'], motion: ['auto', 'full', 'reduced'], rest: ['auto', 'corner', 'taskbar'],
         lang: ['auto', ...LANGS], translateTo: ['auto','ru','en','fr','de','es','ja','zh'], follow: 'bool', clickEffect: 'bool', speakBuiltInPhrases: 'bool', closePages: 'bool', pcReact: 'bool', fileReact: 'bool', browserMiniPlayer: 'bool', playerPinned: 'bool', pinShortcut: 'bool', playerStyle: ['classic','vinyl'], miniPlayerView: ['normal','island','both'], islandPosition: ['left','center','right'], browserOnlySearch: 'bool', chatWeb: 'bool', chatEffort: ['fast','basic','heavy','extra','max'], webAlways: 'bool', speakReminders: 'bool', allowSwearing: 'bool', adultMode: 'bool',

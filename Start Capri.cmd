@@ -48,6 +48,8 @@ if not "!NEED!"=="0" (
 rem her brain (llama.cpp) and ears (sherpa-onnx) need the Visual C++ runtime: a clean Windows may not have it
 if not exist "%SystemRoot%\System32\vcruntime140_1.dll" call :vcredist
 if not exist "%SystemRoot%\System32\msvcp140.dll" call :vcredist
+node "%HERE%scripts\capri-runtime.cjs"
+if not errorlevel 1 set "EXE=%HERE%node_modules\electron\dist\Capri.exe"
 if /i "%~2"=="--prepare-only" exit /b 0
 rem Electron starts on its own and this window closes: no black console behind Capri
 echo [%DATE% %TIME%] Starting Capri from "%HERE%."

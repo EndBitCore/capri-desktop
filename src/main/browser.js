@@ -132,6 +132,11 @@ function register({ owner, restore, controlOwner }) {
       if(bounds)place(view);visible(view,layoutVisible&&!suspended&&host.isVisible());
     }
   }
+  ipcMain.on?.('browser:near-edge',(event,edge)=>{
+    if (event.sender !== view?.webContents || floats.has(view) || !layoutVisible || suspended ||
+        !host || host.isDestroyed() || !['top','side'].includes(edge)) return;
+    host.webContents.send('browser:near-edge',edge);
+  });
   ipcMain.on?.('browser:float',(e,command)=>{
     for(const [current,entry] of floats){
       if(entry.popup.webContents!==e.sender)continue;

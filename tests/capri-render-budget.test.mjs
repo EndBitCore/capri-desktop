@@ -12,16 +12,18 @@ const frame = (overrides = {}) => Object.assign(Object.create(Capri.prototype), 
   drawFrame() {}, behave() {}, flyOffLedge() {},
 }, overrides);
 
-test('sleep caps configured 30 and 60 fps at six fps', () => {
-  for (const frameMs of [1000 / 30, 1000 / 60]) {
-    assert.equal(frame({ frameMs, mode: 'sleep' }).interval(), 1000 / 6);
-  }
-});
-
-test('game caps idle animation at 15 fps but leaves busy animation at its selected rate', () => {
-  assert.equal(frame({ gameActive: true }).interval(), 1000 / 15);
-  assert.equal(frame({ gameActive: true, busy: true }).interval(), 1000 / 30);
-  assert.equal(frame({ gameActive: true, dragging: true }).interval(), 1000 / 30);
+test('24 drawings per second, with independent physics on every display tick', () => {
+  const request = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  try {
+    for (const hz of [30, 60, 120, 144]) {
+      let physics = 0, draws = 0;
+      const pet = frame({ stance:'fly', frameMs:1000/hz, behave(){physics++;}, drawFrame(){draws++;}, place(){} });
+      for (let i=0;i<hz;i++) pet.loop(1000+i*1000/hz);
+      assert.equal(physics,hz);
+      assert.equal(draws,24);
+    }
+  } finally { globalThis.requestAnimationFrame = request; }
 });
 
 test('hidden, stowed, and dormant states use a 250 ms wake timer without drawing or behaving', () => {

@@ -16,8 +16,8 @@
     "test:wheel": "electron scripts/check-quick-wheel.js",
     "test:screen-capture": "electron scripts/check-screen-capture.js",
     "test:snip": "electron scripts/check-snip.js",
-    "start": "electron .",
-    "dev": "electron . --dev",
+    "start": "node scripts/start-capri.cjs",
+    "dev": "node scripts/start-capri.cjs --dev",
     "check:llm": "node scripts/check-llm.js",
     "test:pet": "node --test tests/rest-interaction.test.mjs tests/crouch.test.mjs tests/sprite-cels.test.mjs",
     "test:sprites": "electron scripts/check-sprites.js",
@@ -57,7 +57,8 @@
   },
   "devDependencies": {
     "electron": "^44.9.3",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "resedit": "^1.7.2"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "^5.3.0",
@@ -95,6 +96,7 @@
     ],
     "win": {
       "target": "nsis",
+      "executableName": "Capri",
       "icon": "assets/icons/capri.ico"
     },
     "nsis": {

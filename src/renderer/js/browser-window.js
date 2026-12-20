@@ -79,6 +79,12 @@ function setupPanel(name){
 const topPanel=setupPanel('top'),sidePanel=setupPanel('side');
 if(topPinned)topPanel.open();
 if(sidePinned){sidePanel.open();$('tabs-toggle').setAttribute('aria-pressed','true');}
+host.onNearEdge?.(edge=>{
+ if (closing || frame.classList.contains(edge+'-open')) return;
+ const panel=edge==='side'?sidePanel:topPanel;
+ panel.open();
+ panel.hide(false);
+});
 for(const edge of ['side','top']){
  const reveal=$(edge+'-reveal'),panel=edge==='side'?sidePanel:topPanel;
  reveal.onpointerdown=e=>{

@@ -112,21 +112,28 @@ test('the drawn palms stay on the ledge and the edge grips stay on screen at all
   const [x, y, w, h] = CEL.seat.rect;
   assert.ok(Math.abs(y + h * 795 / CEL.seat.height - SPRITE.hip) < .001);
   assert.ok(Math.abs(x + w * 427 / CEL.seat.width - SPRITE.head.x) < .001);
-  const c = Object.assign(Object.create(Capri.prototype), { view: { w: 1600 }, bob: 0, tilt: 0, stance: 'peek' });
-  for (const scale of [.4, .6, 1, 1.5]) {
+  const win = {id: 1, x: 530, y: 430, w: 500, h: 500};
+  const c = Object.assign(Object.create(Capri.prototype), { view: { w:1600, floor:1100 }, windows:{wins:[win]}, bob:0, tilt:0, stance:'peek' });
+  for (const scale of [.4,.6,1,1.5]) {
     c.scale = scale;
-    for (const side of ['left', 'right', 'top']) {
+    for (const side of ['left','right','top']) {
       c.peekSide = side;
-      c.facing = side === 'left' ? -1 : 1;
-      const { at, from } = c.peekPositions(side, 600);
+      c.facing = side === 'right' ? -1 : 1;
+      const {at,from,box} = c.peekTarget(side);
       c.pos = at;
       const face = c.head();
-      assert.ok(face.x > 0 && face.x < c.view.w && face.y > 0);
+      assert.equal(c.turn,0);
+      assert.ok(side === 'top' ? face.y < win.y : side === 'left' ? face.x < win.x : face.x > win.x + win.w);
       c.pos = from;
       const hidden = c.head();
-      assert.ok(hidden.x < 0 || hidden.x > c.view.w || hidden.y < 0);
+      assert.ok(side === 'top' ? hidden.y > win.y : side === 'left' ? hidden.x > win.x : hidden.x < win.x+win.w);
+      c.windows.wins.unshift({...box,id:2});
+      assert.equal(c.peekTarget(side,1),null);
+      c.windows.wins.shift();
     }
   }
+  win.max = true;
+  assert.equal(c.peekTarget('top'),null);
 });
 
 test('the three desktop presets retain their original height and use the HD drawing', () => {
@@ -182,7 +189,7 @@ test('screen anchors and hit testing agree for leaning and mirrored poses', () =
 });
 
 test('upward toss keeps articulated limbs even with pointer drift, sideways flick spins', () => {
-  for (const [vx,vy,spin] of [[0,-2000,false],[310,-1600,false],[-160,-620,false],[1350,-850,true],[-1500,0,true]]) {
+  for (const [vx,vy,spin] of [[420,-320,false],[0,1700,false],[0,-2000,false],[310,-1600,false],[-160,-620,false],[1350,-850,true],[-1500,0,true]]) {
     const pet = Object.assign(Object.create(Capri.prototype), {
       ...standing(), scale: 1, spin: 0, throwId: 0, pos: { y: 200 }, view: {floor: 650},
       screenPoint: () => ({x:200,y:200}), setMid(){}, place(){}, setStance(s){this.stance=s;},
@@ -197,7 +204,7 @@ test('upward toss keeps articulated limbs even with pointer drift, sideways flic
 
 test('throws use spin while falling and landing keep the standing rig', () => {
   for (const stance of ['fall', 'fly', 'stand']) {
-    const c = { ...standing(), stance, flight: { kind: 'throw' } };
+    const c = { ...standing(), stance, flight: { kind: 'throw', tumble: true } };
     assert.equal(bodyCel(c, null, 4200, false), stance === 'fly' ? 'spin' : 'stand');
   }
 });
@@ -226,14 +233,14 @@ test('pose changes keep the original four-pixel breathing cycle without sweeping
   draw(3000);
   draw(7301);
   assert.equal(c.p.cel, 'stand');
-  assert.ok(c.p.armL < -.05 && c.p.longR < 1);
+  assert.ok(c.p.armL < -.05 && c.p.longR === 1);
   draw(7660);
   assert.equal(c.p.cel, 'relaxed');
   assert.ok(Math.abs(c.p.armL) < .06);
   assert.deepEqual(c.p.echo, [0, 0]);
   draw(11601);
   assert.equal(c.p.cel, 'stand');
-  assert.ok(c.p.armL < -.5 && c.p.longL < 1);
+  assert.ok(c.p.armL < -.5 && c.p.longL === 1);
   draw(11960);
   assert.equal(c.p.cel, 'hands');
   draw(15901);
@@ -253,7 +260,7 @@ test('braking follows throw direction and stops at the desktop edge without lock
     c.advanceBrake(100);
     assert.ok(c.pos.x >= 54 && c.pos.x <= 746);
     assert.equal(Math.sign(c.pos.x - 400), dir);
-    assert.equal(marks.length, 3);
+    assert.equal(marks.length, 0);
     c.setStance('held');
     assert.equal(c.braking, null);
   }
@@ -269,17 +276,20 @@ test('petting holds each arm drawing for a resting frame and releases in reverse
   c.pet = { since: 1 };
   draw(1);
   const first = c.p.armL;
-  draw(70);
+  draw(35);
   assert.equal(c.p.armL, first);
+  draw(70);
+  const middle = c.p.armL;
+  assert.ok(middle < first);
   draw(100);
-  assert.ok(c.p.armL < first);
+  assert.equal(c.p.cel, 'relaxed');
   draw(300);
-  assert.ok(c.p.kickR < -.2);
+  assert.equal(c.p.cel, 'relaxed');
   draw(350);
   assert.equal(c.p.cel, 'relaxed');
   c.pet = null;
   draw(500);
-  assert.ok(c.p.longL < .8);
+  assert.equal(c.p.longL, 1);
   draw(850);
   assert.equal(c.p.cel, 'stand');
   assert.equal(c.p.longL, 1);

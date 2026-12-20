@@ -90,6 +90,10 @@ const watch = require('./watch');
 let repairUntil = 0; // a repair job goes on over the next messages ("ну что?", "давай дальше") for a while
 
 const ROOT = path.resolve(__dirname, '..', '..');
+app.setName('Capri');
+app.on('browser-window-created', (_event, current) => {
+  current.setIcon(path.join(ROOT, 'assets', 'icons', 'capri.ico'));
+});
 const DEV = process.argv.includes('--dev');
 const PORT = Number(process.env.CAPRI_PORT) || 47823;
 
@@ -912,6 +916,7 @@ function mainframeState() {
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
+      glitterEnabled: cfg.glitterEnabled !== false, glitterAmount: cfg.glitterAmount ?? 100,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false, clickEffect: cfg.clickEffect !== false,
       llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: cfg.llmThinkingDisplay || 'collapsed',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,

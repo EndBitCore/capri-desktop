@@ -12,7 +12,10 @@ If result <> 0 Then
   MsgBox "Capri could not start (exit " & result & "). Details: " & log, vbExclamation, "Capri"
 Else
   On Error Resume Next
-  sh.Run q & project & "\node_modules\electron\dist\electron.exe" & q & " " & q & project & q, 1, False
+  Dim runtime
+  runtime = project & "\node_modules\electron\dist\Capri.exe"
+  If Not fs.FileExists(runtime) Then runtime = project & "\node_modules\electron\dist\electron.exe"
+  sh.Run q & runtime & q & " " & q & project & q, 1, False
   If Err.Number <> 0 Then
     MsgBox "Capri could not start: " & Err.Description, vbExclamation, "Capri"
   End If

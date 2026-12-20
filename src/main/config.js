@@ -18,6 +18,8 @@ const DEFAULTS = {
   snipEnabled: true,
   displayId: null,   // null = primary display
   clickEffect: true,
+  glitterEnabled: true,
+  glitterAmount: 100,
   wander: true,      // random teleports when idle
   possess: true,     // now and then she dives into the window she sits on and takes it over
   visible: true,

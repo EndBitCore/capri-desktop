@@ -86,20 +86,20 @@ test('PC playback never triggers the microphone barge-in callback', () => {
   assert.equal(count, 0);
 });
 
-test('window movement is drawn at 60 Hz while held poses retain their original 24 Hz timing', () => {
+test('window movement and held poses share the 24 Hz art clock', () => {
   const c = Object.create(Capri.prototype);
   Object.assign(c, { stance: 'sit', riding: performance.now(), busy: true });
-  assert.equal(c.interval(), 1000 / 60);
+  assert.equal(c.interval(), 1000 / 24);
   c.stance = 'held'; c.dragging = true;
   assert.equal(c.interval(), 1000 / 24);
   c.busy = false; c.stance = 'sit'; c.riding = -Infinity;
-  assert.equal(c.interval(), 1000 / 12);
+  assert.equal(c.interval(), 1000 / 24);
 });
 
 test('exposure sheets hold complete original cels without pose interpolation', () => {
   const player = new Player('stand', { at: 0 });
   const [hold, pose] = player.act.keys[0];
-  for (const fraction of [.1, .5, .9]) assert.deepEqual(player.sample(hold * 1000 / 12 * fraction).pose, pose);
+  for (const fraction of [.1, .5, .9]) assert.deepEqual(player.sample(hold * 1000 / 24 * fraction).pose, pose);
 });
 
 test('after a screen resize the standing character is confined to the current monitor', () => {

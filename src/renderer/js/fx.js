@@ -647,9 +647,9 @@ export class FxLayer {
   }
 
   // Both rest cycles use the same ledge, mirroring, lightning and hit testing.
-  lying({ x, y, side = 1, k = .17, visible, pose = 'stretch', still = false, sparkle = () => 1, asleep = () => false } = {}) {
+  lying({ x, y, side = 1, k = .17, visible, pose = 'stretch', still = false, density = () => 1, sparkle = () => 1, asleep = () => false } = {}) {
     const layout = LEDGE_POSES[pose] || STRETCH_REST;
-    const it = this.add({ type: 'ledgeLying', life: 1e12, x, y, side, k, visible, still, sparkle, asleep,
+    const it = this.add({ type: 'ledgeLying', life: 1e12, x, y, side, k, visible, still, density, sparkle, asleep,
       layout, pose, entered: null, flash: 0, shake: 0, drawn: -1, face: 0 });
     it.stop = () => {
       it.life = 0;
@@ -682,24 +682,31 @@ export class FxLayer {
 
   drawStretch(it, now) {
     const sleeping = it.asleep();
-    const tick = it.still || it.entered == null || sleeping ? 0 : Math.floor(Math.max(0, now - it.entered) * .012);
-    const cycle = Math.floor(tick / 480);
-    // Let speech interrupt a yawn, without resuming halfway through the lift.
-    if (it.talkLoop && tick % 480 >= 156) it.skipYawn = cycle;
-    const lift = it.skipYawn === cycle ? 0 : stretchFrame(tick % 480 - 156);
+    const tick = it.still || it.entered == null || sleeping ? 0 : Math.floor(Math.max(0, now - it.entered) * .024) / 2;
+    const cycle = Math.floor(tick / 1440);
+    const phase = tick % 1440 - 312;
+    if (phase >= 0 && (it.talkLoop || (!it.reaching && now < it.yawnAfter))) it.skipYawn = cycle;
+    const lift = it.skipYawn === cycle ? 0 : stretchFrame(phase);
+    if (lift && !it.reaching) it.onStretch?.(now);
+    if (it.reaching && !lift && !sleeping) {
+      it.pose = 'long';
+      it.layout = LEDGE_POSES.long;
+    }
     const silhouette = lift ? 'reach' : it.pose;
     if (it.roll && (now - it.roll.start >= it.roll.duration || it.flash || it.still)) it.roll = null;
     if (it.cel && silhouette !== it.maneKey && !it.still && !it.flash) {
       // Only a change of silhouette gets a wipe. Eyes, lips and the three arm
       // drawings stay on their original clock. Release the old canvas at the end.
-      it.roll = { cel: it.cel, sway: it.sway, start: now, duration: lift ? 210 : 300 };
+      it.roll = { cel: it.cel, sway: it.sway, start: now, duration: FRAME_MS * 4 };
+      this.strike(it.x, it.y - 85 * it.k, {reach: 570 * it.k, count: 2, life: FRAME_MS * 5,
+        dir: it.side > 0 ? Math.PI : 0, cone: .18, inward: Boolean(lift)});
       it.cel = null;
       it.glitchUntil = 0;
     }
     it.reaching = Boolean(lift);
-    const blink = sleeping || (it.lookAt != null && now - it.lookAt < 160) || [49, 50, 101, 102].includes(tick % 103);
+    const blink = sleeping || (it.lookAt != null && now - it.lookAt < 160) || [49, 50, 101, 102].includes(Math.floor(tick) % 103);
     const mouth = !sleeping && it.talkLoop ? it.face : 0;
-    const key = [silhouette, tick, lift, blink, mouth].join('/');
+    const key = [silhouette, tick, lift, blink, mouth, it.density()].join('/');
     const { w, h, anchor } = STRETCH_REST;
     if (!it.cel) {
       it.cel = document.createElement('canvas');
@@ -709,12 +716,13 @@ export class FxLayer {
     if (it.drawn !== key) {
       const o = it.cel.getContext('2d');
       o.clearRect(0, 0, w, h);
-      if (lift) drawReach(o, this.stretchArt, tick, lift);
+      if (lift) drawReach(o, this.stretchArt, lift);
       else if (it.pose !== 'stretch') drawReclined(o, this.stretchArt, it.pose, tick, blink, mouth);
       else drawKO(o, this.stretchArt, tick, blink, mouth);
       it.cel.rimDirty = true;
       it.maneKey = silhouette;
-      it.sway = .031 * Math.sin(tick * Math.PI / 19) + .008 * Math.sin(tick * Math.PI / 9);
+      it.lift = lift;
+      it.sway = lift ? 0 : .031 * Math.sin(tick * Math.PI / 19) + .008 * Math.sin(tick * Math.PI / 9);
       it.drawn = key;
     }
     this.paintRest(it, now, w, h, anchor);
@@ -734,7 +742,8 @@ export class FxLayer {
     ctx.save();
     // (v91) `shake`: she trembles while the lightning takes her (capri.js restFlash / lieDown)
     const sx = it.shake ? rand(-it.shake, it.shake) : 0;
-    ctx.translate(Math.round(it.x + sx), Math.round(it.y));
+    const dpr = window.devicePixelRatio || 1;
+    ctx.translate(Math.round((it.x + sx) * dpr) / dpr, Math.round(it.y * dpr) / dpr);
     ctx.scale(it.side * it.k, it.k);
     if (layout.tilt) ctx.rotate(layout.tilt * Math.PI / 180); // (about her heel, at the ledge) straightens a drawing that leans
     ctx.imageSmoothingEnabled = true;
@@ -749,7 +758,7 @@ export class FxLayer {
       it.glintFrame = it.drawn;
     }
     {
-      if (!it.roll && it.glitchUntil > now) {
+      if (!it.roll && !it.flash && it.glitchUntil > now) {
         const rim = this.rimOf(it.cel, w, h);
         const unit = layout.unit;
         const ratio = unit;
@@ -770,7 +779,7 @@ export class FxLayer {
         return;
       }
       ctx.translate(-w / 2, -anchor);
-      const draw = (image, sway, dx, dy) => {
+      const draw = (image, sway, dx, dy, ctx = this.ctx) => {
         const hinge = sway ? 320 : 0;
         ctx.drawImage(image, hinge, 0, w - hinge, h, dx + hinge, dy, w - hinge, h);
         if (!hinge) return;
@@ -780,51 +789,44 @@ export class FxLayer {
         ctx.drawImage(image, 0, 0, hinge + 1, h, 0, 0, hinge + 1, h);
         ctx.restore();
       };
-      const paint = ({cel, sway}) => {
+      const paint = ({cel, sway}, ctx = this.ctx) => {
         ctx.globalAlpha = RIM_ALPHA;
-        draw(this.rimOf(cel, w, h), sway, RIM_OFF.x * it.side * layout.unit, RIM_OFF.y * layout.unit);
+        draw(this.rimOf(cel, w, h), sway, RIM_OFF.x * it.side * layout.unit, RIM_OFF.y * layout.unit, ctx);
         ctx.globalAlpha = 1;
-        draw(cel, sway, 0, 0);
+        draw(cel, sway, 0, 0, ctx);
       };
-      if (it.roll) {
-        const t = clamp((now - it.roll.start) / it.roll.duration, 0, 1);
-        // Complementary masks keep one face and one pair of legs visible.
-        // The seam follows the drawing in local coordinates on a moving ledge.
-        const x = -100 + (w + 200) * t * t * (3 - 2 * t);
-        const seam = new Path2D();
-        seam.moveTo(x + 95, -30);
-        seam.lineTo(x + 40, 315);
-        seam.lineTo(x - 25, 490);
-        seam.lineTo(x + 29, 462);
-        seam.lineTo(x - 45, 654);
-        seam.lineTo(x - 95, h + 30);
-        for (const [part, edge] of [[it.roll, w + 40], [it, -40]]) {
-          const mask = new Path2D(seam);
-          mask.lineTo(edge, h + 30);
-          mask.lineTo(edge, -30);
-          ctx.save();
-          ctx.clip(mask);
-          paint(part);
-          ctx.restore();
+      if (it.roll || it.flash) {
+        const step = it.roll ? Math.floor((now - it.roll.start) / FRAME_MS) : 0;
+        const part = it.roll && step < 2 ? it.roll : it;
+        const phase = it.flash || [1, 2, 3, 1][step] || 1;
+        // Recolour the exact pose alpha so the visor and limbs never show through.
+        const mask = this.rimOf(part.cel, w, h);
+        const o = mask.getContext('2d');
+        o.globalCompositeOperation = 'source-in';
+        o.fillStyle = phase === 2 ? '#12051c' : '#f50044';
+        o.fillRect(0, 0, w, h);
+        part.cel.rimDirty = true;
+        ctx.globalAlpha = phase === 2 ? 229/255 : phase === 3 ? 114/255 : 1;
+        draw(mask, part.sway, 0, 0);
+      } else if (it.k * dpr < .5) {
+        // Resolve four samples per display pixel. Cache the result while the window moves.
+        const pw = Math.round(w * it.k * dpr), ph = Math.round(h * it.k * dpr);
+        const tile = it.tile ??= document.createElement('canvas');
+        if (tile.width !== pw * 2 || tile.height !== ph * 2 || it.tileFrame !== it.glintFrame || it.tileSide !== it.side) {
+          if (tile.width !== pw * 2) tile.width = pw * 2;
+          if (tile.height !== ph * 2) tile.height = ph * 2;
+          const o = tile.getContext('2d');
+          o.resetTransform();
+          o.clearRect(0,0,tile.width,tile.height);
+          o.scale(tile.width / w, tile.height / h);
+          o.imageSmoothingQuality = 'low';
+          paint(it, o);
+          it.tileFrame = it.glintFrame;
+          it.tileSide = it.side;
         }
-        ctx.save();
-        const glow = ctx.createLinearGradient(0, 130, 0, 810);
-        glow.addColorStop(0, 'transparent');
-        glow.addColorStop(.52, COLORS.red);
-        glow.addColorStop(1, 'transparent');
-        ctx.globalAlpha = Math.sin(Math.PI * t);
-        ctx.strokeStyle = glow;
-        ctx.lineWidth = 14;
-        ctx.stroke(seam);
-        ctx.strokeStyle = COLORS.paper;
-        ctx.lineWidth = 4;
-        ctx.stroke(new Path2D('M'+(x+40)+' 315 l-65 175 54 -28 -74 192'));
-        ctx.restore();
+        ctx.imageSmoothingQuality = 'low';
+        ctx.drawImage(tile,0,0,w,h);
       } else paint(it);
-      if (it.flash) {
-        ctx.globalAlpha = .17;
-        draw(this.rimOf(it.cel, w, h), it.sway, (it.flash === 1 ? -1 : 1) * layout.unit * 3, 0);
-      }
     }
     ctx.restore();
   }
@@ -834,14 +836,15 @@ export class FxLayer {
   maneGlints(it, now, w, h, hinge, ctx) {
     const strength = it.sparkle();
     if (!strength) return;
-    const key = it.maneKey;
+    const full = it.density() > 1;
+    const key = (it.lift ? 'reach-' + it.lift : it.maneKey) + (full ? '-full' : '');
     const cache = it.glintCache ??= new Map();
     if (!cache.has(key)) {
       const sample = document.createElement('canvas');
       sample.width = 124;
       sample.height = 156;
       const o = sample.getContext('2d');
-      const x = 75, y = key === 'stretch' ? 8 : 145;
+      const x = 75, y = it.maneKey === 'stretch' ? 8 : 145;
       const width = 640, height = 730;
       o.drawImage(it.cel, x, y, width, height, 0, 0, 124, 156);
       const data = o.getImageData(0, 0, 124, 156).data;
@@ -851,21 +854,37 @@ export class FxLayer {
         const n = (j * 124 + i) * 4;
         if (!red(n) || !red(n - 8) || !red(n + 8) || !red(n - 992) || !red(n + 992)) continue;
         const seed = hash(i, j);
-        const density = .055 + .26 * (1 - j / 156) ** 2;
-        if (seed > density + .065) continue;
+        const density = .41 * Math.max(0, 1 - j / 112) ** 2;
+        if (seed >= density * 2.36) continue;
         points.push([x + (i + hash(j, i)) * width / 124, y + (j + hash(i, 2 * j)) * height / 156,
-          seed < density, hash(i, j + 13)]);
+          seed / density, hash(i, j + 13)]);
+      }
+      if (full) {
+        // Keep the crown unchanged while sparse flecks spread to the limbs.
+        o.clearRect(0,0,124,156);
+        o.drawImage(it.cel,0,0,124,156);
+        const pixels = o.getImageData(0,0,124,156).data;
+        for (let j=1;j<155;j++) for (let i=1;i<123;i++) {
+          const n=(j*124+i)*4, px=(i+.5)*w/124, py=(j+.5)*h/156;
+          if (px<715 && py<y+390 || pixels[n+3]<245 || pixels[n]<195 || pixels[n+1]>80) continue;
+          const seed=hash(i+201,j);
+          if (seed<.12) points.push([px,py,1+seed/.12,hash(i,j+13)]);
+        }
       }
       cache.set(key, points);
     }
-    const tick = it.still || it.asleep() ? 0 : Math.floor(now / REST_MS);
+    const tick = it.still || it.asleep() ? 0 : Math.floor(now / FRAME_MS);
+    ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = '#fff2f7';
-    const size = Math.min(1.15 / it.k, it.layout.unit * 1.65);
-    for (const [x, y, fixed, seed] of cache.get(key)) {
+    const size = Math.min(1.45 / it.k, it.layout.unit * 2.25);
+    const amount = it.density();
+    for (const [x, y, threshold, seed] of cache.get(key)) {
+      if (threshold >= amount * 1.18) continue;
+      const fixed = threshold < amount;
       const glint = (seed * 137 + tick * .38197) % 1;
       if (!fixed && glint > .16) continue;
       const radius = size * (.66 + seed * .62);
-      ctx.globalAlpha = Math.min(1, strength * (fixed ? .5 + seed * .4 : .98));
+      ctx.globalAlpha = Math.min(1, strength * (fixed ? .68 + seed * .32 : .98));
       ctx.fillRect(x, y + (x < hinge ? (x - hinge) * it.sway : 0), radius, radius);
     }
   }
@@ -1209,14 +1228,14 @@ export class FxLayer {
   // Whole frames at 24 fps, or every screen refresh while something that moves smoothly is on
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
-    const smooth = this.items.some((it) => it.smooth);
-    const resting = !smooth && this.items.length === 1 && this.items[0].type === 'ledgeLying' && !this.items[0].roll;
-    const interval = this.gameActive && !smooth
-      ? Math.max(this.maxFps ? 1000 / this.maxFps : this.frameMs || FRAME_MS, 1000 / 15)
-      : this.maxFps ? 1000 / this.maxFps : smooth ? 1000 / 60 : (this.frameMs || FRAME_MS); // (v101) 60/30 fps when picked
-    if (now - this.last < (resting ? Math.max(interval, FRAME_MS * 2) : interval) - 2) {
+    const following = this.items.some(it => it.type === 'ledgeLying' && it.smooth);
+    const interval = this.maxFps ? Math.max(FRAME_MS, 1000 / this.maxFps) : FRAME_MS;
+    if (!following && this.last && now < (this.nextFrame ?? this.last + interval) - 1) {
       requestAnimationFrame((t) => this.frame(t));
       return;
+    }
+    if (!this.last || !this.nextFrame || now >= this.nextFrame - 1) {
+      this.nextFrame = this.last && now - this.nextFrame < interval ? this.nextFrame + interval : now + interval;
     }
     const dt = Math.min(0.08, (now - (this.last || now)) / 1000);
     this.last = now;
@@ -2286,6 +2305,17 @@ export class FxLayer {
             ctx.restore();
           }
         }
+        break;
+      }
+      case 'staticFleck': {
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        ctx.rotate(it.angle);
+        ctx.scale(it.scale, it.scale);
+        ctx.globalAlpha *= .8 * Math.sin(Math.PI * t);
+        this.sparkle(13 + t * 16, -3, 5 * (1 - t), COLORS.paper, COLORS.red);
+        this.shard(10 * (1 - t), 2, COLORS.red);
+        ctx.restore();
         break;
       }
       case 'drift': {

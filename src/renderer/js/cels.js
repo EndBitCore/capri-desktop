@@ -19,20 +19,20 @@ const flightCel = (x, y) => ({
 
 export const CEL = {
   spin: flightCel(439, 501),
-  carry: cel(832, 1248, 416, 434, 418 / 1221, 434 * 418 / 1221),
+  carry: cel(832, 1248, 416, 434, 274 / (1221 - 434), 144),
   stand: cel(878, 1438, 450, 496),
-  hands: cel(692, 1438, 360, 494),
+  hands: cel(692, 1438, 360, 494, 274 / (1434 - 494)),
   think: cel(878, 1438, 350, 491),
   wave1: cel(692, 1438, 350, 496),
   wave2: cel(692, 1438, 348, 496),
   nice: cel(672, 1438, 348, 496),
-  relaxed: cel(832, 1248, 436, 431, 418 / 1248),
+  relaxed: cel(832, 1248, 436, 431, 274 / (1245 - 431)),
   fold: cel(692, 1438, 357, 487, 274 / (1408 - 487)),
   // The palms are on row 795. Anchor them to the window at sprite y=232.
   seat: cel(832, 1248, 427, 471, .321, 232 - (795 - 471) * .321),
   edge: cel(1024, 1024, 748, 522, .302, 144, 2),
-  top: cel(1024, 1024, 507, 741, .26, 144, 2),
-  afk: { width: 692, height: 1438, rect: [16, -3, 215, 446] },
+  top: cel(1024, 1024, 507, 741, .195, 144, 2),
+  afk: { width: 692, height: 1438, rect: [124 - 346 * 418 / 1346, -10 * 418 / 1346, 692 * 418 / 1346, 1438 * 418 / 1346] },
 };
 
 // Fingertips of the non-rigged drawings, in logical sprite coordinates.
@@ -120,7 +120,7 @@ const ACT_CELS = {
 };
 
 export function bodyCel(c, action, now, reduced) {
-  if (!reduced && c.stance === 'fly' && c.flight?.kind === 'throw') return c.flight.cel ?? 'spin';
+  if (!reduced && c.stance === 'fly' && c.flight?.kind === 'throw') return c.flight.tumble ? 'spin' : 'stand';
   if (!reduced && c.stance === 'held' && c.held) {
     return 'carry';
   }

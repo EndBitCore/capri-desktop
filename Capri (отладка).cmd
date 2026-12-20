@@ -8,6 +8,8 @@ if not exist "%EXE%" (
   pause
   exit /b 1
 )
+node scripts\capri-runtime.cjs
+if not errorlevel 1 set "EXE=%~dp0node_modules\electron\dist\Capri.exe"
 "%EXE%" "%~dp0." --enable-logging
 echo.
 echo Capri закрылась, код выхода %errorlevel%. Скопируйте текст выше и пришлите его.

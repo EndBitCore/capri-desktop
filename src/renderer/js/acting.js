@@ -18,7 +18,8 @@
 // A key can carry a cue as third item: capri.js fires effects and sounds when it's reached.
 // Directional acts are drawn leaning to screen-right; played with dir -1 they're mirrored.
 
-export const SHEET_FPS = 12;
+export const SHEET_FPS = 24;
+const LEGACY_KEY_RATE = 12;
 
 const rep = (n, keys) => Array.from({ length: n }, () => keys).flat();
 
@@ -550,6 +551,12 @@ export const ACTS = {
   },
 };
 
+// Preserve each authored hold as an integral number of output frames.
+for (const act of Object.values(ACTS)) {
+  const ratio = SHEET_FPS / (act.fps || LEGACY_KEY_RATE);
+  if (ratio !== 1) act.keys = act.keys.map(([hold, ...key]) => [hold * ratio, ...key]);
+}
+
 export class Player {
   constructor(name, { dir = 0, reach = 1, at = performance.now() } = {}) {
     this.name = name;
@@ -566,8 +573,8 @@ export class Player {
 
   // The drawing on screen at `now` ({ pose, index, cue }), or null once a one-shot act is over.
   sample(now) {
-    const fps = this.act.fps || SHEET_FPS;
-    const time = Math.max(0, now - this.start) * fps / 1000;
+    const frame = Math.floor(Math.max(0, now - this.start) * SHEET_FPS / 1000 + 1e-6);
+    const time = frame;
     let f = Math.floor(time);
     if (f >= this.total) {
       if (!this.act.loop) return null;

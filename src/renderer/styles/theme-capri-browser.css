@@ -924,8 +924,8 @@ html[data-theme="capri"] .panel-reveal {
   touch-action: none;
   -webkit-app-region: no-drag;
 }
-html[data-theme="capri"] #top-reveal { height: 19px; z-index: 6; }
-html[data-theme="capri"] #side-reveal { width: 19px; z-index: 5; top: max(19px,var(--top-space,0px)); }
+html[data-theme="capri"] #top-reveal { height: var(--page-safe, 6px); z-index: 6; background: transparent !important; }
+html[data-theme="capri"] #side-reveal { width: var(--page-safe, 6px); z-index: 5; top: max(var(--page-safe,6px),var(--top-space,0px)); background: transparent !important; }
 html[data-theme="capri"] .panel-reveal::after {
   content: '';
   position: absolute;
@@ -933,11 +933,11 @@ html[data-theme="capri"] .panel-reveal::after {
   transition: background-color 140ms ease, scale 140ms ease;
 }
 html[data-theme="capri"] #top-reveal::after {
-  top: 8px; left: 50%; width: 72px; height: 5px;
+  top: 0; left: 50%; width: 72px; height: 6px;
   transform: translateX(-50%) skewX(-24deg);
 }
 html[data-theme="capri"] #side-reveal::after {
-  left: 8px; top: 50%; width: 5px; height: 72px;
+  left: 0; top: 50%; width: 6px; height: 72px;
   transform: translateY(-50%) skewY(-24deg);
 }
 html[data-theme="capri"] .panel-reveal:is(:hover,:focus-visible)::after {

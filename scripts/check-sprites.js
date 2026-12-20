@@ -131,10 +131,10 @@ async function checkSprites(baseURL) {
   const arms = [];
   for (const ms of [0, 90, 180, 270]) {
     pet.drawFrame(pet.heldAt + ms);
-    if (pet.sprite.current !== (ms < 250 ? 'stand' : 'carry')) throw Error('Missing pickup drawings');
+    if (pet.sprite.current !== 'carry') throw Error('Missing pickup drawings');
     arms.push(pet.p.armL);
   }
-  if (!(arms[0] > arms[1] && arms[1] > arms[2])) throw Error('Arms did not settle into carry');
+  if (arms.some(a => a !== 0)) throw Error('Arms moved during capture');
   const start = pet.heldAt;
   pet.track = [{ x: 100, y: 300, t: start }, { x: 380, y: 300, t: start + 40 }];
   pet.behave(start + 40);
@@ -221,7 +221,7 @@ async function checkSprites(baseURL) {
   if (panel.suspended || !panel.visible || !panel.current.line || pet.busy || pet.stance !== 'stand') throw Error('Throw failed to release the dialog');
   verify('stand');
   const marks = fx.items.filter(i => i.type === 'speed-marks');
-  if (!marks.some(i => i.ground) || !marks.some(i => !i.ground) || !pet.braking?.dx) throw Error('Missing throw or slide');
+  if (marks.length || !pet.braking?.dx) throw Error('Unexpected flight/slide lightning or missing braking');
   const stop = pet.braking;
   pet.advanceBrake(stop.start + stop.duration / 2);
   if (Math.abs(pet.pos.x - stop.x - .75 * stop.dx) > .01) throw Error('Bad braking distance');
@@ -328,6 +328,7 @@ async function checkSprites(baseURL) {
   await pet.sitOn({ win: pet.ledge(), dx: 360 });
   verify('seat');
   await pet.teleport(pet.spot('post'));
+  pet.setWindows({wins:[{...target,x:285,y:300,w:330,h:300}]});
   for (const side of ['left', 'top', 'right']) {
     await pet.peek(side);
     verify(side === 'top' ? 'top' : 'edge');
@@ -346,14 +347,43 @@ async function checkSprites(baseURL) {
   const stretch = fx.lying({ pose: 'stretch', x: 430, y: 460, k: .22 });
   stretch.enter();
   const restFrames = new Set();
-  for (const tick of [0, 157, 160, 165, 190]) {
+  const review = document.createElement('canvas');
+  review.width=1040; review.height=900;
+  const preview=review.getContext('2d');
+  preview.fillStyle='#30293e'; preview.fillRect(0,0,1040,900);
+  let index=0;
+  for (const pose of ['stretch','long','knees']) {
+    const item=fx.lying({pose,x:445,y:380,k:.30});
+    item.enter();
+    for (const tick of [0,49]) {
+      fx.ctx.clearRect(0,0,900,750);
+      fx.drawLedgeRest(item,item.entered+tick*1000/12+1);
+      const d=devicePixelRatio;
+      preview.drawImage(fx.canvas,185*d,193*d,520*d,293*d,index%2*520,Math.floor(index/2)*223,520,293);
+      index++;
+    }
+    const counts = [0,1,2].map(amount => {
+      item.density = () => amount;
+      fx.drawLedgeRest(item, item.entered + 1);
+      const data = item.cel.getContext('2d').getImageData(80, 0, 610, 490).data;
+      let count = 0;
+      for (let i=0; i<data.length; i+=4) if (data[i+1]>140 && data[i+2]>150 && data[i]>180) count++;
+      return count;
+    });
+    if (!(counts[0] < counts[1] && counts[1] < counts[2])) throw Error('Glitter density: '+pose+' '+counts);
+    item.stop();
+  }
+  for (const tick of [0, 312, 317, 321, 332, 346]) {
     fx.ctx.clearRect(0, 0, 900, 750);
     fx.drawLedgeRest(stretch, stretch.entered + tick * 1000 / 12 + 1);
     const k = devicePixelRatio;
     ctx.drawImage(fx.canvas, 250*k, 320*k, 360*k, 208*k, 540 + (restFrames.size % 2) * 484, 930 + Math.floor(restFrames.size / 2) * 149, 268, 149);
+    if (tick===317||tick===321) preview.drawImage(fx.canvas,240*k,320*k,380*k,208*k,tick===321?520:0,636,520,285);
     restFrames.add(stretch.cel.toDataURL());
   }
-  if (restFrames.size !== 5) throw Error('Missing stretch drawings');
+  if (restFrames.size < 5) throw Error('Missing stretch drawings: '+restFrames.size);
+  if (stretch.pose !== 'long') throw Error('Expected arms behind head after stretching');
+  stretch.pose = 'stretch';
   const expressionCels = new Set();
   for (const tick of [0, 49]) {
     for (const face of [0, .5, 1]) {
@@ -415,10 +445,13 @@ async function checkSprites(baseURL) {
         const fresh = pet.restFig;
         if (fresh !== fig || fresh.pose !== pose || fresh.y !== ledgeY ||
             fresh.k !== oldScale || !pet.hit(pet.head().x, pet.head().y))
-          throw Error('Reclined pose lost scale, ledge or head');
+          throw Error('Reclined pose lost scale, ledge or head '+pose+' '+fresh.pose+' '+fresh.y+' '+ledgeY+' '+!!fresh.roll);
         fx.drawLedgeRest(fresh, fresh.entered + 9000);
         if (fresh.reaching || !fresh.cel) throw Error('Unexpected early stretch');
-        for (const tick of [156, 178]) {
+        fx.drawLedgeRest(fresh, fresh.entered + 9400);
+        if (pose !== 'knees') continue;
+        fresh.yawnAfter = 0;
+        for (const tick of [312, 338]) {
           const previous = fresh.cel, start = fresh.entered + (tick + .1) * 1000 / 12;
           fx.drawLedgeRest(fresh, start);
           fx.drawLedgeRest(fresh, start + 110);
@@ -428,6 +461,7 @@ async function checkSprites(baseURL) {
         }
       }
       const resting = pet.restFig;
+      resting.settleUntil=0;
       pet.wander = true;
       pet.manuallyPlaced = false;
       pet.nextPeek = 0;
@@ -458,7 +492,7 @@ async function checkSprites(baseURL) {
     throw Error('Chat failed to open after mini mode');
   }
   pet.hidden = true;
-  return { png: sheet.toDataURL(), webgl2: sprite.mipmaps, poses: Object.keys(CEL).length };
+  return { review: review.toDataURL(), png: sheet.toDataURL(), webgl2: sprite.mipmaps, poses: Object.keys(CEL).length };
 }
 
 app.whenReady().then(async () => {
@@ -476,7 +510,8 @@ app.whenReady().then(async () => {
   await win.loadFile(html);
   console.log('Checking shaders and textures');
   const url = require('node:url').pathToFileURL(path.resolve(__dirname, '../src/renderer/js') + path.sep).href;
-  const result = await win.webContents.executeJavaScript('(' + checkSprites.toString() + ')(' + JSON.stringify(url) + ')');
+  const result = await win.webContents.executeJavaScript('(' + checkSprites.toString() + ')(' + JSON.stringify(url) + ').catch(e=>{throw new Error(String(e)+String(e.stack))})');
+  if (process.argv[3]) fs.writeFileSync(process.argv[3],Buffer.from(result.review.split(',')[1],'base64'));
   if (process.argv[2]) fs.writeFileSync(process.argv[2], Buffer.from(result.png.split(',')[1], 'base64'));
   console.log('Verified', result.poses, 'cels. WebGL 2:', result.webgl2);
   app.exit(0);

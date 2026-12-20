@@ -961,13 +961,3 @@ html[data-theme="capri"] #browser-area {
 @media (prefers-reduced-motion: reduce) {
   html[data-theme="capri"] #top-panel, html[data-theme="capri"] #side-panel { transition:none !important; }
 }
-
-/* Visible only behind the native page during its first paint or suspension. */
-html[data-theme="capri"] #browser-area::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: center / 100% 100% no-repeat url(../../../assets/capri/window-fx/open-2.png);
-  opacity: .53;
-  pointer-events: none;
-}

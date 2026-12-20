@@ -76,7 +76,11 @@ class Small {
         this.loop(performance.now());
       }, 1000 / 24);
     } else requestAnimationFrame(this.loop);
-    this.updateDrag?.(now);
+    const step = this.frameMs || 0;
+    if (!step || now >= (this.nextMotion ?? 0)-1) {
+      this.nextMotion = this.nextMotion && now-this.nextMotion < step ? this.nextMotion+step : now+step;
+      this.updateDrag?.(now);
+    }
     const drawStep = 1000 / 24;
     if (now - this.last < drawStep - 1) return;
     this.last = this.last ? this.last + Math.max(1, Math.floor((now - this.last + 1) / drawStep)) * drawStep : now;
@@ -205,6 +209,18 @@ export class Chip extends Small {
   }
   get uyu() { return this._uyu; }
 
+  show() {
+    if (this.visible) return;
+    this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+    this.last = 0;
+    super.show();
+    if (!reducedMotion.matches) this.modeMorph(0);
+  }
+
+  modeMorph(to) {
+    this.morph = { from:1-to, to, start:performance.now(), duration:5*1000/24, mode:true };
+  }
+
   hide() {
     const flight = this.flight;
     this.flight = null;
@@ -251,6 +267,7 @@ export class Chip extends Small {
 
   // Pointer samples carry direction; animation runs at the display refresh rate.
   dragTo(x, y) {
+    if (this.morph?.mode && this.morph.to === 1) return;
     const now = performance.now();
     if (this.flight) {
       this.flight.resolve(this.corner);
@@ -321,7 +338,7 @@ export class Chip extends Small {
     let done = false;
     if (f) {
       if (now < f.start) return;
-      const dt = Math.max(0, Math.min(32, now - f.last));
+      const dt = Math.max(0, Math.min(50, now - f.last));
       f.last = now;
       const decay = Math.exp(-dt / 150);
       const proposed = { x: from.x + f.vx * 150 * (1 - decay), y: from.y + f.vy * 150 * (1 - decay) };
@@ -370,6 +387,10 @@ export class Chip extends Small {
   morphValue(now) {
     if (!this.morph || reducedMotion.matches) return this.dragging && !reducedMotion.matches ? 1 : 0;
     const t = Math.min(1, Math.max(0, (now - this.morph.start) / this.morph.duration));
+    if (this.morph.mode) {
+      const index = Math.min(5,Math.floor(t*5));
+      return [0,.16,.62,.86,.96,1][this.morph.to ? index : 5-index];
+    }
     // Held anime cels: rim, red silhouette, ink slash, gone.
     const cel = [0.22, 0.62, 0.88, 0.88, 1][Math.min(4, Math.floor(t * 4))];
     return this.morph.from + (this.morph.to - this.morph.from) * cel;
@@ -395,7 +416,13 @@ export class Chip extends Small {
     if (amount > 0.995) return;
     const ctx = this.ctx;
     ctx.save();
-    // Original-size impact silhouettes only: never squeeze or stretch the artwork.
+    // Collapse only during mode switches. The drag keeps its full-size rim.
+    if (this.morph?.mode && amount > 0) {
+      const cx=x+w/2, cy=y+h/2;
+      ctx.translate(cx,cy);
+      ctx.scale(1-.34*amount*amount,1-.94*amount*amount);
+      ctx.translate(-cx,-cy);
+    }
     ctx.globalAlpha = 1;
     if (amount > 0.01) {
       this.redSprite ||= document.createElement('canvas');

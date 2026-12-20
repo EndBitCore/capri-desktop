@@ -5,7 +5,7 @@ test('mute and new chat register and work before settings opens',()=>{
   const start=source.indexOf('function registerShortcuts()');
   const registration=source.slice(start,source.indexOf('\n}',start)+2);
   const handlers=new Map(),settings={muted:false};let created=0,opened=null;
-  const context={console,config:{ensureBindings(){},load:()=>settings},updateConfig:patch=>Object.assign(settings,patch),
+  const context={console,graphKeys:new Map(),syncGraphTriggers(){},config:{ensureBindings(){},load:()=>settings},updateConfig:patch=>Object.assign(settings,patch),
     globalShortcut:{register:(key,fn)=>{handlers.set(key,fn);return true;}},
     textfix:{register:()=>true},chats:new Map(),newConversation:()=>created++,
     mainframe:{open:page=>opened=page}};

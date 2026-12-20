@@ -12,14 +12,14 @@ const frame = (overrides = {}) => Object.assign(Object.create(Capri.prototype), 
   drawFrame() {}, behave() {}, flyOffLedge() {},
 }, overrides);
 
-test('24 drawings per second, with independent physics on every display tick', () => {
+test('24 drawings per second, with independent physics at the configured rate', () => {
   const request = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = () => {};
   try {
-    for (const hz of [30, 60, 120, 144]) {
+    for (const hz of [24, 30, 60, 120, 144]) {
       let physics = 0, draws = 0;
       const pet = frame({ stance:'fly', frameMs:1000/hz, behave(){physics++;}, drawFrame(){draws++;}, place(){} });
-      for (let i=0;i<hz;i++) pet.loop(1000+i*1000/hz);
+      for (let i=0;i<144;i++) pet.loop(1000+i*1000/144);
       assert.equal(physics,hz);
       assert.equal(draws,24);
     }

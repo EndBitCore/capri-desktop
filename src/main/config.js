@@ -8,7 +8,7 @@ const { DEFAULT_THEME, resolveTheme } = require('./themes');
 const DEFAULTS = {
   llmMaxTokens: 0, // 0 keeps the automatic response budget
   llmReasoning: 'auto',
-  llmThinkingDisplay: 'collapsed',
+  llmThinkingDisplay: 'hidden',
   chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
   scale: 0.6,        // size preset, 0.6 ≈ 250px tall
   muted: false,

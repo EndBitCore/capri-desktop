@@ -452,7 +452,7 @@ export class Chat {
     host.emotionalState?.().then(state => { this.emotionalMood = state; }).catch(() => {});
     host.onChatDelta(({ id, text, mood }) => { if (id === this.turn && mood) this.replyMood = mood; this.onDelta(id, text); });
     host.onTaskProgress?.(({ id, task }) => { if (id === this.turn) this.panel.setTaskProgress(task); });
-    host.onThinking?.((now) => { this.lastThinking = now; if (now) this.beatAt = Date.now(); this.panel.setThinking(now, this.brain.custom?.llmThinkingDisplay || 'collapsed'); }); // what she's thinking, under her line, while she thinks (and a sign she isn't stuck)
+    host.onThinking?.((now) => { this.lastThinking = now; if (now) this.beatAt = Date.now(); this.panel.setThinking(false, 'hidden'); }); // keep private reasoning out of the chat
     // files dropped on her window: her chat opens (if it wasn't), and the files come as cards with what to do
     this.panel.onFiles = async (infos) => {
       if (!infos?.length) return;
@@ -476,7 +476,7 @@ export class Chat {
   }
 
   configure(cfg) {
-    if (this.lastThinking !== undefined) this.panel?.setThinking?.(this.lastThinking, cfg.llmThinkingDisplay || 'collapsed');
+    if (this.lastThinking !== undefined) this.panel?.setThinking?.(false, 'hidden');
     const route = `${cfg.provider}|${cfg.chatModel || cfg.brainModel || ''}`;
     const routeChanged = this.configRoute && this.configRoute !== route;
     if (routeChanged) this.warm = false;

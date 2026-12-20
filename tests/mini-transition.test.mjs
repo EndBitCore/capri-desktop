@@ -79,3 +79,33 @@ test('corner contact sends one discharge along each wall and never repeats while
     assert.ok((rays[1].b.y-rays[1].a.y)*y<0);
   }
 });
+
+test('mini mode reverses the ink collapse on arrival without changing the drag timing',()=>{
+  const chip=new Chip(canvas());
+  const frames = to => {
+    chip.modeMorph(to);
+    return Array.from({length:6}, (_,i)=>chip.morphValue(chip.morph.start+(i+.1)*1000/24));
+  };
+  const exit=frames(1);
+  assert.deepEqual(exit,[0,.16,.62,.86,.96,1]);
+  assert.deepEqual(frames(0),exit.reverse());
+  assert.equal(chip.morphing(chip.morph.start+210),false);
+});
+
+test('a short teleport lands on the exact target even after a held lightning cel',async()=>{
+  const {FxLayer}=await import('../src/renderer/js/fx.js');
+  const layer=Object.create(FxLayer.prototype);
+  let item, end;
+  layer.ctx={save(){},restore(){}};
+  layer.add=it=>{item={...it,born:0};};
+  layer.spark=()=>({});
+  layer.zap=(shape,a,b)=>{end??=b;};
+  const target={x:1560,y:810};
+  layer.travel({x:44,y:905},target,{life:110,sharp:true});
+  layer.draw(item,0,0,0);
+  item.holdTo=4;
+  item.blank=true;
+  end=null;
+  layer.draw(item,90/110,0,90);
+  assert.deepEqual(end,target);
+});

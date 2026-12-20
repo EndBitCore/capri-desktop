@@ -225,22 +225,11 @@ export class Voice {
     }
   }
 
-  // charging up before the red light goes up: a buzz swelling and climbing, crackling more and more
+  // A short, soft two-note cue fits the five-frame mini transition.
   charge() {
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(55, t);
-    o.frequency.exponentialRampToValueAtTime(240, t + 0.6);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.07, t + 0.55);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.66);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + 0.7);
-    for (let i = 0; i < 6; i++) this.noiseBurst(t + 0.08 + i * 0.09, 0.02, 0.04 + i * 0.016, 3000, 7000, 6);
+    const t = this.ctx.currentTime;
+    this.osc('sine', 392, t, .12, .042);
+    this.osc('sine', 587.33, t + .055, .14, .028);
   }
 
   // the window she took over laughs with all her voices: three falling chirps, each a detuned

@@ -18,7 +18,6 @@ export function configureWindowEffects(settings={}){voice.configure({muted:Boole
 export function transitionBetween(frame,source,target){if(calm()||document.documentElement.dataset.theme==='capri'||!frame||!source||!target)return;const root=frame.getBoundingClientRect(),a=source.getBoundingClientRect(),b=target.getBoundingClientRect();if(!a.width||!b.width)return;const canvas=document.createElement('canvas');canvas.className='window-capri-fx';canvas.setAttribute('aria-hidden','true');frame.append(canvas);const fx=new FxLayer(canvas);fx.maxFps=effectFps;fx.resize(frame.clientWidth,frame.clientHeight);const from={x:a.left+a.width/2-root.left,y:a.top+a.height/2-root.top},to={x:b.left+b.width/2-root.left,y:b.top+b.height/2-root.top};fx.strike(from.x,from.y,{reach:40,count:2,life:150,width:1});fx.travel(from,to,{life:180,reach:35+Math.random()*45,sharp:true});setTimeout(()=>fx.strike(to.x,to.y,{reach:70+Math.random()*45,count:3,life:210,inward:true,width:1.3}),150);setTimeout(()=>{fx.items=[];canvas.remove();},450);}
 const arrivals = new WeakMap();
 const departures = new WeakMap();
-const useWipe = frame => frame.matches('.frame,.dlframe,#capri-shell,#chip-window,.browser-frame');
 // A window can have several surfaces (the player and its vinyl, for example).
 // Only replay the tint. Opening sounds, callbacks and visibility belong to the host.
 const surfaces = new Map();
@@ -47,14 +46,14 @@ export function revealWhenVisible(frame) {
   windowArrival(frame,{sound:false});
 }
 
-export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,glitch=useWipe(frame)}={}) {
+export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null}={}) {
   departures.get(frame)?.();
   surfaces.set(frame, reduced);
   arrivals.get(frame)?.();
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
-  return redReveal(frame, onReady, glitch);
+  return redReveal(frame, onReady, ready);
 }
 
 export function revealContent(frame) {
@@ -63,7 +62,7 @@ export function revealContent(frame) {
 
 // Composite once over the painted silhouette, including overhanging controls.
 let tintId = 0;
-function tintSilhouette(frame) {
+function tintSilhouette(frame, closing=false) {
   const id = 'capri-tint-' + ++tintId;
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.classList.add('window-red-reveal');
@@ -72,43 +71,27 @@ function tintSilhouette(frame) {
   svg.setAttribute('height','0');
   svg.style.position = 'absolute';
   svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
-    <feFlood flood-color="#ff2850" flood-opacity="0">
-      <animate attributeName="flood-opacity" values=".9;.72;0" keyTimes="0;.19;1"
-        calcMode="spline" keySplines=".2 0 .4 1;.2 .5 .4 1" dur="320ms" fill="freeze"/>
+    <feFlood flood-color="#ff2850" flood-opacity="${closing ? 0 : 1}">
+      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.72;.95' : '.9;.72;0'}" keyTimes="${closing ? '0;.68;1' : '0;.19;1'}"
+        calcMode="spline" keySplines=".2 0 .4 1;.2 .5 .4 1" dur="${closing ? 185 : 320}ms" fill="freeze"/>
     </feFlood>
     <feComposite in2="SourceGraphic" operator="atop"/>
   </filter>`;
   document.body.append(svg);
   const old = frame.style.filter;
   frame.style.filter = `url(#${id})`;
-  return () => { frame.style.filter = old; svg.remove(); };
+  return {
+    play: () => svg.querySelector('animate').beginElement(),
+    remove: () => { frame.style.filter = old; svg.remove(); },
+  };
 }
 
-// Opaque until the shell has painted. Keep the same silhouette and reverse the wipe on exit.
-function openingGlitch(frame, closing=false) {
-  const layer=document.createElement('div');
-  layer.setAttribute('aria-hidden','true');
-  layer.className='capri-window-wipe';
-  Object.assign(layer.style,{position:'absolute',inset:'0',pointerEvents:'none',zIndex:'2147483647',
-    opacity:'0',backgroundColor:'#100719',backgroundSize:'100% 100%',borderRadius:'inherit'});
-  frame.append(layer);
-  const frames=[3,4,3,2,2,1,1].map((n,i)=>({
-    backgroundImage:'url("' + new URL('../../../assets/capri/window-fx/open-'+n+'.png',import.meta.url).href + '")',
-    clipPath:'inset(0 0 '+[0,0,0,12,43,78,100][i]+'%)',
-    opacity:[1,1,1,.95,.8,.48,0][i],
-  }));
-  const motion=layer.animate(frames,{duration:closing?205:300,direction:closing?'reverse':'normal',
-    fill:closing?'both':'backwards',easing:'cubic-bezier(.35,0,.32,1)'});
-  const remove=()=>{motion.cancel();layer.remove();};
-  remove.motion=motion;
-  return remove;
-}
-
-function redReveal(frame, onReady, glitch = false) {
+function redReveal(frame, onReady, ready = null) {
   // A background Chromium window can pause both animation and timeout clocks.
   // Never leave its native page waiting for the foreground to unmask it.
   if (document.hidden) { onReady(); return () => {}; }
-  const remove = glitch ? openingGlitch(frame) : tintSilhouette(frame);
+  const {play, remove} = tintSilhouette(frame);
+  let timer, started = false;
   const cancel = () => {
     if (arrivals.get(frame) !== cancel) return false;
     arrivals.delete(frame);
@@ -119,11 +102,20 @@ function redReveal(frame, onReady, glitch = false) {
     return true;
   };
   const finish = () => { if (cancel()) onReady(); };
-  const timer = setTimeout(finish, 350);
+  const reveal = () => {
+    if (started || arrivals.get(frame) !== cancel) return;
+    started = true;
+    clearTimeout(timer);
+    timer = setTimeout(finish, 330);
+    play();
+  };
   arrivals.set(frame, cancel);
   document.addEventListener('visibilitychange', finish);
   window.addEventListener('pagehide', finish);
-  remove.motion?.finished.then(finish, finish);
+  if (ready) {
+    timer = setTimeout(reveal, 900);
+    ready.then(reveal, reveal);
+  } else reveal();
   return cancel;
 }
 export function sharpExit(frame,done,{sound=true}={}) {
@@ -132,11 +124,12 @@ export function sharpExit(frame,done,{sound=true}={}) {
   frame.classList.add('window-departing');
   if(calm() || document.hidden){frame.classList.add('cp-pre');done();return ()=>{};}
   if(sound)voice.play('teleport-out');
-  const remove=useWipe(frame) ? openingGlitch(frame,true) : ()=>{};
+  const {play,remove}=tintSilhouette(frame,true);
+  play();
   const animation=animateWindow(frame,[
-    {opacity:1,transform:'translateY(0) scale(1)',filter:'blur(0px)'},
-    {offset:.66,opacity:1,transform:'translateY(1px) scale(.995)',filter:'blur(0px)'},
-    {opacity:0,transform:'translateY(4px) scale(.98)',filter:'blur(0px)'},
+    {opacity:1},
+    {offset:.68,opacity:1},
+    {opacity:0},
   ],{duration:250,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'});
   let active=true;
   const cancel=()=>{

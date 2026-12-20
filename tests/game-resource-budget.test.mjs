@@ -99,10 +99,11 @@ test('window effects load only the requested frames and expire after the last us
   const frames = loadWindowCels(['hit']);
   assert.deepEqual(Object.keys(frames), ['hit']);
   t.mock.timers.tick(20000);
-  loadWindowCels(['exit']);
+  loadWindowCels(['window_glitch','entry','exit']);
   t.mock.timers.tick(10000);
   assert.equal(frames.hit.length, 5);
-  assert.equal(frames.exit.length, 6);
+  assert.equal(frames.window_glitch.length, 6);
+  assert.deepEqual(Object.keys(frames), ['hit','window_glitch']);
   t.mock.timers.tick(20000);
   assert.deepEqual(Object.keys(frames), []);
 });

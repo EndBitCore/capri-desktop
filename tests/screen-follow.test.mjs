@@ -49,7 +49,7 @@ test('only one screen transition runs at a time, and failed movement can be retr
 
 test('transition failure restores visibility, frees movement and resumes the chat panel', async () => {
   const c = Object.create(Capri.prototype), events = [];
-  Object.assign(c, { root: {}, hidden: false, wake() {}, onTeleport: x => events.push(x),
+  Object.assign(c, { root: {}, hidden: false, view:{w:1920,floor:1040},scale:1, head:()=>({x:400,y:500}), wake() {}, onTeleport: x => events.push(x),
     vanish: async () => {}, fx: { clear() {} }, setStance() {}, spot: () => ({}),
     arrive: async () => { throw Error('render failed'); }, settle: async () => {} });
   await assert.rejects(c.jumpScreen(async () => null), /render failed/);

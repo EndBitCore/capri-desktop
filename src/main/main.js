@@ -18,7 +18,17 @@ const inventoryMedia = require('./inventory-media');
 (() => {
   const home = process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : path.resolve(__dirname, '..', '..'));
   const marked = process.env.PORTABLE_EXECUTABLE_DIR || fs.existsSync(path.join(home, 'portable')) || fs.existsSync(path.join(home, 'portable.txt'));
-  if (!marked) return;
+  if (!marked) {
+    // Keep settings and Chromium localStorage together across executable renames.
+    const base = app.getPath('appData');
+    const original = path.join(base, 'capri-desktop');
+    const named = path.join(base, 'Capri');
+    const profile = [original, named].find(dir => fs.existsSync(path.join(dir, 'config.json'))) || original;
+    fs.mkdirSync(profile, {recursive:true});
+    app.setPath('userData', profile);
+    app.setPath('sessionData', profile);
+    return;
+  }
   const data = path.join(home, 'CapriData');
   try {
     fs.mkdirSync(data, { recursive: true });
@@ -90,7 +100,7 @@ const watch = require('./watch');
 let repairUntil = 0; // a repair job goes on over the next messages ("ну что?", "давай дальше") for a while
 
 const ROOT = path.resolve(__dirname, '..', '..');
-app.setName('Capri');
+
 app.on('browser-window-created', (_event, current) => {
   current.setIcon(path.join(ROOT, 'assets', 'icons', 'capri.ico'));
 });
@@ -918,7 +928,7 @@ function mainframeState() {
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       glitterEnabled: cfg.glitterEnabled !== false, glitterAmount: cfg.glitterAmount ?? 100,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false, clickEffect: cfg.clickEffect !== false,
-      llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: cfg.llmThinkingDisplay || 'collapsed',
+      llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: 'hidden',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
       replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
       uncensoredModel: localModels.some((m) => m.provider === 'ollama' && m.model.toLowerCase().startsWith('r4c3r/gemma-3-4b-it-heretic')),

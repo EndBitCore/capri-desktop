@@ -279,9 +279,11 @@ vec4 rig(vec2 q) {
       if (uRig == 4.0) {
         float wrist = smoothstep(836.0, 910.0, px.x) * smoothstep(402.0, 446.0, px.y)
                     * (1.0 - smoothstep(709.0, 762.0, px.y));
+        if (px.x > 908.0 && wrist < .5) return vec4(0.0);
         q.x += 56.0 * wrist * uRect.z / uSheet.x;
       } else {
         float wrist = smoothstep(99.0, 114.0, abs(px.x - 524.0)) * smoothstep(830.0, 905.0, px.y);
+        if (px.y > 919.0 && wrist < .5) return vec4(0.0);
         q.y += 53.0 * wrist * uRect.w / uSheet.y;
       }
     }

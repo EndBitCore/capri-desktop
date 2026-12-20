@@ -81,6 +81,30 @@ async function checkSprites(baseURL) {
   const { FxLayer } = await import(baseURL + 'fx.js');
   const { loadWindowCels } = await import(baseURL + 'window-cels.mjs');
   await Promise.all(Object.values(loadWindowCels()).flat().map(img => img.decode()));
+  const { windowArrival, sharpExit } = await import(baseURL + 'window-effects.mjs');
+  const shell = document.createElement('div');
+  document.body.append(shell);
+  let release, reveals = 0;
+  const ready = new Promise(resolve => { release = resolve; });
+  const open = () => windowArrival(shell, {sound:false, reduced:()=>false, ready,
+    onReady:()=>{ reveals++; }});
+  open();
+  const tint = () => document.querySelectorAll('svg.window-red-reveal');
+  if (!shell.style.filter.includes('capri-tint-')) throw Error('Missing opening tint');
+  open();
+  if (tint().length !== 1 || reveals) throw Error('Overlapping browser tints');
+  release();
+  await new Promise(resolve=>setTimeout(resolve,450));
+  if (shell.style.filter || tint().length || reveals !== 1) throw Error('Opening tint stuck');
+  open();
+  window.dispatchEvent(new Event('pagehide'));
+  if (tint().length || reveals !== 2) throw Error('Opening tint survived pagehide');
+  let closed = false;
+  sharpExit(shell,()=>{closed=true;},{sound:false});
+  if (!shell.style.filter.includes('capri-tint-')) throw Error('Missing closing tint');
+  await new Promise(resolve=>setTimeout(resolve,350));
+  if (!closed || shell.style.filter || tint().length) throw Error('Closing tint stuck');
+  shell.remove();
   const fx = new FxLayer(document.createElement('canvas'));
   fx.resize(900, 750);
   Object.assign(fx, { crackle() {}, burst() {}, bolt() {} });
@@ -474,12 +498,27 @@ async function checkSprites(baseURL) {
       await pet.unpeek();
       verify('stand');
     }
+    if (pet.restFig) {
+      const start = pet.head();
+      pet.pickUp({...start, at:pet.spritePoint(start.x,start.y)});
+      const bolt = fx.items.find(i=>i.type==='travel' && i.follow);
+      if (!bolt || pet.displayPose.alpha !== 0) throw Error('Missing pickup teleport');
+      pet.positionCarry(390,330);
+      const tip = bolt.follow();
+      if (Math.hypot(tip.x-390,tip.y-330)>1) throw Error('Pickup bolt lost pointer');
+      await new Promise(resolve=>setTimeout(resolve,260));
+      pet.drawFrame();
+      if (fig.life || pet.displayPose.alpha < .9 || pet.stance!=='held') throw Error('Rest pickup failed');
+      pet.dragging=false;
+    }
     pet.setStance('stand');
   }
   pet.chipAt = () => ({ x: 50, y: 660 });
   await pet.stow();
   if (!pet.stowed || pet.busy || pet.act) throw Error('Mini transition stalled');
+  pet.readCursor = async () => ({inside:true,x:10});
   await pet.unstow();
+  if (pet.pos.x !== pet.spot('post').x) throw Error('Mini exit ignored pointer side');
   if (pet.stowed || pet.busy || panel.suspended) throw Error('Mini exit did not restore the dialog');
   let opening;
   brain.onTalk = () => { opening = chat.start({ quiet: true }); };

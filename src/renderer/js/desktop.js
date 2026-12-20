@@ -157,10 +157,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       let widgetExpansion=null;
       let responsiveLayout=new Map(),layoutWidth=0;
       let layoutScroll={normal:{x:0,y:0},expanded:{x:0,y:0}};
-      let tasks = [
-        { id: 't1', text: 'Навести порядок на рабочем столе Капри', done: true },
-        { id: 't2', text: 'Перетащить виджеты под себя', done: false }
-      ];
+      let tasks = [];
       let saved;
       try {saved=JSON.parse(localStorage.getItem('capri.desktop.v1') || 'null');} catch {}
       if(saved) {
@@ -169,7 +166,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         if(saved.layoutScroll && typeof saved.layoutScroll==='object')layoutScroll={...layoutScroll,...saved.layoutScroll};
         timers=Array.isArray(saved.timers)?saved.timers:[];
         noteText=typeof saved.noteText==='string'?saved.noteText:'';
-        tasks=Array.isArray(saved.tasks)?saved.tasks:tasks;
+        tasks=Array.isArray(saved.tasks)?saved.tasks:[];
         soundOn=saved.soundOn!==false;voiceOn=saved.voiceOn!==false;
       }
       if(floating){

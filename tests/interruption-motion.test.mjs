@@ -113,16 +113,21 @@ test('after a screen resize the standing character is confined to the current mo
 test('screen changes use disappearance, effect cleanup and arrival again', async () => {
   const c = Object.create(Capri.prototype), calls = [];
   Object.assign(c, {
-    root: {}, hidden: false, wake() {},
-    onTeleport: phase => calls.push(phase), vanish: async () => calls.push('vanish'),
-    fx: { clear: () => calls.push('clear') }, setStance() {},
-    spot: () => ({ x: 700, y: 800 }),
-    arrive: async to => { calls.push('arrive'); assert.deepEqual(to, { x: 700, y: 800 }); },
+    root: {}, hidden: false, view:{w:1920,floor:806}, scale:1, wake() {}, head:()=>({x:73,y:490}),
+    onTeleport: phase => calls.push(phase), vanish: async () => { calls.push('vanish'); return {x:73,y:490}; },
+    fx: { travel(a,b){assert.equal(a.x,73); assert.equal(b.x,0); calls.push('bolt');}, clear: () => calls.push('clear') }, setStance() {},
+    arrive: async (to, opts) => { calls.push('arrive'); assert.deepEqual(to, { x: 210, y: 800 }); assert.equal(opts.fromHead.x,0); },
     settle: async () => calls.push('settle'),
   });
-  await c.jumpScreen(async () => { calls.push('switch'); return null; });
-  assert.deepEqual(calls, ['start', 'vanish', 'clear', 'switch', 'arrive', 'settle']);
+  await c.jumpScreen(async () => { calls.push('switch'); return {inside:true,x:1450,y:400}; });
+  assert.deepEqual(calls, ['start', 'vanish', 'bolt', 'clear', 'switch', 'arrive', 'settle']);
   assert.equal(c.root.hidden, false);
+  c.arrive = async (to, opts) => {
+    assert.equal(to.x,1710);
+    assert.equal(opts.fromHead.x,1920);
+    assert.equal(opts.face,1);
+  };
+  await c.jumpScreen(async()=>({inside:true,x:100}));
 });
 
 test('dragging across the screen edge restores both portal effects and teleport sounds', async () => {
@@ -239,4 +244,20 @@ test('duck gain ramps independently of configured voice volume', () => {
   speaker.duckBus = { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (value, time) => ramps.push([value, time]) } };
   speaker.duck(true); speaker.duck(false);
   assert.deepEqual(ramps, [[0.18, 10.08], [1, 10.16]]);
+});
+
+test('rest pickup keeps its pivot under the pointer on both sides, including near the floor', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    view:{floor:910}, stance:'held', held:{}, bob:0, tilt:16, sx:.98, sy:1.04,
+  });
+  for (const scale of [.45, .8, 1.2]) for (const facing of [-1,1]) {
+    Object.assign(c,{scale,facing});
+    for (const y of [318,735,870,890]) {
+      c.positionCarry(415,y);
+      const {x:gx,y:gy} = c.held.at;
+      const pivot = c.screenPoint(gx,gy);
+      assert.ok(Math.hypot(pivot.x-415,pivot.y-y)<.01);
+      assert.ok(c.pos.y<=c.floor);
+    }
+  }
 });

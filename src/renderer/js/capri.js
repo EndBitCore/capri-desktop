@@ -378,9 +378,9 @@ export class Capri {
     if (this.stance === 'peek' && this.peekWindow) {
       const win = this.peekWindow;
       const x = win.x - left, y = win.y - top;
-      const bounds = this.peekSide === 'top' ? [-9999, x + win.w, y + 10*s, x]
-        : this.peekSide === 'left' ? [y, x + 10*s, y + win.h, -9999]
-        : [y, 9999, y + win.h, x + win.w - 10*s];
+      const bounds = this.peekSide === 'top' ? [-9999, x + win.w, y + 13*s, x]
+        : this.peekSide === 'left' ? [y, x + 15*s, y + win.h, -9999]
+        : [y, 9999, y + win.h, x + win.w - 15*s];
       const [t,r,b,l] = bounds;
       this.root.style.clipPath = `polygon(${l}px ${t}px,${r}px ${t}px,${r}px ${b}px,${l}px ${b}px)`;
     }
@@ -574,8 +574,8 @@ export class Capri {
     if (this.air) return; // in the air: she moves on her own drawings (flyOffLedge), over where the window is
     if (to.x !== this.pos.x || to.y !== this.pos.y) {
       this.pos = to; // ride along with the window
-      this.riding = now; // drawn on ones while it moves
-      this.place();
+      this.riding = now;
+      if (!this.frameMs || now >= (this.nextMotion ?? 0)-1) this.place();
     }
   }
 
@@ -744,10 +744,13 @@ export class Capri {
       return;
     }
     requestAnimationFrame(this.loop);
-    // Integrate motion on every display tick. Only redraw the artwork on a cel boundary.
-    if (this.air) this.flyOffLedge(now);
+    // Advance physics on its own deadline, independent of the drawing clock.
+    const ms = this.frameMs || 0;
+    const advance = !ms || now >= (this.nextMotion ?? 0) - 1;
+    if (advance) this.nextMotion = this.nextMotion && now-this.nextMotion < ms ? this.nextMotion+ms : now+ms;
+    if (advance && this.air) this.flyOffLedge(now);
     const moving = this.recovery || this.braking || this.stance === 'fall' || this.stance === 'fly' || this.stance === 'held';
-    if (moving) this.behave(now);
+    if (moving && advance) this.behave(now);
     const step = this.interval();
     if (now < (this.nextCelAt || 0) - 1 && this.celStep === step) {
       // Reuse the held drawing. Only its physical rotation follows the display.
@@ -756,7 +759,7 @@ export class Capri {
         this.drawSpin = this.spin;
         this.sprite.draw(this.displayPose || this.p, this.turn * DEG, this.facing * this.sx, this.sy);
       }
-      if (moving || this.air || this.stance === 'sit') this.place();
+      if (advance && (moving || this.air || this.stance === 'sit')) this.place();
       return;
     }
     this.nextCelAt = this.celStep === step && now - this.nextCelAt < step ? this.nextCelAt + step : now + step;
@@ -786,9 +789,10 @@ export class Capri {
         drawing={...drawing,glitchSeed:step%97,glitch:noise ? .58 : .19,split:noise?3+step%4:1.6};
       }
     }
-    if (this.stance === 'held' && this.held?.fromRest && now - this.heldAt < 4 * ON_ONES) {
-      const t = clamp((now - this.heldAt) / (4 * ON_ONES), 0, 1);
-      drawing = {...drawing, alpha: this.p.alpha * (.55 + .45 * ease.out(t))};
+    if (this.stance === 'held' && this.held?.teleport && now - this.heldAt < 5 * ON_ONES) {
+      const frame = Math.floor((now - this.heldAt) / ON_ONES);
+      drawing = frame < 3 ? {...drawing, alpha:0} :
+        {...drawing, sil:frame === 3 ? RED_SIL : INK, silAmount:.85, split:1.5};
     }
     this.displayPose = drawing;
     this.sprite.draw(drawing, this.turn * DEG, this.facing * this.sx, this.sy);
@@ -1896,7 +1900,7 @@ export class Capri {
   // Back at `to`: a bolt across the screen from where she was, the lightning strikes the spot, and she's there on
   // the strike, in two impact frames. (`beam` is kept for the callers: there's no beam any more.)
   // (v54) way: the angle her lightning came in at (her intro): its strike comes in only from there, no crackling round her.
-  async arrive(to, { face = null, stance = 'stand', perch = null, peekSide = null, dir = 0, fromHead = null, beam = true, way = null } = {}) { // eslint-disable-line no-unused-vars
+  async arrive(to, { face = null, stance = 'stand', perch = null, peekSide = null, dir = 0, fromHead = null, beam = true, way = null, trail = false } = {}) { // eslint-disable-line no-unused-vars
     const p = this.p;
     const s = this.scale;
     const grab = this.throwId;
@@ -1931,7 +1935,7 @@ export class Capri {
     const dy = (toHead.top + ground) / 2 - this.pos.y;
     this.fx.strike(to.x, this.pos.y + dy, { reach: tall * 0.5 + 30, count: 3, cross: 1, life: 360, inward: true, dir: way === null ? null : way + Math.PI, cone: 0.25, follow: () => ({ x: this.pos.x, y: this.pos.y + dy }) });
     // and it keeps crackling on her a moment, wherever she goes
-    if (!reducedMotion.matches && way === null) this.fx.crackle(() => ({ x: this.pos.x, y: this.pos.y + dy }), { life: 900, radius: tall * 0.35 + 20, count: 3 });
+    if (!reducedMotion.matches && (way === null || trail)) this.fx.crackle(() => ({ x: this.pos.x, y: this.pos.y + dy }), { life: 900, radius: tall * 0.35 + 20, count: 3 });
     await sleep(ON_ONES * 2);
     // she's there on the strike: two impact frames, the anime way, then herself
     Object.assign(p, { alpha: this.mode === 'sleep' ? 0.55 : 1, collapse: 0, dissolve: 0, pix: 0, glitchSeed: Math.random() * 100, glitch: 0.45, split: 4 });
@@ -2001,7 +2005,7 @@ export class Capri {
     if (!reducedMotion.matches) {
       // Keep her current silhouette, including a lying pose, for one flash.
       const chip = this.chipAt();
-      this.voice.play('teleport-out');
+      this.voice.play('charge');
       if (this.restFig) this.restFig.flash = 1;
       else {
         this.stowCel = this.sprite.current;
@@ -2011,7 +2015,7 @@ export class Capri {
       await sleep(ON_ONES);
       if (this.restFig) this.restFig.flash = 2;
       else { this.p.sil = INK; this.drawFrame(); }
-      this.fx.travel(from, chip, {life: 5 * ON_ONES, reach: 45, sharp: true});
+      this.fx.travel(from, chip, {life:5*ON_ONES, reach:45, sharp:true});
       await sleep(ON_ONES);
       if (this.restFig) this.restFig.flash = 3;
       else { Object.assign(this.p, {sil: RED_SIL, alpha: 114/255}); this.drawFrame(); }
@@ -2128,6 +2132,7 @@ export class Capri {
     await this.waitForChip?.();
     const chip = this.chipAt();
     if (!reducedMotion.matches) {
+      this.onChipCollapse?.();
       this.voice.play('charge');
       this.fx.strike(chip.x, chip.y, {reach: 72, count: 4, inward: true, life: 5 * ON_ONES});
       await sleep(5 * ON_ONES);
@@ -2138,9 +2143,8 @@ export class Capri {
     if (this.mode === 'sleep') this.setMode('idle');
     this.lastActivity = performance.now();
     Object.assign(this.p, { alpha: 0, collapse: 1, dissolve: 0.5, glitch: 0, split: 0 });
-    const to = this.spot('chip');
-    const face = to.x > this.view.w / 2 ? 1 : -1;
-    await this.arrive(to, { face, fromHead: chip, beam: false });
+    const cursor = await this.readCursor?.();
+    await this.arriveAtEdge(cursor, chip);
     await this.settle();
   }
 
@@ -2231,8 +2235,8 @@ export class Capri {
     const grip = top ? {x: win.x + win.w / 2, y: win.y}
       : {x: left ? win.x : win.x + win.w, y: win.y + win.h / 2};
     const sign = left ? 1 : -1;
-    const at = top ? {x: grip.x, y: grip.y + (SPRITE.feet.y - y - 964*h/cel.height)*s}
-      : {x: grip.x - sign*(x + 962*w/cel.width - SPRITE.feet.x)*s,
+    const at = top ? {x: grip.x, y: grip.y + (SPRITE.feet.y - y - 919*h/cel.height)*s}
+      : {x: grip.x - sign*(x + 908*w/cel.width - SPRITE.feet.x)*s,
          y: grip.y + (SPRITE.feet.y - y - h/2)*s};
     const from = top ? {...at,y:at.y+height+14} : {...at,x:at.x+sign*(width+14)};
     const box = top ? {x:grip.x-width/2,y:grip.y-height,w:width,h:height+12}
@@ -2242,13 +2246,13 @@ export class Capri {
 
   peekTarget(side, id) {
     const wins = this.windows?.wins || [];
-    for (const [i,win] of wins.entries()) {
+    for (const [index,win] of wins.entries()) {
       if ((id != null && id !== win.id) || win.max || win.fullscreen || ['radio','taskbar'].includes(win.id)) continue;
       const target = this.peekPositions(side,win);
       const b = target.box;
       if ((side === 'top' ? win.w < b.w : win.h < b.h) || b.x < 4 || b.y < 4 ||
           b.x+b.w > this.view.w-4 || b.y+b.h > this.view.floor-4) continue;
-      if (wins.slice(0,i).some(o => o.x < b.x+b.w && o.x+o.w > b.x && o.y < b.y+b.h && o.y+o.h > b.y)) continue;
+      if (wins.some((o,j) => o !== win && o.id !== win.id && (j < index || (!o.max && !o.fullscreen)) && o.x < b.x+b.w && o.x+o.w > b.x && o.y < b.y+b.h && o.y+o.h > b.y)) continue;
       return {...target,win};
     }
     return null;
@@ -2748,7 +2752,8 @@ export class Capri {
             this.dragCross(side, e.clientY, down);
             return;
           }
-          this.pos = {
+          if (this.held?.fromRest) this.positionCarry(e.clientX, e.clientY);
+          else this.pos = {
             x: clamp(down.pos.x + dx, 40, this.view.w - 40),
             y: clamp(down.pos.y + dy, SPRITE.height * this.scale * 0.5, this.floor),
           };
@@ -2830,9 +2835,26 @@ export class Capri {
   }
 
   // Always upright, including catches and grabs below the hips.
+  // The horizontal drawing has no matching handhold on the upright cel.
+  // Near the floor move the pivot down the torso and planted leg instead of losing the pointer.
+  positionCarry(x, y) {
+    const s = this.scale;
+    const gy = clamp(SPRITE.feet.y - (this.floor-y)/s, SPRITE.head.y, 411);
+    const gx = gy < 216 ? 124 : gy < 266 ? 124 - (gy-216)*.29 : 109.5 + (gy-266)*.062;
+    this.held.at = {x:gx, y:gy};
+    this.pos = {x:x-(gx-SPRITE.feet.x)*s*this.facing, y:Math.min(this.floor,y+(SPRITE.feet.y-gy)*s)};
+  }
+
   pickUp(down) {
     const was = this.stance;
-    const origin = !reducedMotion.matches && (was === 'sit' || this.restFig) ? this.head() : null;
+    const fromRest = was === 'sit' || !!this.restFig;
+    const origin = fromRest && !reducedMotion.matches ? this.head() : null;
+    if (origin && this.restFig) {
+      // The old drawing owns only its exit frames. Never let a late callback reset a new grab.
+      const fig = this.restFig;
+      this.restFig = null;
+      this.restFlash(fig).finally(() => fig.stop());
+    }
     this.unpet();
     this.wake();
     this.sprite?.prepare('carry');
@@ -2853,23 +2875,30 @@ export class Capri {
     this.rapidMoveUntil = 0;
     this.rapidStars = null;
     this.endAct(false);
-    const at = { x: clamp(down.at.x, 24, SPRITE.width - 24), y: clamp(down.at.y, 24, SPRITE.height - 24) };
-    this.held = { at, fromRest: !!origin, velocity: 0, last: this.heldAt };
+    const at = fromRest ? {...SPRITE.head} : { x: clamp(down.at.x, 24, SPRITE.width - 24), y: clamp(down.at.y, 24, SPRITE.height - 24) };
+    this.held = { at, fromRest, teleport: !!origin, velocity: 0, last: this.heldAt };
     this.setStance('held');
     this.spin = 0;
     // the point you hold stays right under the pointer, whatever she does around it
     const s = this.scale;
     this.pos = { x: down.x - (at.x - SPRITE.feet.x) * s * this.facing, y: down.y - (at.y - SPRITE.feet.y) * s };
+    if (fromRest) this.positionCarry(down.x, down.y);
     down.pos = { ...this.pos };
     Object.assign(this.p, { glitch: 0, split: 0, silAmount: 0 });
     if (origin) {
-      const dest = this.head();
-      this.fx.travel(origin, dest, {life: 5 * ON_ONES, reach: 12 * s, width: 1.2});
+      const held = this.held;
+      let end = {x:down.x, y:down.y};
+      const follow = () => {
+        if (this.held === held) end = this.screenPoint(held.at.x, held.at.y);
+        return end;
+      };
+      this.fx.travel(origin, end, {follow, life:5*ON_ONES, reach:38*s+12, sharp:true, width:5});
+      this.fx.strike(end.x, end.y, {follow, life:6*ON_ONES, reach:80*s, count:2, inward:true, width:.65});
     }
     this.drawFrame();
     // A catch can interrupt a throw before its landing resumes the panel.
     if (was === 'fly') this.onTeleport?.('end');
-    this.voice.play('tick');
+    this.voice.play(origin ? 'teleport-in' : 'tick');
     this.place();
   }
 
@@ -3266,10 +3295,16 @@ export class Capri {
     return true;
   }
 
-  // To a screen that isn't right next to hers (or picked in her menu): she leaves in her column of
-  // light, `go` moves her window (and resolves with the pointer, as seen from there), and she comes
-  // down over there: next to the pointer if it's there, else in her corner.
-  async jumpScreen(go, { toPointer = false } = {}) {
+  // Land on the side opposite the pointer, facing inward.
+  arriveAtEdge(cursor, chip = null) {
+    const right = cursor?.inside && cursor.x < this.view.w / 2;
+    const to = this.spot(right ? 'post' : 'chip');
+    const face = right ? 1 : -1;
+    const edge = {x:right ? this.view.w : 0, y:to.y - 340*this.scale};
+    return this.arrive(to, {face, fromHead:chip ?? edge, trail:true});
+  }
+
+  async jumpScreen(go) {
     if (this.stowed) {
       await go(); // put away: her biochip just goes along with her window
       return;
@@ -3282,15 +3317,20 @@ export class Capri {
     try {
       this.wake();
       this.onTeleport?.('start');
-      await this.vanish();
+      const start = this.head();
+      const edge = start.x < this.view.w/2 ? 0 : this.view.w;
+      const exit = {x:start.x + clamp(edge-start.x,-240*this.scale,240*this.scale), y:start.y-60*this.scale};
+      const origin = await this.vanish({toward:exit});
+      if (origin && !reducedMotion.matches) {
+        this.fx.travel(origin, exit, {life:5*ON_ONES, reach:50*this.scale+20, sharp:true});
+        await sleep(4*ON_ONES);
+      }
       this.root.hidden = true;
       this.fx.clear();
       this.setStance('stand');
       const cursor = await go().catch(() => null);
       this.root.hidden = this.hidden;
-      const near = toPointer && cursor?.inside;
-      const to = near ? this.summonSpot(cursor) : this.spot('post');
-      await this.arrive(to, { face: near ? (cursor.x < to.x ? 1 : -1) : null });
+      await this.arriveAtEdge(cursor);
       await this.settle();
       completed = true;
       return cursor;

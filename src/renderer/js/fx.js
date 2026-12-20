@@ -912,14 +912,12 @@ export class FxLayer {
   }
 
   windowOpen(capri, id) {
-    loadWindowCels(['open']);
     this.add({ type: 'windowOpen', frames: 7, life: FRAME_MS * 10,
       rect: () => capri.windows.wins.find(w => w.id === id), covers: () => capri.coversOf(id) });
   }
 
   windowClose(rect) {
     if(rect.fullscreen)return;
-    loadWindowCels(['open','hit']);
     this.add({type:'windowClose',frames:5,life:FRAME_MS*6,rect:()=>rect,covers:()=>[]});
   }
 
@@ -1229,8 +1227,8 @@ export class FxLayer {
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
     const following = this.items.some(it => it.type === 'ledgeLying' && it.smooth);
-    const interval = this.maxFps ? Math.max(FRAME_MS, 1000 / this.maxFps) : FRAME_MS;
-    if (!following && this.last && now < (this.nextFrame ?? this.last + interval) - 1) {
+    const interval = following ? (this.frameMs || FRAME_MS) : this.maxFps ? 1000 / this.maxFps : FRAME_MS;
+    if (this.last && now < (this.nextFrame ?? this.last + interval) - 1) {
       requestAnimationFrame((t) => this.frame(t));
       return;
     }
@@ -1642,7 +1640,7 @@ export class FxLayer {
         const key = id + ':' + contact.kind;
         if (now < this.miniContacts.get(key)) continue;
         this.miniContacts.set(key, now + 110);
-        loadWindowCels(['open',contact.kind,'window_glitch']);
+        loadWindowCels(['open','window_glitch']);
         const background = !this.items.some(i => i.type === 'miniInterference' && i.id === id &&
           i.background && now - i.born < 120);
         this.add({ type: 'miniInterference', id, contact, background, frames: 6, life: FRAME_MS * 7,
@@ -1652,14 +1650,14 @@ export class FxLayer {
   }
 
   miniBolt(follow) {
-    loadWindowCels(['open','entry','exit','window_glitch']);
+    loadWindowCels(['open','window_glitch']);
     this.miniContacts = new Map();
     this.items = this.items.filter(it => it.type !== 'miniBolt');
     this.add({ type: 'miniBolt', life: Infinity, follow, trail: [], smooth: true });
   }
 
-  travel(a, b, { life = 250, reach = 70, sharp = false, width = null } = {}) {
-    this.add({ type: 'travel', life, a, b, reach, sharp, W: width ?? clamp(reach / 6, 6, 16) * (sharp ? 1.8 : 1), cur: null, old: [], next: 0, crackles: [] });
+  travel(a, b, { life = 250, reach = 70, sharp = false, width = null, follow = null } = {}) {
+    this.add({ type: 'travel', life, a, b, follow, reach, sharp, W: width ?? clamp(reach / 6, 6, 16) * (sharp ? 1.8 : 1), cur: null, old: [], next: 0, crackles: [] });
   }
 
   // ---------- lightning ----------
@@ -2231,6 +2229,7 @@ export class FxLayer {
         break;
       }
       case 'travel': {
+        if (it.follow) it.b = it.follow();
         // her lightning flying from a to b, on whole frames: its head further along each drawing, its body a new wild
         // bolt from where it was to where it is, small ones crackling off the head
         const age = now - it.born;
@@ -2240,10 +2239,13 @@ export class FxLayer {
         const ease3 = it.sharp ? (v) => v * v : (v) => 1 - Math.pow(1 - v, 3); // sharp: it speeds up into the hit
         const at = (v) => ({ x: lerp(it.a.x, it.b.x, ease3(v)), y: lerp(it.a.y, it.b.y, ease3(v)) });
         const fade = clamp((t - 0.72) / 0.28, 0, 1);
-        if (this.fresh(it, d)) {
+        // A travelling bolt must advance every cel, even if a stationary
+        // spark would hold or skip the frame.
+        if (it.drawn !== d) {
+          it.drawn = d;
           const J = it.reach * 0.3;
           const head = at(u), tail = at(Math.max(0, u - (it.sharp ? rand(0.6, 0.9) : rand(0.35, 0.55))));
-          it.head = { x: head.x + rand(-J, J) * 0.4, y: head.y + rand(-J, J) * 0.4 };
+          it.head = u === 1 ? head : { x: head.x + rand(-J, J) * 0.4, y: head.y + rand(-J, J) * 0.4 };
           it.tail = { x: tail.x + rand(-J, J), y: tail.y + rand(-J, J) };
           it.cur = this.spark(Math.hypot(it.head.x - it.tail.x, it.head.y - it.tail.y), { branches: 2 });
           const way = Math.atan2(it.b.y - it.a.y, it.b.x - it.a.x);
@@ -2252,9 +2254,8 @@ export class FxLayer {
             return { end: { x: it.head.x + Math.cos(ang) * r, y: it.head.y + Math.sin(ang) * r }, w: it.W * rand(0.3, 0.6), g: this.spark(r, { branches: 1 }) };
           });
         }
-        if (it.blank) break;
+        if (u === 1 && it.follow) it.head = it.b;
         ctx.save();
-        ctx.translate(it.jx, it.jy);
         this.zap(it.cur, it.tail, it.head, { w: it.W * (1 - 0.5 * fade), from: Math.round(fade * 3) / 3 * 0.9 });
         if (fade < 0.6) for (const c of it.crackles) this.zap(c.g, it.head, c.end, { w: c.w });
         ctx.restore();

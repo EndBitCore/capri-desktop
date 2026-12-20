@@ -4,7 +4,6 @@ import { installClickEffect } from './cursor-click.js';
 import { Capri } from './capri.js';
 import { loadCel } from './cels.js';
 import { createScreenFollower } from './screen-follow.js';
-import { jumpRoute } from './screen-route.js';
 import { FxLayer } from './fx.js';
 import { Chip, Mask } from './chip.js';
 import { Panel } from './panel.js';
@@ -161,7 +160,7 @@ async function boot() {
   capri.hidden = true;
   capri.root.hidden = true;
   applyFps = (fps) => {
-    const ms = fps === 'anime' ? 0 : fps === '30' ? 1000 / 30 : 1000 / 60;
+    const ms = fps === 'anime' ? 1000 / 24 : fps === '30' ? 1000 / 30 : 1000 / 60;
     capri.frameMs = ms;
     chip.frameMs = ms;
     fx.frameMs = ms;
@@ -348,6 +347,7 @@ async function boot() {
   };
   capri.onTeleport = (phase) => (phase === 'start' ? panel.suspend() : panel.resume());
   capri.chipAt = () => chip.center();
+  capri.readCursor = () => host.cursor().catch(() => null);
   capri.waitForChip = async () => {
     while (chip.visible && (chip.flight || chip.morphing(performance.now()))) await sleep(1000 / 24);
   };
@@ -361,6 +361,7 @@ async function boot() {
       voice.play('teleport-in');
     }
   };
+  capri.onChipCollapse = () => chip.modeMorph(1);
   capri.onUnstow = () => {
     chip.hide();
     if (chat.mini) { chat.mini = false; panel.setMini(false); } // (v55) she's out: her chat full size, by her
@@ -807,22 +808,14 @@ async function boot() {
   capri.onScreenOf = (cursor) => capri.jumpScreen(async () => {
     await moveTo(cursor.display);
     return host.cursor();
-  }, { toPointer: true });
+  });
   // To another screen through her original teleport effects.
-  const goToScreen = async (id, toPointer = false) => {
+  const goToScreen = async (id) => {
     if (!screens || id === screens.current) return;
-    if (toPointer) {
-      const route = jumpRoute(screens, id, capri.pos.y);
-      if (route) {
-        capri.leapTargetId = id;
-        if (await capri.leapTo(route.side, { throughY: route.throughY })) return;
-        capri.leapTargetId = null;
-      }
-    }
     await capri.jumpScreen(async () => {
       await moveTo(id);
       return host.cursor();
-    }, { toPointer });
+    });
   };
   // The pointer on another of your screens for a few seconds: she follows you there, when she's
   // free to (not in the middle of something, not asleep, not put away).
@@ -832,7 +825,7 @@ async function boot() {
     canMove: () => !capri.busy && !capri.dragging && !capri.stowed && !capri.dormant && !capri.hidden
       && !capri.act && !capri.pointing && ['stand', 'sit'].includes(capri.stance)
       && capri.mode !== 'sleep' && capri.mode !== 'alert' && !guide.running,
-    move: (id) => goToScreen(id, true),
+    move: (id) => goToScreen(id),
     onError: (error) => console.warn('[capri] screen transition:', error),
   });
   window.addEventListener('resize', () => {

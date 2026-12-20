@@ -151,7 +151,26 @@ host.onMaximized(on=>{syncMaximized(on);layout();});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!closing){lastLayout='';layout();}
 });
-host.onVisible(async()=>{lastLayout='';cancelEffect?.();closing=false;surfaceReady=false;cancelEffect=windowArrival(frame,{glitch:true,onReady:()=>{if(!closing){surfaceReady=true;layout();}}});await action('resume');layout();});host.onShut(close);host.onChanged(configure);
+async function prepareBrowserSurface() {
+  await action('resume');
+  const until = performance.now() + 850;
+  while (!closing && !document.hidden && performance.now() < until) {
+    if (!(await host.action('state'))?.loading) break;
+    await new Promise(resolve=>setTimeout(resolve,80));
+  }
+}
+host.onVisible(()=>{
+  lastLayout='';
+  cancelEffect?.();
+  closing=false;
+  surfaceReady=false;
+  layout();
+  const ready=prepareBrowserSurface().catch(()=>{});
+  cancelEffect=windowArrival(frame,{ready,onReady:()=>{
+    if(!closing){surfaceReady=true;layout();}
+  }});
+});
+host.onShut(close);host.onChanged(configure);
 document.addEventListener('keydown',e=>{if(e.ctrlKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();action('state').then(s=>s&&action('zoom',{percent:e.key==='0'?100:Math.max(50,Math.min(200,s.zoom+(e.key==='-'?-10:10)))}));}if(e.ctrlKey&&e.key.toLowerCase()==='l'){e.preventDefault();topPanel.open();$('address').focus();$('address').select();}if(e.ctrlKey&&e.key.toLowerCase()==='t'){e.preventDefault();action('tab-new').then(()=>{topPanel.open();$('address').focus();$('address').select();});}if(e.ctrlKey&&e.key.toLowerCase()==='w'){e.preventDefault();action('state').then(s=>s&&action('tab-close',{id:s.activeTab}));}if(e.ctrlKey&&e.key.toLowerCase()==='j'){e.preventDefault();action('downloads');}if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();action(e.key==='ArrowLeft'?'back':'forward');}if(e.ctrlKey&&e.key.toLowerCase()==='d'){e.preventDefault();$('bookmark').click();}if(e.ctrlKey&&e.key==='Tab'){e.preventDefault();action('state').then(s=>{if(!s?.tabs?.length)return;const index=s.tabs.findIndex(t=>t.id===s.activeTab);action('tab-select',{id:s.tabs[(index+(e.shiftKey?-1:1)+s.tabs.length)%s.tabs.length].id});});}if(e.key==='F5'||(e.ctrlKey&&e.key.toLowerCase()==='r')){e.preventDefault();action('reload');}});
 host.onShortcut(input=>{const keys={arrowleft:'ArrowLeft',arrowright:'ArrowRight',f5:'F5',f11:'F11',tab:'Tab'};document.dispatchEvent(new KeyboardEvent('keydown',{key:keys[input.key]||input.key,ctrlKey:input.control,altKey:input.alt,shiftKey:input.shift,cancelable:true}));});
 cp.install(frame);applyIcons();bindResizeHandles();await configure();drawBookmarks();let initial=await action('state'),restored=false;

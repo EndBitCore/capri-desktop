@@ -15,4 +15,4 @@ const close = () => {
 };
 cp.install(frame);applyIcons();await configure();bindResizeHandles(host.resize);mountExplorer(document.querySelector('#explorer-root'),host);
 document.querySelector('#explorer-close').onclick=close;document.querySelector('#explorer-minimize').onclick=()=>host.window('minimize');document.querySelector('#explorer-maximize').onclick=()=>host.window('maximize');document.querySelector('.explorer-titlebar').ondblclick=e=>{if(!e.target.closest('button'))host.window('maximize');};
-host.onMaximized?.(syncMaximized);host.onVisible(()=>{cancelExit?.();closing=false;cancelExit=windowArrival(frame,{glitch:true,sound:false});});host.onShut(close);host.onChanged(()=>configure().catch(console.error));host.window('ready');
+host.onMaximized?.(syncMaximized);host.onVisible(()=>{cancelExit?.();closing=false;cancelExit=windowArrival(frame,{sound:false});});host.onShut(close);host.onChanged(()=>configure().catch(console.error));host.window('ready');

@@ -116,7 +116,7 @@ const T = {
     handsHint: 'PC control enables task tools. Fewer confirmations applies to routine edits, overwrites and closing apps. Deletion, installation, arbitrary commands and screen control still require confirmation.',
     size: 'Size', sizes: [['Small', 0.45], ['Medium', 0.6], ['Large', 0.8]], theme: 'Theme', themes: themeOptions('en'),
     motion: 'Animations', motions: [['auto', 'Like Windows'], ['full', 'Full'], ['reduced', 'Reduced']],
-    fps: 'Frame rate', fpsList: [['60', '60 fps (smooth)'], ['30', '30 fps'], ['anime', 'Anime (12/24 fps)']],
+    fps: 'Frame rate', fpsList: [['60', '60 fps (smooth)'], ['30', '30 fps'], ['anime', 'Anime (24 fps)']],
     introAgain: 'Play her intro', uiSfx: ['Menu sounds', 'clicks and blips of this window'], uiGlitch: ['Glitches', 'the screen lags and tears now and then'],
     render: 'Drawing', renders: [['auto', 'Auto'], ['gl', 'Graphics card'], ['software', 'Processor']], restarts: '(restarts her)',
     rest: 'She rests', rests: [['auto', 'Automatic: taskbar or corner'], ['corner', 'In a corner'], ['taskbar', 'On the taskbar']], watches: 'Watches', watchNone: 'Nothing',
@@ -174,7 +174,7 @@ const T = {
     handsHint: 'Управление ПК включает инструменты действий. Упрощённые подтверждения действуют для обычных правок, замены файлов и закрытия приложений. Удаление, установка, произвольные команды и управление экраном требуют подтверждения.',
     size: 'Размер', sizes: [['Маленькая', 0.45], ['Средняя', 0.6], ['Большая', 0.8]], theme: 'Тема', themes: themeOptions('ru'),
     motion: 'Анимации', motions: [['auto', 'Как в Windows'], ['full', 'Полные'], ['reduced', 'Меньше']],
-    fps: 'Кадры', fpsList: [['60', '60 кадров (плавно)'], ['30', '30 кадров'], ['anime', 'Аниме (12/24 кадра)']],
+    fps: 'Кадры', fpsList: [['60', '60 кадров (плавно)'], ['30', '30 кадров'], ['anime', 'Аниме (24 кадра)']],
     introAgain: 'Показать заставку', uiSfx: ['Звуки меню', 'щелчки и сигналы этого окна'], uiGlitch: ['Помехи', 'экран иногда лагает и рвётся'],
     render: 'Отрисовка', renders: [['auto', 'Авто'], ['gl', 'Видеокарта'], ['software', 'Процессор']], restarts: '(перезапуск)',
     rest: 'Где отдыхает', rests: [['auto', 'Автоматически: панель или угол'], ['corner', 'В углу'], ['taskbar', 'На панели задач']], watches: 'Следит за', watchNone: 'Ни за чем',
@@ -212,7 +212,7 @@ const status = (text, kind = '') => { $('status').textContent = text || ''; $('s
 let cancelArrival=null;
 function glitch() {
   cancelArrival?.();
-  cancelArrival=windowArrival(document.querySelector('.frame'),{glitch:true});
+  cancelArrival=windowArrival(document.querySelector('.frame'));
 }
 
 async function act(name, arg) {
@@ -2982,7 +2982,6 @@ function renderLlmSettings() {
       };
       setting('Максимум токенов ответа','Лимит одного ответа, включая размышления, если они учитываются моделью. Авто — штатный лимит. В режимах подписки лимитом управляет приложение провайдера.','llmMaxTokens',[[0,'Автоматически'],[1024,'1024'],[2048,'2048'],[4096,'4096'],[8192,'8192'],[16384,'16384'],[32768,'32768']],0);
       setting('Уровень рассуждений','Применяется к поддерживаемым OpenAI-моделям, Ollama и режимам подписки. Для остальных провайдеров этот параметр не передаётся.','llmReasoning',[['auto','Авто'],['low','Низкий'],['medium','Средний'],['high','Высокий']],'auto');
-      setting('Показ рассуждений','Показывает доступный черновик модели и действия в чате. Закрытые размышления, которые провайдер не передаёт, недоступны.','llmThinkingDisplay',[['hidden','Скрыт'],['collapsed','Свёрнут'],['expanded','Развёрнут']],'collapsed');
       section.append(el('p',{className:'hint',textContent:'Выключенные параметры не передаются модели. Поддержка зависит от провайдера: Anthropic — температура до 1, без штрафа; режимы подписки управляют генерацией самостоятельно.'}));
     }
     cp.enhance(section);
@@ -3249,7 +3248,7 @@ function renderChangedPanels() {
     [renderReminders, s.reminders, m.speakReminders],
     [renderNotes, s.notes],
     [renderMood, s.mood, m.motion],
-    [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty, m.llmMaxTokens, m.llmReasoning, m.llmThinkingDisplay],
+    [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty, m.llmMaxTokens, m.llmReasoning],
     [renderFooter, m.shortcuts?.visible, capri.muted, capri.screenHidden],
   ];
   const restore = preserveControlFocus();

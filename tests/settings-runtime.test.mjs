@@ -149,7 +149,7 @@ test('voice output changes reach the existing audio context and can return to sy
   assert.deepEqual(outputs, ['speakers-2', '']);
 });
 
-test('thinking visibility changes real panel content and applies during an active reply', () => {
+test('legacy expanded preference cannot reveal an active reply draft', () => {
  const priorDocument = globalThis.document;
  globalThis.document = {documentElement:{lang:'ru'}};
  const children=Array.from({length:3},()=>({hidden:false,textContent:''}));
@@ -160,6 +160,7 @@ test('thinking visibility changes real panel content and applies during an activ
   panel.setThinking(now,'collapsed');assert.equal(panel.thinkingEl.hidden,false);assert.equal(children[2].hidden,true);
   panel.setThinking(now,'hidden');assert.equal(panel.thinkingEl.hidden,true);
   const chat=Object.assign(chatFor(),{panel,lastThinking:now});
-  chat.configure({llmThinkingDisplay:'expanded'});assert.equal(children[2].hidden,false);
+  panel.setThinking(now,'expanded');
+  chat.configure({llmThinkingDisplay:'expanded'});assert.equal(panel.thinkingEl.hidden,true);
  } finally {clearInterval(panel.thinkingClock);globalThis.document=priorDocument;}
 });

@@ -1,13 +1,13 @@
 const sequences = {};
 
-const counts={open: 4, hit: 5, entry: 6, exit: 6, window_glitch: 6};
+const counts={open: 4, hit: 5, window_glitch: 6};
 let idle;
 export function loadWindowCels(names=Object.keys(counts)) {
   clearTimeout(idle);
   idle=setTimeout(()=>{ for(const name of Object.keys(sequences)) delete sequences[name]; },30000);
   idle.unref?.();
   for (const name of names) {
-    if (sequences[name]) continue;
+    if (!counts[name] || sequences[name]) continue;
     const count=counts[name];
     sequences[name] = Array.from({length: count}, (_, i) => {
       const image = new Image();
@@ -58,40 +58,18 @@ export function drawWindowCel(ctx, it, t) {
     ctx.clip('evenodd');
   }
   ctx.globalAlpha *= Math.min(1, Math.max(0, (1-t)*4));
-  if (it.type === 'windowOpen') {
-    const reveal=Math.min(1,Math.max(0,(t-.36)/.64));
-    ctx.beginPath();
-    ctx.rect(x,y,w,h*(1-reveal*reveal));
-    ctx.clip();
-    ctx.globalAlpha *= 1-reveal;
-    ctx.fillStyle='#100719';
+  if (it.type === 'windowOpen' || it.type === 'windowClose') {
+    // Native windows provide a visible rectangle and occluders, not a DOM surface.
+    ctx.globalAlpha *= it.type === 'windowOpen' ? .9*(1-t)**2 : .8*Math.sin(Math.PI*t);
+    ctx.fillStyle = '#ff2850';
     ctx.fillRect(x,y,w,h);
-    draw('open', [2,3,2,1,2,1,0][frame], x,y,w,h);
-  } else if (it.type === 'windowClose') {
-    // The real surface is already gone. Collapse just its red afterimage.
-    const height=h*(1-t)*(1-t);
-    ctx.globalAlpha *= .7*(1-t);
-    draw('open', [2,3,2,1,0][frame], x, y+(h-height)/2, w, height);
-    draw('hit',frame,x,y+(h-height)/2,w,height);
   } else if (it.type === 'jolt') {
     ctx.globalAlpha *= .65 + .35 * it.power;
     draw('hit', frame, x,y,w,h);
-  } else {
-    const {angle,kind,u,v} = it.contact;
-    const span = Math.min(480, Math.abs(Math.sin(angle)) > .5 ? w : h);
-    if (it.background) {
-      ctx.save();
-      ctx.globalAlpha *= .7;
-      draw('open', [1,2,3,2,1,0][frame], x,y,w,h);
-      draw('window_glitch', frame, x,y,w,h);
-      ctx.restore();
-    }
-    ctx.translate(x+w*u,y+h*v);
-    ctx.rotate(angle);
-    // Both strips point into the window. Exit artwork is anchored on its right.
-    if (kind === 'exit') ctx.scale(-1,1);
-    const width = span * 512/720;
-    draw(kind, frame, kind === 'exit' ? -width : 0,-span/2,width,span);
+  } else if (it.background) {
+    ctx.globalAlpha *= .7;
+    draw('open', [1,2,3,2,1,0][frame], x,y,w,h);
+    draw('window_glitch', frame, x,y,w,h);
   }
   ctx.restore();
 }

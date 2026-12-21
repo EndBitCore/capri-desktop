@@ -2629,454 +2629,76 @@ html[data-theme="capri"] body.native-settings #api-modal-close {
 
 .chat-topics__inner { display: contents; }
 
-/* Chat workspace: history and conversation share thin dividers. */
+/* Chat workspace: frameless Capri slabs, unified tokens, consistent scale. */
 html[data-theme="capri"] body.native-settings .frame.chatting main {
-  padding: 2px 6px 6px !important;
+  padding: 8px 20px 12px 12px !important;
   overflow: hidden !important;
 }
 html[data-theme="capri"] body.native-settings .chatpage:not([hidden]) {
-  --chat-sidebar-width: 252px;
-  --chat-heading-height: 50px;
-  --chat-bg-void: #07040a;
-  --chat-bg-window: #0b0610;
-  --chat-bg-sidebar: #09050d;
-  --chat-bg-header: #0d0713;
-  --chat-bg-surface: #120a1a;
-  --chat-bg-elevated: #190e24;
-  --chat-border-subtle: #1f122b;
-  --chat-border-mid: #2c193d;
-  --chat-border-hover: #472863;
-  --chat-pink: #ff1e56;
-  --chat-pink-soft: rgba(255, 30, 86, .14);
-  --chat-green: #18e076;
-  --chat-green-soft: rgba(24, 224, 118, .13);
-  --chat-text: #efeaf5;
-  --chat-text-secondary: #8a789c;
-  --chat-text-muted: #584869;
-  min-width: 0; min-height: 0; gap: 0 !important; overflow: hidden; background: var(--chat-bg-window);
+  --chat-sidebar-width: 272px;
+  --chat-heading-height: 64px;
+  --chat-bg-void: var(--c-void);
+  --chat-bg-window: var(--c-ink);
+  --chat-bg-sidebar: var(--c-slab);
+  --chat-bg-header: var(--c-ink);
+  --chat-bg-surface: var(--c-slab);
+  --chat-bg-elevated: var(--c-slab-hi);
+  --chat-border-subtle: transparent;
+  --chat-border-mid: transparent;
+  --chat-border-hover: transparent;
+  --chat-pink: var(--c-pink);
+  --chat-pink-soft: var(--c-pink-wash);
+  --chat-green: var(--c-green);
+  --chat-green-soft: var(--c-green-wash);
+  --chat-text: var(--c-paper);
+  --chat-text-secondary: var(--c-paper-2);
+  --chat-text-muted: var(--c-muted);
+  min-width: 0; min-height: 0; gap: 0 !important; overflow: hidden; background: var(--c-ink);
 }
 html[data-theme="capri"] body.native-settings .chatpage:not(.code-mode) > .chat-heading {
-  position: absolute; top: 0; right: 0; left: var(--chat-sidebar-width); z-index: 3;
+  position: absolute; top: 0; right: 0; left: calc(var(--chat-sidebar-width) + 22px); z-index: 3;
   box-sizing: border-box; height: var(--chat-heading-height); min-height: var(--chat-heading-height);
   padding: 4px 12px !important;
-  transition: left 260ms cubic-bezier(.22,.61,.36,1);
+  transition: left 260ms var(--ease-snap);
 }
 html[data-theme="capri"] body.native-settings .chatpage:has(.sidebar-closed):not(.code-mode) > .chat-heading { left: 0; }
 html[data-theme="capri"] body.native-settings .chat-heading .chat-brand { display: none; }
 html[data-theme="capri"] body.native-settings .chat-heading #c-title {
-  font-size: 14px !important; line-height: 1.1; white-space: normal; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 2.2em;
+  font-family: var(--font-ui) !important; font-size: 22px !important; font-weight: 700 !important;
+  letter-spacing: 0; text-transform: none; line-height: 1.15; white-space: normal; overflow-wrap: anywhere;
+  border-left: 0 !important; padding-left: 0 !important;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; max-height: 1.3em;
+  color: var(--c-paper) !important;
 }
-html[data-theme="capri"] body.native-settings .chat-heading small { line-height: 1.1; }
+html[data-theme="capri"] body.native-settings .chat-heading small {
+  font-family: var(--font-ui) !important; font-size: 13.5px !important; line-height: 1.25;
+  padding-left: 0 !important; color: var(--c-muted) !important;
+}
 html[data-theme="capri"] body.native-settings .chat-heading {
-  flex: none; min-width: 0; min-height: 52px; padding: 5px 4px 8px !important;
-  border-bottom: 1px solid var(--chat-border-subtle) !important; background: var(--chat-bg-header) !important;
+  flex: none; min-width: 0; min-height: var(--chat-heading-height); padding: 6px 8px !important;
+  border: 0 !important; border-bottom: 0 !important; background: var(--c-ink) !important;
+  gap: 12px;
 }
-html[data-theme="capri"] body.native-settings .chat-heading #c-title { color: var(--chat-text) !important; }
-html[data-theme="capri"] body.native-settings .chat-heading small { color: var(--chat-green) !important; }
-html[data-theme="capri"] body.native-settings .chat-heading .chat-brand { color: var(--chat-pink) !important; }
+html[data-theme="capri"] body.native-settings .chat-heading .chat-brand { color: var(--c-pink) !important; }
 html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle {
-  width: 34px; height: 34px; border: 1px solid var(--chat-border-subtle); background: var(--chat-bg-surface); color: var(--chat-text-secondary);
-  clip-path: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
-  transition: all 150ms ease;
+  width: 36px; height: 36px; border: 0 !important; background: transparent !important; color: var(--c-paper-2) !important;
+  box-shadow: none !important; clip-path: none !important;
+  transition: color 150ms ease, background-color 150ms ease !important;
 }
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle:hover {
-  border-color: var(--chat-border-hover); background: var(--chat-bg-elevated); color: var(--chat-text);
+html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle:hover,
+html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle[aria-expanded="false"] {
+  border: 0 !important; background: transparent !important; color: var(--c-green) !important;
+  box-shadow: none !important; filter: none !important;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs {
-  box-sizing: border-box; gap: 0; padding: 2px; border: 1px solid var(--chat-border-mid); background: #09050d;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button {
-  position: relative; z-index: 1; height: 26px; min-height: 26px; padding: 4px 14px !important; border: 0 !important;
-  background: transparent !important; color: var(--chat-text-secondary);
-  font: 600 12px/1.1 var(--font-ui) !important; letter-spacing: .03em !important; clip-path: none !important;
-  transition: color 150ms ease, background 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover:not(.on) {
-  color: var(--chat-text); background: var(--c-slab-hi) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on {
-  color: #fff !important; background: transparent !important; font-weight: 700;
-  clip-path: none !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::before,
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::after {
-  content: ""; position: absolute; pointer-events: none; transition: background 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::before {
-  inset: 0; z-index: -2; background: transparent;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::after {
-  inset: 1px; z-index: -1; background: transparent;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:first-child { padding-right: 20px !important; }
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:first-child::before {
-  clip-path: polygon(0 0,calc(100% - 9px) 0,100% 100%,9px 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:first-child::after {
-  clip-path: polygon(0 0,calc(100% - 8px) 0,100% 100%,8px 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:last-child {
-  margin-left: -6px; padding-left: 20px !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:last-child::before {
-  clip-path: polygon(0 0,calc(100% - 9px) 0,100% 100%,9px 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:last-child::after {
-  clip-path: polygon(0 0,calc(100% - 8px) 0,100% 100%,8px 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover:not(.on)::before { background: #3d2354; }
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover:not(.on)::after { background: #110918; }
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on::before {
-  background: linear-gradient(to bottom,#4c2d69 0%,#4c2d69 calc(100% - 2px),#18e076 calc(100% - 2px),#18e076 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on::after {
-  background: #170e21; bottom: 2px;
-}
-html[data-theme="capri"] body.native-settings .chat-workspace,
-html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed {
-  flex: 1 1 0; min-width: 0; min-height: 0;
-  grid-template-columns: minmax(0, var(--chat-sidebar-width)) minmax(0, 1fr) !important; gap: 0 !important;
-  border: 0; background: var(--chat-bg-window);
-  transition: grid-template-columns 260ms cubic-bezier(.22,.61,.36,1);
-}
-html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed {
-  grid-template-columns: minmax(0, 0px) minmax(0, 1fr) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics {
-  display: block; min-width: 0; min-height: 0; padding: 0 !important; overflow: hidden;
-  border: 0 !important;
-  border-radius: 0 !important; background: var(--chat-bg-sidebar) !important; box-shadow: none !important;
-  opacity: 1; transform: none;
-}
-html[data-theme="capri"] body.native-settings .chat-topics__inner {
-  display: flex; flex-direction: column; box-sizing: border-box;
-  width: var(--chat-sidebar-width); height: 100%; min-height: 0; padding: 12px;
-  gap: 9px; border-right: 1px solid var(--chat-border-subtle);
-  transition: opacity 180ms ease, transform 260ms cubic-bezier(.22,.61,.36,1);
-}
-html[data-theme="capri"] body.native-settings .chat-topics-head small { color: var(--chat-pink) !important; }
-html[data-theme="capri"] body.native-settings .chat-topics-head b { color: var(--chat-text-secondary) !important; }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-search {
-  border-color: var(--chat-border-subtle); background: var(--chat-bg-surface); color: var(--chat-pink);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-search:focus-within {
-  border-color: var(--chat-border-hover); box-shadow: 0 0 0 3px var(--chat-pink-soft);
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-search:hover:not(:focus-within) {
-  border-color: var(--chat-border-mid);
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search { color: var(--chat-text) !important; }
-html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search::placeholder { color: var(--chat-text-muted); }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters {
-  grid-template-columns: minmax(0,.7fr) minmax(0,1.05fr) minmax(0,1.45fr);
-  border-color: var(--chat-border-mid); background: var(--chat-bg-void);
-  gap: 2px; padding: 2px;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button {
-  min-width: 0; min-height: 30px; padding: 5px 3px; color: var(--chat-text-secondary); font-size: 10px;
-  font: 600 10px/1.2 var(--font-ui) !important;
-  letter-spacing: 0 !important; white-space: nowrap;
-  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button:hover:not(.is-active) {
-  color: var(--chat-text); background: var(--c-slab) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active {
-  background: var(--c-pink) !important; color: var(--c-void) !important;
-  box-shadow: none !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-topic-sort {
-  border-color: var(--chat-border-subtle); background: var(--chat-bg-surface); color: var(--chat-text-secondary);
-  transition: border-color 150ms ease, background 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-topic-sort:hover { border-color: var(--chat-border-mid); }
-html[data-theme="capri"] body.native-settings .chat-topics .cp-sel {
-  grid-template-columns: 26px minmax(0,1fr) 26px !important;
-  height: 32px !important; min-height: 32px !important; flex: none;
-  border: 1px solid var(--chat-border-subtle) !important;
-  background: var(--chat-bg-surface) !important; clip-path: none !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .cp-sel > .capri-select-trigger {
-  min-width: 0; min-height: 30px; padding: 3px 2px 6px !important;
-  font-size: 11px !important; gap: 5px;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .cp-sel .cp-arr {
-  width: 26px !important; height: 30px !important; padding: 0 !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .cp-sel .cp-arr::before { width: 5px !important; height: 5px !important; border-width: 1px; }
-html[data-theme="capri"] body.native-settings .chat-topics .cp-sel.has-pips .cp-pips { left: 30px; right: 30px; }
-html[data-theme="capri"] body.native-settings .chat-topics #c-new {
-  clip-path: polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px)) !important;
-  background: var(--chat-green) !important; color: #06140c !important; transition: filter 150ms ease, box-shadow 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-new:hover {
-  filter: brightness(1.09); box-shadow: 0 0 14px rgba(24,224,118,.25);
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-forget {
-  border: 0 !important; background: var(--c-slab-hi) !important; color: var(--chat-pink);
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
-  transition: all 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-forget:hover {
-  background: var(--chat-pink) !important; color: var(--c-void) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .topic-date,
-html[data-theme="capri"] body.native-settings .chat-topics .topic-date-group { color: var(--chat-text-muted); }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active {
-  background: var(--c-pink) !important; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
-  box-shadow: inset 4px 0 0 var(--c-green) !important; border-color: transparent !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active > button:first-child,
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active .topic-date {
-  color: var(--c-void) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic {
-  border: 1px solid transparent !important;
-  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover:not(.is-active) {
-  background: var(--c-slab-hi) !important;
-  border-color: var(--c-pink) !important; transform: translateX(1px);
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active:hover {
-  box-shadow: inset 4px 0 0 var(--c-green) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed .chat-topics {
-  padding: 0 !important; border: 0 !important; opacity: 1; transform: none;
-}
-html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed .chat-topics__inner { opacity: 0; transform: translateX(-10px); }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic > button:first-child { white-space: normal; overflow-wrap: anywhere; }
-html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search { min-width: 0; }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-list {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-}
-html[data-theme="capri"] body.native-settings .chat-topics #c-forget {
-  flex: none; width: 100%; margin-top: auto; white-space: normal; font-size: 11px !important; line-height: 1.25;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation {
-  box-sizing: border-box; min-width: 0; min-height: 0; padding-top: var(--chat-heading-height); overflow: hidden; background: var(--chat-bg-window);
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .chatlog {
-  min-width: 0; min-height: 0; padding: 14px 16px 12px !important; gap: 14px !important;
-  overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; background: var(--chat-bg-window);
-  scrollbar-color: var(--chat-border-mid) transparent;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .chatlog::-webkit-scrollbar { width: 5px; }
-html[data-theme="capri"] body.native-settings .chat-conversation .chatlog::-webkit-scrollbar-track { background: transparent; }
-html[data-theme="capri"] body.native-settings .chat-conversation .chatlog::-webkit-scrollbar-thumb { background: var(--chat-border-mid); }
-html[data-theme="capri"] body.native-settings .chat-conversation .chatlog::-webkit-scrollbar-thumb:hover { background: var(--chat-pink); }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg > b { color: var(--chat-text-secondary); }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her > b { color: var(--chat-pink); }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user > b { color: var(--chat-text-secondary); }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg .bub {
-  border: 1px solid transparent !important; border-radius: 0 !important;
-  color: var(--chat-text) !important; box-shadow: none; min-width: 0; overflow-wrap: anywhere;
-  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her .bub {
-  background: #180b16 !important; border-color: rgba(255,30,86,.22) !important;
-  border-left: 1px solid var(--chat-pink) !important;
-  box-shadow: none !important;
-  clip-path: polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her:hover .bub,
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her:focus-within .bub {
-  border-color: rgba(255,30,86,.65) !important; background: #1d0d1a !important;
-  border-left-color: var(--chat-pink) !important;
-  box-shadow: inset 0 0 18px rgba(255,30,86,.06) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user .bub {
-  background: #140f24 !important; border-color: rgba(90,30,201,.28) !important;
-  border-right: 1px solid var(--chat-green) !important;
-  box-shadow: none !important;
-  clip-path: polygon(11px 0,100% 0,100% 100%,0 100%,0 11px) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user:hover .bub,
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user:focus-within .bub {
-  border-color: rgba(119,56,224,.7) !important; background: #18122b !important;
-  border-right-color: var(--chat-green) !important;
-  box-shadow: inset 0 0 18px rgba(90,30,201,.10) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions {
-  opacity: .6; transition: opacity 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg:hover .msg-actions,
-html[data-theme="capri"] body.native-settings .chat-conversation .msg:focus-within .msg-actions { opacity: 1; }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button {
-  min-width: 0; min-height: 0; padding: 2px 3px !important;
-  border: 0 !important; border-radius: 0 !important; outline: 0 !important;
-  background: transparent !important; box-shadow: none !important; clip-path: none !important;
-  color: var(--chat-text-secondary); transition: color 150ms ease, transform 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:hover,
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:focus-visible {
-  color: var(--chat-green); transform: translateY(-1px);
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:hover,
-html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:focus-visible {
-  border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important;
-}
-html[data-theme="capri"] body.native-settings .chat-conversation .msg { min-width: 0; max-width: min(96%, 1040px); }
-html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user { max-width: min(90%, 900px); }
-html[data-theme="capri"] body.native-settings .chatpage .chatbar {
-  flex: none; min-width: 0; margin: 0; padding: 6px 12px 8px !important;
-  border-top: 1px solid var(--chat-border-subtle); background: var(--chat-bg-header);
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer {
-  min-width: 0; padding: 5px 10px 6px; gap: 3px; border: 1px solid var(--chat-border-subtle) !important;
-  border-left: 1px solid var(--chat-green) !important; background: var(--chat-bg-surface) !important;
-  box-shadow: none !important; clip-path: none; outline: 1px solid transparent; outline-offset: 2px;
-  transition: border-color 150ms ease, box-shadow 180ms ease, outline-color 180ms ease;
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer:focus-within {
-  border-color: var(--chat-border-hover) !important; border-left-color: var(--chat-green) !important;
-  box-shadow: 0 0 16px rgba(24,224,118,.06) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer:hover:not(:focus-within) {
-  border-color: var(--chat-border-mid) !important; border-left-color: var(--chat-green) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage .chatbar textarea {
-  min-height: 26px; max-height: 168px; padding: 2px 0; color: var(--chat-text); font-size: 13px;
-}
-html[data-theme="capri"] body.native-settings .chatpage .chatbar textarea::placeholder { color: var(--chat-text-muted); }
-html[data-theme="capri"] body.native-settings .chatpage .composer__tools { min-height: 26px; gap: 8px; }
-html[data-theme="capri"] body.native-settings .chatpage .composer__group { align-items: center; gap: 7px; }
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn,
-html[data-theme="capri"] body.native-settings .chatpage .composer-chip {
-  height: 26px; min-height: 26px; border: 1px solid var(--chat-border-subtle) !important;
-  padding: 0 10px;
-  background: var(--chat-bg-elevated) !important; color: var(--chat-text-secondary) !important;
-  clip-path: polygon(6px 0,100% 0,100% 100%,0 100%,0 6px) !important;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-attach,
-html[data-theme="capri"] body.native-settings .chatpage #c-dictate { width: 30px; padding: 0; }
-html[data-theme="capri"] body.native-settings .chatpage #c-web { width: auto; min-width: 80px; padding: 0 11px; }
-html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle { min-width: 68px; padding: 0 12px; }
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn:hover,
-html[data-theme="capri"] body.native-settings .chatpage .composer-chip:hover {
-  border-color: var(--chat-border-hover) !important; background: #221330 !important; color: var(--chat-text) !important;
-  box-shadow: 0 0 14px rgba(255,30,86,.12);
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"] {
-  background: var(--c-green) !important; border-color: var(--c-green) !important;
-  border-left: 2px solid var(--c-green) !important; color: var(--c-void) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"]:hover {
-  background: var(--c-green-hot) !important; border-color: var(--c-green-hot) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle { color: var(--chat-text); }
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send {
-  width: 30px; height: 26px; min-height: 26px; padding: 0; border: 0 !important;
-  background: var(--chat-green) !important; color: #06140c !important;
-  clip-path: polygon(6px 0,100% 0,100% 100%,0 100%,0 6px);
-  transition: filter 150ms ease, transform 150ms ease;
-}
-html[data-theme="capri"] body.native-settings #c-form:has(#c-input:placeholder-shown) #c-send:not(.is-stop) {
-  background: var(--chat-green) !important; color: #06140c !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send:hover { filter: brightness(1.1); transform: translateY(-1px); }
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send:active { transform: translateY(0); }
-html[data-theme="capri"] body.native-settings .chatpage .composer-btn:active,
-html[data-theme="capri"] body.native-settings .chatpage .composer-chip:active { transform: translateY(1px); }
-html[data-theme="capri"] body.native-settings .chatpage .filebar { flex: none; margin: 0 12px; }
-html[data-theme="capri"] body.native-settings .chatpage .effort-panel,
-html[data-theme="capri"] body.native-settings .chatpage .composer-menu,
-html[data-theme="capri"] body.native-settings .chatpage .topic-menu {
-  border: 1px solid var(--chat-border-mid); border-left: 2px solid var(--chat-pink);
-  background: var(--chat-bg-elevated); box-shadow: 0 14px 34px #000b;
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item,
-html[data-theme="capri"] body.native-settings .chatpage .topic-menu button {
-  color: var(--chat-text-secondary); transition: color 150ms ease, background 150ms ease;
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item:hover,
-html[data-theme="capri"] body.native-settings .chatpage .topic-menu button:hover {
-  background: #221330; color: var(--chat-text);
-}
-html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item svg { color: var(--chat-pink); }
-@media (max-width: 940px) {
-  html[data-theme="capri"] body.native-settings .chatpage:not([hidden]) { --chat-sidebar-width: 236px; }
-}
-@media (max-width: 620px) {
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button { padding-inline: 8px; font-size: 10px; }
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters { grid-template-columns: .8fr 1.2fr; }
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button:last-child { grid-column: 1 / -1; }
-  html[data-theme="capri"] body.native-settings .chatpage .chatbar { padding: 8px !important; }
-  html[data-theme="capri"] body.native-settings .chat-conversation .chatlog { padding: 10px 8px !important; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme="capri"] body.native-settings .chat-workspace,
-  html[data-theme="capri"] body.native-settings .chatpage > .chat-heading,
-  html[data-theme="capri"] body.native-settings .chat-topics__inner,
-  html[data-theme="capri"] body.native-settings .chat-topics,
-  html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle,
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button,
-  html[data-theme="capri"] body.native-settings .chatpage .composer,
-  html[data-theme="capri"] body.native-settings .chatpage .composer-btn,
-  html[data-theme="capri"] body.native-settings .chatpage .composer-chip {
-    transition: none !important;
-  }
-  html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle:hover,
-  html[data-theme="capri"] body.native-settings .chatpage .composer-btn:active,
-  html[data-theme="capri"] body.native-settings .chatpage .composer-chip:active { transform: none; }
-}
-
-/* Keep the application chrome intact; only the Chat page uses the reference layout. */
-html[data-theme="capri"] body.native-settings .frame.chatting > .bar-top,
-html[data-theme="capri"] body.native-settings .frame.chatting > footer.foot {
-  display: flex !important;
-  flex: none !important;
-  visibility: visible !important;
-}
-html[data-theme="capri"] body.native-settings .frame.chatting > .bar-top { min-height: 76px; }
-html[data-theme="capri"] body.native-settings .frame.chatting > footer.foot { min-height: 44px; }
-
-/* Typing softly lights the panel without adding another focus frame. */
-html[data-theme="capri"] body.native-settings .chatpage .composer:focus-within {
-  border-color: var(--chat-border-subtle) !important;
-  border-left-color: var(--chat-green) !important;
-  box-shadow: 0 0 16px rgba(24,224,118,.09), 0 0 20px rgba(255,30,86,.08) !important;
-  outline: 0 !important;
-  transition: border-color 180ms ease, box-shadow 180ms ease, outline-color 180ms ease;
-}
-html[data-theme="capri"] body.native-settings #c-input:focus {
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  outline: 0 !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme="capri"] body.native-settings .chat-conversation .msg .bub,
-  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions,
-  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button { transition: none !important; }
-  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:hover,
-  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:focus-visible { transform: none; }
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic { transition: none !important; }
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover { transform: none; }
-}
-
-/* Chat controls share fixed geometry; the mode highlight moves as one piece. */
-html[data-theme="capri"] body.native-settings .chatpage > .chat-heading {
-  box-sizing: border-box; height: var(--chat-heading-height); min-height: var(--chat-heading-height);
-  padding: 4px 12px !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage.code-mode > .chat-heading {
-  position: absolute; top: 0; right: 0; left: 0; z-index: 3;
-}
-html[data-theme="capri"] body.native-settings .chatpage.code-mode > .code-workspace {
-  box-sizing: border-box; padding-top: calc(var(--chat-heading-height) + 12px) !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs {
-  --mode-first: 90px; --mode-second: 154px; --mode-x: 0px; --mode-width: var(--mode-first);
+  --mode-first: 124px; --mode-second: 196px; --mode-x: 0px; --mode-width: var(--mode-first);
   position: relative; display: grid !important;
   grid-template-columns: var(--mode-first) var(--mode-second);
   box-sizing: border-box; width: calc(var(--mode-first) + var(--mode-second) + 6px);
-  height: 32px; min-height: 32px; padding: 2px !important; gap: 0 !important;
-  border: 1px solid #2c193d !important; background: #09050d !important;
+  height: 42px; min-height: 42px; padding: 3px !important; gap: 0 !important;
+  border: 0 !important; background: var(--c-slab) !important;
   overflow: hidden;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs:has(#chat-tab-code.on) {
   --mode-x: var(--mode-first); --mode-width: var(--mode-second);
@@ -3088,125 +2710,399 @@ html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::after {
   transition: transform 240ms var(--ease-snap), width 240ms var(--ease-snap);
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before {
-  left: 2px; top: 2px; width: var(--mode-width); height: 26px;
-  border: 1px solid #4c2d69; box-sizing: border-box;
-  background: #170e21;
-  clip-path: polygon(0 0,calc(100% - 8px) 0,100% 100%,8px 100%);
+  left: 3px; top: 3px; width: var(--mode-width); height: 36px;
+  border: 0 !important; box-sizing: border-box;
+  background: var(--c-pink);
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::after {
-  left: 10px; bottom: 2px; width: calc(var(--mode-width) - 8px); height: 2px;
-  background: #18e076;
+  left: 3px; bottom: 3px; width: calc(var(--mode-width) - 9px); height: 3px;
+  background: var(--c-green); clip-path: none;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button {
-  box-sizing: border-box; width: 100%; height: 26px; min-height: 26px;
-  margin: 0 !important; padding: 0 8px !important;
+  position: relative; z-index: 1; box-sizing: border-box; width: 100%; height: 36px; min-height: 36px;
+  margin: 0 !important; padding: 0 12px !important;
   border: 0 !important; box-shadow: none !important;
   background: transparent !important; clip-path: none !important;
+  color: var(--c-paper-2) !important;
+  font: 700 14px/1 var(--font-display) !important; letter-spacing: .05em !important; text-transform: uppercase;
   transform: none !important; white-space: nowrap;
-  transition: color 240ms var(--ease-snap), background-color 240ms var(--ease-snap) !important;
+  transition: color 200ms var(--ease-snap) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover {
+  background: transparent !important; box-shadow: none !important; color: var(--c-paper) !important;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button.on {
   border: 0 !important; background: transparent !important; box-shadow: none !important;
+  color: var(--c-void) !important; font-weight: 700;
 }
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::before,
 html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button::after { display: none !important; }
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:not(.on):hover {
-  color: #efeaf5 !important; background: var(--c-slab) !important;
+html[data-theme="capri"] body.native-settings .chat-workspace,
+html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed {
+  flex: 1 1 0; min-width: 0; min-height: 0;
+  grid-template-columns: minmax(0, var(--chat-sidebar-width)) minmax(0, 1fr) !important;
+  gap: 22px !important;
+  border: 0; background: var(--c-ink);
+  transition: grid-template-columns 260ms var(--ease-snap), gap 260ms var(--ease-snap);
+}
+html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed {
+  grid-template-columns: minmax(0, 0px) minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics {
+  display: block; min-width: 0; min-height: 0; padding: 0 !important; overflow: hidden;
+  border: 0 !important; border-radius: 0 !important;
+  background: var(--c-slab) !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%) !important;
+  opacity: 1; transform: none;
+}
+html[data-theme="capri"] body.native-settings .chat-topics__inner {
+  display: flex; flex-direction: column; box-sizing: border-box;
+  width: var(--chat-sidebar-width); height: 100%; min-height: 0; padding: 18px 14px 16px;
+  gap: 12px; border: 0 !important; border-right: 0 !important;
+  transition: opacity 180ms ease, transform 260ms var(--ease-snap);
+}
+html[data-theme="capri"] body.native-settings .chat-topics-head small {
+  font-family: var(--font-ui) !important; font-size: 14px !important; font-weight: 700 !important;
+  letter-spacing: 0; text-transform: none; color: var(--c-muted) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics-head b {
+  font-family: var(--font-ui) !important; font-size: 13.5px !important; font-weight: 600;
+  color: var(--c-muted) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics #c-new {
+  min-height: 44px; padding: 8px 18px !important;
+  font: 700 14.5px/1 var(--font-display) !important; letter-spacing: .05em; text-transform: uppercase;
+  border: 0 !important;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
+  box-shadow: none !important;
+  background: var(--c-green) !important; color: var(--c-void) !important;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-topics #c-new:hover {
+  background: var(--c-green-hot) !important; transform: none; filter: none;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-search,
-html[data-theme="capri"] body.native-settings .chat-topics .chat-search:hover,
+html[data-theme="capri"] body.native-settings .chat-topics .chat-search:hover {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  border: 0 !important; border-radius: 0 !important; outline: 0 !important; box-shadow: none !important;
+  background: var(--c-ink) !important; color: var(--c-muted) !important;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  transition: background-color 150ms ease;
+}
 html[data-theme="capri"] body.native-settings .chat-topics .chat-search:focus-within {
   border: 0 !important; outline: 0 !important; box-shadow: none !important;
-  background: #120a1a;
+  background: var(--c-slab-hi) !important;
 }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-search:focus-within { background: #190e24; }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-search > span {
   display: inline-flex; align-items: center; align-self: center;
-  transform: translateY(-2px); line-height: 1;
+  transform: translateY(-1px); line-height: 1; font-size: 19px; color: var(--c-pink-hot);
 }
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search,
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search:focus {
+  min-width: 0; min-height: 40px; padding: 6px 0 !important;
   border: 0 !important; outline: 0 !important; box-shadow: none !important;
-  background: transparent !important;
+  background: transparent !important; color: var(--c-paper) !important;
+  font: 500 15px/1.3 var(--font-ui) !important;
 }
-html[data-theme="capri"] body.native-settings .chatpage .composer__tools,
-html[data-theme="capri"] body.native-settings .chatpage .composer__group {
-  min-height: 30px; align-items: center;
-}
-html[data-theme="capri"] body.native-settings .chatpage :is(.composer-btn,.composer-chip) {
-  box-sizing: border-box; flex: 0 0 auto;
-  height: 30px !important; min-height: 30px !important; max-height: 30px;
-  padding-block: 0 !important; transform: none !important;
-  font: 700 11px/1 var(--font-mono) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage :is(#c-attach,#c-dictate,#c-send) {
-  width: 34px !important; min-width: 34px; padding: 0 !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-attach { font-size: 17px !important; }
-html[data-theme="capri"] body.native-settings .chatpage :is(#c-dictate,#c-send) svg { width: 17px; height: 17px; }
-html[data-theme="capri"] body.native-settings .chatpage #c-web { min-width: 90px; }
-html[data-theme="capri"] body.native-settings .chatpage #c-web .web-label { font: inherit !important; }
-html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle { min-width: 76px; }
-@media (max-width: 620px) {
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs {
-    --mode-first: 74px; --mode-second: 132px;
-  }
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button { font-size: 10px !important; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before,
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::after,
-  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button { transition: none !important; }
-}
-
-/* Finish the CAPRI control geometry against the supplied screenshots. */
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before {
-  clip-path: polygon(0 0,calc(100% - 8px) 0,100% 100%,8px 100%);
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::after {
-  left: 2px; width: var(--mode-width); clip-path: none;
-}
-html[data-theme="capri"] body.native-settings .chatpage .code-tab-add {
-  clip-path: none !important; border: 1px solid var(--chat-border-mid) !important;
-  background: var(--chat-bg-elevated) !important; color: var(--chat-text) !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage #c-input {
-  box-sizing: border-box; padding-top: 5px !important; line-height: 1.4;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle {
-  border: 0 !important; background: transparent !important; color: var(--chat-text-secondary) !important;
-  box-shadow: none !important; transition: color 180ms ease, filter 180ms ease !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle:hover,
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle[aria-expanded="false"] {
-  color: var(--chat-green) !important; filter: drop-shadow(0 0 5px rgba(24,224,118,.35));
-}
+html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search::placeholder { color: var(--c-muted); }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters {
   position: relative; overflow: hidden; isolation: isolate;
+  display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.05fr) minmax(0,1.45fr);
+  border: 0 !important; border-radius: 0 !important; background: var(--c-ink) !important;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  gap: 2px; padding: 3px;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before {
-  content: ''; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px;
-  width: calc((100% - 4px) * .21875); background: var(--c-pink);
+  content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px;
+  width: calc((100% - 6px) * .21875); background: var(--c-pink);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   box-shadow: none;
-  transition: left 260ms var(--ease-snap), width 260ms var(--ease-snap);
+  transition: left 240ms var(--ease-snap), width 240ms var(--ease-snap);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters:has(button:nth-child(2).is-active)::before {
-  left: calc(2px + (100% - 4px) * .21875); width: calc((100% - 4px) * .328125);
+  left: calc(3px + (100% - 6px) * .21875); width: calc((100% - 6px) * .328125);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters:has(button:nth-child(3).is-active)::before {
-  left: calc(2px + (100% - 4px) * .546875); width: calc((100% - 4px) * .453125);
+  left: calc(3px + (100% - 6px) * .546875); width: calc((100% - 6px) * .453125);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button {
-  position: relative; z-index: 1; background: transparent !important;
-  transition: color 220ms var(--ease-snap) !important;
+  position: relative; z-index: 1; min-width: 0; min-height: 36px; padding: 4px 4px !important;
+  border: 0 !important; background: transparent !important; box-shadow: none !important; clip-path: none !important;
+  color: var(--c-paper-2) !important; font: 700 13px/1.15 var(--font-ui) !important;
+  letter-spacing: 0 !important; text-transform: none !important; white-space: nowrap;
+  transition: color 200ms var(--ease-snap) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button:hover:not(.is-active) {
+  color: var(--c-paper) !important; background: transparent !important;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active {
   background: transparent !important; box-shadow: none !important; color: var(--c-void) !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before,
-  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button,
-  html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle { transition: none !important; }
+html[data-theme="capri"] body.native-settings .chat-topics #c-topic-sort {
+  border: 0 !important; border-radius: 0 !important; background: var(--c-ink) !important;
+  color: var(--c-paper-2) !important; font-family: var(--font-ui); font-size: 14px;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .cp-sel {
+  grid-template-columns: 32px minmax(0,1fr) 32px !important;
+  height: 40px !important; min-height: 40px !important; flex: none;
+  border: 0 !important; border-radius: 0 !important;
+  background: var(--c-ink) !important;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .cp-sel > .capri-select-trigger {
+  min-width: 0; min-height: 36px; padding: 4px 2px !important;
+  font-family: var(--font-ui) !important; font-size: 14px !important; font-weight: 600 !important;
+  text-transform: none !important; letter-spacing: 0 !important; gap: 6px;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .cp-sel .cp-arr {
+  width: 32px !important; height: 36px !important; padding: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .cp-sel .cp-arr::before {
+  width: 6px !important; height: 6px !important; border-width: 1.5px;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .cp-sel.has-pips .cp-pips { display: none !important; }
+html[data-theme="capri"] body.native-settings .chat-topics .topic-date-group {
+  padding: 14px 4px 4px; margin-bottom: 2px; border: 0 !important; border-bottom: 0 !important;
+  font: 600 13px/1.2 var(--font-ui) !important; letter-spacing: 0; text-transform: none;
+  color: var(--c-muted);
+}
+html[data-theme="capri"] body.native-settings .chat-topics .topic-date {
+  font: 500 12.5px/1.2 var(--font-ui) !important; color: var(--c-muted);
+  padding: 0 12px 8px 14px !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 6px;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) 26px !important; grid-template-rows: auto auto !important;
+  align-items: center; align-content: center;
+  gap: 2px 6px !important; min-height: 46px; height: auto !important;
+  border: 0 !important; border-left: 0 !important; border-bottom: 0 !important;
+  background: transparent !important; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic > button:first-child {
+  grid-column: 1; grid-row: 1; height: auto !important; min-height: 0 !important;
+  font: 700 14.5px/1.25 var(--font-ui) !important; color: var(--c-paper-2) !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  padding: 9px 10px 0 14px !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic .topic-date {
+  grid-column: 1; grid-row: 2; margin: 0;
+  font: 500 12.5px/1.2 var(--font-ui) !important; color: var(--c-muted);
+  padding: 0 10px 9px 14px !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover:not(.is-active) {
+  background: var(--c-slab-hi) !important; border: 0 !important; transform: none !important;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic:hover:not(.is-active) > button:first-child {
+  color: var(--c-paper) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active {
+  background: var(--c-pink) !important; border: 0 !important;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
+  box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active > button:first-child,
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active .topic-rename {
+  color: var(--c-void) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic.is-active .topic-date {
+  color: rgba(7, 5, 11, 0.78) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-topics #c-forget {
+  flex: none; width: 100%; min-height: 44px; margin-top: auto; white-space: normal;
+  padding: 8px 18px 8px 16px !important; border: 0 !important;
+  background: var(--c-slab-hi) !important; color: var(--c-pink-hot) !important;
+  font: 700 14px/1.2 var(--font-display) !important; letter-spacing: .04em; text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%) !important;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-topics #c-forget:hover {
+  background: var(--c-danger) !important; color: var(--c-void) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed .chat-topics {
+  padding: 0 !important; border: 0 !important; opacity: 1; transform: none;
+}
+html[data-theme="capri"] body.native-settings .chat-workspace.sidebar-closed .chat-topics__inner { opacity: 0; transform: translateX(-10px); }
+html[data-theme="capri"] body.native-settings .chat-conversation {
+  box-sizing: border-box; min-width: 0; min-height: 0; padding-top: var(--chat-heading-height); overflow: hidden;
+  background: var(--c-ink);
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .chatlog {
+  min-width: 0; min-height: 0; padding: 14px 16px 14px !important; gap: 16px !important;
+  overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
+  background: var(--c-ink);
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg { min-width: 0; max-width: min(94%, 980px); gap: 6px; }
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user { max-width: min(86%, 840px); }
+html[data-theme="capri"] body.native-settings .chat-conversation .msg > b {
+  font: 700 13px/1.2 var(--font-ui) !important; letter-spacing: 0; text-transform: none;
+  color: var(--c-muted);
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her > b { color: var(--c-pink-hot); }
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user > b { color: var(--c-green); }
+html[data-theme="capri"] body.native-settings .chat-conversation .msg .bub {
+  border: 0 !important; border-radius: 0 !important;
+  color: var(--c-paper) !important; box-shadow: none; min-width: 0; overflow-wrap: anywhere;
+  font: 500 15.5px/1.6 var(--font-ui) !important;
+  transition: background-color 160ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her .bub {
+  background: var(--c-slab) !important; border: 0 !important;
+  padding: 18px 22px !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her:hover .bub,
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-her:focus-within .bub {
+  background: #1E152E !important; border: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user .bub {
+  background: var(--c-slab-hi) !important; border: 0 !important;
+  padding: 17px 22px !important;
+  box-shadow: none !important;
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user:hover .bub,
+html[data-theme="capri"] body.native-settings .chat-conversation .msg.is-user:focus-within .bub {
+  background: #2A1E44 !important; border: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chatempty h2 {
+  font: 700 26px/1.2 var(--font-ui) !important; color: var(--c-paper) !important;
+}
+html[data-theme="capri"] body.native-settings .chatempty p {
+  font: 500 15.5px/1.55 var(--font-ui) !important; color: var(--c-muted) !important;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions {
+  opacity: .65; transition: opacity 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg:hover .msg-actions,
+html[data-theme="capri"] body.native-settings .chat-conversation .msg:focus-within .msg-actions { opacity: 1; }
+html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button {
+  min-width: 0; min-height: 0; padding: 3px 4px !important;
+  border: 0 !important; border-radius: 0 !important; outline: 0 !important;
+  background: transparent !important; box-shadow: none !important; clip-path: none !important;
+  color: var(--c-paper-2); transition: color 150ms ease, transform 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:hover,
+html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:focus-visible {
+  color: var(--c-green); transform: translateY(-1px);
+  border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .chatbar {
+  flex: none; min-width: 0; margin: 0; padding: 8px 14px 10px !important;
+  border: 0 !important; border-top: 0 !important; background: transparent !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer {
+  min-width: 0; padding: 14px 18px; gap: 12px;
+  border: 0 !important; background: var(--c-slab) !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  outline: 0 !important;
+  transition: background-color 160ms ease;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer:hover:not(:focus-within) {
+  background: #1C142B !important;
+  box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer:focus-within {
+  background: #1C142B !important; border: 0 !important; outline: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .chatbar textarea,
+html[data-theme="capri"] body.native-settings #c-input {
+  box-sizing: border-box; min-height: 42px; max-height: 168px; padding: 6px 2px !important;
+  border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important;
+  color: var(--c-paper) !important; font: 500 16px/1.5 var(--font-ui) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .chatbar textarea::placeholder { color: var(--c-muted); }
+html[data-theme="capri"] body.native-settings .chatpage .composer__tools,
+html[data-theme="capri"] body.native-settings .chatpage .composer__group {
+  min-height: 40px; align-items: center; gap: 8px;
+}
+html[data-theme="capri"] body.native-settings .chatpage :is(.composer-btn,.composer-chip) {
+  box-sizing: border-box; flex: 0 0 auto;
+  height: 40px !important; min-height: 40px !important; max-height: 40px;
+  padding: 0 16px !important; border: 0 !important;
+  background: var(--c-slab-hi) !important; color: var(--c-paper-2) !important;
+  font: 700 14px/1 var(--font-display) !important; letter-spacing: .04em; text-transform: uppercase;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) !important;
+  transform: none !important;
+  transition: background-color 150ms var(--ease-snap), color 150ms ease !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage :is(#c-attach,#c-dictate,#c-send) {
+  width: 42px !important; min-width: 42px; padding: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage #c-attach { font-size: 19px !important; }
+html[data-theme="capri"] body.native-settings .chatpage :is(#c-dictate,#c-send) svg { width: 18px; height: 18px; }
+html[data-theme="capri"] body.native-settings .chatpage #c-web { width: auto; min-width: 102px; }
+html[data-theme="capri"] body.native-settings .chatpage #c-web .web-label { font: inherit !important; }
+html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  gap: 7px !important; min-width: 96px; color: var(--c-paper) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage #c-effort-toggle > span:last-child {
+  display: inline-flex; align-items: center; line-height: 1; transform: translateY(-2px);
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-btn:hover,
+html[data-theme="capri"] body.native-settings .chatpage .composer-chip:hover {
+  border: 0 !important; background: #31234D !important; color: var(--c-paper) !important; box-shadow: none !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"] {
+  background: var(--c-green) !important; border: 0 !important; color: var(--c-void) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage #c-web[aria-pressed="true"]:hover {
+  background: var(--c-green-hot) !important; color: var(--c-void) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send,
+html[data-theme="capri"] body.native-settings #c-form:has(#c-input:placeholder-shown) #c-send:not(.is-stop) {
+  background: var(--c-green) !important; color: var(--c-void) !important; border: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-btn.send:hover {
+  background: var(--c-green-hot) !important; color: var(--c-void) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-btn:active,
+html[data-theme="capri"] body.native-settings .chatpage .composer-chip:active { transform: scale(.97) !important; }
+html[data-theme="capri"] body.native-settings .chatpage .filebar { flex: none; margin: 0 14px; }
+html[data-theme="capri"] body.native-settings .chatpage .effort-panel,
+html[data-theme="capri"] body.native-settings .chatpage .composer-menu,
+html[data-theme="capri"] body.native-settings .chatpage .topic-menu {
+  border: 0 !important; background: var(--c-slab) !important;
+  box-shadow: inset 3px 0 0 var(--c-pink), 0 18px 40px rgba(0, 0, 0, 0.72) !important;
+  clip-path: none !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item,
+html[data-theme="capri"] body.native-settings .chatpage .topic-menu button {
+  border: 0 !important; color: var(--c-paper-2); transition: color 150ms ease, background-color 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item:hover,
+html[data-theme="capri"] body.native-settings .chatpage .topic-menu button:hover {
+  background: var(--c-slab-hi) !important; color: var(--c-paper);
+}
+html[data-theme="capri"] body.native-settings .chatpage .composer-menu__item svg { color: var(--c-pink-hot); }
+html[data-theme="capri"] body.native-settings .chatpage.code-mode > .chat-heading {
+  position: absolute; top: 0; right: 0; left: 0; z-index: 3;
+}
+html[data-theme="capri"] body.native-settings .chatpage.code-mode > .code-workspace {
+  box-sizing: border-box; padding-top: calc(var(--chat-heading-height) + 12px) !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .code-tab-add {
+  display: grid !important; place-items: center !important;
+  box-sizing: border-box; width: 36px !important; height: 36px !important;
+  padding: 0 !important; border: 0 !important; clip-path: none !important;
+  background: var(--c-slab-hi) !important; color: var(--c-paper) !important;
+  text-align: center; text-indent: 0;
+  font: 700 19px/1 var(--font-display) !important; letter-spacing: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .chatpage .code-tab-add:hover {
+  background: var(--c-green) !important; color: var(--c-void) !important;
 }
 html[data-theme="capri"] body.native-settings .bar-tools {
   justify-content: flex-end; gap: 8px !important; padding-right: 0 !important;
@@ -3218,17 +3114,6 @@ html[data-theme="capri"] body.native-settings .bar-tools #x {
   width: 40px !important; min-width: 40px !important; height: 38px !important;
   margin-right: 0 !important; padding: 0 !important;
   clip-path: var(--win-close-poly) !important;
-}
-
-/* Keep the mode switch clean; animate custom settings dropdowns and their rows. */
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs {
-  border: 0 !important; background: transparent !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button:hover {
-  background: transparent !important; box-shadow: none !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before {
-  border: 1px solid #4c2d69;
 }
 html[data-theme="capri"] body.native-settings .capri-listbox {
   animation: capri-dropdown-in 180ms var(--ease-snap) both;
@@ -3249,24 +3134,44 @@ html[data-theme="capri"] body.native-settings main button:not(:disabled) {
   from { opacity: 0; transform: translateY(-5px) scaleY(.97); }
   to { opacity: 1; transform: translateY(0) scaleY(1); }
 }
+@media (max-width: 940px) {
+  html[data-theme="capri"] body.native-settings .chatpage:not([hidden]) { --chat-sidebar-width: 236px; }
+}
+@media (max-width: 620px) {
+  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs {
+    --mode-first: 86px; --mode-second: 146px;
+  }
+  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button { font-size: 11px !important; padding-inline: 6px !important; }
+  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters { grid-template-columns: .8fr 1.2fr; }
+  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button:last-child { grid-column: 1 / -1; }
+  html[data-theme="capri"] body.native-settings .chatpage .chatbar { padding: 8px !important; }
+  html[data-theme="capri"] body.native-settings .chat-conversation .chatlog { padding: 10px 8px !important; }
+}
 @media (prefers-reduced-motion: reduce) {
+  html[data-theme="capri"] body.native-settings .chat-workspace,
+  html[data-theme="capri"] body.native-settings .chatpage > .chat-heading,
+  html[data-theme="capri"] body.native-settings .chat-topics__inner,
+  html[data-theme="capri"] body.native-settings .chat-topics,
+  html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle,
+  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before,
+  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::after,
+  html[data-theme="capri"] body.native-settings .chat-heading .code-tabs button,
+  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before,
+  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button,
+  html[data-theme="capri"] body.native-settings .chat-topics .chat-topic,
+  html[data-theme="capri"] body.native-settings .chat-conversation .msg .bub,
+  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions,
+  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button,
+  html[data-theme="capri"] body.native-settings .chatpage .composer,
+  html[data-theme="capri"] body.native-settings .chatpage .composer-btn,
+  html[data-theme="capri"] body.native-settings .chatpage .composer-chip,
   html[data-theme="capri"] body.native-settings .capri-listbox,
   html[data-theme="capri"] body.native-settings .capri-listbox [role="option"],
-  html[data-theme="capri"] body.native-settings main button:not(:disabled) { animation: none; transition: none !important; }
-}
-
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs,
-html[data-theme="capri"] body.native-settings .chat-heading .code-tabs::before {
-  clip-path: none !important;
-}
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle,
-html[data-theme="capri"] body.native-settings .chat-heading .sidebar-toggle:hover {
-  clip-path: none !important; border: 0 !important; background: transparent !important;
-  box-shadow: none !important; filter: none !important;
-}
-html[data-theme="capri"] body.native-settings .chatpage .code-tab-add {
-  display: grid !important; place-items: center !important;
-  box-sizing: border-box; width: 34px !important; height: 34px !important;
-  padding: 0 !important; text-align: center; text-indent: 0;
-  font: 700 18px/1 Arial, sans-serif !important; letter-spacing: 0 !important;
+  html[data-theme="capri"] body.native-settings main button:not(:disabled) {
+    animation: none !important; transition: none !important;
+  }
+  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:hover,
+  html[data-theme="capri"] body.native-settings .chat-conversation .msg-actions button:focus-visible,
+  html[data-theme="capri"] body.native-settings .chatpage .composer-btn:active,
+  html[data-theme="capri"] body.native-settings .chatpage .composer-chip:active { transform: none !important; }
 }

@@ -161,6 +161,18 @@ html[data-theme="capri"] {
   --cut-corner: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
   --cut-asym: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 10px 100%, 0 calc(100% - 10px));
 
+  /* Паттерны скосов для карточек, виджетов и плиток */
+  --cut-p1: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  --cut-p2: polygon(0 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%);
+  --cut-p3: polygon(16px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 16px);
+  --cut-p4: polygon(0 0, 100% 0, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+  --cut-p5: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
+
+  --cut-tile-1: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+  --cut-tile-2: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+  --cut-tile-3: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  --cut-tile-4: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+
   /* Анимационные кривые */
   --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
 

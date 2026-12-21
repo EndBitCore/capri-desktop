@@ -4,6 +4,14 @@
 // The cutting is plain loudness: speech starts when the sound rises well above the room's own
 // noise, and a sentence ends after a moment of quiet. The room's noise level is learned as she goes.
 
+// An ideal deviceId can silently select a virtual default input instead.
+export function openMicrophone(micId, clean, echo = clean) {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: echo, noiseSuppression: clean, autoGainControl: false,
+      ...(micId && { deviceId: { exact: micId } }) },
+  });
+}
+
 const RATE = 16000;
 const FRAME = 2048;               // ~128 ms
 const PRE_SECONDS = 0.6;          // retain a soft first syllable even at the device's native sample rate
@@ -220,7 +228,9 @@ export class Hear {
     this.gate.tune({ sens, hang: pause, gate });
     if (['any', 'clear', 'off'].includes(barge)) this.barge = barge;
     // Threshold and sensitivity are applied live; only capture constraints need reopening.
-    const restart = this.on && ((typeof echo === 'boolean' && echo !== this.echo) || (typeof clean === 'boolean' && clean !== this.clean) || (typeof micId === 'string' && micId !== this.micId));
+    const changedInput = typeof micId === 'string' && micId !== this.micId;
+    const restart = (changedInput && this.error === 'nomic') ||
+      ((this.on || Boolean(this.starting)) && (changedInput || (typeof echo === 'boolean' && echo !== this.echo) || (typeof clean === 'boolean' && clean !== this.clean)));
     if (gate !== undefined) this.gateSet = Number(gate) || 0;
     if (typeof clean === 'boolean') this.clean = clean;
     if (typeof echo === 'boolean') this.echo = echo;
@@ -247,10 +257,7 @@ export class Hear {
       if (!stream.getAudioTracks().length) throw Object.assign(new Error('no PC sound'), { name: 'NotFoundError' });
       return stream;
     }
-    const clean = this.clean;
-    return navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: this.echo, noiseSuppression: clean, autoGainControl: false, ...(this.micId && { deviceId: { ideal: this.micId } }) },
-    });
+    return openMicrophone(this.micId, this.clean, this.echo);
   }
 
   async start() {
@@ -316,7 +323,7 @@ export class Hear {
       return true;
     } catch (err) {
       if (generation !== this.generation) return false;
-      this.error = err?.name === 'NotAllowedError' || err?.name === 'SecurityError' ? 'denied' : err?.name === 'NotFoundError' ? 'nomic' : String(err?.message || err);
+      this.error = err?.name === 'NotAllowedError' || err?.name === 'SecurityError' ? 'denied' : ['NotFoundError','OverconstrainedError'].includes(err?.name) ? 'nomic' : String(err?.message || err);
       this.stop();
       return false;
     }

@@ -2,6 +2,7 @@
 // what she WATCHes and CAPRI, and the Settings page (the pill at the top) with everything else.
 
 import { render as md } from './md.js';
+import { openMicrophone } from './hear.js';
 import { DEFAULT_ROLE, DEFAULT_CHARACTER, roleInstructions } from './role.js';
 import * as cp from './cpfx.js';
 import { scanText } from './scanline.js';
@@ -1045,7 +1046,7 @@ function liveMeter() {
   if (meter) return;
   meter = { stream: null, ctx: null, raf: 0, gone: false, signature };
   const mine = meter;
-  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: s.hearing.clean, noiseSuppression: s.hearing.clean, autoGainControl: false, ...(s.hearing.micId && { deviceId: { ideal: s.hearing.micId } }) } }).then((stream) => {
+  openMicrophone(s.hearing.micId, s.hearing.clean).then((stream) => {
     if (mine.gone) { stream.getTracks().forEach((tr) => tr.stop()); return; }
     mine.stream = stream;
     mine.ctx = new AudioContext();
@@ -1116,7 +1117,7 @@ async function mics() {
 async function micTest() {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: s.hearing.clean, noiseSuppression: s.hearing.clean, autoGainControl: false, ...(s.hearing.micId && { deviceId: { ideal: s.hearing.micId } }) } });
+    stream = await openMicrophone(s.hearing.micId, s.hearing.clean);
   } catch (err) { status(err.message, 'bad'); return; }
   mics();
   const ctx = new AudioContext();

@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import { Hear, Gate, wakeRest } from '../src/renderer/js/hear.js';
 import settings from '../src/main/settings-contract.js';
 
+test('capture requires the chosen mic and uses the system default only when requested', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  });
+  Object.defineProperty(globalThis, 'navigator', { configurable:true, value:{
+    mediaDevices:{getUserMedia: async ({audio}) => audio}
+  }});
+  const hear = new Hear({host:{}});
+  hear.tune({micId:'physical'});
+  assert.deepEqual((await hear.open()).deviceId, {exact:'physical'});
+  hear.error = 'nomic';
+  assert.equal(hear.tune({micId:''}), true);
+  assert.equal((await hear.open()).deviceId, undefined);
+});
+
 test('custom wake names replace Capri, preserve the request and match whole names', () => {
   const words = ['астра', 'мой помощник', 'а+б'];
   assert.equal(wakeRest('Эй, АСТРА, открой браузер', words), 'открой браузер');

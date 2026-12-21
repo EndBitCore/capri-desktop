@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
   let enabled = false;
   let resultWindow = false;
   let captures = 0;
+  let browserSearch;
   snip.init({
     get resultWindow() { return resultWindow; },
     enabled: () => enabled,
@@ -25,13 +26,39 @@ app.whenReady().then(async () => {
       const { width, height } = display.bounds;
       return nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 38), { width, height });
     },
-    analyze: async (image, name) => { action = name; size = image.getSize(); return { ok: true, text: 'Область распознана', sources: name === 'search' ? [{ title: 'Результат поиска', url: 'https://example.com', snippet: 'Краткое описание' }] : [] }; },
+    analyze: async (image, name) => {
+      action = name;
+      size = image.getSize();
+      if (browserSearch) return browserSearch();
+      return { ok: true, text: 'Область распознана', sources: name === 'search' ? [{ title: 'Результат поиска', url: 'https://example.com', snippet: 'Краткое описание' }] : [] };
+    },
     chat: async image => { chatted = image.getSize(); },
     motion: () => 'full', volume: () => 0,
   });
   await snip.open(display.bounds);
   assert.equal(BrowserWindow.getAllWindows().length, 0);
   enabled = true;
+  if (process.argv.includes('--browser-handoff')) {
+    for (const fail of [true, false]) {
+      await snip.open(display.bounds);
+      const overlay = BrowserWindow.getAllWindows()[0];
+      let finish;
+      browserSearch = () => new Promise(resolve => { finish = resolve; });
+      await overlay.webContents.executeJavaScript("document.querySelector('[data-snip-mode=full]').click()");
+      for (let i=0; i<100 && !finish; i++) await new Promise(resolve => setTimeout(resolve, 25));
+      assert.equal(action, 'search');
+      assert.equal(overlay.isVisible(), false, 'overlay hidden before upload finishes');
+      finish(fail ? {ok:false,error:'offline'} : {ok:true,opened:true});
+      await new Promise(resolve => setTimeout(resolve, 250));
+      if (fail) {
+        assert.ok(overlay.isVisible(), 'failed search restores selection');
+        overlay.destroy();
+      } else assert.ok(overlay.isDestroyed(), 'successful handoff releases the overlay');
+    }
+    console.log('PASS snip browser handoff');
+    app.quit();
+    return;
+  }
   await snip.open(display.bounds);
   const win = BrowserWindow.getAllWindows()[0];
   assert.ok(win?.isVisible());

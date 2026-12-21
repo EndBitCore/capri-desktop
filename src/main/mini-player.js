@@ -26,6 +26,10 @@ function layout(cfg,large=false){
  expanded=large;
  target=geometry(cfg);
  win.setBounds(target);
+ if(ready && requested && win.isVisible()){
+   if(island && !expanded)stopWave();
+   else if(!lastFrame)startWave();
+ }
 }
 function notifySettings(){
  require('./mainframe').owner()?.webContents.send('mf:changed');
@@ -41,7 +45,7 @@ function protect(){
  win.setAlwaysOnTop?.(pinned,'floating');
  if(!pinned&&win.isVisible())require('./window-pin').desktop(win);
 }
-function hide(){manualOpen=false;if(island&&win&&!win.isDestroyed())layout(config.load());++handoffVersion;deferred=false;requested=false;captureActive=false;captureUntil=0;clearInterval(poll);poll=null;clearInterval(moving);moving=null;clearTimeout(closeTimer);if(win&&!win.isDestroyed()){win.webContents.send('mini-player:hidden');win.hide();if(target)win.setBounds(target);}closing=false;}
+function hide(){manualOpen=false;if(island&&win&&!win.isDestroyed())layout(config.load());++handoffVersion;deferred=false;requested=false;lastFrame=null;captureActive=false;captureUntil=0;clearInterval(poll);poll=null;clearInterval(moving);moving=null;clearTimeout(closeTimer);if(win&&!win.isDestroyed()){win.webContents.send('mini-player:hidden');win.hide();if(target)win.setBounds(target);}closing=false;}
 function shutdown(){quitting=true;hide();closing=true;if(win&&!win.isDestroyed())win.destroy();}
 async function push(){if(!win||win.isDestroyed()||polling)return;if(requested&&!closing&&!quitting&&!deferred&&ready&&(win.isMinimized?.()||!win.isVisible())){if(win.isMinimized?.())win.restore();win.showInactive();protect();desktopActive=false;}if(!win.isVisible())return;const current=win,ticket=handoffVersion;
  polling=true;
@@ -54,7 +58,7 @@ async function push(){if(!win||win.isDestroyed()||polling)return;if(requested&&!
      desktopActive=focused;
    }
    let state=await controller.state();if(current!==win||current.isDestroyed()||!current.isVisible()||ticket!==handoffVersion)return;const source=controller.sourceFrame?.();
- if(source!==lastFrame){lastFrame=source;current.webContents.send('mini-player:reset-audio');if(source)startWave();}
+ if((!island||expanded)&&source!==lastFrame){stopWave();if(source)startWave();}
  if(state){
    const sourceId=String(state.sourceId||state.key||'');
    const track=JSON.stringify([sourceId,state.mediaId,state.title,state.artist]);
@@ -69,7 +73,7 @@ async function push(){if(!win||win.isDestroyed()||polling)return;if(requested&&!
 async function pauseAndHide(){closing=true;const ticket=++handoffVersion;try{await controller.control('stop');}catch{}if(ticket===handoffVersion)hide();}
 function allowCapture(request,callback){
  const source=controller.sourceFrame?.();
- if(!win||win.isDestroyed()||!win.isVisible()||request.frame!==win.webContents.mainFrame||!source||source.isDestroyed()){callback(null);return;}
+ if(!win||win.isDestroyed()||!win.isVisible()||(island&&!expanded)||request.frame!==win.webContents.mainFrame||!source||source.isDestroyed()){callback(null);return;}
  // Capture only this browser tab. Local playback remains audible; no system loopback or microphone.
  captureUntil=0;captureActive=true;callback({video:source,audio:source,enableLocalEcho:true});
 }
@@ -112,7 +116,19 @@ function show(hideSource){
  push();
  startWave();
 }
-function startWave(){lastFrame=controller.sourceFrame?.();if(!lastFrame)return;captureUntil=Date.now()+5000;win?.webContents.executeJavaScript('window.__startSpectrum?.();void 0',true).catch(()=>{});}
+function stopWave(){
+ if(lastFrame||captureActive||captureUntil)win.webContents.send('mini-player:reset-audio');
+ lastFrame=null;
+ captureActive=false;
+ captureUntil=0;
+}
+function startWave(){
+ if(island&&!expanded)return;
+ lastFrame=controller.sourceFrame?.();
+ if(!lastFrame)return;
+ captureUntil=Date.now()+5000;
+ win?.webContents.executeJavaScript('window.__startSpectrum?.();void 0',true).catch(()=>{});
+}
 function open(options={}){
  if(quitting)return;
  if(quitting)return;

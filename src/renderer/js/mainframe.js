@@ -212,7 +212,7 @@ const status = (text, kind = '') => { $('status').textContent = text || ''; $('s
 let cancelArrival=null;
 function glitch() {
   cancelArrival?.();
-  cancelArrival=windowArrival(document.querySelector('.frame'));
+  cancelArrival=windowArrival(document.querySelector('.frame'), {duration:480});
 }
 
 async function act(name, arg) {

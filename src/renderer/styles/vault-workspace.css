@@ -35,8 +35,8 @@
 
       --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
 
-      --cell-w: 108px;
-      --cell-h: 118px;
+      --cell-w: 98px;
+      --cell-h: 108px;
       --gap: 10px;
     }
 
@@ -771,8 +771,8 @@
 #pane-vault .is-vault-drag-source .desk-item {opacity:.25;transform:scale(.9)}
 #pane-vault .desk-item, #pane-vault .desk-item * {-webkit-user-drag:none;user-select:none}
 #pane-vault .inventory-drag-label {
-  position:fixed;top:0;left:0;z-index:9999;pointer-events:none;
-  max-width:240px;padding:8px 12px;border-left:2px solid var(--c-green);
+  position:fixed;inset:0 auto auto 0;margin:0;pointer-events:none;
+  box-sizing:border-box;max-width:min(168px,90vw);padding:5px 8px;border:0;border-left:2px solid var(--c-green);
   background:var(--c-slab-hi);color:var(--c-paper);font:600 12px var(--font-display);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -874,7 +874,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
 
     /* Left Navigation Sidebar */
     .win-sidebar {
-      width: clamp(244px, 23%, 272px);
+      width: clamp(216px, 21%, 248px);
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
@@ -1051,7 +1051,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
 }
 #pane-vault .side-item {border-radius:0!important}
 #pane-vault .win-sidebar {box-sizing:border-box;scrollbar-width:thin}
-#pane-vault .win-sidebar {width:clamp(244px,23%,272px)}
+#pane-vault .win-sidebar {width:clamp(216px,21%,248px)}
 #pane-vault #desktop-wrap {min-width:0}
 #pane-vault.show-grid #grid-layer {opacity:1}
 #pane-vault .side-item-left {min-width:0}
@@ -1097,11 +1097,11 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 22px 12px 18px;
+      padding: 8px 16px 8px 14px;
       background: transparent;
       border-bottom: 0;
       cursor: grab;
-      min-height: 54px;
+      min-height: 46px;
     }
 
     .widget-header:active { cursor: grabbing; }
@@ -1128,7 +1128,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
 
     .widget-title {
       font-family: var(--font-ui);
-      font-size: 19px;
+      font-size: 16px;
       font-weight: 700;
       letter-spacing: 0;
       text-transform: none;
@@ -1206,8 +1206,8 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
     /* Grid View */
     .items-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(min(88px, 100%), 1fr));
+      gap: 8px;
     }
 
     .w-tile {
@@ -1284,7 +1284,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
       width: 100%;
       padding: 0 12px;
       font-family: var(--font-ui);
-      font-size: 14.5px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--c-paper);
       text-align: left;
@@ -1342,7 +1342,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
     .w-row-info { min-width: 0; flex: 1; }
     .w-row-name {
       font-family: var(--font-ui);
-      font-size: 14.5px;
+      font-size: 13px;
       font-weight: 700;
       color: var(--c-paper);
       white-space: nowrap;
@@ -1389,11 +1389,13 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
 #pane-vault .widget-body {min-height:0;align-content:start}
 #pane-vault .widget-body[hidden] {display:none}
 #pane-vault .widget-body .desk-item {width:100%;height:auto;min-width:0;box-sizing:border-box}
-#pane-vault .widget-body .w-tile .icon-box {width:100%!important;height:112px!important;margin:0}
+#pane-vault .widget-body .v-card-wrap:not(.inventory-link) .w-tile {align-items:center;padding:8px 4px;gap:8px}
+#pane-vault .widget-body .w-tile .item-label {text-align:center;padding:0 2px;font-size:12px}
+#pane-vault .widget-body .w-tile .w-tile-ext {top:2px;right:2px;font-size:10px;padding:2px 4px}
 #pane-vault .w-tile .w-row-sub {display:none}
 #pane-vault .widget-body .w-row {flex-direction:row;align-items:center}
 #pane-vault .w-row .w-row-sub {display:block}
-#pane-vault .w-row .item-label {flex:1;min-width:0;text-align:left;display:block;font:700 14.5px var(--font-ui)}
+#pane-vault .w-row .item-label {flex:1;min-width:0;text-align:left;display:block;font:700 13px var(--font-ui)}
 #pane-vault .w-row .icon-box {width:36px;height:36px}
 #pane-vault .w-row .w-tile-ext {position:static;background:var(--c-slab-hi);clip-path:var(--cut-slant-sm);opacity:1}
 #pane-vault .w-row :is(.file-visual,svg) {max-width:100%;max-height:100%}
@@ -1401,7 +1403,7 @@ html[data-theme="capri"] body.native-settings main #pane-vault .inventory-header
 #pane-vault .win-sidebar {padding-left:14px;padding-right:14px}
 #pane-vault .folder-index .side-section-label {display:flex;align-items:center;justify-content:space-between}
 #pane-vault .folder-index .side-item-left span {white-space:normal;overflow-wrap:anywhere;line-height:1.35}
-#pane-vault .win-sidebar .side-item {height:auto!important;min-height:46px!important;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%)!important;text-transform:none!important;letter-spacing:normal!important;text-align:left;padding:11px 16px!important;background:transparent!important;color:var(--c-paper-2)!important;font:700 15px var(--font-ui)!important}
+#pane-vault .win-sidebar .side-item {height:auto!important;min-height:39px!important;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%)!important;text-transform:none!important;letter-spacing:normal!important;text-align:left;padding:8px 12px!important;background:transparent!important;color:var(--c-paper-2)!important;font:700 13px var(--font-ui)!important}
 #pane-vault .win-sidebar .side-item:hover {background:var(--c-slab-hi)!important;box-shadow:none!important;color:var(--c-paper)!important}
 #pane-vault .win-sidebar .side-item.active {background:var(--c-pink)!important;box-shadow:none!important;color:var(--c-void)!important}
 #pane-vault .win-sidebar .side-item.active .side-count {color:var(--c-void)!important}
@@ -1422,10 +1424,6 @@ html[data-motion="reduced"] #pane-vault [data-view] i {transition:none}
 #pane-vault .widget-body .w-row .item-label {max-width:none}
 #pane-vault .widget-body .w-row .w-row-sub {margin-top:3px}
 #pane-vault .widget-body .w-tile {justify-content:start}
-#pane-vault .widget-body .w-tile .file-visual {width:100%;height:100%}
-#pane-vault .widget-body .w-tile .file-visual img,
-#pane-vault .widget-body .w-tile .thumb-normal img {width:100%;height:100%;object-fit:cover}
-#pane-vault .widget-body .w-tile .thumb-normal {width:100%;height:100%}
 #pane-vault .widget-body .v-card-wrap.is-selected .desk-item {background:var(--c-green-tint);box-shadow:inset 0 -3px 0 var(--c-green);outline:0}
 #pane-vault .vw-files:not(:has(.v-card-wrap)) {font:12px var(--font-mono);color:var(--c-muted)}
 
@@ -1490,8 +1488,8 @@ html body:is(.native-settings,.floating-folder) #pane-vault .palette-presets but
 }
 #pane-vault .folder-actions {display:flex;gap:12px}
 html[data-theme="capri"] body.native-settings #pane-vault .folder-actions button {
-  min-width:0!important;width:auto!important;min-height:44px!important;height:44px!important;padding:0 24px!important;
-  font:700 14.5px var(--font-display)!important;letter-spacing:.05em!important;white-space:nowrap;
+  min-width:0!important;width:auto!important;min-height:32px!important;height:32px!important;padding:0 12px!important;
+  font:700 13px var(--font-display)!important;letter-spacing:.05em!important;white-space:nowrap;
   clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)!important;cursor:pointer;transition:background-color .15s ease
 }
 html[data-theme="capri"] body.native-settings #pane-vault #create-folder {background:var(--c-green)!important;color:var(--c-void)!important;box-shadow:none!important}
@@ -1510,13 +1508,13 @@ html[data-theme="capri"] body.native-settings #pane-vault #import-file:hover {ba
   #pane-vault .folder-actions {margin:0}
 }
 html body.native-settings #capri-window:has(> .page[data-page="vault"]:not([hidden])) {padding-left:12px!important}
-#pane-vault .inventory-tools {display:flex;align-items:center;gap:16px;padding:6px 0 16px;border-bottom:0;background:transparent}
-#pane-vault .inventory-search {box-sizing:border-box;display:flex;align-items:center;gap:10px;min-width:0;flex-shrink:0;width:clamp(244px,23%,272px);height:44px;padding:0 16px;background:var(--c-slab);border:0;color:var(--c-muted);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);transition:background-color .16s ease}
+#pane-vault .inventory-tools {display:flex;align-items:center;gap:12px;padding:6px 0 12px;border-bottom:0;background:transparent}
+#pane-vault .inventory-search {box-sizing:border-box;display:flex;align-items:center;gap:10px;min-width:0;flex-shrink:0;width:clamp(216px,21%,248px);height:36px;padding:0 13px;background:var(--c-slab);border:0;color:var(--c-muted);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);transition:background-color .16s ease}
 @media(max-width:980px) {#pane-vault .inventory-search {width:210px}}
 @media(max-width:620px) {#pane-vault .inventory-search {width:min(210px,46%);flex-shrink:1}}
 #pane-vault .inventory-search:focus-within {background:var(--c-slab-hi);box-shadow:none;border:0}
 #pane-vault .inventory-search svg {width:16px;height:16px;flex:none;color:var(--c-pink-hot)}
-html body.native-settings #pane-vault #inventory-search {min-width:0!important;flex:1;padding:0!important;height:40px!important;border:none!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:500 15px var(--font-ui)!important;color:var(--c-paper)!important}
+html body.native-settings #pane-vault #inventory-search {min-width:0!important;flex:1;padding:0!important;height:34px!important;border:none!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:500 13px var(--font-ui)!important;color:var(--c-paper)!important}
 #pane-vault .widget-header {touch-action:none}
 #pane-vault .moving-folder {z-index:5;pointer-events:none}
 #pane-vault .moving-folder .vault-window {border-color:var(--w-accent);box-shadow:none}

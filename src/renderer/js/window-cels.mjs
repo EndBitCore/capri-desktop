@@ -1,5 +1,50 @@
 const sequences = {};
 
+let contacts;
+export async function loadWindowProcessor() {
+  const response = await fetch(new URL('../../main/windows.wasm', import.meta.url));
+  const {instance} = await WebAssembly.instantiate(await response.arrayBuffer());
+  contacts = contactScanner(instance.exports);
+}
+
+// Keep one view over the Rust scratch buffer. No IPC during a drag.
+export function contactScanner(core) {
+  const limit = core.window_limit();
+  const rows = new Float64Array(core.memory.buffer, core.window_buffer(), limit * 5);
+  return (wins, from, to, visit) => {
+    if (wins.length > limit) return scanFallback(wins, from, to, visit);
+    for (let i=0; i<wins.length; i++) {
+      const {x,y,w,h} = wins[i], offset = i*5;
+      rows[offset]=x;
+      rows[offset+1]=y;
+      rows[offset+2]=w;
+      rows[offset+3]=h;
+    }
+    core.bolt_contacts(wins.length, from.x, from.y, to.x, to.y);
+    for (let i=0; i<wins.length; i++) {
+      const mask = rows[i*5+4];
+      if (mask & 1) visit(wins[i], 'entry');
+      if (mask & 2) visit(wins[i], 'exit');
+    }
+  };
+}
+
+function scanFallback(wins, from, to, visit) {
+  for (let i=0; i<wins.length; i++) {
+    const win=wins[i];
+    for (const hit of crossings(win,from,to)) {
+      const x=win.x+hit.u*win.w, y=win.y+hit.v*win.h;
+      if (!wins.some((c,j)=>j<i && x>=c.x && x<=c.x+c.w && y>=c.y && y<=c.y+c.h)) {
+        visit(win,hit.kind);
+      }
+    }
+  }
+}
+
+export function scanContacts(wins, from, to, visit) {
+  (contacts ?? scanFallback)(wins, from, to, visit);
+}
+
 const counts={open: 4, hit: 5, window_glitch: 6};
 let idle;
 export function loadWindowCels(names=Object.keys(counts)) {
@@ -47,11 +92,16 @@ export function drawWindowCel(ctx, it, t) {
     const image = sequences[name]?.[i];
     if (image?.naturalWidth) ctx.drawImage(image, ...bounds);
   };
+  const covers = it.covers();
+  for (const c of covers) {
+    if (c.x <= x && c.y <= y && c.x+c.w >= x+w && c.y+c.h >= y+h) return;
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(x,y,w,h);
   ctx.clip();
-  for (const c of it.covers()) {
+  for (const c of covers) {
+    if (c.x >= x+w || c.y >= y+h || c.x+c.w <= x || c.y+c.h <= y) continue;
     ctx.beginPath();
     ctx.rect(x,y,w,h);
     ctx.rect(c.x,c.y,c.w,c.h);

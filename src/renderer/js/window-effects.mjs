@@ -46,14 +46,14 @@ export function revealWhenVisible(frame) {
   windowArrival(frame,{sound:false});
 }
 
-export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null}={}) {
+export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null,duration=320}={}) {
   departures.get(frame)?.();
   surfaces.set(frame, reduced);
   arrivals.get(frame)?.();
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
-  return redReveal(frame, onReady, ready);
+  return redReveal(frame, onReady, ready, duration);
 }
 
 export function revealContent(frame) {
@@ -62,7 +62,7 @@ export function revealContent(frame) {
 
 // Composite once over the painted silhouette, including overhanging controls.
 let tintId = 0;
-function tintSilhouette(frame, closing=false) {
+function tintSilhouette(frame, closing=false, duration=320) {
   const id = 'capri-tint-' + ++tintId;
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.classList.add('window-red-reveal');
@@ -72,8 +72,8 @@ function tintSilhouette(frame, closing=false) {
   svg.style.position = 'absolute';
   svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
     <feFlood flood-color="#ff2850" flood-opacity="${closing ? 0 : 1}">
-      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.72;.95' : '.9;.72;0'}" keyTimes="${closing ? '0;.68;1' : '0;.19;1'}"
-        calcMode="spline" keySplines=".2 0 .4 1;.2 .5 .4 1" dur="${closing ? 185 : 320}ms" fill="freeze"/>
+      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.72;.95' : '1;.83;0'}" keyTimes="${closing ? '0;.68;1' : '0;.24;1'}"
+        calcMode="spline" keySplines="${closing ? '.2 0 .4 1;.2 .5 .4 1' : '.33 0 .67 .5;.33 .26 .58 1'}" dur="${closing ? 185 : duration}ms" fill="freeze"/>
     </feFlood>
     <feComposite in2="SourceGraphic" operator="atop"/>
   </filter>`;
@@ -86,11 +86,11 @@ function tintSilhouette(frame, closing=false) {
   };
 }
 
-function redReveal(frame, onReady, ready = null) {
+function redReveal(frame, onReady, ready = null, duration = 320) {
   // A background Chromium window can pause both animation and timeout clocks.
   // Never leave its native page waiting for the foreground to unmask it.
   if (document.hidden) { onReady(); return () => {}; }
-  const {play, remove} = tintSilhouette(frame);
+  const {play, remove} = tintSilhouette(frame, false, duration);
   let timer, started = false;
   const cancel = () => {
     if (arrivals.get(frame) !== cancel) return false;
@@ -106,7 +106,7 @@ function redReveal(frame, onReady, ready = null) {
     if (started || arrivals.get(frame) !== cancel) return;
     started = true;
     clearTimeout(timer);
-    timer = setTimeout(finish, 330);
+    timer = setTimeout(finish, duration + 20);
     play();
   };
   arrivals.set(frame, cancel);

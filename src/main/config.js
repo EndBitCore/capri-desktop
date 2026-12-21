@@ -7,14 +7,14 @@ const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
 const DEFAULTS = {
   llmMaxTokens: 0, // 0 keeps the automatic response budget
-  llmReasoning: 'auto',
-  llmThinkingDisplay: 'hidden',
-  chatEffort: 'basic', // fast | basic | heavy | extra | max; keeps the selected model
-  scale: 0.6,        // size preset, 0.6 ≈ 250px tall
+  llmReasoning: 'low',
+  llmThinkingDisplay: 'collapsed',
+  chatEffort: 'fast', // fast | basic | heavy | extra | max; keeps the selected model
+  scale: 0.8,
   muted: false,
   volume: 0.7,
-  lang: 'auto',      // 'auto' follows the system language, or 'fr' / 'en'
-  translateTo: 'auto', // use the source and Capri's current language to choose a target
+  lang: 'ru',      // 'auto' follows the system language, or 'fr' / 'en'
+  translateTo: 'ru', // use the source and Capri's current language to choose a target
   snipEnabled: true,
   displayId: null,   // null = primary display
   clickEffect: true,
@@ -27,12 +27,23 @@ const DEFAULTS = {
   welcomed: false,   // she has introduced herself (her welcome panel)
   chatModel: null,   // the model she talks with (null: the provider's first one)
   provider: 'capri', // her local model and built-in agent
-  browserOnlySearch: false,
-  ambientChatter: 'off',
+  browserOnlySearch: true,
+  browserAdblock: true,
+  musicVolume: 0.7,
+  skin: 'mono',
+  convertWheel: true,
+  backpackAlwaysOnTop: true,
+  ambientChatter: 'rare',
   voiceBrief: true,
   quietDialogueV1: true,
   gameQuietV1: true,
-  browserZoom: 100,
+  browserZoom: 80,
+  sfxVol: 60, subtitles: false,
+  miniCorner: 'tr', miniUyu: false, miniDvd: false,
+  nrIntensity: 'high', nrGlitch: 'frequent', nrNeon: 50, nrScan: 30, nrSaver: false, nrBackground: true,
+  mainframeSize: { width: 1094, height: 787 },
+  explorerSize: { width: 1193, height: 886 },
+  backpackSize: { width: 794, height: 454 },
   shortcuts: {},      // custom global shortcuts, by action
   backpackRoot: null,
   backpackDesktopDoubleClick: true,
@@ -48,17 +59,17 @@ const DEFAULTS = {
   rest: 'auto',    // where she rests when nothing's going on: 'corner', or 'taskbar' (sitting on it)
   theme: DEFAULT_THEME, // 'capri' (default) or 'nightcity'
   uiThemeV1: true,
-  fps: '30',         // 30 fps saves rendering work; smooth 60 fps remains selectable
-  motion: 'auto',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
+  fps: '60',
+  motion: 'full',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
   motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
   render: 'auto',   // how her window is drawn: 'auto', 'gl' (OpenGL) or 'software' (no graphics card), for PCs that show it black
   follow: true,      // with several screens, she follows the pointer to the one you're on
-  jealous: true,     // she gets jealous when she sees you on another AI (bond.js)
+  jealous: false,     // she gets jealous when she sees you on another AI (bond.js)
   closePages: true,  // jealous, she closes their pages in your browser, and pages to download them
   reminders: [],     // the reminders she keeps: [{ id, at, text, made }] (reminders.js)
   bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
   pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
-  browserMiniPlayer: true, playerStyle: 'classic', miniPlayerView: 'normal', islandPosition: 'center',
+  browserMiniPlayer: false, playerStyle: 'vinyl', playerPinned: true, miniPlayerView: 'normal', islandPosition: 'center',
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
   speakReminders: true, // announce reminders aloud when voice replies are enabled
@@ -87,13 +98,13 @@ const DEFAULTS = {
   brainSpeed: 'saver', // low-priority batches and no active CPU polling by default
   earsClean: true,   // Windows' echo cancelling, noise suppression and auto gain on the mic
   hearPc: false,     // she also listens to the PC's own sound (videos, calls) and remembers what was said   // …every this many seconds (5, 10, 20, 30, 60 or 120)
-  replyLen: 'normal', // how much she says: short | normal | long (Mainframe › Settings)
+  replyLen: 'short', // how much she says: short | normal | long (Mainframe › Settings)
   pcControl: true,   // her brain may use her hands on your PC (pctools.js); risky steps always ask first
   fullAccess: true, // skip routine edit/overwrite/close confirmations; risky actions still ask
   brainModel: null,  // the model of her own brain (null: the biggest in her sibling's folder)
   brainContext: 8192, // local model context window; saver mode caps it at 8192
   chatIdle: 60,
-  chatMemory: 20,     // how many of the last messages she has in mind (Mainframe › Settings › Her memory)
+  chatMemory: 40,     // how many of the last messages she has in mind (Mainframe › Settings › Her memory)
   adultMode: true,    // adult topics, controlled separately from swearing
   allowSwearing: true, // conversational profanity when it fits
   brainAdopted: false, // she switched to her sibling's brain once, at the first launch that found it

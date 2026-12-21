@@ -13,6 +13,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 const { screen } = require('electron');
+const { windowProjector } = require('./window-geometry');
 
 // in the installed app it sits next to the app archive (asarUnpack), where PowerShell can read it
 const SCRIPT = path.join(__dirname, 'windows.ps1').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
@@ -31,24 +32,18 @@ function startWindowWatch({ overlay, onUpdate }) {
   const handle = overlay.getNativeWindowHandle();
   const self = handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0));
 
-  const toOverlay = (win, bounds) => {
-    const dip = screen.screenToDipRect(null, { x: win.x, y: win.y, width: win.w, height: win.h });
-    return { id: win.id, x: dip.x - bounds.x, y: dip.y - bounds.y, w: dip.width, h: dip.height, max: win.max, fullscreen: win.fullscreen };
-  };
+  const project = windowProjector(rect => screen.screenToDipRect(null, rect));
 
   // the snapshot as seen from her window, wherever it is now
-  const send = () => {
+  const send = (refresh = false) => {
     if (!last || overlay.isDestroyed()) return;
     const bounds = overlay.getBounds();
-    const wins = last.wins
-      .map((w) => toOverlay(w, bounds))
-      // only what overlaps Capri's screen
-      .filter((w) => w.x < bounds.width && w.x + w.w > 0 && w.y < bounds.height && w.y + w.h > 0);
+    const { wins, allWins } = project(last.wins, bounds, refresh);
     onUpdate({
       fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering), ai: Array.isArray(last.ai) ? last.ai : [],
       pages: Array.isArray(last.pages) ? last.pages : [], dl: Boolean(last.dl),
       game: last.game || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
-      wins, allWins: last.wins.map((w) => toOverlay(w, bounds)),
+      wins, allWins,
     });
   };
 
@@ -94,7 +89,7 @@ function startWindowWatch({ overlay, onUpdate }) {
       child?.kill();
     },
     // her window moved (another screen, the taskbar in it or not): the same windows, from there
-    refresh: send,
+    refresh: () => send(true),
     health() {
       const now = Date.now();
       if (child?.stdin.writable && now >= nextSample) {

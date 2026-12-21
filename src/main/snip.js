@@ -103,27 +103,46 @@ function init(options) {
     if (!own(event) || !['search', 'translate', 'explain', 'ask'].includes(action)) return { ok: false, error: 'Недопустимое действие.' };
     analysis?.abort();
     const controller = analysis = new AbortController();
+    let hiddenForSearch = false;
     try {
       const target = display, snapshot = detached ? shot : await deps.capture(target);
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
       const image = crop(rect, snapshot, target);
       if (!image) return { ok: false, error: 'Выделите область побольше.' };
       const currentSelection = detached && selection ? selection : {};
+      // Capture first. Lens may take seconds to upload, and the overlay is topmost.
+      if (action === 'search') {
+        win.hide();
+        hiddenForSearch = true;
+      }
       const result = await deps.analyze(image, action, String(question || '').slice(0, 500), controller.signal, currentSelection);
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
+      if (hiddenForSearch && result?.ok && result.opened) {
+        hiddenForSearch = false;
+        win.close();
+        return result;
+      }
       shot = snapshot;
       selection = currentSelection;
       return result;
     }
     catch (error) { return { ok: false, error: error.message || 'Не удалось разобрать область.' }; }
-    finally { if (analysis === controller) analysis = null; }
+    finally {
+      if (analysis === controller) {
+        analysis = null;
+        if (hiddenForSearch && own(event) && !closing && !controller.signal.aborted) {
+          win.show();
+          win.focus();
+        }
+      }
+    }
   });
 }
 
 async function launch(point) {
   if (deps.enabled?.() === false) return;
   if (win && !win.isDestroyed()) {
-    if (!detached) { win.focus(); return; }
+    if (!detached && !closing && win.isVisible()) { win.focus(); return; }
     win.destroy();
   }
   try {

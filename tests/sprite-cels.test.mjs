@@ -140,11 +140,13 @@ test('the three desktop presets retain their original height and use the HD draw
   const c = Object.assign(Object.create(Capri.prototype), {
     stance: 'stand', sprite: { resize(scale) { assert.equal(scale, c.scale); } }, place() {},
   });
-  const heights = [.45, undefined, .8].map(size => {
+  const heights = [.45, .6, .8].map(size => {
     c.setScale(size);
     return Math.round(c.scale * CEL.stand.rect[3]);
   });
   assert.deepEqual(heights, [188, 251, 334]);
+  c.setScale();
+  assert.equal(c.scale, .8);
   assert.equal(CEL.stand.height, 1438);
 });
 
@@ -155,6 +157,22 @@ test('stroking keeps the arm down even during a laugh or greeting', () => {
   assert.equal(bodyCel(c, 'talk', 1000, false), 'relaxed');
   c.stance = 'sit';
   assert.equal(bodyCel(c, 'petted', 1000, false), 'seat');
+});
+
+test('held swing moves the existing cel between animation frames without another WebGL draw', t => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => { globalThis.requestAnimationFrame = raf; });
+  let draws = 0;
+  const c = Object.assign(Object.create(Capri.prototype), {
+    ...standing(), stance:'held', heldCanvas:true, root:{style:{}}, scale:DEFAULT_SCALE,
+    spin:8, drawSpin:0, facing:1, pos:{x:400,y:680}, bob:0, held:{at:{x:135,y:380}},
+    sprite:{draw(){draws++;}}, nextCelAt:1200, behave(){}, squashNow:()=>null,
+  });
+  c.celStep=c.interval();
+  c.loop(1100);
+  assert.equal(draws,0);
+  assert.match(c.root.style.transform,/rotate\(8deg\)/);
 });
 
 test('the spring follows velocity, stays upright and settles without losing the grip', () => {
@@ -240,7 +258,9 @@ test('pose changes keep the original four-pixel breathing cycle without sweeping
   assert.deepEqual(c.p.echo, [0, 0]);
   draw(11601);
   assert.equal(c.p.cel, 'stand');
-  assert.ok(c.p.armL < -.5 && c.p.longL === 1);
+  assert.ok(c.p.armL >= -.34 && c.p.armL < 0 && c.p.longL === 1);
+  assert.ok(c.p.armR > 0 && c.p.longR === 1);
+  assert.deepEqual([c.sx,c.sy],[1,1]);
   draw(11960);
   assert.equal(c.p.cel, 'hands');
   draw(15901);

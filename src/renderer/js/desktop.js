@@ -1427,8 +1427,9 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         down.stopPropagation();
         const card=down.currentTarget, id=down.pointerId;
         const listeners=new AbortController(), options={signal:listeners.signal,capture:true};
-        let ghost,hover,area;
+        let ghost,hover,area,latest,frame=0,labelWidth,labelHeight;
         function cleanup(){
+          cancelAnimationFrame(frame);
           listeners.abort();
           ghost?.remove();
           hover?.classList.remove('is-vault-drop-folder');
@@ -1466,16 +1467,32 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
             area=inventoryPane.getBoundingClientRect();
             ghost=document.createElement('div');
             ghost.className='inventory-drag-label';
+            ghost.popover='manual';
             ghost.textContent=vaultDrag.ids.length>1 ? 'Файлов: '+vaultDrag.ids.length : card.title;
             inventoryPane.append(ghost);
+            // Use the viewport even inside a transformed settings panel.
+            ghost.showPopover();
+            labelWidth=ghost.offsetWidth;
+            labelHeight=ghost.offsetHeight;
           }
           // Hand off while the button is still down, before Chromium stops sending moves.
           if(e.clientX<Math.max(8,area.left)||e.clientY<Math.max(8,area.top)||
              e.clientX>=Math.min(innerWidth-8,area.right)||e.clientY>=Math.min(innerHeight-8,area.bottom))return exportFile(e);
-          ghost.style.transform='translate3d('+(e.clientX+12)+'px,'+(e.clientY+12)+'px,0)';
+          latest=e;
+          if(!frame)frame=requestAnimationFrame(paintDrag);
+        }
+        function paintDrag(){
+          frame=0;
+          const e=latest;
+          const x=e.clientX+labelWidth+8>innerWidth ? e.clientX-labelWidth-8 : e.clientX+8;
+          const y=e.clientY+labelHeight+8>innerHeight ? e.clientY-labelHeight-8 : e.clientY+8;
+          ghost.style.transform='translate3d('+Math.max(0,x)+'px,'+Math.max(0,y)+'px,0)';
           const hit=document.elementFromPoint(e.clientX,e.clientY);
-          hover?.classList.remove('is-vault-drop-folder');
-          hover=hit?.closest('.inventory-folder,.side-item[data-color-folder]');
+          const folder=hit?.closest('.inventory-folder,.side-item[data-color-folder]');
+          if(hover!==folder){
+            hover?.classList.remove('is-vault-drop-folder');
+            hover=folder;
+          }
           if(hover||!board.contains(hit)){
             hover?.classList.add('is-vault-drop-folder');
             cell.hidden=true;
@@ -1513,7 +1530,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       }
 
       function renderVault(animateOrder = true){
-        const grid=$('vault-grid'),before=positions(grid,'.v-card-wrap');mediaObserver.disconnect();
+        const grid=$('vault-grid'),before=animateOrder && activeMode==='vault' ? positions(grid,'.v-card-wrap') : null;mediaObserver.disconnect();
         renderInventoryNavigation();
         controls.render(folders,chips,activeFolderId);
         if($('crown-status'))$('crown-status').textContent=`${activeMode==='desktop'?'рабочий стол':'чип данных'} · ${chips.length} чип.`;
@@ -1526,8 +1543,8 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         itemsLayer.append(...subfolders.filter(folder=>(!controls.focus || folder.id===controls.focus) && (controls.matches(folder.name)||chips.some(c=>c.folderId===folder.id && controls.matches(c.name)))).map(folderTile));
         const cc=controls.focus ? [] : chips.filter(file=>file.folderId===current && (controls.matches(file.name)||isLink(file)&&controls.matches(file.text||'')));
         for(const c of cc) itemsLayer.append(fileTile(c,cc));
-        placeCards();syncSelection();icons();
-        if(animateOrder)animatePositions(grid,'.v-card-wrap',before);
+        placeCards();syncSelection();icons(inventoryPane);
+        if(before)animatePositions(grid,'.v-card-wrap',before);
       }
 
       function allowVaultDrop(event) {
@@ -1703,14 +1720,16 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         hideVaultMenu($('file-menu'));
         sfx.click();
         if (mode === 'vault') {
-          renderVault();
+          // refresh() already rebuilds changed files. Keep decoded thumbnails on tab switches.
+          placeCards();
+          syncSelection();
+          if ($('crown-status')) $('crown-status').textContent = 'чип данных · ' + chips.length + ' чип.';
         }
         else {
-          mediaObserver.disconnect();
           closeFolderPreview();
           if ($('crown-status')) $('crown-status').textContent = 'рабочий стол · ' + chips.length + ' чип.';
         }
-        if (mode === 'desktop') {renderWidgets();requestFit();}
+        if (mode === 'desktop') requestFit();
       }
 
       document.querySelectorAll('.top-tab').forEach((t) => t.addEventListener('click', () => switchMode(t.dataset.mode)));

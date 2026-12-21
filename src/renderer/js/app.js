@@ -5,6 +5,7 @@ import { Capri } from './capri.js';
 import { loadCel } from './cels.js';
 import { createScreenFollower } from './screen-follow.js';
 import { FxLayer } from './fx.js';
+import { loadWindowProcessor } from './window-cels.mjs';
 import { Chip, Mask } from './chip.js';
 import { Panel } from './panel.js';
 import { Voice } from './voice.js';
@@ -123,6 +124,7 @@ async function boot() {
   // (v101) her frame rate: 60 (default), 30, or the anime way (12/24)
   let applyFps = () => {};
 
+  loadWindowProcessor().catch(error => console.warn('Using JS window contacts', error.message));
   const fx = new FxLayer(document.getElementById('fx'), {
     splash: intro,
   });

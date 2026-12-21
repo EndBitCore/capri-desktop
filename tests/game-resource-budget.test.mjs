@@ -49,6 +49,28 @@ test('stowed chip uses a 24 fps timer during games and retains RAF for drag/morp
   }
 });
 
+test('a moving bolt clears only the previous trail and respects the game budget', t => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => { globalThis.requestAnimationFrame = raf; });
+  const clears = [];
+  const ctx = { clearRect(...r){ clears.push(r); }, save(){}, restore(){}, beginPath(){},
+    moveTo(){}, lineTo(){}, closePath(){}, fill(){}, stroke(){}, setTransform(){} };
+  const fx = new FxLayer({style:{},getContext:()=>ctx});
+  fx.resize(3840,2160);
+  fx.frameMs = 1000/60;
+  const bolt = fx.add({ type:'miniBolt', smooth:true, life:Infinity, trail:[], follow:()=>({x:900,y:500}) });
+  fx.frame(bolt.born+10);
+  fx.frame(bolt.born+27);
+  assert.equal(clears.length,2);
+  assert.ok(clears[1][2]<500 && clears[1][3]<500);
+  assert.equal(bolt.warned,undefined);
+  fx.gameActive = true;
+  fx.frame(bolt.born+45);
+  fx.frame(bolt.born+62);
+  assert.equal(clears.length,3);
+});
+
 test('smooth and regular effects use the same 24 Hz budget', () => {
   const nativeRaf = globalThis.requestAnimationFrame;
   let rafs = 0, plainDraws = 0, smoothDraws = 0;
@@ -80,6 +102,7 @@ test('idle desktop backing store shrinks and the next effect restores its full r
   };
   const fx = new FxLayer(canvas);
   fx.resize(3840, 2160);
+  assert.deepEqual([canvas.width, canvas.height], [1, 1]);
   fx.stretchArt = {};
   fx.stretchReady = Promise.resolve(true);
   fx.lying().stop();
@@ -87,6 +110,9 @@ test('idle desktop backing store shrinks and the next effect restores its full r
   t.mock.timers.tick(8000);
   assert.deepEqual([canvas.width, canvas.height], [1, 1]);
   assert.equal(canvas.style.width, '3840px');
+  fx.resize(1920,1080);
+  assert.deepEqual([canvas.width, canvas.height], [1, 1]);
+  fx.resize(3840,2160);
   fx.add({ type: 'spark', life: 200 });
   assert.deepEqual([canvas.width, canvas.height], [3840, 2160]);
   t.mock.timers.tick(52000);

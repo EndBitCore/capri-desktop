@@ -114,7 +114,18 @@ function paint(now){
  }
  raf=requestAnimationFrame(paint);
 }
-function startPainting(){clearTimeout(progressTimer);if(surfaceHidden||island&&!expanded||closing)return;if(!raf){lastPaint=performance.now()-1000/fps;raf=requestAnimationFrame(paint);}}
+function canPaint(){return !surfaceHidden&&!document.hidden&&(!island||expanded)&&!closing;}
+function startPainting(){clearTimeout(progressTimer);if(!canPaint())return;if(!raf){lastPaint=performance.now()-1000/fps;raf=requestAnimationFrame(paint);}}
+function syncVisuals(){
+ waveform.paused=!media.playing||!canPaint();
+ if(canPaint())startPainting();
+ else{
+   clearTimeout(progressTimer);
+   disc.stopRotation?.();
+   cancelAnimationFrame(raf);
+   raf=0;
+ }
+}
 function artwork(){
  const src=(/^(https?:\/\/|data:image\/(?:png|jpeg|webp);base64,)/i.test(media.artwork||'')?media.artwork:'../../assets/radioport-default.svg');
  if(coverUrl===src)return;coverUrl=src;coverRetry=false;
@@ -192,7 +203,7 @@ function render(state){
  if(!sourceChanged&&performance.now()<volumeAckUntil&&Math.abs((state.volume??1)-(media.volume??1))>.01)state.volume=media.volume;
  media=state;
  if(changed||performance.now()>=seekAckUntil&&!sending.has('seek')&&!pending.has('seek')&&!dragging.has('seek'))timeline.accept(state);
- waveform.paused=!state.playing||(island&&!expanded);
+ waveform.paused=!state.playing||!canPaint();
  disc.setPlaying(Boolean(state.playing));
  $('radio-win').classList.toggle('is-playing',disc.state.playing);
  $('now').textContent=state.title||'CAPRI';
@@ -371,7 +382,7 @@ function unfold(open){
    expanded=open;
    frame.classList.toggle('expanded',open);
    host.window(open?'expand':'collapse');
-   if(open)startPainting();else{clearTimeout(progressTimer);disc.stopRotation?.();cancelAnimationFrame(raf);raf=0;}
+   syncVisuals();
  };
  if(!open){
    $('radio-menu').hidden=true;
@@ -461,7 +472,6 @@ async function configure(){const settings=await host.settings();
  frame.dataset.playerStyle=settings.playerStyle||'classic';
  disc.stopRotation?.();
  disc.state.vinyl=settings.playerStyle==='vinyl';
- startPainting();
  $('radio-menu-pin').textContent=settings.pinned?'Открепить от экрана':'Закрепить поверх окон';
  $('radio-menu-auto').textContent=settings.auto?'Отключить автооткрытие':'Включить автооткрытие';
  timers=(settings.timers||[]).sort((a,b)=>a.at-b.at);
@@ -472,5 +482,7 @@ async function configure(){const settings=await host.settings();
  frame.classList.toggle('island',island);
  expanded=island&&!!settings.expanded;
  frame.classList.toggle('expanded',expanded);
+ syncVisuals();
  fps=settings.fps==='anime'?24:Math.max(15,Math.min(60,Number(settings.fps)||60));reduced=settings.motion==='reduced'||settings.motion!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;frame.classList.toggle('calm',reduced);configureWindowEffects(settings);}
-await configure();host.onState(render);host.onError(report);host.onChanged(()=>configure().catch(console.error));host.onHidden?.(()=>{surfaceHidden=true;clearTimeout(collapseTimer);folding?.cancel();expanded=false;frame.classList.remove('expanded');stop();});host.onShut(close);host.onVisible(()=>{surfaceHidden=false;closing=false;frame.classList.remove('cp-pre','window-departing');windowArrival(frame,{sound:false});startPainting();});window.addEventListener('pagehide',stop);host.window('ready');
+document.addEventListener('visibilitychange',syncVisuals);
+await configure();host.onState(render);host.onError(report);host.onChanged(()=>configure().catch(console.error));host.onHidden?.(()=>{surfaceHidden=true;clearTimeout(collapseTimer);folding?.cancel();expanded=false;frame.classList.remove('expanded');stop();});host.onShut(close);host.onVisible(()=>{surfaceHidden=false;closing=false;frame.classList.remove('cp-pre','window-departing');windowArrival(frame,{sound:false});syncVisuals();});window.addEventListener('pagehide',stop);host.window('ready');

@@ -5,7 +5,7 @@
 // the cut-ins (real frames of her from the show).
 // Drawn on whole frames (24 fps) and only while something is alive.
 
-import { loadWindowCels, drawWindowCel, crossings } from './window-cels.mjs';
+import { loadWindowCels, drawWindowCel, scanContacts } from './window-cels.mjs';
 import { rand, pick, clamp } from './util.js';
 import { drawKO, drawReach, drawReclined, loadRestArt } from './rest-art.js';
 import { LEDGE_POSES, STRETCH_REST, stretchFrame } from './rest-poses.js';
@@ -202,45 +202,7 @@ export function drawMask(ctx, x, y, k, { eyes = [1, 1], look = null, spike = tru
 // Her eyes on her mask (put away, in the corner): the same eyes as everywhere else (drawEye), at the mask's own eye
 // places, with an ink wedge cutting down over each from the inside (her sly, angry look, like the show's), or, shut,
 // a curved ink lid with a hook at its inner end and its violet copy. shut: [left, right], 0 open .. 1 shut.
-// The eyes are cut straight out of the show (assets/capri/eye-*.png open, lid-*.png shut) and set on the mask where it
-// has none; until they've loaded (or if they can't), the same eyes are drawn in vectors below.
-const EYE_ART = (() => {
-  const load = (name) => {
-    const img = new Image();
-    img.src = new URL(`../../../assets/capri/${name}.png`, import.meta.url).href;
-    return img;
-  };
-  // k: how big on the mask; ax, ay: the middle of the ring (or of the lid) in the picture
-  return [
-    { open: load('eye-left'), shut: load('lid-left'), k: 0.29, ax: 66.5, ay: 52, lx: 65, ly: 40, lk: 0.26 },
-    { open: load('eye-right'), shut: load('lid-right'), k: 0.29, ax: 58.5, ay: 52, lx: 65, ly: 40, lk: 0.26 },
-  ];
-})();
-const ready = (img) => img.complete && img.naturalWidth > 0;
-
 export function drawMaskEyes(ctx, x, y, k, { shut = [0, 0], look = null } = {}) {
-  if (EYE_ART.every((e) => ready(e.open) && ready(e.shut))) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(k, k);
-    MASK.eyes.forEach(([ex, ey], i) => {
-      const art = EYE_ART[i];
-      if (shut[i] >= 0.5) {
-        ctx.drawImage(art.shut, ex - art.lx * art.lk, ey + 1 - art.ly * art.lk, art.shut.naturalWidth * art.lk, art.shut.naturalHeight * art.lk);
-        return;
-      }
-      // the pointer near: the whole eye leans toward it a little
-      let dx = 0, dy = 0;
-      if (look) {
-        const vx = (look.x - x) / k - ex, vy = (look.y - y) / k - ey, d = Math.hypot(vx, vy) || 1;
-        dx = (vx / d) * 1.2;
-        dy = (vy / d) * 0.9;
-      }
-      ctx.drawImage(art.open, ex + dx - art.ax * art.k, ey + dy - art.ay * art.k, art.open.naturalWidth * art.k, art.open.naturalHeight * art.k);
-    });
-    ctx.restore();
-    return;
-  }
   const R = 11;
   ctx.save();
   ctx.translate(x, y);
@@ -335,8 +297,12 @@ export class FxLayer {
 
   resize(width, height) {
     const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(width * dpr);
-    this.canvas.height = Math.round(height * dpr);
+    // The transparent desktop layer needs pixels only while an effect is live.
+    if (!this.size && this.canvas.id === 'fx' && !this.running) this.sleepingBuffer = true;
+    const w = this.sleepingBuffer ? 1 : Math.round(width * dpr);
+    const h = this.sleepingBuffer ? 1 : Math.round(height * dpr);
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1226,7 +1192,8 @@ export class FxLayer {
   // Whole frames at 24 fps, or every screen refresh while something that moves smoothly is on
   // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
   frame(now) {
-    const following = this.items.some(it => it.type === 'ledgeLying' && it.smooth);
+    const following = this.items.some(it => it.smooth &&
+      (it.type === 'ledgeLying' || (it.type === 'miniBolt' && this.items.length === 1 && !this.gameActive)));
     const interval = following ? (this.frameMs || FRAME_MS) : this.maxFps ? 1000 / this.maxFps : FRAME_MS;
     if (this.last && now < (this.nextFrame ?? this.last + interval) - 1) {
       requestAnimationFrame((t) => this.frame(t));
@@ -1239,13 +1206,20 @@ export class FxLayer {
     this.last = now;
 
     const { ctx } = this;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const dirty = this.boltBounds;
+    if (dirty && dirty.left <= dirty.right) {
+      // Includes the widest miter of an 8px bolt and antialiasing.
+      ctx.clearRect(dirty.left-24, dirty.top-24, dirty.right-dirty.left+48, dirty.bottom-dirty.top+48);
+    } else ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.items = this.items.filter((it) => {
       // her intro counts from its first drawing on screen (a hitch at start must not eat it up unseen)
       const alive = ((it.type === 'intro' || it.type === 'splash') && !it.started) || now - it.born < it.life;
       if (!alive) it.done?.();
       return alive;
     });
+    // Track the actual lightning geometry only when it owns the whole layer.
+    this.boltBounds = this.items.length === 1 && this.items[0].type === 'miniBolt'
+      ? { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity } : null;
     // (v88) one item that throws must not stop the loop for all the others (it used to: the loop's next frame was never
     // asked for, and every effect, her lying drawing too, froze for good): that item goes, the rest carry on
     ctx.save();
@@ -1268,7 +1242,6 @@ export class FxLayer {
     if (this.items.length) {
       requestAnimationFrame((t) => this.frame(t));
     } else {
-      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.running = false;
       this.last = 0;
       // The desktop layer can be a full 4K RGBA texture. Retain its CSS bounds
@@ -1279,7 +1252,7 @@ export class FxLayer {
           if(this.running || !this.size)return;
           this.canvas.width=this.canvas.height=1;
           this.sleepingBuffer=true;
-        },8000);
+        },2500);
       }
     }
   }
@@ -1630,23 +1603,18 @@ export class FxLayer {
   // The moving bolt can cross a whole window between two rendered frames.
   miniWindowPass(capri, from, to, now = performance.now()) {
     if (!capri.possessWindows || !this.miniContacts) return;
-    for (const win of capri.windows.wins) {
-      const { id } = win;
-      if (id === 'radio') continue;
-      for (const contact of crossings(win, from, to)) {
-        if (!capri.takeoverRect(id)) continue;
-        const x = win.x + contact.u * win.w, y = win.y + contact.v * win.h;
-        if (capri.coversOf(id).some(c => x >= c.x && x <= c.x+c.w && y >= c.y && y <= c.y+c.h)) continue;
-        const key = id + ':' + contact.kind;
-        if (now < this.miniContacts.get(key)) continue;
-        this.miniContacts.set(key, now + 110);
-        loadWindowCels(['open','window_glitch']);
-        const background = !this.items.some(i => i.type === 'miniInterference' && i.id === id &&
-          i.background && now - i.born < 120);
-        this.add({ type: 'miniInterference', id, contact, background, frames: 6, life: FRAME_MS * 7,
-          rect: () => capri.takeoverRect(id), covers: () => capri.coversOf(id) });
-      }
-    }
+    scanContacts(capri.windows.wins, from, to, ({id}, kind) => {
+      if (id === 'radio' || !capri.takeoverRect(id)) return;
+      const key = id + ':' + kind;
+      if (now < this.miniContacts.get(key)) return;
+      this.miniContacts.set(key, now + 110);
+      // Entry and exit may be only a few frames apart. Never composite two
+      // full-window glitches for the same window on top of each other.
+      if (this.items.some(i => i.type === 'miniInterference' && i.id === id && now - i.born < i.life)) return;
+      loadWindowCels(['open','window_glitch']);
+      this.add({ type: 'miniInterference', id, background:true, frames: 6, life: FRAME_MS * 7,
+        rect: () => capri.takeoverRect(id), covers: () => capri.coversOf(id) });
+    });
   }
 
   miniBolt(follow) {
@@ -1738,7 +1706,17 @@ export class FxLayer {
     if (L < 2) return;
     const s = L / 1000, c = (B.x - A.x) / L, sn = (B.y - A.y) / L;
     const wob = Math.min(3, L * 0.01) / s;
-    const map = (px, py) => [A.x + (px * c - py * sn) * s, A.y + (px * sn + py * c) * s];
+    const bounds = this.boltBounds;
+    const map = (px, py) => {
+      const x = A.x + (px * c - py * sn) * s, y = A.y + (px * sn + py * c) * s;
+      if (bounds) {
+        bounds.left = Math.min(bounds.left, x);
+        bounds.top = Math.min(bounds.top, y);
+        bounds.right = Math.max(bounds.right, x);
+        bounds.bottom = Math.max(bounds.bottom, y);
+      }
+      return [x, y];
+    };
     const n = g.pts.length;
     const P = new Array(n);
     for (let i = 0; i < n; i++) {

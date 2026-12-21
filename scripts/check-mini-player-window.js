@@ -1,5 +1,7 @@
 'use strict';
 const {app}=require('electron'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');const root=require('node:fs').mkdtempSync(path.join(os.tmpdir(),'capri-player-live-'));app.setPath('userData',root);app.disableHardwareAcceleration();app.on('window-all-closed',()=>{});
+// This test waits for rendered frames even when the desktop player is behind another app.
+app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
 app.whenReady().then(async()=>{
  const config=require('../src/main/config'),mini=require('../src/main/mini-player');config.save({browserMiniPlayer:true,motion:'full',miniPlayerSize:{width:480,height:228}});
  let playing=false,volumeSet=null,title="Night City Radio",artwork="";mini.register({state:async()=>({title,artwork,sources:[{key:'capri',title,app:'Capri'}],source:'https://music.example.test',artist:'Capricorn · Browser Audio',playing,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.5,duration:120,position:10}),control:async(action,value)=>{if(action==='volume')volumeSet=value;},sourceFrame:()=>null,restore:()=>{}});
@@ -20,7 +22,8 @@ app.whenReady().then(async()=>{
      wave.spin(3,.01);
      const continuous=wave.groove.node===forward;
      wave.spin(-2,.01);
-     const reversed=wave.groove.node!==forward&&wave.groove.node.playbackRate.value===2;
+     // Scratch playback caps fast turns at 1.35x. AudioParam stores a float32.
+     const reversed=wave.groove.node!==forward&&wave.groove.node.playbackRate.value===Math.fround(1.35);
      wave.endSpin();
      return continuous&&reversed&&!wave.needle&&!wave.groove;
    }finally{await wave.context.close();}

@@ -316,7 +316,8 @@ function draw(now,dt,reduced=false){
    return 'cruise';
  }
  if(still)return 'idle';
- if(reduced&&live)return 'cruise';
+ // Reduced motion freezes velocity, so a paused disc cannot coast to zero.
+ if(reduced)return live?'cruise':'idle';
 }
 return {state,draw,stopRotation,platterVelocity,platterRate:velocity=>platterRate(velocity,state.motor),clearCover(){cover=null;applyPalette(base);previous=null;blend=1;},setPlaying(value){state.playing=Boolean(value);},palette:extractCoverPalette};
 }

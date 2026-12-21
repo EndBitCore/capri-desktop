@@ -677,8 +677,9 @@ export class SpriteRenderer {
     const { width, height } = SpriteRenderer.cssSize(scale);
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
-    this.canvas.width = Math.round(width * dpr);
-    this.canvas.height = Math.round(height * dpr);
+    const w = Math.round(width * dpr), h = Math.round(height * dpr);
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
     // Leave room for a full turn. Only rasterize the narrow sprite quad.
     this.setView(SPRITE.width + SPRITE.pad * 2, SPRITE.height + SPRITE.pad * 2, SPRITE.pad, SPRITE.pad);
     this.gl.uniform1f(this.u.uPx, 1 / (scale * dpr));
@@ -719,8 +720,7 @@ export class SpriteRenderer {
     const { gl, u } = this;
     if (s.alpha <= 0) { gl.clear(gl.COLOR_BUFFER_BIT); return; }
     gl.useProgram(this.prog);
-    // Rotate the HD source before sampling. The desktop compositor only
-    // translates the finished pixels. Portraits use the identity transform.
+    // Held cels and portraits pass zero here. The compositor handles swing.
     const c = Math.cos(angle), sn = Math.sin(angle);
     const x = sx * this.aspect;
     gl.uniform4f(u.uTransform, c * x, -sn * x, sn * sy, c * sy);
@@ -735,7 +735,7 @@ export class SpriteRenderer {
     gl.uniform1f(u.uArmR, s.armR);
     gl.uniform1f(u.uLongL, s.longL);
     gl.uniform1f(u.uLongR, s.longR);
-    gl.uniform1f(u.uSit, s.sit);
+    gl.uniform1f(u.uSit, this.current === 'stand' && s.cel === 'seat' ? 0 : s.sit);
     gl.uniform1f(u.uBend, s.bend);
     gl.uniform1f(u.uKickL, s.kickL);
     gl.uniform1f(u.uKickR, s.kickR);

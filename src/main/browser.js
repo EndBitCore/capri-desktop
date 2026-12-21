@@ -25,7 +25,7 @@ function downloadFile(folder,name){const safe=path.basename(String(name||'downlo
 let browserActive = false;
 function register({ owner, restore, controlOwner }) {
   let view, host, proxyReady, viewport=null, tabs=[], nextId=1, bounds=null, mediaView=null, suspended = false, layoutVisible = false, handoffAudible = false, handoffStarted = false;
-  const proxyFile = path.join(app.getPath('userData'), 'browser-proxy.json');
+  const proxyFile = path.join(app.getPath('sessionData'), 'browser-proxy.json');
   let proxy = '';
   try { proxy = proxyAddress(JSON.parse(fs.readFileSync(proxyFile, 'utf8')).proxy); } catch {}
   const config=require('./config');

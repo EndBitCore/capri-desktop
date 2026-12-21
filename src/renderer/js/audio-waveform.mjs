@@ -69,6 +69,13 @@ export class AudioWaveform {
    source.connect(this.vinyl);
   }this.context=context;this.source=source;this.analyser=analyser;await context.resume();
   if(ticket!==this.generation){stream.getTracks().forEach(track=>track.stop());source.disconnect();context.close().catch(()=>{});return;}this.canvas.dataset.audioState='live';this.onStatus('Анализ звука активен');
+  // Read layout only on size changes, independently of the 30 Hz audio loop.
+  if(this.renderSamples && typeof ResizeObserver !== 'undefined'){
+    this.observer=new ResizeObserver(([entry])=>{
+      if(ticket===this.generation)this.box=entry.contentRect;
+    });
+    this.observer.observe(this.canvas);
+  }
   const samples=new Float32Array(this.analyser.fftSize);
   const tick=()=>{
     if(ticket!==this.generation)return;
@@ -84,7 +91,7 @@ export class AudioWaveform {
   tick();
  }
  draw(samples){
-  const box=this.canvas.getBoundingClientRect(),dpr=devicePixelRatio||1,width=Math.max(1,box.width),height=Math.max(1,box.height);
+  const box=this.box??this.canvas.getBoundingClientRect(),dpr=devicePixelRatio||1,width=Math.max(1,box.width),height=Math.max(1,box.height);
   if(this.canvas.width!==Math.round(width*dpr)||this.canvas.height!==Math.round(height*dpr)){this.canvas.width=Math.round(width*dpr);this.canvas.height=Math.round(height*dpr);}
   const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
   if(this.renderSamples){this.renderSamples({ctx,width,height,samples});return;}
@@ -245,5 +252,9 @@ export class AudioWaveform {
    this.lastAudio=null;
    this.lastGrain=undefined;
  }
- stop(){this.resetTempo();this.resetScratch();this.needleContext?.close().catch(()=>{});this.needleContext=null;this.vinyl=null;this.nextGrain=0;this.level=0;++this.generation;clearTimeout(this.timer);this.stream?.getTracks().forEach(track=>track.stop());this.source?.disconnect();this.context?.close().catch(()=>{});this.stream=null;this.context=null;this.draw(new Float32Array(256));this.canvas.dataset.audioState='stopped';}
+ stop(){
+  this.observer?.disconnect();
+  this.observer=this.box=null;
+  this.resetTempo();this.resetScratch();this.needleContext?.close().catch(()=>{});this.needleContext=null;this.vinyl=null;this.nextGrain=0;this.level=0;++this.generation;clearTimeout(this.timer);this.stream?.getTracks().forEach(track=>track.stop());this.source?.disconnect();this.context?.close().catch(()=>{});this.stream=null;this.context=null;this.draw(new Float32Array(256));this.canvas.dataset.audioState='stopped';
+ }
 }

@@ -11,9 +11,14 @@ test('compact player morphs from settings and captures only the selected tab wit
  assert.equal(win.permissionCheck({},'media'),false);ipc.emit('mini-player:window',{sender:win.webContents},'closed');assert.equal(win.shown,false);assert(win.messages.some(([name])=>name==='mini-player:hidden'));cfg.miniPlayerView='island';player.changed();
  assert.equal(win.protected,true);assert.equal(win.level,'floating');
  assert.deepEqual(win.bounds,{width:212,height:38,x:854,y:0});
+ const capture=()=>win.capture({frame:win.webContents.mainFrame},value=>streams=value);
+ capture();assert.equal(streams,null);
  ipc.emit('mini-player:window',{sender:win.webContents},'expand');
+ capture();assert.equal(streams.audio,source);
  assert.deepEqual(win.bounds,{width:432,height:458,x:744,y:0});
  ipc.emit('mini-player:window',{sender:win.webContents},'collapse');
+ assert.equal(win.messages.at(-1)[0],'mini-player:reset-audio');
+ capture();assert.equal(streams,null);
  assert.equal(win.bounds.height,38);
  await assert.rejects(handlers.get('mini-player:screen')({sender:{}}));
  cfg.miniPlayerView='normal';player.changed();assert.equal(win.protected,false);assert.equal(win.bounds.height,200);

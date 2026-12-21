@@ -2,7 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia=()=>({matches:false,addEventListener(){}});
 const {Pc,loadReason}=await import('../src/renderer/js/pc.js');
-const {crossings}=await import('../src/renderer/js/window-cels.mjs');
+const {crossings,drawWindowCel}=await import('../src/renderer/js/window-cels.mjs');
+test('window effects skip covered windows and clip only intersecting covers',()=>{
+  const r={x:0,y:0,w:100,h:100};
+  let clips=0, fills=0;
+  const ctx={globalAlpha:1,save(){},restore(){},beginPath(){},rect(){},clip(){clips++;},fillRect(){fills++;}};
+  const item={type:'windowOpen',frames:7,rect:()=>r,covers:()=>[r]};
+  drawWindowCel(ctx,item,.5);
+  assert.deepEqual([clips,fills],[0,0]);
+  item.covers=()=>[{...r,x:100},{...r,x:-50}];
+  drawWindowCel(ctx,item,.5);
+  assert.deepEqual([clips,fills],[2,1]);
+});
 function fixture() {
   const lines=[];
   const pc=Object.assign(Object.create(Pc.prototype),{

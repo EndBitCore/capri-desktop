@@ -350,6 +350,7 @@ export class Capri {
   }
 
   place() {
+    this.dragPositionPending = false;
     const s = this.scale;
     if (this.restFig) { // her resting drawing goes where her ledge goes (a window being moved)
       this.restFig.k = this.restK();
@@ -371,6 +372,9 @@ export class Capri {
       const ox = (sq.at.x - left).toFixed(1), oy = (sq.at.y - top).toFixed(1);
       move += ` translate(${ox}px, ${oy}px) scale(${sq.x.toFixed(3)}, ${sq.y.toFixed(3)}) translate(${-ox}px, ${-oy}px)`;
     }
+    // Rotate the last held cel around the canvas centre. screenPoint above
+    // already moves that centre around the actual grab point.
+    if (this.heldCanvas && this.turn) move += ` rotate(${this.turn}deg)`;
     this.root.style.transform = move;
     // lying on her ledge, she rests on it: nothing of her shows below its edge
     const edge = this.lyingOn();
@@ -469,7 +473,7 @@ export class Capri {
       sx = (sx - art.rect[0]) * SPRITE.width / art.rect[2];
       sy = (sy - art.rect[1]) * SPRITE.height / art.rect[3];
     }
-    if (this.p.sit > 0 && name !== 'seat' && sy > SPRITE.hip) {
+    if (this.p.sit > 0 && name !== 'seat' && this.p.cel !== 'seat' && sy > SPRITE.hip) {
       // same fold as the shader: short thighs, legs ridden up
       const c = lerp(1, 0.3, this.p.sit);
       sy = sy <= SPRITE.hip + THIGH * c ? SPRITE.hip + (sy - SPRITE.hip) / c : sy + THIGH * (1 - c);
@@ -757,9 +761,9 @@ export class Capri {
       if ((this.stance === 'held' || this.stance === 'fly') && this.spin !== this.drawSpin) {
         this.tilt = this.spin + (this.celLean || 0);
         this.drawSpin = this.spin;
-        this.sprite.draw(this.displayPose || this.p, this.turn * DEG, this.facing * this.sx, this.sy);
+        if (!this.heldCanvas) this.sprite.draw(this.displayPose || this.p, this.turn * DEG, this.facing * this.sx, this.sy);
       }
-      if (advance && (moving || this.air || this.stance === 'sit')) this.place();
+      if (this.dragPositionPending || (advance && (moving || this.air || this.stance === 'sit'))) this.place();
       return;
     }
     this.nextCelAt = this.celStep === step && now - this.nextCelAt < step ? this.nextCelAt + step : now + step;
@@ -795,7 +799,8 @@ export class Capri {
         {...drawing, sil:frame === 3 ? RED_SIL : INK, silAmount:.85, split:1.5};
     }
     this.displayPose = drawing;
-    this.sprite.draw(drawing, this.turn * DEG, this.facing * this.sx, this.sy);
+    this.heldCanvas = this.stance === 'held';
+    this.sprite.draw(drawing, this.heldCanvas ? 0 : this.turn * DEG, this.facing * this.sx, this.sy);
     // (v97) her window's icon copies her only while her face is where it should be: lying on a ledge, held, flying or
     // knocked down it showed a piece of her body instead — then her last good face (or her still portrait) stays
     const faceOk = !this.lounge && !this.restFig && !this.restHidden && !this.lying && !SPUN.has(this.stance) && drawing.alpha > 0.6 && !(drawing.silAmount > 0.3);
@@ -939,6 +944,22 @@ export class Capri {
 
     const target = bodyCel(this, action, now, reducedMotion.matches);
     p.cel = this.stowCel || standingCel(this, target, now, action, pose);
+    // The red arm already hangs vertically in the standing sheet. A shared
+    // inward rotation pushes it through the hip before the other arm settles.
+    const resting = !action || this.armBridge || action === 'talk' || action === 'curious';
+    if (resting && p.cel === 'stand' && this.stance === 'stand' && !this.pointing && !this.override && !this.stowing && !this.braking) {
+      pose.armL = Math.max(-.34, pose.armL);
+      pose.armR = Math.max(.035, pose.armR);
+      pose.longL = Math.max(.94, pose.longL);
+      pose.longR = Math.max(.96, pose.longR);
+      pose.sx = pose.sy = 1;
+    } else if (p.cel === 'seat' && !this.lounge && resting) {
+      // Keep the palms outside the hips even while the seat texture loads.
+      pose.armL = -.22;
+      pose.armR = .08;
+      pose.longL = pose.longR = 1;
+      pose.sx = pose.sy = 1;
+    }
     p.head = pose.head;
     p.mane = pose.mane;
     p.hair = pose.hair;
@@ -2757,7 +2778,8 @@ export class Capri {
             x: clamp(down.pos.x + dx, 40, this.view.w - 40),
             y: clamp(down.pos.y + dy, SPRITE.height * this.scale * 0.5, this.floor),
           };
-          this.place();
+          // Keep all velocity samples, but publish only the latest position per frame.
+          this.dragPositionPending = true;
         }
         return;
       }

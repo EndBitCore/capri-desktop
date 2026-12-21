@@ -27,4 +27,39 @@ function transition(from,to,expanded) {
   result.transform='translate('+x+'px,'+y+'px) scale('+sx+','+sy+')';
   return result;
 }
-module.exports={browserBounds,extent,transition};
+// Cache only the previous snapshot's physical -> DIP conversions. An explicit
+// refresh (including display/DPI changes) must always read Electron's mapping.
+function windowProjector(toDip, wasm = core) {
+  let previous = new Map(), projection;
+  return (windows, bounds, refresh = false) => {
+    const wins = [], allWins = [], next = new Map();
+    for (const raw of windows) {
+      const {id, x, y, w, h, max, fullscreen} = raw;
+      const old = refresh ? null : previous.get(id);
+      const entry = old && old.x === x && old.y === y && old.w === w && old.h === h
+        ? old : {x, y, w, h, dip: toDip({x, y, width:w, height:h})};
+      next.set(id, entry);
+      const dip = entry.dip;
+      const rect = {id, x:0, y:0, w:dip.width, h:dip.height, max, fullscreen};
+      let visible;
+      if (wasm?.project) {
+        const ptr = wasm.project(dip.x, dip.y, dip.width, dip.height,
+          bounds.x, bounds.y, bounds.width, bounds.height);
+        projection ??= new Float64Array(wasm.memory.buffer, ptr, 3);
+        rect.x = projection[0];
+        rect.y = projection[1];
+        visible = projection[2];
+      } else {
+        rect.x = dip.x - bounds.x;
+        rect.y = dip.y - bounds.y;
+        visible = rect.x < bounds.width && rect.x + rect.w > 0 &&
+          rect.y < bounds.height && rect.y + rect.h > 0;
+      }
+      allWins.push(rect);
+      if (visible) wins.push(rect);
+    }
+    previous = next;
+    return {wins, allWins};
+  };
+}
+module.exports={browserBounds,extent,transition,windowProjector};

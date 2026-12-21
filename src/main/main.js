@@ -12,8 +12,9 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const inventoryMedia = require('./inventory-media');
 
-// Portable (on a USB stick): her settings, log, index, downloaded brain and ears all live in CapriData next to her,
-// nothing on the PC's own disk. On when there's a file called "portable" next to Capri.exe (the portable build has
+// Portable settings and models live in CapriData. Chromium sessions stay in
+// the Windows profile, including when a portable marker is in a source checkout.
+// Portable mode is on when there's a file called "portable" next to Capri.exe (the portable build has
 // one) or next to the project (run from the sources), or when started by electron-builder's portable exe.
 (() => {
   const home = process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : path.resolve(__dirname, '..', '..'));
@@ -29,11 +30,13 @@ const inventoryMedia = require('./inventory-media');
     app.setPath('sessionData', profile);
     return;
   }
+  const sessions = path.join(app.getPath('appData'), 'capri-desktop', 'portable-session');
+  fs.mkdirSync(sessions, { recursive: true });
+  app.setPath('sessionData', sessions);
   const data = path.join(home, 'CapriData');
   try {
     fs.mkdirSync(data, { recursive: true });
     app.setPath('userData', data);
-    app.setPath('sessionData', path.join(data, 'session'));
     process.env.CAPRI_PORTABLE = data;
   } catch { /* a read-only stick: the PC's own folder, as usual */ }
 })();
@@ -4332,7 +4335,9 @@ function main() {
         if (taskbarCovering || data.fg !== lastWindows?.fg) keepUp(taskbarCovering || Boolean(data.fg && !isOwnHwnd(data.fg)));
         lastWindows = data;
         if (data.fg && !isOwnHwnd(data.fg)) lastUserWindow = data.fg; // where your typing goes back to (none of her windows)
-        overlay?.webContents.send('windows:update', data);
+        // Off-screen windows are used in main for fullscreen and game tracking.
+        const { allWins, ...overlayData } = data;
+        overlay?.webContents.send('windows:update', overlayData);
         showOpening(data);
       },
     });

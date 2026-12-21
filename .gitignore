@@ -13,3 +13,19 @@ NVIDIA Corporation/
 
 # bundled Filee binaries (kept locally, not committed to git)
 vendor/
+
+# Local profiles, including older portable builds
+CapriData/
+Partitions/
+Local Storage/
+Session Storage/
+IndexedDB/
+Service Worker/
+Cache/
+Code Cache/
+GPUCache/
+History
+History-journal
+Cookies
+Cookies-journal
+browser-proxy.json

@@ -130,6 +130,38 @@ app.whenReady().then(async()=>{
  const fixture=path.join(temp,'image.png');fs.writeFileSync(fixture,require('electron').nativeImage.createFromBitmap(Buffer.alloc(32*32*4,220),{width:32,height:32}).toPNG());
  await js('chip.add({files:'+JSON.stringify([fixture])+',tabId:"main"})');await wait(600);
  assert.ok(await js(`document.querySelector('[data-preview] img')?.naturalWidth>0`));
+ if(process.argv.includes('--compact')) {
+   await js(`(async()=>{const {tab}=await chip.action('createTab',{name:'Test'});
+     await chip.add({text:'Test file',tabId:tab.id});})()`);
+   await wait(600);
+   const sizes=await js(`['#create-folder','#import-file','.widget-body .w-tile .icon-box','#items-layer > [data-chip-id] .icon-box'].map(s=>{
+     const el=document.querySelector(s);return [el.offsetWidth,el.offsetHeight];
+   })`);
+   console.log('Vault sizes',sizes);
+   assert.deepEqual(sizes.slice(0,2).map(s=>s[1]),[32,32]);
+   assert.deepEqual(sizes[2],sizes[3]);
+   await js(`window.testTile=document.querySelector('.widget-body .w-tile');
+     document.querySelector('#main-tabs button[data-page="main"]').click()`);
+   await wait(450);
+   assert.equal(await js(`document.getElementById('pane-desktop').hidden`),false);
+   await js(`document.querySelector('#main-tabs button[data-page="vault"]').click()`);
+   await wait(450);
+   assert.equal(await js(`window.testTile===document.querySelector('.widget-body .w-tile')`),true);
+   const p=await js(`(()=>{const r=document.querySelector('#items-layer > [data-chip-id] .desk-item').getBoundingClientRect();
+     return {x:Math.round(r.left+30),y:Math.round(r.top+30)};})()`);
+   win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...p});
+   await wait(60);
+   p.x+=23;p.y+=10;
+   win.webContents.sendInputEvent({type:'mouseMove',modifiers:['leftButtonDown'],...p});
+   await wait(150);
+   const delta=await js(`(()=>{const r=document.querySelector('.inventory-drag-label').getBoundingClientRect();
+      return [r.left-${p.x},r.top-${p.y}];})()`);
+   win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...p});
+   console.log('Label offset',delta);
+   assert.ok(delta.every(n=>Math.abs(n-8)<2));
+   assert.deepEqual(errors,[]);
+   win.destroy();app.quit();return;
+ }
 
 
  assert.equal(await js(`document.querySelector('#pane-vault .top-bar,#pane-vault .explorer-toolbar,#pane-vault .inventory-navigation,#pane-vault #vault-selection')`),null,'legacy controls are removed from the inventory DOM');

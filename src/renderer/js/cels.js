@@ -1,4 +1,4 @@
-export const DEFAULT_SCALE = .6;
+export const DEFAULT_SCALE = .8;
 
 /** A cel is positioned by landmarks, never by the pixel size of the canvas.
  * The face strip in each WebP is packed by tools/build-sprite.py. */

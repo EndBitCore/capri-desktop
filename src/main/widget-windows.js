@@ -3,8 +3,23 @@ const {BrowserWindow,ipcMain,app,screen}=require('electron');
 const path=require('node:path'),config=require('./config');
 const desktopOrder=require('./window-pin');
 const {fitWidgetLayout}=require('../renderer/js/widget-layout.mjs');
-const {dockOffset}=require('../renderer/js/widget-docking.mjs');
+const {dockOffset,joinedCorners}=require('../renderer/js/widget-docking.mjs');
 const windows=new Map(),types=['timer','queue','note','tasks','sys'];
+let cornerTimer;
+function updateCorners(){
+ if(cornerTimer || quitting)return;
+ cornerTimer=setTimeout(()=>{
+   cornerTimer=null;
+   const visible=[...windows.values()].filter(w=>w.widgetReady&&!w.isDestroyed()&&w.isVisible());
+   const bounds=visible.map(w=>w.getBounds());
+   visible.forEach((win,i)=>{
+     const corners=joinedCorners(bounds[i],bounds);
+     if(win.joinedCorners===corners)return;
+     win.joinedCorners=corners;
+     win.webContents.send('widget:corners',corners);
+   });
+ },16);
+}
 const minimums={timer:[360,300],queue:[260,140],note:[260,160],tasks:[436,250],sys:[300,240]};
 let quitting=false, widgetsHidden=false;
 const GRID=8;
@@ -139,7 +154,8 @@ function show(type,rect){
  if(pinned)win.setAlwaysOnTop(true,'screen-saver');
  let timer;
  const save=()=>{if(!win.isDestroyed()&&!win.isMinimized?.())remember(type,{...(win.widgetCompactBounds||win.getBounds()),pinned:win.isAlwaysOnTop(),...(isFolder(type)?{folderHeight:win.folderHeight}:{})});};
- const changed=()=>{clearTimeout(timer);timer=setTimeout(save,180);};
+ const changed=()=>{updateCorners();clearTimeout(timer);timer=setTimeout(save,180);};
+ for(const event of ['show','hide','closed','ready-to-show'])win.on(event,updateCorners);
  let drag=null;
  function placement(rect,area){
    let x=gridCoordinate(rect.x,area.x,area.width,rect.width),y=gridCoordinate(rect.y,area.y,area.height,rect.height);

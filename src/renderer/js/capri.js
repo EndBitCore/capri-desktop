@@ -763,13 +763,28 @@ export class Capri {
         this.drawSpin = this.spin;
         if (!this.heldCanvas) this.sprite.draw(this.displayPose || this.p, this.turn * DEG, this.facing * this.sx, this.sy);
       }
-      if (this.dragPositionPending || (advance && (moving || this.air || this.stance === 'sit'))) this.place();
+      if (this.dragPositionPending || (advance && (moving || this.air || this.stance === 'sit'))) {
+        this.applyPendingDrag();
+        this.place();
+      }
       return;
     }
     this.nextCelAt = this.celStep === step && now - this.nextCelAt < step ? this.nextCelAt + step : now + step;
     this.celStep = step;
+    this.applyPendingDrag();
     this.drawFrame(now);
     if (!moving) this.behave(now);
+  }
+
+  applyPendingDrag() {
+    const point = this.pendingDragPoint;
+    if (!point) return;
+    this.pendingDragPoint = null;
+    if (this.held?.fromRest) this.positionCarry(point.x, point.y);
+    else this.pos = {
+      x: clamp(point.down.pos.x + point.dx, 40, this.view.w - 40),
+      y: clamp(point.down.pos.y + point.dy, SPRITE.height * this.scale * 0.5, this.floor),
+    };
   }
 
   drawFrame(now = performance.now()) {
@@ -2773,12 +2788,8 @@ export class Capri {
             this.dragCross(side, e.clientY, down);
             return;
           }
-          if (this.held?.fromRest) this.positionCarry(e.clientX, e.clientY);
-          else this.pos = {
-            x: clamp(down.pos.x + dx, 40, this.view.w - 40),
-            y: clamp(down.pos.y + dy, SPRITE.height * this.scale * 0.5, this.floor),
-          };
-          // Keep all velocity samples, but publish only the latest position per frame.
+          // Preserve every velocity sample while coalescing layout work to one display frame.
+          this.pendingDragPoint = { x: e.clientX, y: e.clientY, down, dx, dy };
           this.dragPositionPending = true;
         }
         return;
@@ -2790,6 +2801,7 @@ export class Capri {
       if (!down) return;
       if (this.dragCrossing) { down.releaseOnArrival = true; return; }
       this.pressed = false;
+      this.applyPendingDrag();
       const wasDragging = this.dragging;
       down = null;
       this.dragging = false;

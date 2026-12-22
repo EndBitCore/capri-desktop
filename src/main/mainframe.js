@@ -16,6 +16,7 @@ let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
 let capriOpening=false;
+let currentPage = 'main';
 let workspaceRestore=null,expansion=null,commandBounds=null;
 
 function register({ state, act }) {
@@ -46,6 +47,9 @@ function register({ state, act }) {
   ipcMain.handle('mf:workspace-plan',event=>{
     if(event.sender!==win?.webContents)throw Error('Unauthorized');
     const from=win.getBounds();return geometry.transition(from,workspaceRestore||screen.getDisplayMatching(from).bounds,!workspaceRestore);
+  });
+  ipcMain.on('mf:page', (event, page) => {
+    if (event.sender === win?.webContents && typeof page === 'string') currentPage = page;
   });
   ipcMain.on('mf:close', event => {
     if (win && event.sender === win.webContents && win.isVisible()) win.hide();
@@ -120,6 +124,7 @@ function open(page = null) {
   if(page==='browser')return require('./browser-window').open();
   goto = typeof page === 'string' ? page : 'main'; // (a tray click passes its event: not a page)
   page = goto;
+  currentPage = page;
   if (win && !win.isDestroyed() && page) win.webContents.send('mf:goto', page);
   if (!win || win.isDestroyed()) {
     win = new BrowserWindow({
@@ -170,6 +175,21 @@ function showWhenReady(fallback) {
   };
   readyWait = { go, timer: setTimeout(go, fallback) };
   ipcMain.once('mf:ready', go);
+}
+
+function toggleStorage() {
+  if (win && !win.isDestroyed() && currentPage === 'vault') {
+    if (readyWait) {
+      ++closeVersion;
+      clearTimeout(readyWait.timer);
+      ipcMain.removeListener('mf:ready', readyWait.go);
+      readyWait = null;
+      capriOpening = false;
+      if (!win.isVisible()) return;
+    }
+    if (win.isVisible() && !win.isMinimized()) { hide(); return; }
+  }
+  open('vault');
 }
 
 function openFromCapri() {
@@ -228,4 +248,4 @@ function dictated(data) {
   if (win && !win.isDestroyed()) win.webContents.send('mf:dictated', data);
 }
 
-module.exports = { workspaceOwner:()=>win&&!win.isDestroyed()?win:null, register, open, openFromCapri, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };
+module.exports = { workspaceOwner:()=>win&&!win.isDestroyed()?win:null, register, open, openFromCapri, toggleStorage, changed, dl, hide, chat, heard, thought, live, dictated, owner: () => win && !win.isDestroyed() && win.isVisible() ? win : null };

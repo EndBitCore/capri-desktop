@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('mf', {
   ready: () => ipcRenderer.send('mf:ready'), // (v102) drawn and folded away: it can be shown now
   onVisible: (fn) => ipcRenderer.on('mf:visible', () => fn()), // …and it's on screen: its opening plays
   onShut: (fn) => ipcRenderer.on('mf:shut', () => fn()), // closed from elsewhere: its closing plays first
+  reportPage: page => ipcRenderer.send('mf:page', page),
   onGoto: (fn) => ipcRenderer.on('mf:goto', (_e, page) => fn(page)), // opened for a page (her downloads)
   onDl: (fn) => ipcRenderer.on('mf:dl', (_e, p) => fn(p)), // a download's bar, live
   // the Chat tab: your conversation with her, a message to her, her answer as it comes

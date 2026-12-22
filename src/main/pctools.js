@@ -254,7 +254,7 @@ async function clipSave() {
 // Ctrl+V with the keys' hardware scan codes and short gaps between them (sent all at once without them, some programs
 // — Telegram, games' chats, Word now and then — missed the V and nothing went in); the clipboard checked before the paste (it can be held by another app
 // for a moment); and given back only well after the program read it (put back too early, the old text went in).
-async function typeText(text, app, hwnd = 0) {
+async function typeText(text, app, hwnd = 0, beforePaste) {
   const restore = await clipSave();
   let ok = false;
   const flat = (t) => String(t ?? '').replace(/\r\n/g, '\n').replace(/[\uD800-\uDFFF]/g, '').trim();
@@ -265,6 +265,7 @@ async function typeText(text, app, hwnd = 0) {
   }
   try {
     if (!ok) return { ok: false, error: 'Не удалось записать текст в буфер обмена. Повтори ввод.' };
+    await beforePaste?.();
     const gap = 'Start-Sleep -Milliseconds 25';
     const check = hwnd ? `${FGW}if ([Capri.Fw]::GetForegroundWindow() -ne [IntPtr]${hwnd}) { "wrongwindow"; return }; ` : '';
     const out = await apps.powershell(`${FRONT(app)}${KEYBD}${check}${keyEvent(0x11, false)}; ${gap}; ${keyEvent(0x56, false)}; ${gap}; ${keyEvent(0x56, true)}; ${gap}; ${keyEvent(0x11, true)}; "ok"`);
@@ -288,13 +289,13 @@ async function foreground() {
 /** Her text in place of the selection in the window in front (her text panel, "исправь ошибки"); with `hwnd`, that
  *  window is made the front one again first if something else took it meanwhile (the panel, her chat). */
 // (Ctrl, Alt, Shift and Win let go first: a hotkey still held turned the paste into Ctrl+Alt+V)
-async function pasteText(text, hwnd = 0) {
+async function pasteText(text, hwnd = 0, beforePaste) {
   await waitKeysUp();
   const h = Number(hwnd) || 0;
   if (WIN && h) {
     await apps.powershell(`${FGW}$h = [IntPtr]${h}; if ([Capri.Fw]::IsWindow($h) -and [Capri.Fw]::GetForegroundWindow() -ne $h) { ${KEYBD}[Capri.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Capri.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [void][Capri.Fw]::SetForegroundWindow($h); Start-Sleep -Milliseconds 200 }; "ok"`, 6000).catch(() => {});
   }
-  return typeText(text, '', WIN ? h : 0);
+  return typeText(text, '', WIN ? h : 0, beforePaste);
 }
 
 // Waits (up to ~2 s) until Ctrl, Alt, Shift and Win are all let go: a hotkey like Ctrl+Alt+F is still held when she
@@ -329,24 +330,85 @@ async function copyShortcut(key, app, hwnd) {
 
 // Copy the selection and restore the clipboard afterwards.
 // UI Automation returns physical screen coordinates, including negative monitor offsets.
-async function selectionBounds() {
+async function selectionBounds(point, capture = false) {
+  const fallback = point && [point.x, point.y].every(Number.isFinite)
+    ? `try { $hit = [System.Windows.Automation.AutomationElement]::FromPoint(([System.Windows.Point]::new(${Math.round(point.x)}, ${Math.round(point.y)}))); if ($hit -and (!$focused -or $hit.Current.ProcessId -eq $focused.Current.ProcessId)) { $cases += $hit } } catch { }`
+    : '';
   const result = await apps.powershell(`
-    Add-Type -AssemblyName UIAutomationClient
-    $element = [System.Windows.Automation.AutomationElement]::FocusedElement
-    $pattern = $null
-    if ($element -and $element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
-      $ranges = $pattern.GetSelection()
-      if ($ranges.Count -gt 0) {
-        $rects = @($ranges[0].GetBoundingRectangles() | Where-Object { $_.Width -gt 0 -and $_.Height -gt 0 })
-        if ($rects.Count) {
-          $first = $rects[0]
-          $bottom = ($rects | Measure-Object -Property Bottom -Maximum).Maximum
-          @([int]($first.Left + $first.Width / 2), [int]$first.Top, [int]$bottom) -join ','
-        }
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $info = @{ editable = $null; selected = $false; textContext = $false }
+    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    $cases = @($focused)
+    ${fallback}
+    if ($focused) {
+      if ($focused.Current.IsPassword) { $info | ConvertTo-Json -Compress; return }
+      $value = $null
+      if ($focused.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
+        $info.editable = -not $value.Current.IsReadOnly
       }
-    }`, 1600, { interactive: true });
-  const [x, y, bottom] = result.trim().split(',').map(Number);
-  return [x, y, bottom].every(Number.isFinite) ? { x, y, bottom } : null;
+      if (-not $focused.Current.IsEnabled) { $info.editable = $false }
+    }
+    foreach ($candidate in $cases) {
+      $element = $candidate
+      for ($depth=0; $element -and $depth -lt 8; $depth++) {
+        try {
+          if ($element.Current.IsPassword) { break }
+          $type = $element.Current.ControlType
+          if ($type -eq [System.Windows.Automation.ControlType]::Document -or $type -eq [System.Windows.Automation.ControlType]::Edit -or $type -eq [System.Windows.Automation.ControlType]::Text -or $type -eq [System.Windows.Automation.ControlType]::Hyperlink) { $info.textContext = $true }
+          $pattern = $null
+          if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+            $info.textContext = $true
+            $ranges = $pattern.GetSelection()
+            foreach ($range in $ranges) {
+              if ($range.CompareEndpoints([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End) -eq 0) { continue }
+              $info.selected = $true
+              try {
+                $readonly = $range.GetAttributeValue([System.Windows.Automation.TextPattern]::IsReadOnlyAttribute)
+                if ($readonly -is [bool]) { $info.editable = -not $readonly }
+              } catch { }
+              try {
+                $rects = @($range.GetBoundingRectangles() | Where-Object { $_.Width -gt 0 -and $_.Height -gt 0 })
+                if ($rects.Count) {
+                  $first = $rects[0]
+                  $info.x = [int]($first.Left + $first.Width / 2)
+                  $info.y = [int]$first.Top
+                  $info.right = [int]$first.Right
+                  $info.bottom = [int](($rects | Measure-Object -Property Bottom -Maximum).Maximum)
+                  $info.width = [int]$first.Width
+                  $info.rects = @($rects | ForEach-Object { @{ left = [int]$_.Left; top = [int]$_.Top; right = [int]$_.Right; bottom = [int]$_.Bottom } })
+                  if (${capture ? '$true' : '$false'}) {
+                    Add-Type -AssemblyName System.Drawing
+                    $remaining = 300000
+                    foreach ($rect in $info.rects) {
+                      $left = $rect.left
+                      $top = $rect.top
+                      $width = $rect.right - $left
+                      $height = $rect.bottom - $top
+                      if ($width -lt 1 -or $height -lt 1 -or $width * $height -gt $remaining) { continue }
+                      $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+                      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                      try {
+                        $graphics.CopyFromScreen($left, $top, 0, 0, [System.Drawing.Size]::new($width, $height))
+                        $stream = [System.IO.MemoryStream]::new()
+                        try { $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png); $rect.png = [Convert]::ToBase64String($stream.ToArray()) }
+                        finally { $stream.Dispose() }
+                      } catch { } finally { $graphics.Dispose(); $bitmap.Dispose() }
+                      $remaining -= $width * $height
+                      if ($remaining -le 0) { break }
+                    }
+                  }
+                }
+              } catch { }
+              $info | ConvertTo-Json -Compress; return
+            }
+          }
+          $element = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($element)
+        } catch { break }
+      }
+    }
+    $info | ConvertTo-Json -Compress`, 2600, { interactive: true });
+  try { return JSON.parse(result.trim().split(/\r?\n/).at(-1)); }
+  catch { return null; }
 }
 
 async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {

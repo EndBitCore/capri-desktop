@@ -1,0 +1,38 @@
+'use strict';
+const { app, BrowserWindow, clipboard, net, protocol } = require('electron');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const result = require('../src/main/text-result');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'capri-text-result-')));
+protocol.registerSchemesAsPrivileged([{ scheme: 'capri', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.whenReady().then(async () => {
+  const project = path.resolve(__dirname, '..');
+  protocol.handle('capri', request => net.fetch(pathToFileURL(path.join(project, decodeURIComponent(new URL(request.url).pathname))).href));
+  let copied;
+  clipboard.writeText = text => { copied = text; }; // Do not touch the user's clipboard during testing.
+  const text = 'Современные десктопные ассистенты уходят от громоздких плавающих окон к контекстным радиальным меню. Размещая действия с текстом прямо рядом с активным лепестком, пользователь меньше двигает курсор и не теряет фокус на статье, которую читает.';
+  await result.show({ text, mode:'translate', lang:'ru', sourceLang:'en', anchor:{x:350,y:220}, bottom:250, motion:'reduced' });
+  const win = BrowserWindow.getAllWindows()[0];
+  await wait(100);
+  assert.equal(win.isVisible(),true);
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('result-text').textContent"),text);
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('result-title').textContent"),'ПЕРЕВОД');
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('result-languages').textContent"),'EN → RU');
+  assert.match(await win.webContents.executeJavaScript("document.getElementById('result-stats').textContent"),new RegExp(`${Array.from(text).length} СИМВ.`));
+  assert.equal(await win.webContents.executeJavaScript("document.getElementById('result').hidden"),false);
+  if (process.argv.includes('--screenshot')) fs.writeFileSync(path.join(os.tmpdir(), 'capri-text-result.png'), (await win.webContents.capturePage(undefined,{stayAwake:true})).toPNG());
+  await win.webContents.executeJavaScript("document.getElementById('result-copy').click()");
+  await wait(100);
+  assert.equal(copied,text);
+  await win.webContents.executeJavaScript("document.getElementById('result-close').click()");
+  await wait(150);
+  assert.equal(win.isDestroyed(),true);
+  console.log('Text result popup passed: translated text, copy and close.');
+  app.quit();
+}).catch(error => { console.error(error); app.exit(1); });

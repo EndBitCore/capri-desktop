@@ -759,6 +759,16 @@ function register({ react, chat, updateConfig } = {}) {
     try {
       if ((nativeDragActive || transferActive || deleteActive) && action !== 'icon') throw Error('Сначала завершите операцию с файлами.');
       if (action === 'capture' || action === 'paste') await capture(false, input?.tabId, input?.move === true);
+      else if (action === 'addShortcut') {
+        const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+          title: 'Добавить ссылку на файл', buttonLabel: 'Добавить ссылку', properties: ['openFile', 'multiSelections'],
+        });
+        if (picked.canceled || !picked.filePaths.length) return { ok:true, canceled:true };
+        if (nativeDragActive || transferActive || deleteActive) throw Error('Сначала завершите операцию с файлами.');
+        store.addShortcuts(picked.filePaths, input?.tabId, shell.writeShortcutLink);
+        invalidateCache();
+        changed();
+      }
       else if (action === 'undoDrag') {
         return undoRelease(input?.undoId);
       }

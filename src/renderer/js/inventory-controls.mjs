@@ -25,7 +25,8 @@ export function inventoryControls(root, api) {
     } finally { button.disabled=false; }
   };
   get('import-file').onclick = api.importFiles;
-  const category = file => api.media(file) ? 'media' : ['EXE','LNK','URL','MSI','BAT'].includes(file.ext) ? 'exe' : 'files';
+  get('add-shortcut').onclick = api.addShortcut;
+  const category = file => file.kind === 'media' || api.media(file) ? 'media' : ['EXE','LNK','MSI','BAT','CMD','COM','PS1'].includes(file.ext) ? 'exe' : 'files';
   const palette = document.createElement('div');
   palette.popover = 'auto';
   palette.className = 'vault-palette';
@@ -111,11 +112,24 @@ export function inventoryControls(root, api) {
         nav.append(item);
       }
       const totals = {media:0,exe:0,files:0};
-      for (const file of files) totals[category(file)]+=Number(file.bytes)||0;
+      for (const file of files) totals[category(file)] += Math.max(0, Number(file.bytes) || 0);
       const total = totals.media+totals.exe+totals.files;
-      get('storage-total-label').textContent = api.size({bytes:total}) || '0 КБ';
-      for (const [id,key] of [['media','media'],['apps','exe'],['other','files']])
-        get('seg-'+id).style.width = (100*totals[key]/(total||1))+'%';
+      get('storage-total-label').textContent = api.size({bytes:total});
+      const summary = [];
+      for (const [id, key, label] of [['media','media','Медиа'],['apps','exe','Программы'],['other','files','Прочее']]) {
+        const bytes = totals[key];
+        const share = total ? 100 * bytes / total : 0;
+        const amount = api.size({bytes});
+        const detail = `${label}: ${amount} (${share.toLocaleString('ru', {maximumFractionDigits:1})}%)`;
+        const segment = get('seg-' + id);
+        segment.style.width = `${share}%`;
+        segment.title = detail;
+        const output = get(`storage-${id}-size`);
+        output.textContent = amount;
+        output.parentElement.title = detail;
+        summary.push(detail);
+      }
+      get('seg-media').parentElement.setAttribute('aria-label', summary.join(', '));
     }
   };
 }

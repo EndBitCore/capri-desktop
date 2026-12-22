@@ -136,23 +136,7 @@ function artwork(){
 }
 host.onResetAudio?.(()=>waveform.stop());
 const sources=$('sources');
-document.addEventListener('pointerdown',event=>{
- if(sources.open&&!sources.contains(event.target))sources.open=false;
-});
-let sourceSignature='', sourceRoot;
-function PlaybackSources({choices,selected}) {
-  return choices.map(source => React.createElement('button',{
-    type:'button',
-    key:source.key,
-    title:source.app || source.title,
-    'aria-pressed':selected===source.key,
-    onClick:()=>{
-      sources.open=false;
-      sources.querySelector('summary').focus();
-      action('source',source.key);
-    },
-  }, source.app ? source.title+' · '+source.app : source.title));
-}
+sources.hidden = true;
 let vinylArtSlot=0,vinylArtwork='';
 const scratchAmount=delta=>delta/(disc.state.motor||200);
 for(const id of ['repeat','shuffle'])$('vinyl-'+id).onclick=()=>action(id);
@@ -163,18 +147,6 @@ function render(state){
    const button=$('vinyl-'+id);
    button.hidden=!disc.state.vinyl||typeof state[id]!=='boolean';
    button.textContent=title+' · '+(state[id]?'Вкл':'Выкл');
- }
- if(state.sources){
-   const signature=JSON.stringify([state.sources,state.selected]);
-   if(signature!==sourceSignature){
-     sourceSignature=signature;
-     $('source-label').textContent=state.sources.find(s=>s.key===state.selected)?.title||'Автовыбор';
-     const choices=[{key:'',title:'Автовыбор'},...state.sources];
-     sourceRoot ??= ReactDOM.createRoot($('source-options'));
-     sourceRoot.render(React.createElement(PlaybackSources,{choices,selected:state.selected || ''}));
-   }
-   sources.hidden=false;
-   if(state.selected&&!state.sources.some(s=>s.key===state.selected))$('source-label').textContent='Ожидание';
  }
  frame.classList.toggle('no-media',!state.hasMedia);
  $('radio-win').classList.toggle('empty',!state.hasMedia);

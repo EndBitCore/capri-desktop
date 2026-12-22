@@ -1,23 +1,22 @@
-import {windowArrival} from './window-effects.mjs';
+import {windowArrival, sharpExit, configureWindowEffects} from './window-effects.mjs';
+import { setMotion } from './cpfx.js';
 import { applyTheme } from './themes.mjs';
-import { FxLayer } from './fx.js';
 import { Voice } from './voice.js';
 
 const host = window.wheel;
 const stage = document.getElementById('stage');
 const disc = document.getElementById('disc');
 const sectors = document.getElementById('sectors');
-const svg = document.getElementById('wheel');
+const defs = document.getElementById('petals-defs');
 const modeButton = document.getElementById('wheel-mode');
 const core = document.getElementById('core');
-const coreOutlines = core.querySelectorAll('.w-core-poly, .core-signal, .progress');
+const coreOutlines = core.querySelectorAll('.w-core-poly, .progress');
 const count = document.getElementById('count');
 const hint = document.getElementById('hint');
 const status = document.getElementById('status');
-const fx = new FxLayer(document.getElementById('effects'));
 const voice = new Voice();
 const NS = 'http://www.w3.org/2000/svg';
-const C = 220, outer = 198, inner = 72;
+const C = 240;
 const formats = [
   { id: 'png', label: 'PNG', ru: 'без потерь', en: 'lossless' },
   { id: 'webp', label: 'WEBP', ru: 'лёгкий', en: 'small' },
@@ -28,94 +27,104 @@ const formats = [
 ];
 let actions = [];
 let targets = [];
-let closing = 0;
+let exiting = false;
+let cancelExit = null;
+let cancelFanExit = null;
 let idleHint = '';
 let hot = null;
 let russian = true;
-let capri = true;
 let still = false;
 let fileMode = false;
 let converting = false;
-let effectsTimer = 0;
 
-function polar(angle, radius) { return [C + radius * Math.sin(angle), C - radius * Math.cos(angle)]; }
-function fitSectorText(group, midpoint) {
-  const shape = group.querySelector('path');
-  const title = group.querySelector('text:not(.sub)');
-  const lines = [...title.querySelectorAll('tspan')];
-  const sub = group.querySelector('.sub');
-  const inside = element => {
-    const box = element.getBBox(), pad = 5;
-    return [box.x - pad, box.x + box.width + pad].every(x =>
-      [box.y - pad, box.y + box.height + pad].every(y => shape.isPointInFill(new DOMPoint(x, y))));
-  };
-  for (let size = capri ? 19 : 17; size >= 12; size -= .5) {
-    title.style.fontSize = `${size}px`;
-    sub.style.fontSize = `${Math.max(12, Math.min(14, size - 4))}px`;
-    for (const radius of [142, 150, 134, 158, 126]) {
-      const [x, y] = polar(midpoint, radius), spacing = size + 4;
-      lines.forEach((line, index) => {
-        line.removeAttribute('dy');
-        line.setAttribute('x', x);
-        line.setAttribute('y', y + (index - lines.length / 2) * spacing);
-      });
-      sub.setAttribute('x', x);
-      sub.setAttribute('y', y + lines.length * spacing / 2);
-      if ([...lines, sub].every(inside)) return;
-    }
-  }
+const fan = document.getElementById('fan');
+let cx, cy, layoutScale = 1;
+let pinned = null;
+
+function position(origin) {
+  // Fit the complete design on screen before opening so hovering does not move its center.
+  layoutScale = Math.min(1, (innerWidth - 24) / 900, (innerHeight - 24) / 540);
+  const half = 220 * layoutScale;
+  cx = Math.max(half + 12, Math.min(innerWidth - 658 * layoutScale - 12, origin.x));
+  cy = Math.max(half + 12, Math.min(innerHeight - 290 * layoutScale - 12, origin.y));
+  document.documentElement.style.setProperty('--layout-scale', layoutScale);
+  stage.style.left = `${cx}px`;
+  stage.style.top = `${cy}px`;
 }
+
 function fitHint() {
   hint.removeAttribute('textLength');
   hint.removeAttribute('lengthAdjust');
-  if (hint.getComputedTextLength() > 104) {
-    hint.setAttribute('textLength', '104');
+  if (hint.getComputedTextLength() > 116) {
+    hint.setAttribute('textLength', '116');
     hint.setAttribute('lengthAdjust', 'spacingAndGlyphs');
   }
 }
+
+function svgElement(name, attrs = {}) {
+  const element = document.createElementNS(NS, name);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+  return element;
+}
+
+function petalPoints(angle, points) {
+  return points.map(([x, y]) => [
+    C + x * Math.cos(angle) - y * Math.sin(angle),
+    C + x * Math.sin(angle) + y * Math.cos(angle),
+  ].map(n => n.toFixed(1)).join(','));
+}
+
 function draw() {
+  showFan(null);
   sectors.replaceChildren();
+  defs.replaceChildren();
   hot = null;
   const step = Math.PI * 2 / targets.length;
-  const firstBoundary = capri ? 0 : -step / 2;
-  const points = targets.map((_, index) => polar(firstBoundary + step * index, 68).join(',')).join(' ');
-  for (const outline of coreOutlines) outline.setAttribute('points', points);
+  const hub = targets.map((_, index) => {
+    const angle = -Math.PI / 2 + step * index;
+    return [C + 76 * Math.cos(angle), C + 76 * Math.sin(angle)].join(',');
+  }).join(' ');
+  for (const outline of coreOutlines) outline.setAttribute('points', hub);
+
   targets.forEach((action, index) => {
-    const midpoint = firstBoundary + step * (index + .5);
-    const gap = capri ? .04 : .006;
-    const a = midpoint - step / 2 + gap;
-    const b = midpoint + step / 2 - gap;
-    const group = document.createElementNS(NS,'g');
-    group.classList.add('sector','action'); group.dataset.id = action.id;
-    group.dataset.label = action.label;
-    group.style.setProperty('--load', String(index));
-    group.style.setProperty('--px', `${Math.sin(midpoint)*7}px`);
-    group.style.setProperty('--py', `${-Math.cos(midpoint)*7}px`);
-    const shape = document.createElementNS(NS,'path');
-    if (capri) {
-      const points = [polar(a, 76), polar(a, 192), polar(midpoint, 204), polar(b, 192), polar(b, 76)];
-      shape.setAttribute('d', `M${points.join(' L')} Z`);
-    } else {
-      const [x0,y0] = polar(a,outer), [x1,y1] = polar(b,outer);
-      const [x2,y2] = polar(b,inner), [x3,y3] = polar(a,inner);
-      shape.setAttribute('d', `M${x0} ${y0} A${outer} ${outer} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${inner} ${inner} 0 0 0 ${x3} ${y3} Z`);
-    }
-    const [tx,ty] = polar(midpoint,(outer+inner)/2);
-    const label = document.createElementNS(NS,'text');
-    label.setAttribute('x', tx);
-    const words = action.label.length > 10 ? action.label.split(' ') : [action.label];
-    label.setAttribute('y', ty - (words.length > 1 ? 14 : 7));
-    for (const [line, word] of words.entries()) {
-      const span = document.createElementNS(NS, 'tspan');
-      span.setAttribute('x', tx);
-      if (line) span.setAttribute('dy', '17');
-      span.textContent = word;
-      label.append(span);
-    }
-    const sub = document.createElementNS(NS,'text'); sub.classList.add('sub'); sub.setAttribute('x',tx); sub.setAttribute('y',ty+(words.length > 1 ? 21 : 13)); sub.textContent=action.sub;
-    group.append(shape,label,sub); sectors.append(group);
-    fitSectorText(group, midpoint);
-    document.fonts.ready.then(() => { if (group.isConnected) fitSectorText(group, midpoint); });
+    const angle = -Math.PI / 2 + step * (index + .5);
+    const rotation = angle * 180 / Math.PI;
+    const hasMenu = !fileMode && ['translator', 'snip'].includes(action.id);
+    const group = svgElement('g', {
+      class: `sector${action.id === 'translator' ? ' accent-pink' : ''}`,
+      'data-id': action.id, 'data-label': action.label, role: 'button',
+      'aria-label': [action.label, action.sub].filter(Boolean).join(' '),
+      ...(hasMenu ? { 'aria-haspopup': 'true' } : {}),
+    });
+    group.style.setProperty('--px', `${Math.cos(angle) * 5}px`);
+    group.style.setProperty('--py', `${Math.sin(angle) * 5}px`);
+
+    const points = petalPoints(angle, [[72,-33],[163,-86],[204,0],[163,86],[72,33]]);
+    const path = `M${points.join(' L')} Z`;
+    const clipId = `wheel-petal-${index}`;
+    const clip = svgElement('clipPath', { id: clipId });
+    clip.append(svgElement('path', { d: path }));
+    defs.append(clip);
+    group.append(svgElement('path', { class: 'petal-shape', d: path }));
+
+    const sweep = svgElement('g', { 'clip-path': `url(#${clipId})` });
+    const radial = svgElement('g', { transform: `rotate(${rotation} ${C} ${C})` });
+    radial.append(svgElement('rect', { class: 'radial-fill', x: 310, y: 144, width: 142, height: 192 }));
+    sweep.append(radial);
+    group.append(sweep, svgElement('path', { class: 'petal-outline', d: path }));
+    group.append(svgElement('polygon', {
+      class: 'petal-strip', points: petalPoints(angle, [[72,-24],[77,-26],[77,26],[72,24]]).join(' '),
+    }));
+
+    const tx = C + Math.cos(angle) * 140;
+    const ty = C + Math.sin(angle) * 140;
+    const label = svgElement('text', { class: 'petal-title', x: tx, y: ty - 3 });
+    if (action.label.length > 9) label.style.fontSize = '13px';
+    label.textContent = action.label;
+    const sub = svgElement('text', { class: 'petal-sub', x: tx, y: ty + 15 });
+    sub.textContent = action.id === 'translator' ? 'ИИ · ТЕКСТ' : action.sub;
+    group.append(label, sub);
+    sectors.append(group);
   });
   fitHint();
   document.fonts.ready.then(fitHint);
@@ -128,7 +137,9 @@ function sound(cue, options) {
 function refreshMode() {
   host.setFileMode(fileMode);
   targets = fileMode ? formats.map(format => ({ ...format, sub: russian ? format.ru : format.en })) : actions;
-  modeButton.textContent = russian ? 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ' : 'FILES ⇄ ACTIONS';
+  modeButton.textContent = fileMode
+    ? (russian ? 'ДЕЙСТВИЯ ⇄ ФАЙЛЫ' : 'ACTIONS ⇄ FILES')
+    : (russian ? 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ' : 'FILES ⇄ ACTIONS');
   modeButton.title = fileMode ? (russian ? 'Tab — действия' : 'Tab — actions') : (russian ? 'Tab — файлы' : 'Tab — files');
   modeButton.setAttribute('aria-pressed', String(fileMode));
   count.textContent = fileMode ? (russian ? 'ФАЙЛЫ' : 'FILES') : 'CAPRI';
@@ -139,74 +150,84 @@ function refreshMode() {
 }
 
 function toggleMode() {
-  if (converting || !stage.classList.contains('on')) return;
+  if (converting || exiting || !stage.classList.contains('on')) return;
   fileMode = !fileMode;
   refreshMode();
-  if (!still && disc.classList.contains('up')) disc.classList.add('turn');
+  if (!still) {
+    disc.classList.remove('turn');
+    void disc.offsetWidth;
+    disc.classList.add('turn');
+  }
   sound('bolt', { soft: true });
 }
 
-function close() {
-  if (converting || !stage.classList.contains('on')) return;
-  clearInterval(effectsTimer);
-  stage.classList.remove('on'); stage.classList.add('off');
-  sound('teleport-out');
-  closing = setTimeout(() => { host.hide(); stage.classList.remove('off'); }, still ? 0 : 280);
+function exitWheel(done) {
+  if (converting || exiting || !stage.classList.contains('on')) return;
+  exiting = true;
+  stage.classList.add('exiting');
+  if (!fan.hidden) cancelFanExit = sharpExit(fan, () => {}, { sound: false });
+  cancelExit = sharpExit(stage, () => {
+    showFan(null);
+    stage.classList.remove('on', 'exiting');
+    exiting = false;
+    done();
+  });
 }
 
-host.onOpen(({ actions: next, lang, theme, motion, volume = 0.6 }) => {
-  clearTimeout(closing);
-  clearInterval(effectsTimer);
+function close() { exitWheel(() => host.hide()); }
+
+host.onOpen(({ actions: next, origin, lang, theme, motion, volume = 0.6 }) => {
+  cancelExit?.();
+  cancelFanExit?.();
+  exiting = false;
+  stage.classList.remove('exiting', 'cp-pre');
+  fan.classList.remove('cp-pre');
+  position(origin);
   actions = next;
   fileMode = false;
   russian = lang === 'ru';
-  capri = applyTheme(theme) === 'capri';
+  applyTheme('capri');
   still = motion === 'reduced' || (motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  document.documentElement.dataset.motion = still ? 'reduced' : 'full';
+  setMotion(motion);
+  configureWindowEffects({ volume });
   document.documentElement.lang = lang;
   voice.configure({ muted: volume <= 0, volume });
-  disc.classList.remove('up', 'turn', 'bug', 'sweep');
+  disc.classList.remove('turn');
   stage.classList.remove('off'); stage.classList.add('on');
   refreshMode();
-  fx.resize(innerWidth, innerHeight);
-  windowArrival(disc,{sound:false,reduced:()=>still});
-  if (!still) effectsTimer = setInterval(() => {
-    if (converting || document.hidden) return;
-    disc.classList.add('sweep');
-    if (Math.random() < 0.45) disc.classList.add('bug');
-  }, 4200);
+  windowArrival(stage, { sound: false, reduced: () => still });
 });
 host.onClose(close);
 
 disc.addEventListener('animationend', ({ animationName }) => {
-  if (animationName === 'd-in') disc.classList.add('up');
-  if (animationName === 'page-turn') disc.classList.remove('turn');
-  if (animationName === 'monitor-sweep') disc.classList.remove('sweep');
-  if (animationName === 'bug') disc.classList.remove('bug');
+  if (animationName === 'wheel-turn') disc.classList.remove('turn');
 });
 
-function highlight(sector, event) {
-  if (converting || hot === sector) return;
+function highlight(sector) {
+  if (converting || exiting || hot === sector) return;
   hot?.classList.remove('hot');
+  pinned = null;
   hot = sector;
+  showFan(hot?.dataset.id);
   hot?.classList.add('hot');
   hint.textContent = hot?.dataset.label || idleHint;
   fitHint();
-  if (hot) {
-    sound('tick');
-    if (!still && event) fx.crackle({ x: event.clientX, y: event.clientY }, { life: 220, radius: 16, count: 2 });
-  }
+  if (hot) sound('tick');
 }
 
 async function select(id) {
-  if (converting || !stage.classList.contains('on')) return;
+  if (converting || exiting || !stage.classList.contains('on')) return;
   sound('blip');
   if (!fileMode) {
-    const ran = await host.run(id).catch(() => false);
-    if (ran) {
-      clearInterval(effectsTimer);
-      stage.classList.remove('on');
-    } else sound('error');
+    exitWheel(async () => {
+      const ran = await host.run(id).catch(() => false);
+      if (!ran) {
+        stage.classList.add('on');
+        stage.classList.remove('cp-pre');
+        sound('error');
+        showFan(hot?.dataset.id);
+      }
+    });
     return;
   }
   converting = true;
@@ -224,7 +245,7 @@ async function select(id) {
     hint.textContent = idleHint;
     status.textContent = `${count.textContent}. ${idleHint}`;
     sound(result.written ? 'done' : 'error');
-    if (result.written) lightning();
+
   } catch {
     refreshMode();
     count.textContent = russian ? 'ОШИБКА' : 'FAILED';
@@ -237,23 +258,159 @@ async function select(id) {
   }
 }
 
-svg.addEventListener('pointermove', event => highlight(event.target.closest('.sector'), event));
-svg.addEventListener('pointerleave', () => highlight(null));
-modeButton.addEventListener('click', toggleMode);
-svg.addEventListener('click', event => {
-  if (event.button !== 0) return;
-  const id=event.target.closest('.sector')?.dataset.id;
-  if (id) select(id); else if (!fileMode) close();
+const commandIcons = {
+  "text:fix": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.5 14 12 4.5 16.5 14M9 11h6\"/><path d=\"M4.5 19c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0 3-1.6 4.5 0\"/></svg>",
+  "text:layout": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><path d=\"M6.5 10h1M10.5 10h1M14.5 10h1M17.5 10h.5M7 14.5h10\"/></svg>",
+  "text:business": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 5.5h16v11H9l-5 3.5z\"/><path d=\"M8.5 9.5h7M8.5 12.5h5\"/></svg>",
+  "text:expand": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 17.5V20h2.5L18.6 7.9l-2.5-2.5L4 17.5Z\"/><path d=\"m14.8 6.7 2.5 2.5M4 4h6M4 8h4\"/></svg>",
+  "text:short": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 7H7l3-3M7 17h10l-3 3\"/></svg>",
+  "translate": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 5h12M9 3v2M5 5c1 6 4 9 9 11M13 5c-1 6-4 9-10 12M14 21l4-10 4 10M16 17h4\"/></svg>",
+  "region": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6\"/></svg>",
+  "look": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>"
+};
+
+const commands = [
+  ['text:fix', 'Исправить', 'Орфография и стиль', 'A'],
+  ['translate', 'Перевести', '', '文'],
+  ['text:business', 'По-деловому', 'Официальный тон', '▣'],
+  ['text:short', 'Кратко', 'Сжать до сути', '−'],
+  ['text:expand', 'Больше', 'Развернуть текст', '+'],
+  ['text:layout', 'Раскладка', 'Ghbdtn → Привет', '⇄'],
+];
+const gaze = [
+  ['region', 'Выделить область', 'Фрагмент экрана', '⌗'],
+  ['look', 'Весь экран', 'Взгляд Капри', '◉'],
+];
+const langs = { en:'English', ru:'Русский', de:'Deutsch', fr:'Français', es:'Español', zh:'中文', ja:'日本語' };
+
+function setLanguageMenu(open) {
+  fan.querySelector('.lang-fan')?.classList.toggle('open', open);
+  const button = fan.querySelector('[data-key="translate"]');
+  button?.classList.toggle('active', open);
+  button?.setAttribute('aria-expanded', String(open));
+}
+
+function showFan(id) {
+  const rows = id === 'translator' ? commands : id === 'snip' ? gaze : null;
+  fan.hidden = !rows;
+  if (rows) fan.classList.remove('cp-pre');
+  stage.classList.toggle('with-translator', id === 'translator');
+  if (!rows) { pinned = null; return; }
+
+  const isGaze = id === 'snip';
+  const left = isGaze && cx >= 360 * layoutScale + 12;
+  fan.classList.toggle('gaze', isGaze);
+  fan.classList.toggle('left', left);
+  // The translator always occupies the right side, with the language list to its right.
+  const sideX = left ? Math.max(12, cx - 435 * layoutScale) : cx + 194 * layoutScale;
+  const sideY = isGaze ? cy + 154 * layoutScale : cy;
+  fan.style.left = `${sideX}px`;
+  fan.style.top = `${Math.max(85 * layoutScale + 8, Math.min(innerHeight - 85 * layoutScale - 8, sideY))}px`;
+
+  const direction = left ? -1 : 1;
+  fan.innerHTML = `<div class="sub-fan"><div class="sub-fan-header">${hot.dataset.label} // КОМАНДЫ</div>${rows.map(([key,title,desc,icon], index) => {
+    const translation = key === 'translate';
+    const description = translation ? 'Выбор языка' : desc;
+    return `<button type="button" class="sub-blade${translation ? ' has-sub' : ''}" data-key="${key}" ${translation ? 'aria-haspopup="true" aria-expanded="false"' : ''}>
+      ${isGaze ? `<span class="blade-right"><span class="blade-arrow">←</span><span class="blade-idx">${String(index + 1).padStart(2, '0')}</span></span><span class="blade-text"><span class="blade-title">${title}</span><span class="blade-desc">${description}</span></span><span class="blade-icon">${commandIcons[key] || icon}</span>` : `<span class="blade-left"><span class="blade-icon">${commandIcons[key] || icon}</span><span class="blade-text"><span class="blade-title">${title}</span><span class="blade-desc">${description}</span></span></span><span class="blade-right"><span class="blade-idx">${String(index + 1).padStart(2, '0')}</span><span class="blade-arrow">${translation ? '▸' : '→'}</span></span>`}
+    </button>`;
+  }).join('')}</div>`;
+  fan.querySelectorAll('.sub-blade').forEach((button, index) => {
+    const t = index / (rows.length - 1) * 2 - 1;
+    const arcX = isGaze ? index * 4 * direction : Math.round(((1 - t * t) * 32 - 36) * direction);
+    button.style.setProperty('--row', index);
+    button.style.setProperty('--arc-x', `${arcX}px`);
+    button.style.setProperty('--arc-rot', `${t * (isGaze ? 0 : 4.5) * direction}deg`);
+  });
+  if (!isGaze) {
+    fan.insertAdjacentHTML('beforeend', `<div class="lang-fan"><div class="lang-fan-header">НА КАКОЙ ЯЗЫК</div>${Object.entries(langs).map(([code,name]) =>
+      `<button type="button" class="lang-chip" data-key="text:translate:${code}"><span class="lang-left"><span class="lang-code-box">${code.toUpperCase()}</span><span class="lang-name">${name}</span></span><span class="lang-arrow">→</span></button>`).join('')}</div>`);
+    const languageButtons = [...fan.querySelectorAll('.lang-chip')];
+    languageButtons.forEach((button, index) => {
+      const t = index / (languageButtons.length - 1) * 2 - 1;
+      button.style.setProperty('--lx', `${Math.round((1 - t * t) * 14 - 10)}px`);
+    });
+    for (const button of fan.querySelectorAll('.sub-blade')) {
+      button.onmouseenter = () => setLanguageMenu(button.dataset.key === 'translate');
+      button.onfocus = () => setLanguageMenu(button.dataset.key === 'translate');
+    }
+  }
+  // Establish the starting transform before opening, so every row actually animates.
+  const subFan = fan.querySelector('.sub-fan');
+  void subFan.offsetWidth;
+  subFan.classList.add('open');
+}
+
+function aim(x, y) {
+  const angle = Math.atan2(x, -y) + Math.PI * 2;
+  const index = Math.floor(angle / (2 * Math.PI) * targets.length) % targets.length;
+  highlight(Math.hypot(x, y) < 70 * layoutScale ? null : sectors.children[index]);
+}
+
+document.addEventListener('pointermove', event => {
+  if (exiting || !stage.classList.contains('on') || fan.contains(event.target) || modeButton.contains(event.target)) return;
+  const x = (event.clientX - cx) / layoutScale;
+  const y = (event.clientY - cy) / layoutScale;
+  if (Math.hypot(x, y) < 70) { aim(0, 0); return; }
+  if (pinned) return;
+  // Preserve the active petal while the pointer crosses the transparent space into its commands.
+  const onPetal = event.target.closest?.('.sector');
+  if (!onPetal && !fan.hidden && hot?.dataset.id === 'translator' && x >= 150 && Math.hypot(x, y) >= 180 && x <= 658 && Math.abs(y) <= 235) return;
+  if (!fan.hidden && hot?.dataset.id === 'snip' && fan.classList.contains('left') && x < -85 && x > -460 && y >= 45 && y <= 225) return;
+  aim(event.clientX - cx, event.clientY - cy);
 });
-// Right click is a no-op on the wheel; keep it open so the user can continue choosing.
-document.addEventListener('contextmenu', event => event.preventDefault());
-document.addEventListener('keydown', event => {
-  if (event.key === 'Tab') {
-    event.preventDefault();
-    if (!event.repeat) toggleMode();
-  } else if (event.key === 'Escape') close();
-  else if (!event.repeat && /^[1-9]$/.test(event.key)) {
-    const target = targets[Number(event.key) - 1];
-    if (target) select(target.id);
+modeButton.addEventListener('click', toggleMode);
+function activate(id, keyboard = true) {
+  if (exiting) return;
+  if (id === 'translator' || id === 'snip') {
+    highlight([...sectors.children].find(el => el.dataset.id === id));
+    pinned = id;
+    fan.querySelector('button')?.focus();
+  } else if (id === 'translate') {
+    setLanguageMenu(true);
+    if (keyboard) fan.querySelector('.lang-chip')?.focus();
+  } else if (id) {
+    select(id === 'region' ? 'snip' : id);
+  }
+}
+document.addEventListener('click', event => {
+  if (exiting || event.button || modeButton.contains(event.target)) return;
+  if (core.contains(event.target)) { close(); return; }
+  if (fan.contains(event.target)) return activate(event.target.closest('button')?.dataset.key, event.detail === 0);
+  if (event.isTrusted) {
+    aim(event.clientX - cx, event.clientY - cy);
+    if (!hot) { close(); return; }
+  }
+  activate(event.target.closest('.sector')?.dataset.id || hot?.dataset.id);
+});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape') close();
+  if(e.key==='Tab'){ return; }
+  if(/^[1-6]$/.test(e.key)) activate(targets[+e.key-1]?.id);
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    const list=[...fan.querySelectorAll('.open button')];
+    list[(list.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
   }
 });
+let previous = false, stickActive = false, navHeld = false;
+function pollPad(){
+  if(!stage.classList.contains('on')) return;
+  const pad=navigator.getGamepads?.().find(Boolean);
+  if(pad){
+    const [x,y]=pad.axes;
+    const moving = Math.hypot(x,y)>.35;
+    if (fan.contains(document.activeElement)) {
+      const direction = pad.buttons[12]?.pressed ? -1 : pad.buttons[13]?.pressed ? 1 : 0;
+      if (direction && !navHeld) document.dispatchEvent(new KeyboardEvent('keydown',{key:direction>0?'ArrowDown':'ArrowUp'}));
+      navHeld = Boolean(direction);
+    } else if (moving || stickActive) aim(moving?x*150*layoutScale:0,moving?y*150*layoutScale:0);
+    stickActive = moving;
+    if(pad.buttons[0]?.pressed&&!previous) activate(document.activeElement.dataset.key||hot?.dataset.id);
+    previous=pad.buttons[0]?.pressed;
+    if(pad.buttons[1]?.pressed)close();
+  }
+  requestAnimationFrame(pollPad);
+}
+host.onOpen(()=>requestAnimationFrame(pollPad));

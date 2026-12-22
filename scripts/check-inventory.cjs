@@ -130,16 +130,45 @@ app.whenReady().then(async()=>{
  const fixture=path.join(temp,'image.png');fs.writeFileSync(fixture,require('electron').nativeImage.createFromBitmap(Buffer.alloc(32*32*4,220),{width:32,height:32}).toPNG());
  await js('chip.add({files:'+JSON.stringify([fixture])+',tabId:"main"})');await wait(600);
  assert.ok(await js(`document.querySelector('[data-preview] img')?.naturalWidth>0`));
+ const memory = await js(`(async()=>{
+   const {items}=await chip.state();
+   const format=bytes=>bytes<1024?bytes+' Б':(bytes/1024).toLocaleString('ru',{maximumFractionDigits:1})+' КБ';
+   const media=items.filter(item=>item.kind==='media').reduce((sum,item)=>sum+item.bytes,0);
+   const other=items.filter(item=>item.kind!=='media').reduce((sum,item)=>sum+item.bytes,0);
+   return {actual:['media','apps','other'].map(id=>document.getElementById('storage-'+id+'-size').textContent), expected:[format(media),'0 Б',format(other)], widths:['media','apps','other'].map(id=>parseFloat(document.getElementById('seg-'+id).style.width))};
+ })()`);
+ assert.deepEqual(memory.actual,memory.expected);
+ assert.equal(memory.widths[1],0);
+ assert.ok(Math.abs(memory.widths.reduce((sum,width)=>sum+width,0)-100)<0.01);
+
  if(process.argv.includes('--compact')) {
    await js(`(async()=>{const {tab}=await chip.action('createTab',{name:'Test'});
      await chip.add({text:'Test file',tabId:tab.id});})()`);
    await wait(600);
+   assert.equal(await js(`document.getElementById('add-shortcut').offsetHeight`),32);
    const sizes=await js(`['#create-folder','#import-file','.widget-body .w-tile .icon-box','#items-layer > [data-chip-id] .icon-box'].map(s=>{
      const el=document.querySelector(s);return [el.offsetWidth,el.offsetHeight];
    })`);
    console.log('Vault sizes',sizes);
    assert.deepEqual(sizes.slice(0,2).map(s=>s[1]),[32,32]);
    assert.deepEqual(sizes[2],sizes[3]);
+   const grip=await js(`(()=>{
+     const el=document.querySelector('.inventory-folder .vw-grip');
+     el.scrollIntoView({block:'center'});
+     const r=el.getBoundingClientRect();
+     return {x:Math.round(r.right-9),y:Math.round(r.bottom-9)};
+   })()`);
+   const rows=()=>js("Number(document.querySelector('.inventory-folder').dataset.rows)");
+   const oldRows=await rows();
+   win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...grip});
+   await wait(60);
+   const oldWidth=await js("document.querySelector('.inventory-folder').offsetWidth");
+   win.webContents.sendInputEvent({type:'mouseMove',modifiers:['leftButton'],x:grip.x+135,y:grip.y+120});
+   await wait(80);
+   win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:grip.x+135,y:grip.y+120});
+   await wait(100);
+   assert.ok(await rows()>oldRows,'Dragging the folder corner should increase its height');
+   assert.ok(await js("document.querySelector('.inventory-folder').offsetWidth")>oldWidth,'Corner drag should increase width');
    await js(`window.testTile=document.querySelector('.widget-body .w-tile');
      document.querySelector('#main-tabs button[data-page="main"]').click()`);
    await wait(450);

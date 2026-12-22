@@ -346,3 +346,6 @@ html[data-theme="capri"] body.native-settings .timer-presets button.active {
   border-color: var(--c-green) !important;
   color: var(--c-void) !important;
 }
+
+#watch .translation-settings { display: grid; gap: 1px; min-width: 0; }
+#watch .translation-settings > * { margin-block: 0; }

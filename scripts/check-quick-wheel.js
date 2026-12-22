@@ -16,33 +16,45 @@ app.whenReady().then(async () => {
   };
   let theme = 'capri';
   wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', run: id => { ran = id; } });
-  wheel.open();
+  wheel.open({x:400,y:350});
   const win = BrowserWindow.getAllWindows()[0];
   for (let i = 0; i < 30 && !win.isVisible(); i++) await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(win.isVisible(), true);
-  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 7);
-  assert.equal(await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').points.numberOfItems"), 7);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 6);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').points.numberOfItems"), 6);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('wheel-mode').textContent"), 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ');
   assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('stage')).backgroundColor"), 'rgba(0, 0, 0, 0)');
-  assert.equal(await win.webContents.executeJavaScript("[...document.querySelectorAll('.sector path')].every(path => !path.getAttribute('d').includes(' A'))"), true);
-  assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.querySelector('.w-core-poly')).stroke"), 'rgb(38, 255, 122)');
   await new Promise(resolve => setTimeout(resolve, 450));
-  assert.equal(await win.webContents.executeJavaScript(`(() => {
-    return [...document.querySelectorAll('.sector')].every(sector => {
-      const path = sector.querySelector('path');
-      return [...sector.querySelectorAll('tspan, text.sub')].every(text => {
-        const b = text.getBBox();
-        return [b.x - 4, b.x + b.width + 4].every(x => [b.y - 4, b.y + b.height + 4].every(y => path.isPointInFill(new DOMPoint(x, y))));
-      });
-    });
-  })()`), true, 'all labels fit inside their sector with a margin');
-  assert.equal(await win.webContents.executeJavaScript(`(() => {
-    const sector = document.querySelector('.sector');
-    sector.querySelector('path').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
-    return sector.classList.contains('hot') && document.getElementById('hint').textContent === sector.dataset.label;
-  })()`), true);
+  assert.deepEqual(await win.webContents.executeJavaScript(`(() => {
+    const move = (x,y) => {
+      document.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y}));
+      return document.querySelector('.hot')?.dataset.id || '';
+    };
+    const r=document.querySelector('#disc').getBoundingClientRect();
+    const x=r.left+r.width/2,y=r.top+r.height/2;
+    const center=move(x,y), far=move(x+1200,y);
+    document.querySelector('[data-key=translate]').dispatchEvent(new MouseEvent('mouseenter'));
+    const languages=document.querySelectorAll('.lang-fan.open button').length;
+    const buttons=[...document.querySelectorAll('.sub-blade')];
+    const referenceLayout = buttons.length === 6 && buttons.every((button,index) => button.querySelector('.blade-idx').textContent === String(index+1).padStart(2,'0'))
+      && +parseInt(buttons[0].style.getPropertyValue('--arc-x')) < +parseInt(buttons[2].style.getPropertyValue('--arc-x'))
+      && getComputedStyle(document.getElementById('fan')).backgroundColor === 'rgba(0, 0, 0, 0)'
+      && !document.querySelector('.lang-chip.selected') && !document.querySelector('.petal-arrow, .petal-outer-notch') && document.querySelectorAll('.sub-blade .blade-icon svg').length === 6
+      && [...document.querySelectorAll('.lang-code-box')].map(box => box.textContent).join(',') === 'EN,RU,DE,FR,ES,ZH,JA'
+      && parseInt(document.querySelector('[data-key="text:translate:en"]').style.getPropertyValue('--lx')) < parseInt(document.querySelector('[data-key="text:translate:fr"]').style.getPropertyValue('--lx'));
+    const gaze=move(x-130,y+225);
+    const mirrored = [...document.querySelectorAll('.sub-blade')].every(button => button.firstElementChild.querySelector('.blade-arrow')?.textContent === '←' && button.lastElementChild.classList.contains('blade-icon'));
+    return [center,far,languages,gaze,document.querySelectorAll('.sub-blade').length,document.querySelectorAll('.petal-title').length,referenceLayout,mirrored];
+  })()`),['','translator',7,'snip',2,6,true,true]);
   await new Promise(resolve => setTimeout(resolve, 175));
-  require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel.png'), (await win.webContents.capturePage()).toPNG());
+  require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel.png'), (await win.webContents.capturePage({x:0,y:100,width:1020,height:580})).toPNG());
+  await win.webContents.executeJavaScript(`(() => {
+    const r=document.querySelector('#disc').getBoundingClientRect();
+    document.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*1.05,clientY:r.top+r.height/2}));
+    document.querySelector('[data-key=translate]').dispatchEvent(new MouseEvent('mouseenter'));
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 450));
+  require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel-translator.png'), (await win.webContents.capturePage({x:0,y:0,width:1100,height:700})).toPNG());
   assert.equal(await win.webContents.executeJavaScript(`(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
     return [...document.querySelectorAll('.sector')].map(sector => sector.dataset.id).join(',');
@@ -71,7 +83,7 @@ app.whenReady().then(async () => {
   }
   await win.webContents.executeJavaScript("document.getElementById('wheel-mode').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }))");
   for (let i = 0; i < 30 && win.isVisible(); i++) await new Promise(resolve => setTimeout(resolve, 30));
-  assert.equal(ran, 'files');
+  assert.equal(ran, 'browser');
   assert.equal(win.isVisible(), false);
 
   theme = 'nightcity';
@@ -80,11 +92,26 @@ app.whenReady().then(async () => {
   assert.equal(ran, 'settings');
   assert.equal(win.isVisible(), false);
   wheel.open();
-  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 7);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 6);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('wheel-mode').textContent"), 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ');
   assert.equal(await win.webContents.executeJavaScript("wheel.run('backpack')"), true);
   assert.equal(ran, 'backpack');
   assert.equal(win.isVisible(), false);
+  for (const [sector, key, expected] of [['snip','region','snip'],['snip','look','look'],['translator','text:translate:de','text:translate:de']]) {
+    wheel.open();
+    await win.webContents.executeJavaScript(`(() => {
+      document.querySelector('.sector[data-id="${sector}"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      if ('${sector}'==='translator') document.querySelector('[data-key="translate"]').click();
+      document.querySelector('[data-key="${key}"]').click();
+    })()`);
+    for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(ran,expected);
+    assert.equal(win.isVisible(),false);
+  }
+  wheel.open();
+  await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(win.isVisible(),false,'clicking the center closes the wheel after the shared animation');
   win.destroy(); app.quit();
   console.log('Quick wheel passed: transparent shards, both modes, conversion picker and action dispatch.');
 }).catch(error => { console.error(error); app.exit(1); });

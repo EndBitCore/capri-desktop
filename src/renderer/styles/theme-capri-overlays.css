@@ -564,7 +564,7 @@ html[data-theme="capri"] .stage .wheel .sector {
 
 html[data-theme="capri"] .stage .wheel .sector.hot { transform: translate(var(--px), var(--py)) scale(1.04); }
 
-html[data-theme="capri"] .stage .wheel .sector path {
+html[data-theme="capri"] .stage .wheel .sector > path:first-child {
   fill: var(--c-slab) !important;
   stroke: var(--c-void) !important;
   stroke-width: 3px !important;
@@ -589,8 +589,8 @@ html[data-theme="capri"] .stage .wheel .sector .sub {
   font-size: 14px;
 }
 
-html[data-theme="capri"] .stage .wheel .sector.hot path,
-html[data-theme="capri"] .stage .wheel .sector.sel path {
+html[data-theme="capri"] .stage .wheel .sector.hot .sweep-fill,
+html[data-theme="capri"] .stage .wheel .sector.sel .sweep-fill {
   fill: var(--c-pink) !important;
   stroke: var(--c-void) !important;
   filter: none !important;

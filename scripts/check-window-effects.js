@@ -9,7 +9,7 @@ app.whenReady().then(async()=>{
   effects.windowArrival(frame,{sound:false});
  })()`);
  assert.equal(await js(`document.querySelectorAll('.window-red-reveal').length`),1);
- assert.equal(await js(`document.querySelector('.window-red-reveal feFlood').getAttribute('flood-color')`),'#ff2850');
+ assert.equal(await js(`document.querySelector('.window-red-reveal feFlood').getAttribute('flood-color')`),'#f50044');
  assert.equal(await js(`document.querySelector('.capri-window-offset').getAnimations().length`),0);
  assert.equal(await js(`document.querySelectorAll('canvas').length`),0);
  await new Promise(r=>setTimeout(r,400));

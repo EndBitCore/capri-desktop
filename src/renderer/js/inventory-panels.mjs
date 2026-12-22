@@ -9,8 +9,9 @@ export function mountPanels(root) {
         <input id="inventory-search" type="search" placeholder="Поиск по хранилищу…" aria-label="Поиск по хранилищу">
       </label>
             <div class="folder-actions">
-              <button type="button" id="create-folder" title="Создать папку">+ Виджет</button>
+              <button type="button" id="create-folder" title="Создать папку">+ Папка</button>
               <button type="button" id="import-file" title="Перенести файлы с диска">+ Файл</button>
+              <button type="button" id="add-shortcut" title="Создать ярлык. Файл останется на месте">↗ Добавить ссылку</button>
             </div>
     </div>`);
   body.innerHTML = `        <aside class="win-sidebar" aria-label="Навигация хранилища">
@@ -22,17 +23,17 @@ export function mountPanels(root) {
           <div class="storage-box">
             <div class="storage-head">
               <span>ПАМЯТЬ VAULT</span>
-              <strong id="storage-total-label">0 МБ / 2 ГБ</strong>
+              <strong id="storage-total-label">0 Б</strong>
             </div>
-            <div class="storage-bar">
+            <div class="storage-bar" role="img" aria-label="Распределение памяти хранилища">
               <div class="storage-seg-media" id="seg-media"></div>
               <div class="storage-seg-apps" id="seg-apps"></div>
               <div class="storage-seg-other" id="seg-other"></div>
             </div>
             <div class="storage-legend">
-              <span><i></i>Медиа</span>
-              <span><i></i>Прогр.</span>
-              <span><i></i>Прочее</span>
+              <span><i aria-hidden="true"></i>Медиа<output id="storage-media-size">0 Б</output></span>
+              <span><i aria-hidden="true"></i>Прогр.<output id="storage-apps-size">0 Б</output></span>
+              <span><i aria-hidden="true"></i>Прочее<output id="storage-other-size">0 Б</output></span>
             </div>
           </div>
         </aside>`;

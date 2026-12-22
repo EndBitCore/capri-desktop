@@ -56,6 +56,8 @@ public static class CapriDrag {
     bool[] mouseWasDown = new bool[5];
     bool desktopDown = false, desktopClick = false, desktopDouble = false; int desktopX = 0, desktopY = 0; long desktopPressedAt = 0;
     int clickX = 0, clickY = 0;
+    int lastSelectionX = 0, lastSelectionY = 0; long lastSelectionClick = -GetDoubleClickTime() - 1L;
+    bool selectionDouble = false, selectionShift = false, selectionKeysDown = false;
     int toleranceX = Math.Max(2, GetSystemMetrics(36) / 2);
     int toleranceY = Math.Max(2, GetSystemMetrics(37) / 2);
     var clock = Stopwatch.StartNew();
@@ -79,6 +81,9 @@ public static class CapriDrag {
       }
       if (lb && !down) {
         down = true; armed = false; file = false; fileChecked = false; sx = p.X; sy = p.Y;
+        selectionShift = shift;
+        selectionDouble = clock.ElapsedMilliseconds - lastSelectionClick <= GetDoubleClickTime()
+          && Math.Abs(p.X - lastSelectionX) <= toleranceX && Math.Abs(p.Y - lastSelectionY) <= toleranceY;
         Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush();
       }
       else if (lb && down && !armed && (ct || sp) && Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 14) {
@@ -88,6 +93,12 @@ public static class CapriDrag {
       else if (!lb && down) {
         down = false;
         if (armed) { Console.Out.WriteLine("up " + p.X + " " + p.Y); Console.Out.Flush(); }
+        else if (selectionDouble || selectionShift || shift || Math.Abs(p.X - sx) + Math.Abs(p.Y - sy) > 5) {
+          Console.Out.WriteLine("select " + p.X + " " + p.Y + " " + sx + " " + sy); Console.Out.Flush();
+        }
+        if (Math.Abs(p.X - sx) <= toleranceX && Math.Abs(p.Y - sy) <= toleranceY) {
+          lastSelectionClick = clock.ElapsedMilliseconds; lastSelectionX = p.X; lastSelectionY = p.Y;
+        } else lastSelectionClick = -GetDoubleClickTime() - 1L;
         armed = false; fileChecked = false; file = false;
       }
       if (lb && !desktopDown) {
@@ -109,6 +120,9 @@ public static class CapriDrag {
       }
       if (armed && tab && !tabDown) { Console.Out.WriteLine(shift ? "page 0 0" : "flip 0 0"); Console.Out.Flush(); }
       tabDown = tab;
+      bool selectionKey = (ct && GetAsyncKeyState(0x41) < 0) || (shift && (GetAsyncKeyState(0x25) < 0 || GetAsyncKeyState(0x26) < 0 || GetAsyncKeyState(0x27) < 0 || GetAsyncKeyState(0x28) < 0 || GetAsyncKeyState(0x23) < 0 || GetAsyncKeyState(0x24) < 0 || GetAsyncKeyState(0x21) < 0 || GetAsyncKeyState(0x22) < 0));
+      if (!selectionKey && selectionKeysDown) { Console.Out.WriteLine("select " + p.X + " " + p.Y); Console.Out.Flush(); }
+      selectionKeysDown = selectionKey;
       Thread.Sleep(down || desktopDown || clock.ElapsedMilliseconds - lastDesktopClick <= GetDoubleClickTime() ? 10 : 24);
     }
   }
@@ -117,7 +131,7 @@ public static class CapriDrag {
 }
 [CapriDrag]::Run()`;
 
-function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {} }) {
+function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {}, onSelection = () => {} }) {
   if (process.platform !== 'win32') return { stop() {} };
   let child = null;
   let stopped = false;
@@ -133,6 +147,11 @@ function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClic
         buf = buf.slice(at + 1);
         const mouse = /^mouse\s+(MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)\s+(-|[\w+]+)$/.exec(line);
         if (mouse) { onMouseBinding(`${mouse[2] === '-' ? '' : mouse[2] + '+'}${mouse[1]}`); continue; }
+        const selected = /^select\s+(-?\d+)\s+(-?\d+)(?:\s+(-?\d+)\s+(-?\d+))?$/.exec(line);
+        if (selected) {
+          onSelection({x:Number(selected[1]), y:Number(selected[2])}, selected[3] === undefined ? null : {x:Number(selected[3]), y:Number(selected[4])});
+          continue;
+        }
         const m = /^(drag|up|flip|page|click|desktop)\s+(-?\d+)\s+(-?\d+)(?:\s+(space|ctrl))?$/.exec(line);
         if (!m) continue;
         const pt = { x: Number(m[2]), y: Number(m[3]) };

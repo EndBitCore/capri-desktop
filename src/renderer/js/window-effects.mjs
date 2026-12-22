@@ -71,9 +71,11 @@ function tintSilhouette(frame, closing=false, duration=320) {
   svg.setAttribute('height','0');
   svg.style.position = 'absolute';
   svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
-    <feFlood flood-color="#ff2850" flood-opacity="${closing ? 0 : 1}">
-      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.72;.95' : '1;.83;0'}" keyTimes="${closing ? '0;.68;1' : '0;.24;1'}"
-        calcMode="spline" keySplines="${closing ? '.2 0 .4 1;.2 .5 .4 1' : '.33 0 .67 .5;.33 .26 .58 1'}" dur="${closing ? 185 : duration}ms" fill="freeze"/>
+    <feFlood flood-color="#f50044" flood-opacity="${closing ? 0 : 1}">
+      <animate attributeName="flood-color" begin="indefinite" values="#f50044;#12051c;#f50044;#f50044"
+        keyTimes="0;.36;.72;1" dur="${closing ? 185 : duration}ms" fill="freeze"/>
+      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.45;.9;1' : '1;.9;.45;0'}"
+        keyTimes="0;.36;.72;1" dur="${closing ? 185 : duration}ms" fill="freeze"/>
     </feFlood>
     <feComposite in2="SourceGraphic" operator="atop"/>
   </filter>`;
@@ -81,7 +83,7 @@ function tintSilhouette(frame, closing=false, duration=320) {
   const old = frame.style.filter;
   frame.style.filter = `url(#${id})`;
   return {
-    play: () => svg.querySelector('animate').beginElement(),
+    play: () => svg.querySelectorAll('animate').forEach(track => track.beginElement()),
     remove: () => { frame.style.filter = old; svg.remove(); },
   };
 }

@@ -5,7 +5,7 @@ import { mountInventoryView } from './inventory-view.mjs';
 import { fixTextLocally } from './textfix-local.mjs';
 import {mountTasksWidget} from './tasks-widget.mjs';
 import {fitWidgetLayout} from './widget-layout.mjs';
-import {dockOffset} from './widget-docking.mjs';
+import {dockOffset,joinedCorners} from './widget-docking.mjs';
 import {createNotesController} from './notes-widget.mjs';
 import {renderTimerDials} from './timer-dials.mjs';
 import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-effects.mjs';
@@ -28,6 +28,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       };
       if(floating){
         document.body.classList.add('floating-widget');
+        host.onWidgetCorners(corners=>document.body.dataset.joined=corners);
       }
       let disk = null;
       let vaultSnapshot=null;
@@ -247,7 +248,17 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       new ResizeObserver(requestFit).observe($('pane-desktop'));
       document.addEventListener('capri:workspace-transition-end',requestFit);
       document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}requestFit();});
-      function applyWidgetPositions(grid){for(const el of grid.querySelectorAll(':scope>.w-card')){const w=widgets.find(w=>w.id===el.dataset.wid);if(!w)continue;el.style.left=w.x+'px';el.style.top=w.y+'px';}grid.style.height=Math.max(180,...widgets.map(w=>w.y+w.height))+24+'px';grid.style.minWidth='0px';}
+      function applyWidgetPositions(grid){
+        for(const el of grid.querySelectorAll(':scope>.w-card')){
+          const w=widgets.find(w=>w.id===el.dataset.wid);
+          if(!w)continue;
+          el.style.left=w.x+'px';
+          el.style.top=w.y+'px';
+          if(!floating)el.dataset.joined=joinedCorners(w,widgets);
+        }
+        grid.style.height=Math.max(180,...widgets.map(w=>w.y+w.height))+24+'px';
+        grid.style.minWidth='0px';
+      }
       function resolveWidgetCollisions(moved,grid,initial,group=[moved]){
         const width=Math.max(moved.x+moved.width,$('pane-desktop').clientWidth-6);
         const rest=widgets.filter(w=>!group.includes(w)).map(w=>({...w,x:initial.get(w.id)?.x,y:initial.get(w.id)?.y}));
@@ -622,7 +633,8 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         entries.sort((a,b)=>Number(moving.has(b.card))-Number(moving.has(a.card)) || a.preferred-b.preferred);
         const cursors = new Map();
         for (const {card,preferred} of entries) {
-          const w = controls.focus ? columns : Math.min(columns,Number(card.dataset.cols)||1);
+          const w = controls.focus && !card.dataset.focusCols ? columns :
+            Math.min(columns,Number(card.dataset.focusCols || card.dataset.cols)||1);
           const h = Number(card.dataset.rows)||1;
           const size = w+'x'+h;
           let slot = preferred === Infinity ? cursors.get(size)||0 : preferred;
@@ -836,11 +848,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           sfx.tone(320,480,.09,.11,'sine');
         },
         navigate, importFiles:()=>run(()=>importPaths(false)),
+        addShortcut:()=>run(()=>action('addShortcut',{tabId:activeFolderId || controls.focus || 'main'})),
         create:async()=>{
           let number = 1;
           const names = new Set(folders.map(f=>f.name.toLowerCase()));
-          while(names.has('виджет '+number))number++;
-          const result = await run(()=>action('createTab',{name:'Виджет '+number}));
+          while(names.has('папка '+number))number++;
+          const result = await run(()=>action('createTab',{name:'Папка '+number}));
           return result?.tab;
         },
         media:file=>isPhoto(file)||isVideo(file)||['MP3','WAV','FLAC','OGG'].includes(file.ext),
@@ -894,6 +907,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         const fold = card.querySelector('[data-fold]');
         function applySize() {
           wrap.dataset.cols = Math.min(12,Math.max(2,Number(prefs.width)||3));
+          if (focused && prefs.focusWidth) wrap.dataset.focusCols = Math.min(12,Math.max(2,Number(prefs.focusWidth)||2));
           wrap.dataset.rows = prefs.fold ? 1 : Math.min(8,Math.max(2,Number(prefs.height)||2));
           body.classList.toggle('as-list',!!prefs.list);
           body.hidden = grip.hidden = !!prefs.fold;
@@ -947,16 +961,23 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           sfx.tone(prefs.fold?430:320,prefs.fold?320:430,.085,.1,'sine');
         };
         grip.onpointerdown = e => {
+          if(e.button!==0 || prefs.fold)return;
+          e.stopPropagation();
           e.preventDefault();
+          grip.classList.add('resizing');
           grip.setPointerCapture(e.pointerId);
-          const width = Math.min(columns,+wrap.dataset.cols), height = +wrap.dataset.rows;
+          const width = Math.min(columns,focused ? Number(wrap.dataset.focusCols)||columns : +wrap.dataset.cols);
+          const height = +wrap.dataset.rows;
           grip.onpointermove = move => {
             const w = Math.max(2,Math.min(columns,12,width+Math.round((move.clientX-e.clientX)*columns/(board.clientWidth+gridGap))));
             const h = Math.max(2,Math.min(8,height+Math.round((move.clientY-e.clientY)/rowHeight)));
-            if (w===+wrap.dataset.cols && h===+wrap.dataset.rows) return;
-            prefs.width=w; prefs.height=h; update();
+            const currentWidth = focused ? Number(wrap.dataset.focusCols)||columns : +wrap.dataset.cols;
+            if (w===currentWidth && h===+wrap.dataset.rows) return;
+            if (w!==currentWidth) prefs[focused?'focusWidth':'width']=w;
+            prefs.height=h;
+            update();
           };
-          grip.onlostpointercapture = () => { grip.onpointermove=null; };
+          grip.onlostpointercapture = () => { grip.onpointermove=null; grip.classList.remove('resizing'); };
         };
 
         card.title = embedded ? folder.name+' · Потяните за заголовок, чтобы вынести на рабочий стол' : folder.name;
@@ -1781,6 +1802,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           menu(e,[
             ['Вставить','clipboard',()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true})],
             ['Создать папку','folder-plus',()=>document.getElementById('create-folder').click()],
+            ['Создать ссылку','external-link',()=>document.getElementById('add-shortcut').click()],
             ['Перенести файлы с диска…','file-input',()=>importPaths(false)],
             ['Перенести папку с диска…','folder-input',()=>importPaths(true)],
             ['Переместить на диск…','folder-output',()=>action('moveToDirectory',{id:selectedFiles[0],ids:selectedFiles}),!selectedFiles.length],

@@ -16,7 +16,7 @@ html[data-theme='capri'] .panel.is-chat:not(.is-mini) { width: min(440px, calc(1
 html[data-theme='capri'] .panel:not(.is-chat):not(.is-mini) { width: min(340px, calc(100vw - 28px)) !important; }
 html[data-theme='capri'] .panel.is-chat.is-mini { width: 300px !important; max-width: min(calc(100vw - 20px), var(--persona-available-width, 300px)); }
 html[data-theme='capri'] .panel.is-mini:not(.is-chat) { width: clamp(230px, 15vw, 280px) !important; max-width: min(calc(100vw - 20px), var(--persona-available-width, 280px)); }
-html[data-theme='capri'] .panel.is-mini:not(.is-chat) .panel__plate { padding: 28px 22px 24px !important; }
+html[data-theme='capri'] .panel.is-mini:not(.is-chat) .panel__plate { padding: 58px 25px 36px 62px !important; }
 html[data-theme='capri'] .panel.is-mini:not(.is-chat) .panel__meta { display: none !important; }
 html[data-theme='capri'] .panel__frame {
   position: relative; isolation: isolate;
@@ -398,3 +398,12 @@ html[data-theme='capri'][data-motion='reduced'] .panel__outline-jitter { animati
 
 /* Prepared reminders use the dialogue outline; the older inset accent must not leak through it. */
 html[data-theme='capri'] .panel:is([data-kind='remind'],[data-kind='done']) .panel__plate {box-shadow:none!important}
+
+html[data-theme='capri'] .panel.is-mini:not(.is-chat)[data-speaker-side='right'] .panel__plate {
+  padding: 58px 62px 36px 25px !important;
+}
+html[data-theme='capri'] .panel.is-mini .panel__line {
+  overflow-wrap: anywhere; max-height: 35vh; overflow-y: auto;
+}
+html[data-theme='capri'] .panel.is-mini .panel__outline-jitter { animation:none; opacity:0 }
+html[data-theme='capri'] .panel.is-mini .panel__who {display:none!important}

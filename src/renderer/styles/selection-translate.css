@@ -1,0 +1,19 @@
+* { box-sizing:border-box; }
+html,body {width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
+button {position:relative;width:100%;height:100%;border:0;padding:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:#26ff7a}
+button::before,button::after {content:'';position:absolute;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px))}
+button::before {inset:5px 2px 2px 5px;background:#ff1e56}
+button::after {inset:2px 5px 5px 2px;background:#130e1e;border:1px solid #2a2040;transition:transform .1s ease,background .1s ease}
+button svg {z-index:1;position:relative;width:18px;height:18px;translate:-1px -1px;transition:transform .1s ease}
+button:hover::after {background:#1b1429}
+button:hover {color:#64ff9f}
+button:active,button.pressed {color:#130e1e}
+button:active::after,button.pressed::after {transform:translate(3px,3px);background:#ff1e56;border-color:#ff1e56}
+button:active svg,button.pressed svg {transform:translate(3px,3px)}
+button:disabled {cursor:wait}
+button:disabled svg {animation:pulse .9s ease infinite alternate}
+button.departing {animation:vanish .16s steps(3) forwards}
+@keyframes pulse {from{opacity:.4}to{opacity:1}}
+@keyframes vanish {to{opacity:0;transform:translate(5px,-3px) scale(.8)}}
+button.failed {color:#ff1e56}
+@media(prefers-reduced-motion:reduce){button,button svg{animation:none!important}}

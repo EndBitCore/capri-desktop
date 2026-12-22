@@ -173,7 +173,12 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
       changed=true;
     }
     const present = items.filter(item => {
-      try { return fs.existsSync(file(item)); } catch { return false; }
+      try {
+        const stat = fs.lstatSync(file(item));
+        const bytes = stat.isDirectory() ? 0 : stat.size;
+        if (item.bytes !== bytes) { item.bytes = bytes; changed = true; }
+        return true;
+      } catch { return false; }
     });
     changed ||= present.length!==items.length;
     for (const group of tabs) {
@@ -250,6 +255,27 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const item = state.items.find(entry => entry.id === id);
     if (!item) throw Error('Чип не найден.');
     return item;
+  }
+
+  function addShortcuts(files, tabId, writeShortcut) {
+    const group = tab(load(), tabId);
+    const directory = path.join(dir(), folderPath(group.folder));
+    fs.mkdirSync(directory, { recursive: true });
+    const created = [];
+    try {
+      for (const target of new Set(files)) {
+        if (!fs.statSync(target).isFile()) throw Error('Выберите файл.');
+        const shortcut = available(directory, path.basename(target).slice(0, 240) + '.lnk');
+        if (!writeShortcut(shortcut, 'create', { target, cwd: path.dirname(target) })) {
+          throw Error('Не удалось создать ссылку на файл.');
+        }
+        created.push(shortcut);
+      }
+    } catch (error) {
+      for (const shortcut of created) fs.rmSync(shortcut, { force: true });
+      throw error;
+    }
+    return created;
   }
 
   function add({ text, files, png, tabId, move = false } = {}) {
@@ -682,7 +708,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return destination;
   }
 
-  return { load, add, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveManyToTab, moveTab, rename, exportTo,exportMany, relocate, root: dir,
+  return { load, add, addShortcuts, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveManyToTab, moveTab, rename, exportTo,exportMany, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

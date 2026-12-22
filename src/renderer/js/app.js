@@ -1,3 +1,4 @@
+import { glitchSelection } from './selection-glitch.mjs';
 import { watchCursor } from './cursor-watch.js';
 import { applyTheme as applyUiTheme } from './themes.mjs';
 import { installClickEffect } from './cursor-click.js';
@@ -320,6 +321,7 @@ async function boot() {
     if (!d?.moved) return;
     chipDragged = true; // its click isn't one
     const corner = await chip.drop();
+    chip.onMoved?.();
     host.setConfig({ miniCorner: corner });
     refreshHit();
   });
@@ -412,19 +414,10 @@ async function boot() {
     panel.setAnchor(chipAnchor(), capri.view);
     if (panel.suspended) panel.resume();
   };
-  chip.onMoved = () => { if (capri.stowed && ((chat.mini && chat.open) || panel.current?.mini)) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
+  chip.onMoved = () => { if (!chip.dragging && capri.stowed && ((chat.mini && chat.open) || panel.current?.mini)) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
   chip.onDrag = ({ phase, from, to, impact, nx, ny, dvd }) => {
     if (reducedMotion.matches || !from || !to) return;
-    if (phase === 'start') {
-      fx.miniBolt(() => chip.lightningHead());
-      fx.strike(from.x, from.y, { reach: 32, count: 3, cross: 0, life: 130, inward: true, width: 0.4 });
-      voice.play('bolt', { soft: true });
-    } else if (phase === 'move') {
-      fx.miniWindowPass(capri, from, to);
-    } else if (phase === 'charge') {
-      voice.play('charge');
-      fx.strike(from.x, from.y, { reach: 58, count: 4, life: 208, inward: true, width: .65 });
-    } else if (phase === 'impact') {
+    if (phase === 'impact') {
       fx.miniImpact(to, nx, ny, impact);
       if (!dvd) voice.play('bolt', { soft: impact < 0.65 });
     } else if (phase === 'land' || phase === 'release') {
@@ -955,6 +948,18 @@ async function boot() {
         break;
       case 'setupStep': // --dev: one step of her setup on its own (pickModel, pull, pickKeyed, address…)
         guide.scene(() => setup[cmd.step]?.(...(cmd.args || [])));
+        break;
+      case 'selectionTranslateArrival': {
+        if (reducedMotion.matches) break;
+        const from = { x:cmd.from.x-screenX, y:cmd.from.y-screenY };
+        const to = { x:cmd.to.x-screenX, y:cmd.to.y-screenY };
+        fx.strike(from.x, from.y, {reach:26,count:2,life:140,width:.7});
+        fx.travel(from, to, {life:220,reach:35,sharp:true,width:1});
+        setTimeout(() => fx.strike(to.x,to.y,{reach:42,count:3,life:170,width:1}),170);
+        break;
+      }
+      case 'textReplaced':
+        if (!reducedMotion.matches) glitchSelection(cmd.bounds);
         break;
       case 'look': // "Look at my screen" in her menu: once, now
         look.once();

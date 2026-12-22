@@ -1,5 +1,26 @@
 function overlap(a0,a1,b0,b1){return Math.min(a1,b1)-Math.max(a0,b0);}
 
+// Only square corners reached by the neighbour, including partial joins.
+export function joinedCorners(rect, neighbours) {
+ const left=rect.x, right=left+rect.width, top=rect.y, bottom=top+rect.height;
+ const corners=new Set();
+ for(const other of neighbours){
+  if(other===rect)continue;
+  const x=other.x, y=other.y, endX=x+other.width, endY=y+other.height;
+  if(overlap(top,bottom,y,endY)>=16){
+   const side=left===endX?'l':right===x?'r':null;
+   if(side && y<=top)corners.add('t'+side);
+   if(side && endY>=bottom)corners.add('b'+side);
+  }
+  if(overlap(left,right,x,endX)>=16){
+   const side=top===endY?'t':bottom===y?'b':null;
+   if(side && x<=left)corners.add(side+'l');
+   if(side && endX>=right)corners.add(side+'r');
+  }
+ }
+ return [...corners].sort().join(' ');
+}
+
 export function dockOffset(rect, neighbours, range=16){
  let best=null;
  // The joining edge and the parallel alignment each have their own tolerance.

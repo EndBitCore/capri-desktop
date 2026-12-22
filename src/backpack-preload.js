@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('chip', {
+  onWidgetCorners:callback=>ipcRenderer.on('widget:corners',(_event,corners)=>callback(corners)),
   widgetDrag:(phase,x,y)=>ipcRenderer.send('widget:drag',phase,x,y),
   widgetControl:action=>ipcRenderer.invoke('widget:control',action),
   widgetPlan:expanded=>ipcRenderer.invoke('widget:plan',expanded),

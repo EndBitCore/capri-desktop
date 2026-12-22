@@ -94,6 +94,7 @@ const controlLines = require('./control-lines');
 const downloads = require('./downloads');
 const dlwin = require('./dlwin');
 const textfix = require('./textfix');
+const selectionTranslate = require('./selection-translate');
 const wheel = require('./wheel'); // quick radial actions
 const backpack = require('./backpack');
 const snip = require('./snip');
@@ -636,7 +637,7 @@ function keepUp(taskbarCovering = false) {
   if (missing) overlay.showInactive();
   if (unpinned) overlay.setAlwaysOnTop(true, 'screen-saver');
   if (taskbarCovering || missing || unpinned) backpack.raisePinned();
-  if (taskbarCovering || missing || unpinned) overlay.moveTop();
+  if (taskbarCovering || missing || unpinned) { overlay.moveTop(); wheel.raise(); }
 }
 function stayOnTop() {
   if (!overlay) return;
@@ -927,7 +928,7 @@ function mainframeState() {
     more: {
       voiceBrief: cfg.voiceBrief !== false,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', 'anime'].includes(cfg.fps) ? cfg.fps : '60', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
-      liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
+      liveMode: true, answerCheck: cfg.answerCheck !== false, talkCheck: cfg.talkCheck === true, selectionTranslateEnabled: cfg.selectionTranslateEnabled !== false, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       glitterEnabled: cfg.glitterEnabled !== false, glitterAmount: cfg.glitterAmount ?? 100,
       follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false, clickEffect: cfg.clickEffect !== false,
@@ -1378,11 +1379,10 @@ async function mainframeAct(name, arg) {
       if (cfg.quickBinds?.some((bind) => bind.key === key)) throw new Error('shortcut already used');
       if (!isMouseBind(before)) globalShortcut.unregister(before);
       let ok = isMouseBind(key);
-      try { if (!isMouseBind(key)) ok = action === 'edit' ? textfix.register(globalShortcut, key) : globalShortcut.register(key, () => shortcutAction(action)); } catch { /* Windows rejected it */ }
+      try { if (!isMouseBind(key)) ok = globalShortcut.register(key, () => shortcutAction(action)); } catch { /* Windows rejected it */ }
       if (!ok) {
         if (!isMouseBind(before)) {
-          if (action === 'edit') textfix.register(globalShortcut, before);
-          else globalShortcut.register(before, () => shortcutAction(action));
+          globalShortcut.register(before, () => shortcutAction(action));
         }
         throw new Error('shortcut is used by another program');
       }
@@ -1463,6 +1463,7 @@ function updateConfig(patch) {
   }
   if ('chatModel' in patch && (patch.provider || config.load().provider) === 'capri') patch = { ...patch, brainModel: patch.chatModel };
   if ('wakeWords' in patch) patch = { ...patch, wakeWords: [...new Set((Array.isArray(patch.wakeWords) ? patch.wakeWords : []).filter(w => typeof w === 'string').map(w => w.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))].slice(0, 20).map(w => w.slice(0, 60)) };
+  if (patch.selectionTranslateEnabled === false) selectionTranslate.dismiss();
   if (patch.snipEnabled === false) snip.close();
   if ('earsClean' in patch) patch = { ...patch, micEcho: patch.earsClean !== false };
   if ('voiceBackend' in patch) patch = { ...patch, voiceBackend: 'cloud' };
@@ -1487,11 +1488,10 @@ const SHORTCUTS = {
   chat: ['Control+Alt+Space', 'Control+Alt+Q'],
   dictate: ['Control+Alt+D', 'Control+Alt+V'],
   stop: ['F8', 'F9'],
-  edit: ['Control+Alt+E', 'Control+Alt+R'],
   mute: ['Control+M'],
   newChat: ['Control+N'],
   backpack: ['Control+Alt+B'],
-  wheel: ['Control+Shift+Q'],
+  wheel: ['Control+Space'],
   pinWindow: ['Control+T'],
   snip: ['Control+Shift+S'],
 };
@@ -1512,7 +1512,7 @@ function shortcutAction(action) {
   }
   if (action === 'wheel') return wheel.open();
   if (action === 'snip') return snip.open(screen.getCursorScreenPoint());
-  if (action === 'backpack') return mainframe.open('vault');
+  if (action === 'backpack') return mainframe.toggleStorage();
   if (action === 'mute') return updateConfig({ muted: !config.load().muted });
   if (action === 'newChat') {
     if (chats.size) return;
@@ -1535,8 +1535,7 @@ function runMouseBinding(key) {
   const cfg = config.load();
   const action = Object.keys(SHORTCUTS).find(name => shortcutKey(cfg, name) === key);
   if (action) {
-    if (action === 'edit') textfix.open().catch(error => console.error('[capri] textfix:', error.message));
-    else shortcutAction(action);
+    shortcutAction(action);
     return;
   }
   const slot = cfg.quickBinds?.findIndex(bind => bind.key === key) ?? -1;
@@ -1598,7 +1597,7 @@ function registerShortcuts() {
   for (const action of Object.keys(SHORTCUTS)) {
     const key = shortcutKey(cfg, action);
     if (isMouseBind(key)) continue;
-    const ok = action === 'edit' ? textfix.register(globalShortcut, key) : globalShortcut.register(key, () => shortcutAction(action));
+    const ok = globalShortcut.register(key, () => shortcutAction(action));
     if (!ok) console.log(`[capri] shortcut ${key} is taken by another program`);
   }
   for (let i = 0; i < (cfg.quickBinds?.length || 0); i++) {
@@ -1881,10 +1880,10 @@ function isOwnHwnd(id) {
   });
 }
 // the window you were last in, to the front again (her chat or Mainframe had the keyboard): for what she does there
-async function focusUserWindow() {
-  if (process.platform !== 'win32' || !lastUserWindow) return false;
+async function focusUserWindow(target = lastUserWindow) {
+  if (process.platform !== 'win32' || !target) return false;
   try { overlay?.blur(); } catch { /* fine */ }
-  await apps.powershell(`if (-not ('Capri.Fg' -as [type])) { Add-Type -Namespace Capri -Name Fg -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);' }; [Capri.Fg]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Capri.Fg]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [void][Capri.Fg]::SetForegroundWindow([IntPtr]${Number(lastUserWindow)}); Start-Sleep -Milliseconds 250; "ok"`).catch(() => {});
+  await apps.powershell(`if (-not ('Capri.Fg' -as [type])) { Add-Type -Namespace Capri -Name Fg -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);' }; [Capri.Fg]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Capri.Fg]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [void][Capri.Fg]::SetForegroundWindow([IntPtr]${Number(target)}); Start-Sleep -Milliseconds 250; "ok"`).catch(() => {});
   return true;
 }
 function isOverlayHwnd(id) {
@@ -2770,7 +2769,7 @@ function registerIpc() {
       if(!await require('./launch').media(command))throw Error('Громкость недоступна');
     }
     else if(command==='settings')mainframe.open('settings');
-    else if(command==='translate')await textfix.open();
+    else if(command==='translate')wheel.open();
     else throw Error('Команда недоступна');
     return true;
   });
@@ -3542,6 +3541,9 @@ function registerIpc() {
     volume: () => config.load().muted ? 0 : (Number.isInteger(config.load().sfxVol) ? config.load().sfxVol / 100 : Number(config.load().volume ?? 0.7)),
   });
   wheel.init({
+    sourceWindow: () => lastUserWindow,
+    selection: sourceWindow => selectionTranslate.current(sourceWindow),
+    onOpen: () => selectionTranslate.dismiss(),
     snipEnabled: () => config.load().snipEnabled !== false,
     lang: () => resolveLang(config.load().lang),
     theme: () => resolveTheme(config.load().theme),
@@ -3550,7 +3552,14 @@ function registerIpc() {
       const cfg = config.load();
       return cfg.muted ? 0 : (Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : Number(cfg.volume ?? 0.7));
     },
-    run: id => {
+    run: (id, sourceWindow, selectionAnchor, sourceSelection) => {
+      if (id === 'look') return sendCommand('look');
+      if (id.startsWith('text:')) {
+        const [, mode, lang] = id.split(':');
+        return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: 'clipboard' }).then(result => {
+          if (!result.ok) console.warn('[wheel] text:', result.error);
+        });
+      }
       if (id === 'snip') return snip.open(screen.getCursorScreenPoint());
       if (id === 'dictate') return sendCommand('dictate');
       if (id === 'settings') return mainframe.open('settings');
@@ -3558,11 +3567,26 @@ function registerIpc() {
       return shortcutAction(id);
     },
   });
-  textfix.init({ config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ beforeCapture: () => selectionTranslate.waitForProbe(), copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  require('./text-result').configure({ arrivalEffect: async (from, to) => {
+    sendCommand('selectionTranslateArrival', { from, to });
+    await new Promise(resolve => setTimeout(resolve, 220));
+  } });
+  selectionTranslate.init({
+    enabled: () => config.load().selectionTranslateEnabled !== false && !quitting() && !config.load().screenHidden && !lastWindows?.gameActive && !snip.active() && !wheel.visible() && !textfix.isBusy(),
+    foreground: pctools.foreground,
+    isOwnWindow: isOwnHwnd,
+    selectionBounds: pctools.selectionBounds,
+    probeSelection: async hwnd => {
+      const result = await pctools.grabSelection('', { hwnd, held: false, copyWait: 350, fallbackWait: 250, maxChars: 256 });
+      return Boolean(result.ok && result.text?.trim());
+    },
+    translate: source => textfix.direct({ ...source, mode: 'translate', presentation: 'popup' }),
+  });
   // "исправь выделенный текст", "переведи выделенное и вставь" — said or typed to her: the same panel, that job
   ipcMain.handle('textfix:ask', (_e, { mode = 'fix', paste = false } = {}) => textfix.ask({ mode, paste }));
   // "исправь ошибки", "сделай текст короче", "исправь раскладку": done in place, no panel
-  ipcMain.handle('textfix:direct', (_e, { mode = 'fix', request = '' } = {}) => textfix.direct({ mode, request }));
+  ipcMain.handle('textfix:direct', (_e, { mode = 'fix', request = '', lang } = {}) => textfix.direct({ mode, request, lang }));
   // she looks at your screen (look.js): the picture first, then what her AI says about it
   ipcMain.handle('look:snap', async () => {
     try {
@@ -4334,6 +4358,7 @@ function main() {
         const taskbarCovering = data.taskbarCovering && !lastWindows?.taskbarCovering && config.load().rest !== 'corner';
         if (taskbarCovering || data.fg !== lastWindows?.fg) keepUp(taskbarCovering || Boolean(data.fg && !isOwnHwnd(data.fg)));
         lastWindows = data;
+        selectionTranslate.foregroundChanged(data.fg);
         if (data.fg && !isOwnHwnd(data.fg)) lastUserWindow = data.fg; // where your typing goes back to (none of her windows)
         // Off-screen windows are used in main for fullscreen and game tracking.
         const { allWins, ...overlayData } = data;
@@ -4353,7 +4378,8 @@ function main() {
     registerShortcuts();
     require('./window-pin').register(app);
     // Keep the cursor and desktop-double-click watcher; quick actions use their own shortcut.
-    dragWatch = desktopWatch.watchDrags({ onClick: (pt) => {
+    dragWatch = desktopWatch.watchDrags({ onSelection: (pt, start) => selectionTranslate.selection(pt, start), onClick: (pt) => {
+      selectionTranslate.pointerDown(pt);
       if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return;
       const point = screen.screenToDipPoint(pt);
       const bounds = overlay.getBounds();
@@ -4452,6 +4478,7 @@ app.on('will-quit', () => { cleanupOnQuit(); memory.close(); });
       () => music.stop(),
       () => require('./everything').stop(),
       () => textfix.stop(),
+      () => selectionTranslate.stop(),
       () => prewarmAbort?.abort(),
       () => globalShortcut.unregisterAll(),
       () => dragWatch?.stop(),

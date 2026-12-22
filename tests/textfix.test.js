@@ -6,40 +6,8 @@ const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 
-function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
-  const events = [];
-  const ipc = new EventEmitter();
-  const handlers = new Map();
-  let shortcut;
-  let panel;
-  class Panel extends EventEmitter {
-    constructor() { super(); panel = this; }
-    visible = false;
-    focused = false;
-    webContents = { send: (name, data) => events.push([name, data]) };
-    setAlwaysOnTop() {}
-    setMenu() {}
-    async loadURL() { events.push(['load']); }
-    isDestroyed() { return false; }
-    isVisible() { return this.visible; }
-    isFocused() { return this.focused; }
-    setBounds(bounds) { this.bounds = bounds; }
-    setFocusable() {}
-    focus() { this.focused = true; events.push(['focus']); }
-    showInactive() { this.visible = true; events.push(['show']); }
-    hide() { this.visible = false; events.push(['hide']); }
-  }
-  const electron = {
-    BrowserWindow: Panel,
-    ipcMain: Object.assign(ipc, { handle: (name, fn) => handlers.set(name, fn) }),
-    screen: {
-      screenToDipPoint: point => point,
-      getCursorScreenPoint: () => ({ x: 50, y: 50 }),
-      getDisplayNearestPoint: () => ({ workArea: area }),
-      getDisplayMatching: () => ({ workArea: area }),
-    },
-    clipboard: { readText: () => 'Тест\n第二行', writeText: (text) => events.push(['clipboard', text]) },
-  };
+function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, showResult, copyResult, onReplace, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
+  const electron = { screen: { screenToDipPoint: point => point, getDisplayNearestPoint: () => ({scaleFactor:1}) } };
   const load = Module._load;
   delete require.cache[require.resolve('../src/main/textfix')];
   Module._load = (name, ...args) => name === 'electron' ? electron : load.call(Module, name, ...args);
@@ -49,168 +17,23 @@ function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, config
   textfix.init({
     config: { load: () => ({ provider: 'test', ...(config || {}) }) }, pickModel: () => 'editor', llmConfig: () => ({}),
     llm: { chat: chat || (async () => 'Исправлено.'), warm }, thoughts: { add() {} },
-    lang: () => lang, pctools: { foreground: async () => 42, grabSelection, selectionBounds, pasteText },
+    showResult, copyResult, onReplace, lang: () => lang, pctools: { foreground: async () => 42, grabSelection, selectionBounds, pasteText },
   });
-  textfix.register({ register: (_key, fn) => { shortcut = fn; return true; } });
-  return { handlers, events, shortcut, ipc, get panel() { return panel; }, paste: handlers.get('tf:paste'), editDraft: handlers.get('tf:editDraft'), transform: textfix.transform };
+  return textfix;
 }
 
-test('close hides after the renderer finishes the exit', async () => {
-  const f = fixture({ grabSelection: async () => ({ ok: true, text: 'Текст' }) });
-  f.shortcut();
-  await nextTurn();
-  f.ipc.emit('tf:close');
-  await nextTurn();
-  assert.ok(f.events.some(([name]) => name === 'tf:shut'));
-  f.ipc.emit('tf:closed', { sender: f.panel.webContents });
-  await nextTurn();
-  assert.equal(f.panel.isVisible(), false);
-});
-
-test('returning to the panel captures the external selection without clearing an empty draft', async () => {
-  let captures = 0;
-  const f = fixture({ grabSelection: async () => {
-    captures++;
-    return captures === 3 ? { ok: false } : { ok: true, text: captures === 1 ? 'Первый' : 'Новый' };
-  } });
-  f.shortcut();
-  await nextTurn();
-  f.ipc.emit('tf:keys');
-  await nextTurn();
-  assert.deepEqual(f.events.findLast(([name]) => name === 'tf:text'), ['tf:text', { text: 'Новый' }]);
-  assert.equal(f.panel.isFocused(), true);
-  f.ipc.emit('tf:keys');
-  await nextTurn();
-  assert.equal(captures, 2);
-  f.panel.focused = false;
-  f.panel.emit('blur');
-  f.ipc.emit('tf:keys');
-  await nextTurn();
-  assert.equal(captures, 3);
-  assert.deepEqual(f.events.findLast(([name]) => name === 'tf:text'), ['tf:text', { text: 'Новый' }]);
-});
-
-test('the hotkey transfers the entire selection as-is without starting the model', async () => {
-  const text = '  Текст с апечаткой.\n'.repeat(650);
-  const firstCopy = Promise.withResolvers();
-  const nextText = '  Новое выделение.  ';
-  let captures = 0;
-  let modelCalls = 0;
-  const { events, shortcut } = fixture({
-    grabSelection: async (_app, { maxChars }) => {
-      captures++;
-      events.push(['capture']);
-      const selected = captures === 1 ? await firstCopy.promise : nextText;
-      return { ok: true, text: selected.slice(0, maxChars) };
+test('wheel translates the selection into the requested language and pastes into the source', async () => {
+  const calls = [];
+  const service = fixture({
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async (_,cfg,request) => {
+      assert.match(request.messages[0].content,/into German/);
+      return 'Guten Tag';
     },
-    chat: async () => { modelCalls++; return 'Исправлено.'; },
-    warm: () => { modelCalls++; },
+    pasteText: async (...args) => { calls.push(args); return {ok:true}; }
   });
-  shortcut();
-  shortcut();
-  await nextTurn();
-  assert.deepEqual(events, [['capture']]);
-  firstCopy.resolve(text);
-  await nextTurn();
-  assert.equal(captures, 1);
-  assert.deepEqual(events.map(([name]) => name), ['capture', 'load', 'show', 'tf:open', 'tf:text']);
-  assert.deepEqual(events.at(-1), ['tf:text', { text }]);
-  shortcut();
-  await nextTurn();
-  assert.equal(captures, 2);
-  assert.deepEqual(events.at(-1), ['tf:text', { text: nextText }]);
-  assert.equal(modelCalls, 0);
-});
-
-test('the editor appears while the clipboard is still resolving', async () => {
-  const copied = Promise.withResolvers();
-  const { events, shortcut } = fixture({
-    grabSelection: async (_app, { onCopyStarted }) => {
-      events.push(['copy-shortcut']);
-      onCopyStarted();
-      return copied.promise;
-    },
-  });
-  shortcut();
-  await nextTurn();
-  assert.deepEqual(events.map(([name]) => name), ['copy-shortcut', 'load', 'show', 'tf:open']);
-  copied.resolve({ ok: true, text: 'Выделенный текст' });
-  await nextTurn();
-  assert.deepEqual(events.at(-1), ['tf:text', { text: 'Выделенный текст' }]);
-});
-
-test('opening without a selection focuses a draft and keeps it open across edits', async () => {
-  let captures = 0;
-  const { events, shortcut, editDraft } = fixture({
-    grabSelection: async () => { captures++; return { ok: false }; },
-    chat: async (_provider, _cfg, { messages }) => messages[0].content.includes('Translate into English') ? 'Hello!' : 'Привет!',
-  });
-  shortcut();
-  await nextTurn();
-  assert.deepEqual(events.slice(-2), [['focus'], ['tf:draft', {}]]);
-  assert.deepEqual(await editDraft({}, 'fix', 'привет !'), { text: 'Привет!' });
-  shortcut();
-  assert.equal(captures, 1);
-  assert.deepEqual(await editDraft({}, 'translate', 'Привет!'), { text: 'Hello!' });
-  assert.equal(events.filter(([name]) => name === 'tf:draft').length, 1);
-  assert.ok(!events.some(([name]) => name === 'hide'));
-});
-
-test('a draft can be pasted into the window that was active when the panel opened', async () => {
-  const inserted = [];
-  const f = fixture({
-    grabSelection: async () => ({ ok: false }),
-    pasteText: async (text, target) => { inserted.push({ text, target }); return { ok: true }; },
-  });
-  f.shortcut();
-  await nextTurn();
-  assert.ok(f.events.some(([name]) => name === 'tf:draft'));
-  assert.equal(await f.paste({}, 'Draft text'), true);
-  assert.deepEqual(inserted, [{ text: 'Draft text', target: 42 }]);
-});
-
-test('pasting the corrected result cancels a competing selection capture', async () => {
-  const pendingCapture = Promise.withResolvers();
-  const inserted = [];
-  let captures = 0;
-  const f = fixture({
-    grabSelection: async () => ++captures === 1 ? { ok: true, text: 'Original' } : pendingCapture.promise,
-    pasteText: async (text, target) => { inserted.push({ text, target }); return { ok: true }; },
-  });
-  f.shortcut();
-  await nextTurn();
-  f.ipc.emit('tf:keys');
-  await nextTurn();
-  assert.equal(await f.paste({}, 'Corrected'), true);
-  pendingCapture.resolve({ ok: true, text: 'Another selection' });
-  await nextTurn();
-  assert.deepEqual(inserted, [{ text: 'Corrected', target: 42 }]);
-  assert.deepEqual(f.events.findLast(([name]) => name === 'tf:text'), ['tf:text', { text: 'Original' }]);
-  assert.equal(f.panel.isFocused(), false);
-});
-
-test('a failed paste keeps the captured text available', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let pastes = 0;
-  const { events, shortcut, ipc, paste } = fixture({
-    grabSelection: async () => ({ ok: true, text: 'Текст.' }),
-    pasteText: async (text, target) => {
-      assert.equal(text, 'Текст.');
-      assert.equal(target, 42);
-      return ++pastes === 1 ? { ok: false, error: 'closed' } : { ok: true };
-    },
-  });
-  shortcut();
-  await nextTurn();
-  assert.equal(await paste(), false);
-  assert.equal(events.at(-1)[0], 'tf:pasteError');
-  ipc.emit('tf:copy');
-  assert.deepEqual(events.at(-1), ['clipboard', 'Текст.']);
-  const retry = paste();
-  await nextTurn();
-  t.mock.timers.tick(200);
-  assert.equal(await retry, true);
-  assert.ok(!events.some(([name]) => name === 'hide'));
+  assert.equal((await service.direct({mode:'translate',lang:'de'})).changed,true);
+  assert.deepEqual(calls,[['Guten Tag',42]]);
 });
 
 test('fix normalizes punctuation, spacing, dashes and case without the model', async () => {
@@ -313,112 +136,108 @@ test('translate auto sends Russian to English, honors explicit English, and reje
   await assert.rejects(wrong.transform('translate', 'Мы едем в город завтра.'), { code: 'language-drift' });
 });
 
-test('proofreading and layout remain available as explicit editor actions', async () => {
-  const text = 'ghbdtn rfr ltkf';
-  const { events, shortcut, editDraft } = fixture({ grabSelection: async () => ({ ok: true, text }), chat: async () => 'Привет, как дела?' });
-  shortcut();
-  await nextTurn();
-  assert.deepEqual(events.at(-1), ['tf:text', { text }]);
-  const draft = 'привет, как дела ?';
-  assert.deepEqual(await editDraft({}, 'fix', draft), { text: 'Привет, как дела?' });
-  assert.deepEqual(await editDraft({}, 'layout', text), { text: 'привет как дела' });
-  assert.deepEqual(await editDraft({}, 'layout', 'Ghbdtn!'), { text: 'Привет!' });
-  assert.deepEqual(await editDraft({}, 'layout', 'Привет!'), { text: 'Ghbdtn!' });
-});
 
-test('the editor sends the selected language pair and refuses identical languages', async () => {
-  const prompts = [];
-  const { events, shortcut, editDraft } = fixture({
-    config: { translateTo: 'ru' },
-    grabSelection: async () => ({ ok: false }),
-    chat: async (_provider, _cfg, { messages }) => {
-      prompts.push(messages[0].content);
-      return 'Guten Morgen!';
+test('wheel fix uses model proofreading rather than only local punctuation', async () => {
+  const pasted = [];
+  const service = fixture({
+    grabSelection: async () => ({ ok:true, text:'Я не успеваю сделат задачу.' }),
+    chat: async (_,cfg,request) => {
+      assert.match(request.messages[0].content, /Correct actual spelling, grammar/);
+      return 'Я не успеваю сделать задачу.';
     },
+    pasteText: async (...args) => { pasted.push(args); return {ok:true}; }
   });
-  shortcut();
-  await nextTurn();
-  const opened = events.find(([name]) => name === 'tf:open')[1];
-  assert.equal(opened.translateTo, 'ru');
-  assert.ok(opened.languages.includes('de'));
-  assert.deepEqual(await editDraft({}, 'translate', 'Bonjour !', { from: 'fr', to: 'de' }), { text: 'Guten Morgen!' });
-  assert.match(prompts[0], /The source language is French/);
-  assert.match(prompts[0], /Translate the text into German/);
-  for (const [tone, instruction] of [['formal', /professional, businesslike/], ['short', /concise/]]) {
-    assert.deepEqual(await editDraft({}, 'translate', 'Bonjour !', { from: 'fr', to: 'de', tone }), { text: 'Guten Morgen!' });
-    assert.match(prompts.at(-1), instruction);
-  }
-  assert.deepEqual(await editDraft({}, 'translate', 'Bonjour !', { from: 'fr', to: 'fr' }), { error: 'same-language' });
-  assert.equal(prompts.length, 3);
+  assert.equal((await service.direct({mode:'fix'})).changed,true);
+  assert.deepEqual(pasted,[['Я не успеваю сделать задачу.',42]]);
 });
 
-test('editor centers its first opening and restores saved bounds inside the display', async () => {
-  const first = fixture({ area: { x: 0, y: 0, width: 1920, height: 1080 }, grabSelection: async () => ({ ok: false }) });
-  first.shortcut();
-  await nextTurn();
-  assert.deepEqual(first.panel.bounds, { x: 510, y: 245, width: 900, height: 590 });
-  const restored = fixture({ area: { x: 0, y: 0, width: 1920, height: 1080 }, config: { textfixBounds: { x: 30, y: 40, width: 960, height: 650 } }, grabSelection: async () => ({ ok: false }) });
-  restored.shortcut();
-  await nextTurn();
-  assert.deepEqual(restored.panel.bounds, { x: 30, y: 40, width: 960, height: 650 });
-});
-
-test('resize rejects foreign senders and clamps the editor to its readable minimum', async () => {
-  const f = fixture({ area: { x: 0, y: 0, width: 1920, height: 1080 }, grabSelection: async () => ({ ok: false }) });
-  f.shortcut();
-  await nextTurn();
-  f.panel.getBounds = () => ({ x: 100, y: 100, width: 900, height: 590 });
-  f.panel.setSize = (width, height) => { f.panel.resizedTo = { width, height }; };
-
-
-  // Invalid requests must return before looking up any display.
-  f.ipc.emit('tf:resize', { sender: {} }, { width: 10, height: 10 });
-  f.ipc.emit('tf:resize', { sender: f.panel.webContents }, { width: NaN, height: 10 });
-  assert.equal(f.panel.resizedTo, undefined);
-  f.ipc.emit('tf:resize', { sender: f.panel.webContents }, { width: 10, height: 10 });
-  assert.deepEqual(f.panel.resizedTo, { width: 900, height: 590 });
+test('translation into Japanese retries Latin output instead of pasting it', async () => {
+  let calls = 0;
+  const service = fixture({chat: async () => ++calls === 1 ? 'Good morning' : 'おはようございます'});
+  assert.equal(await service.transform('translate','Доброе утро',undefined,null,'',{to:'ja'}),'おはようございます');
+  assert.equal(calls,2);
 });
 
 
-
-test('clipboard actions preserve the selection and reject other windows', async () => {
-  let grabs=0;
-  const f=fixture({grabSelection:async()=>{grabs++;return {ok:true,text:'Текст'};}});
-  await f.shortcut();
-  await nextTurn();
-  const event={sender:f.panel.webContents};
-  f.ipc.emit('tf:focus',event);
-  const read=f.handlers.get('tf:readText'),write=f.handlers.get('tf:copyText');
-  assert.equal(read(event),'Тест\n第二行');
-  write(event,'Привет 🌙');
-  assert.deepEqual(f.events.at(-1),['clipboard','Привет 🌙']);
-  assert.equal(grabs,1);
-  assert.throws(()=>read({sender:{}}));
-  assert.throws(()=>write({sender:{}},'x'));
+test('read-only selection shows a translation beside the article without sending Paste', async () => {
+  const shown = [];
+  const service = fixture({
+    selectionBounds: async () => ({ editable:false, x:100, y:120, bottom:142, width:200 }),
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async () => 'Good afternoon',
+    pasteText: async () => assert.fail('Read-only article must not receive Paste'),
+    showResult: async result => { shown.push(result); },
+  });
+  const result = await service.direct({mode:'translate',lang:'en'});
+  assert.equal(result.shown,true);
+  assert.equal(result.changed,false);
+  assert.equal(shown[0].text,'Good afternoon');
+  assert.deepEqual(shown[0].anchor,{x:100,y:120});
+  assert.equal(shown[0].bottom,142);
 });
 
-test('editor proofreading, business and short modes ask the configured model without translation',async()=>{
- const prompts=[];
- const f=fixture({grabSelection:async()=>({ok:false}),chat:async(_p,_cfg,{messages})=>{
-   prompts.push(messages[0].content);return 'Проверили текст.';
- }});
- await f.shortcut();await nextTurn();
- for(const mode of ['proofread','formal','better','short']){
-   const reply=await f.editDraft({},mode,'Проверили текс',{from:'ru',to:'en'});
-   assert.equal(reply.text,'Проверили текст.');
- }
- assert.match(prompts[0],/spelling/);assert.match(prompts[1],/business/);assert.match(prompts[2],/expand it just enough/);assert.match(prompts[3],/shorter/);
+test('editable selection still receives translated text and an unknown selection shows the result', async () => {
+  let editable = true, pasted = 0, shown = 0;
+  const service = fixture({
+    selectionBounds: async () => ({editable}),
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async () => 'Good afternoon',
+    pasteText: async () => { pasted++; return {ok:true}; },
+    showResult: async () => { shown++; },
+  });
+  assert.equal((await service.direct({mode:'translate',lang:'en'})).changed,true);
+  editable = null;
+  assert.equal((await service.direct({mode:'translate',lang:'en'})).shown,true);
+  assert.equal(pasted,1);
+  assert.equal(shown,1);
 });
 
-test('translator stays above a selection on the left monitor and flips below near the top', async () => {
-  for (const [y, expected] of [[850, 248], [50, 82]]) {
-    const f = fixture({
-      area: { x: -1920, y: 0, width: 1920, height: 1080 },
-      selectionBounds: async () => ({ x: -960, y, bottom: y + 20 }),
-      grabSelection: async () => ({ ok: true, text: 'Текст' }),
-    });
-    f.shortcut();
-    await nextTurn();
-    assert.deepEqual(f.panel.bounds, { x: -1410, y: expected, width: 900, height: 590 });
-  }
+
+test('selection icon displays a result even for an editable field, while wheel copies read-only results without a window', async () => {
+  let editable = true, shown = 0;
+  const copied = [];
+  const service = fixture({
+    selectionBounds: async () => ({ editable }),
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async () => 'Good afternoon',
+    pasteText: async () => assert.fail('Only explicit editable wheel actions may paste'),
+    showResult: async () => { shown++; },
+    copyResult: async text => { copied.push(text); },
+  });
+  assert.equal((await service.direct({mode:'translate',lang:'en',presentation:'popup'})).shown,true);
+  editable = false;
+  assert.equal((await service.direct({mode:'translate',lang:'en',presentation:'clipboard'})).copied,true);
+  assert.equal(shown,1);
+  assert.deepEqual(copied,['Good afternoon']);
+});
+
+test('missing geometry never paints a glitch at the wheel cursor', async () => {
+  const effects = [];
+  const service = fixture({
+    selectionBounds: async () => ({ editable:true }),
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async () => 'Good afternoon',
+    pasteText: async () => ({ok:true}),
+    onReplace: bounds => effects.push(bounds),
+  });
+  assert.equal((await service.direct({mode:'translate',lang:'en',selectionAnchor:{x:140,y:90}})).changed,true);
+  assert.deepEqual(effects, []);
+});
+
+test('translation uses saved selection geometry instead of the wheel cursor', async () => {
+  const effects = [];
+  const geometry = { x: 220, y: 170, bottom: 190, width: 130 };
+  const service = fixture({
+    selectionBounds: async () => ({ editable:true }),
+    grabSelection: async () => ({ok:true,text:'Добрый день'}),
+    chat: async () => 'Good afternoon',
+    pasteText: async (text, hwnd, beforePaste) => {
+      await beforePaste();
+      assert.deepEqual(effects, [geometry]);
+      return {ok:true};
+    },
+    onReplace: bounds => effects.push(bounds),
+  });
+  await service.direct({ mode:'translate', lang:'en', selectionAnchor:{x:700,y:500}, selectionGeometry:geometry });
+  assert.deepEqual(effects,[geometry]);
 });

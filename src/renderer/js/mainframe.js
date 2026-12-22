@@ -638,9 +638,12 @@ function renderWatch() {
     field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
     switchLine(ru ? ['Взгляд', 'Выделение и разбор области экрана. Круговое меню или Ctrl+Shift+S.'] : ['Gaze', 'Select and analyze a screen region. Radial menu or Ctrl+Shift+S.'], s.more.snipEnabled !== false, set('snipEnabled')),
+    el('div', { className: 'translation-settings' },
+    switchLine(ru ? ['Кнопка перевода', 'Показывать рядом с выделенным текстом.'] : ['Translate button', 'Show beside selected text.'],
+      s.more.selectionTranslateEnabled !== false, set('selectionTranslateEnabled')),
     field(ru ? 'Переводить на' : 'Translate to', choice(ru
       ? [['auto', 'Авто (русский → английский)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
-      : [['auto', 'Auto (Russian → English)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo'))),
+      : [['auto', 'Auto (Russian → English)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo')))),
     el('p', { className: 'hint note', textContent: ru
       ? 'Снимки передаются модели только по запросу — например, «посмотри на экран», «что написано на экране?» или «что за ошибка на экране?». Автоматических снимков нет.'
       : 'Screen images are sent to a model only when you ask, for example “look at the screen” or “what does this error on my screen say?” There are no automatic captures.' }));
@@ -978,11 +981,11 @@ function renderEars() {
   renderAudioDevices();
   $('ears-tune').replaceChildren(
     field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
+    ...(h.listen === 'custom' ? [wakeWordsField(h.wakeWords || [], ru)] : []),
     field(ru ? 'Пауза после ответа' : 'Pause after a spoken reply', Object.assign(choice(
       Array.from({ length: 11 }, (_, seconds) => [String(seconds), seconds === 0 ? (ru ? 'Сразу' : 'Immediately') : `${seconds} ${ru ? 'с' : 's'}`]),
       String(h.replyDelay ?? 0), value => act('set', { key: 'micReplyDelay', value: Number(value) }),
     ), { id: 'mic-reply-delay', ariaLabel: ru ? 'Пауза после ответа' : 'Pause after a spoken reply' })),
-    ...(h.listen === 'custom' ? [wakeWordsField(h.wakeWords || [], ru)] : []),
     gateSlider(h),
     // (v89) a quiet mic turned up, and Windows' echo cancellation on/off (off: a headset, better pickup)
     slider(s.lang === 'ru' ? ['Усиление микрофона', 'Тихий микрофон — прибавьте; хрипит или ловит шум — убавьте'] : ['Mic boost', 'A quiet mic: turn it up; distorted or noisy: turn it down'], h.boost ?? 100, 'micBoost', { min: 50, max: 400, step: 25 }),
@@ -1014,7 +1017,11 @@ function wakeWordsField(saved, ru) {
     if (!word || words.includes(word) || words.length >= 20) return;
     words.push(word); input.value = ''; draw();
     await act('set', { key: 'wakeWords', value: words });
-    document.querySelector('.wake-word-editor input')?.focus();
+    const editor = document.querySelector('.wake-word-editor');
+    editor?.querySelector('input')?.focus();
+    const added = Array.from(editor?.querySelectorAll('.wake-word-tag') || [])
+      .find(tag => tag.firstElementChild.textContent === word);
+    added?.classList.add('wake-word-added');
   });
   draw();
   return el('div', { className: 'wake-words-field' },
@@ -1224,7 +1231,7 @@ function renderHabits() {
   $('h-habits').textContent = t.habits;
   $('m-habits').replaceChildren(
     switchLine(ru()?['Плеер на рабочем столе','Скрытие также отключает автооткрытие']:['Desktop player','Hiding also disables automatic opening'],m.playerVisible,async on=>{await mf.browser(on?'player':'hide-player');}),
-    switchLine(ru()?['Открывать при воспроизведении','В браузере Капри и других приложениях Windows']:['Open on playback','In Capri and other Windows apps'],m.browserMiniPlayer!==false,set('browserMiniPlayer')),
+    switchLine(ru()?['Открывать при воспроизведении','Только в браузере Капри']:['Open on playback','Only in the Capri browser'],m.browserMiniPlayer!==false,set('browserMiniPlayer')),
     switchLine(ru()?['Закрепить поверх окон','В выключенном состоянии плеер остаётся на рабочем столе']:['Pin above windows','Otherwise the player stays on the desktop'],m.playerPinned,set('playerPinned')),
     switchLine(t.toggles.wander, c.wander, (on) => act('toggle', { key: 'wander', on })),
     switchLine(t.toggles.possess, c.possess, (on) => act('toggle', { key: 'possess', on })),
@@ -1243,8 +1250,8 @@ function renderKeys() {
   $('h-keys').textContent = t.tabKeys;
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
-    ...Object.entries({ pinWindow: ru ? 'Закрепить / открепить активное окно' : 'Pin / unpin active window', visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Открыть / скрыть Чип данных' : 'Show / hide Data Chip', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply', edit: ru ? 'Исправить текст' : 'Fix text' }).map(([action, label]) => {
-      const defaults = { pinWindow: 'Control+T', visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Shift+Q', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8', edit: 'Control+Alt+E' };
+    ...Object.entries({ pinWindow: ru ? 'Закрепить / открепить активное окно' : 'Pin / unpin active window', visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Хранилище' : 'Storage', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply' }).map(([action, label]) => {
+      const defaults = { pinWindow: 'Control+T', visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Space', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8' };
       return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
     }),
     ...(m.backpackRoot ? [
@@ -1372,6 +1379,7 @@ function setPage(next) {
   cp.sfx.tab();
   if(next!=='settings'&&commandTabOpen){resizeCommands(false);commandTabOpen=false;}
   page = next;
+  mf.reportPage?.(page);
   try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
   renderTabs();
   const activeTab = $('main-tabs')?.querySelector(`.tab[data-page="${page}"]`);

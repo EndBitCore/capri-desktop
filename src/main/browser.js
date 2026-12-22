@@ -79,7 +79,7 @@ function register({ owner, restore, controlOwner }) {
     if(track && track!==view){if(view)visible(view,false);view=track;if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}
     restore();
     owner()?.webContents.send('browser:tabs-changed');
-  }},require('./music')));
+  }}));
   const containers=new Map(),floats=new Map();
   function attach(current,focus=true){
     const entry=floats.get(current);

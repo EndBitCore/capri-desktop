@@ -1756,9 +1756,32 @@ html[data-motion=reduced] .native-settings .seg::after {
 .native-settings .wake-word-editor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:46px; padding:6px; background:var(--c-slab, #211724); border:0; border-left:3px solid var(--c-pink, #f51657); border-radius:0; clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%); cursor:text; }
 .native-settings .wake-word-editor:focus-within { background:var(--c-slab-hi, #302333); }
 .native-settings .wake-word-tags { display:contents; }
-.native-settings .wake-word-tag { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:3px 8px; background:var(--c-slab-hi, #302333); border:0; border-radius:0; clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%); color:var(--c-paper, #f8eef3); overflow-wrap:anywhere; max-width:100%; font:600 14px/1.4 'Segoe UI',sans-serif; }
+.native-settings .wake-word-tag {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:32px;
+  padding:4px 6px 4px 12px;
+  background:#26ff7a;
+  color:#100b19;
+  overflow-wrap:anywhere;
+  max-width:calc(100% - 8px);
+  font:700 14px/1.4 'Segoe UI',sans-serif;
+}
+.native-settings .wake-word-tag > span { color:inherit; min-width:0; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion="reduced"]) .wake-word-added {
+    transform-origin:left center;
+    animation:wake-word-enter 240ms cubic-bezier(.2,.8,.25,1);
+  }
+}
+@keyframes wake-word-enter {
+  from { opacity:0; transform:translateY(4px) scale(.91); }
+  to { opacity:1; transform:none; }
+}
 html[data-theme] body.native-settings main .wake-word-tag button { display:grid; place-items:center; width:20px!important; min-width:20px!important; height:24px!important; min-height:24px!important; max-height:24px!important; padding:0!important; margin:0!important; background:transparent!important; border:0!important; color:var(--c-muted, #a48fa2); font:18px/1 'Segoe UI',sans-serif; clip-path:none!important; transform:none!important; box-shadow:none!important; cursor:pointer; }
-html[data-theme] body.native-settings main .wake-word-tag button:hover { color:var(--c-pink, #f51657); }
+html[data-theme] body.native-settings main .wake-word-tag button { color:#100b19!important; }
+html[data-theme] body.native-settings main .wake-word-tag button:hover { background:#100b19!important; color:#26ff7a!important; }
 html[data-theme] body.native-settings main .wake-words-field input#wake-word-input { flex:1 1 130px; min-width:100px; width:auto; height:30px; min-height:30px; padding:4px 8px!important; margin:0!important; border:0!important; border-radius:0!important; outline:0!important; background:transparent!important; box-shadow:none!important; clip-path:none!important; transform:none!important; color:var(--c-paper, #f8eef3); font:14px/1.4 'Segoe UI',sans-serif; }
 .native-settings #audio-devices { margin:16px 0; border-top:1px solid var(--c-slab-hi, #47212e); padding-top:10px; }
 .native-settings #audio-devices > h3 { text-align:left; margin:0 0 12px; padding-left:12px; border-left:3px solid var(--c-pink, #f51657); }

@@ -1,7 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fitWidgetLayout} from '../src/renderer/js/widget-layout.mjs';
-import {dockOffset,touchingWidgets} from '../src/renderer/js/widget-docking.mjs';
+import {dockOffset,touchingWidgets,joinedCorners} from '../src/renderer/js/widget-docking.mjs';
+
+test('only corners covered by an adjoining edge become square',()=>{
+ const box={x:0,y:0,width:400,height:300};
+ const right={x:400,y:40,width:280,height:260};
+ assert.equal(joinedCorners(box,[right]),'br');
+ assert.equal(joinedCorners(right,[box]),'bl tl');
+ assert.equal(joinedCorners(box,[{...right,x:401}]),'');
+ assert.equal(joinedCorners(box,[{...box,y:300}]),'bl br');
+});
 
 const cards=[{id:'timer',x:0,y:0,width:420,height:320},{id:'queue',x:434,y:0,width:300,height:180},{id:'tasks',x:750,y:0,width:436,height:418},{id:'note',x:434,y:440,width:320,height:220}];
 test('docking closes a narrow gap and dragging away breaks the contact',()=>{

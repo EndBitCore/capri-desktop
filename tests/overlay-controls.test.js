@@ -10,9 +10,28 @@ test('overlay raises without focus and respects hidden, quitting and capture sta
  const start=source.indexOf('function keepUp('),end=source.indexOf('\nfunction stayOnTop',start);
  let shown=0,raised=0,focus=0,pinned=0,hidden=false,quitting=false,capture=false;
  const context={overlay:{isDestroyed:()=>false,isMinimized:()=>false,isVisible:()=>true,isAlwaysOnTop:()=>true,showInactive:()=>shown++,moveTop:()=>raised++,focus:()=>focus++},
-  config:{load:()=>({screenHidden:hidden})},quitting:()=>quitting,farewelling:false,snip:{active:()=>capture},backpack:{raisePinned:()=>pinned++}};
+  config:{load:()=>({screenHidden:hidden})},quitting:()=>quitting,farewelling:false,snip:{active:()=>capture},backpack:{raisePinned:()=>pinned++},wheel:{raise:()=>{}}};
  vm.runInNewContext(source.slice(start,end),context);
  context.keepUp(true);assert.equal(raised,1);assert.equal(focus,0);assert.equal(pinned,1);
  hidden=true;context.keepUp(true);hidden=false;quitting=true;context.keepUp(true);quitting=false;capture=true;context.keepUp(true);assert.equal(raised,1);
  capture=false;context.overlay.isVisible=()=>false;context.keepUp();assert.equal(shown,1);
+});
+
+
+test('storage shortcut opens the vault from other pages and closes an open vault', () => {
+  const code = fs.readFileSync(require.resolve('../src/main/mainframe'),'utf8');
+  const start = code.indexOf('function toggleStorage()');
+  const end = code.indexOf('\nfunction openFromCapri()', start);
+  let visible = false, opens = 0, hides = 0;
+  const context = {
+    currentPage: 'main', readyWait: null,
+    win: {isDestroyed:()=>false, isVisible:()=>visible, isMinimized:()=>false},
+    open: page => { assert.equal(page,'vault'); opens++; visible=true; context.currentPage=page; },
+    hide: () => { hides++; visible=false; },
+  };
+  vm.runInNewContext(code.slice(start,end),context);
+  context.toggleStorage(); assert.equal(opens,1);
+  context.toggleStorage(); assert.equal(hides,1);
+  context.toggleStorage(); assert.equal(opens,2);
+  context.currentPage='chat'; context.toggleStorage(); assert.equal(opens,3); assert.equal(hides,1);
 });

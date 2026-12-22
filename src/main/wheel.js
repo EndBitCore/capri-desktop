@@ -10,9 +10,12 @@ let ready = false;
 let pending = null;
 let converting = false;
 let fileMode = false;
+let sourceWindow = 0;
+let sourcePoint = null;
+let sourceSelection = null;
 const actions = [
   { id: 'chat', label: 'ЧАТ', sub: 'CAPRI' },
-  { id: 'backpack', label: 'ХРАНИЛИЩЕ', sub: 'В НАСТРОЙКАХ' },
+  { id: 'translator', label: 'ПЕРЕВОДЧИК', sub: 'ИИ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
   { id: 'snip', label: 'ВЗГЛЯД', sub: 'ОБЛАСТЬ' },
   { id: 'dictate', label: 'ДИКТОВКА', sub: 'ТЕКСТ' },
@@ -25,7 +28,7 @@ function create() {
     alwaysOnTop: true, title: 'Capri // Быстрое меню',
     webPreferences: { preload: path.join(__dirname, '..', 'wheel-preload.js'), autoplayPolicy: 'no-user-gesture-required', contextIsolation: true, sandbox: true } });
   win.setMenu(null);
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, 'screen-saver', 1);
   win.webContents.once('did-finish-load', () => { ready = true; if (pending) { const point = pending; pending = null; show(point); } });
   const panel = win;
   panel.on('blur', () => {
@@ -36,13 +39,18 @@ function create() {
 }
 function show(point) {
   fileMode = false;
+  sourceWindow = deps.sourceWindow?.() || 0;
+  sourcePoint = { ...point };
+  sourceSelection = deps.selection?.(sourceWindow);
+  deps.onOpen?.();
   const area = screen.getDisplayNearestPoint(point).workArea;
-  win.setBounds({ x: Math.round(Math.max(area.x, Math.min(point.x - SIZE / 2, area.x + area.width - SIZE))),
-    y: Math.round(Math.max(area.y, Math.min(point.y - SIZE / 2, area.y + area.height - SIZE))), width: SIZE, height: SIZE });
+  win.setBounds(area);
   win.show(); win.focus();
-  const chipOpen = require('./backpack').visible();
-  win.webContents.send('wheel:open', { actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false).map(action => action.id === 'backpack'
-    ? { ...action, label: 'ХРАНИЛИЩЕ' } : action),
+  raise();
+  win.webContents.send('wheel:open', {
+    origin: { x: point.x - area.x, y: point.y - area.y },
+    actions: actions.map(action => action.id === 'snip' && deps.snipEnabled?.() === false
+      ? { ...action, id: 'look' } : action),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 });
 }
 function open(point = screen.getCursorScreenPoint()) {
@@ -52,6 +60,7 @@ function open(point = screen.getCursorScreenPoint()) {
   if (win.isVisible()) { requestClose(); return; }
   show(point);
 }
+function raise() { if (win?.isVisible() && !win.isDestroyed()) win.moveTop(); }
 function hide() { pending = null; if (win && !win.isDestroyed()) win.hide(); }
 function requestClose() { if (!converting && win?.isVisible()) win.webContents.send('wheel:close'); }
 
@@ -101,12 +110,17 @@ function init(d) {
   ipcMain.on('wheel:hide', event => { if (!converting && event.sender === win?.webContents) hide(); });
   ipcMain.on('wheel:file-mode', (event, enabled) => { if (event.sender === win?.webContents) fileMode = Boolean(enabled); });
   ipcMain.handle('wheel:run', (event, id) => {
-    if (converting || event.sender !== win?.webContents || !win.isVisible() || !actions.some(action => action.id === id && (id !== 'snip' || deps.snipEnabled?.() !== false))) return false;
-    hide(); deps.run(id); return true;
+    if (converting || event.sender !== win?.webContents || !win.isVisible()) return false;
+    const edit = /^text:(fix|business|short|expand|layout|translate:(?:en|ru|de|fr|es|zh|ja))$/.exec(id);
+    if (!edit && !['look', 'backpack'].includes(id) && !actions.some(a => a.id === id && id !== 'translator')) return false;
+    if (id === 'snip' && deps.snipEnabled?.() === false) return false;
+    hide();
+    deps.run(id, sourceWindow, sourcePoint, sourceSelection);
+    return true;
   });
   ipcMain.handle('wheel:convert', (event, format) => {
     if (converting || event.sender !== win?.webContents || !win.isVisible() || !FORMATS.includes(format)) return { canceled: true };
     return convertFromPicker(win, format);
   });
 }
-module.exports = { init, open, hide };
+module.exports = { init, open, hide, raise, visible: () => Boolean(win && !win.isDestroyed() && win.isVisible()) };

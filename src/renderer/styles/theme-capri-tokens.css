@@ -301,3 +301,17 @@ html[data-theme="capri"][data-motion="reduced"] *::after {
   from { opacity: 0.25; transform: translateX(12px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Resolve each cut on the card so contact can flatten just that corner. */
+[data-joined~="tl"] { --join-tl:0px; }
+[data-joined~="tr"] { --join-tr:0px; }
+[data-joined~="bl"] { --join-bl:0px; }
+[data-joined~="br"] { --join-br:0px; }
+.w-card, .deskbox-widget {
+  --cut-p1:polygon(0 0,calc(100% - var(--join-tr,20px)) 0,100% var(--join-tr,20px),100% 100%,var(--join-bl,16px) 100%,0 calc(100% - var(--join-bl,16px)));
+  --cut-p2:polygon(0 0,100% 0,100% calc(100% - var(--join-br,24px)),calc(100% - var(--join-br,24px)) 100%,0 100%);
+  --cut-p3:polygon(var(--join-tl,16px) 0,100% 0,100% calc(100% - var(--join-br,20px)),calc(100% - var(--join-br,20px)) 100%,0 100%,0 var(--join-tl,16px));
+  --cut-p4:polygon(0 0,100% 0,100% 100%,var(--join-bl,24px) 100%,0 calc(100% - var(--join-bl,24px)));
+  --cut-p5:polygon(0 0,calc(100% - var(--join-tr,22px)) 0,100% var(--join-tr,22px),100% 100%,0 100%);
+}
+.floating-widget .w-card:not(.imported-notes-card) {clip-path:var(--cut-p1)}

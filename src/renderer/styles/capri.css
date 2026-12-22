@@ -1146,7 +1146,7 @@ html[data-theme] .panel__live { display: block; background: transparent; filter:
 
 /* (v54) her chat, mini (Ctrl + left click on her): narrow, her last line and the line you type in, nothing else */
 html .panel.is-chat.is-mini { width: clamp(230px, 15vw, 280px) !important; }
-html .panel.is-chat.is-mini .panel__plate { grid-template-columns: 1fr !important; gap: 0 !important; padding: 8px 10px !important; }
+html .panel.is-chat.is-mini .panel__plate { grid-template-columns: 1fr !important; gap: 0 !important; padding: 15px 12px 12px !important; }
 html .panel.is-chat.is-mini .panel__face { display: none !important; } /* (v59) no icon in the mini chat: her visor is right there */
 html .panel.is-chat.is-mini .panel__meta,
 html .panel.is-chat.is-mini .panel__note,
@@ -1156,13 +1156,13 @@ html .panel.is-chat.is-mini .panel__thinking-text,
 html .panel.is-chat.is-mini .panel__search,
 html .panel.is-chat.is-mini .panel__found { display: none !important; }
 html .panel.is-chat.is-mini .panel__quote { -webkit-line-clamp: 1 !important; margin-bottom: 4px !important; font-size: 11px !important; }
-html .panel.is-chat.is-mini .panel__line { max-height: min(18vh, 140px) !important; font-size: 13px !important; line-height: 1.35 !important; }
+html .panel.is-chat.is-mini .panel__line { max-height: min(18vh, 140px) !important; font-size: 13px !important; line-height: 1.35 !important; overflow: auto; }
 html .panel.is-chat.is-mini .panel__chat { margin-top: 6px !important; gap: 4px !important; }
 html .panel.is-chat.is-mini .panel__input { font-size: 12px !important; min-width: 0; }
 html .panel.is-chat.is-mini .panel__action { padding-inline: 7px !important; min-width: 0 !important; }
 html .panel.is-chat.is-mini .panel__effort { height: 22px; }
 html .panel.is-chat.is-mini .panel__effort-value { min-width: 52px; }
-html .panel.is-chat.is-mini .panel__tail { transform: scale(.75); }
+html .panel.is-chat.is-mini .panel__tail { transform: scale(.75); transform-origin: top center; }
 html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps(2, end) 1; } /* (v58) on her twos, like her */
 @keyframes mini-in { from { opacity: 0; transform-origin: bottom; scale: .85; } to { opacity: 1; scale: 1; } }
 

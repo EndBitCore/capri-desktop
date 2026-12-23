@@ -146,11 +146,14 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp, `${category}.png`), (await win.webContents.capturePage()).toPNG());
   }
   for (const mode of ['fast', 'basic', 'heavy']) {
-    const index = ['fast', 'basic', 'heavy'].indexOf(mode);
-    await js(`document.querySelectorAll('#speed [role="radio"]')[${index}].click()`);
+    await js(`(() => {
+      const effort = document.querySelector('#speed select');
+      effort.value = '${mode}';
+      effort.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(state.more.chatEffort, mode);
-    assert.equal(await js(`document.querySelectorAll('#speed [role="radio"]')[${index}].getAttribute('aria-checked')`), 'true');
+    assert.equal(await js(`document.querySelector('#speed select').value`), mode);
   }
   state.more.motion = 'reduced'; win.webContents.send('mf:changed');
   await new Promise(resolve => setTimeout(resolve, 60));

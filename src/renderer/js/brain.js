@@ -1,5 +1,5 @@
 import { linesFor } from './lines.js';
-import { pick, fmt, duration } from './util.js';
+import { pickLine as pick, fmt, duration } from './util.js';
 
 export class Brain {
   constructor({ panel, host, mission, lang = 'fr' }) {
@@ -24,12 +24,14 @@ export class Brain {
     return this.panel.say({ kind, line, tag: s ? s.title || s.project : '', ...extra });
   }
 
-  idleLine() {
-    const mine = this.custom.myLines || [];
+  idleLine({ late = false } = {}) {
+    const mine = (this.custom.myLines || []).filter(line =>
+      !/^(?:тихая ночь в сети|побуду рядом,? пока ты занят)$/iu.test(line.replace(/^[\s«"“]+|[\s.!?…»"”]+$/g, '')));
     const close = this.t.bond.idle[this.bond?.stage || 0] || [];
     let line = pick(this.t.idle);
     if (mine.length && Math.random() < 0.5) line = pick(mine);
     else if (close.length && Math.random() < 0.4) line = pick(close);
+    else if (late && this.t.late?.length && Math.random() < 0.25) line = pick(this.t.late);
     return fmt(line, { name: this.custom.userName || 'choom' });
   }
 

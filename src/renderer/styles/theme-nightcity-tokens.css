@@ -1,0 +1,119 @@
+@font-face {
+  font-family: 'Night City Display';
+  src: url('../../../assets/fonts/Rajdhani-Medium.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+@font-face {
+  font-family: 'Night City Mono';
+  src: url('../../../assets/fonts/ShareTechMono-Regular.ttf') format('truetype');
+  font-display: swap;
+  unicode-range: U+0020-007F;
+}
+
+html[data-theme="nightcity"] {
+  color-scheme: dark;
+  --nc-void: #071319;
+  --nc-ink: #0b141b;
+  --nc-cell: #0d151f;
+  --nc-cell-hi: #15252f;
+  --nc-text: #e8f0f4;
+  --nc-text-soft: #becdd3;
+  --nc-muted: #9babaf;
+  --nc-red: #f2554e;
+  --nc-red-2: #ff8a82;
+  --nc-red-dim: #8f3131;
+  --nc-red-line: #f2554e57;
+  --nc-cyan: #5ef2ff;
+  --nc-cyan-dim: #2a8c95;
+  --nc-teal: #0c262e;
+  --nc-screen:
+    radial-gradient(92% 46% at 50% -10%, #681b22 0%, transparent 75%),
+    linear-gradient(180deg, #391217 0%, #160f16 36%, var(--nc-ink) 74%, var(--nc-void) 100%);
+  --nc-surface: linear-gradient(150deg, #23141c, var(--nc-cell) 70%);
+  --nc-cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  --nc-button: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+
+  /* Shared workspace roles used by the current components. */
+  --c-void: var(--nc-void);
+  --c-ink: var(--nc-ink);
+  --c-slab: var(--nc-cell);
+  --c-slab-hi: var(--nc-cell-hi);
+  --c-slab-hover: #1b323b;
+  --c-paper: var(--nc-text);
+  --c-paper-2: var(--nc-text-soft);
+  --c-muted: var(--nc-muted);
+  --c-line: var(--nc-red-line);
+  --c-pink: var(--nc-red);
+  --c-pink-hot: var(--nc-red-2);
+  --c-pink-deep: #7d2326;
+  --c-pink-tint: #261318;
+  --c-pink-wash: #f2554e23;
+  --c-green: var(--nc-cyan);
+  --c-green-hot: #9cfcff;
+  --c-green-deep: var(--nc-cyan-dim);
+  --c-green-tint: var(--nc-teal);
+  --c-green-wash: #5ef2ff1f;
+  --c-violet: var(--nc-red-dim);
+  --c-cyan: var(--nc-cyan);
+  --c-amber: #f3c93e;
+  --c-danger: #ff6b63;
+
+  --font-display: 'Night City Display', 'Bahnschrift SemiCondensed', 'Segoe UI', sans-serif;
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Night City Mono', 'JetBrains Mono', Consolas, monospace;
+  --font-cond: var(--font-display);
+  --cut-corner: var(--nc-cut);
+  --cut-slant: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  --cut-wedge: var(--nc-button);
+  --cut-asym: var(--nc-button);
+  --ease-snap: cubic-bezier(.16, 1, .3, 1);
+
+  --bg: var(--nc-ink);
+  --ink: var(--nc-ink);
+  --ink-2: var(--nc-cell-hi);
+  --paper: var(--nc-text);
+  --paper-2: var(--nc-text-soft);
+  --paper-3: var(--nc-muted);
+  --surface: var(--nc-cell);
+  --surface-2: var(--nc-cell-hi);
+  --muted: var(--nc-muted);
+  --pink: var(--nc-red);
+  --red: var(--nc-red);
+  --cyan: var(--nc-cyan);
+  --green: var(--nc-cyan);
+  --yellow: #f3c93e;
+  --cp-red: var(--nc-red);
+  --cp-red-2: var(--nc-red-2);
+  --cp-red-dim: var(--nc-red-dim);
+  --cp-red-line: var(--nc-red-line);
+  --cp-cyan: var(--nc-cyan);
+  --cp-cyan-dim: var(--nc-cyan-dim);
+  --cp-cell: var(--nc-cell);
+  --cp-cell-2: var(--nc-cell-hi);
+  --cp-teal: var(--nc-teal);
+  --cp-ink: var(--nc-void);
+  --cp-font: var(--font-display);
+  --cp-narrow: var(--font-ui);
+
+  --popup-surface: var(--nc-cell);
+  --popup-row: var(--nc-ink);
+  --popup-text: var(--nc-text);
+  --popup-accent: var(--nc-cyan);
+  --popup-hover: var(--nc-cell-hi);
+  --popup-selected: var(--nc-teal);
+  --popup-selected-focus: #16414a;
+  scrollbar-color: var(--nc-red-dim) transparent;
+}
+
+html[data-theme="nightcity"] ::selection {
+  background: var(--nc-cyan);
+  color: var(--nc-void);
+}
+
+html[data-theme="nightcity"] :is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--nc-cyan);
+  outline-offset: 2px;
+}

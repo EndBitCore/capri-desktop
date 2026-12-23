@@ -14,6 +14,29 @@ let closing = false;
 let closeTimer = null;
 let detached = false;
 let openingLink = null;
+let pendingCapture = null;
+
+async function captureSelection() {
+  if (detached) return shot;
+  const current = win, target = display;
+  if (pendingCapture?.window === current) return pendingCapture.result;
+
+  const visible = current.isVisible();
+  if (visible) current.hide();
+  const result = Promise.resolve().then(async () => {
+    try {
+      // Let the desktop compositor remove the selection frame before taking the shot.
+      if (visible) await new Promise(resolve => setTimeout(resolve, 120));
+      if (current !== win || current.isDestroyed() || closing) return null;
+      return await deps.capture(target);
+    } finally {
+      if (pendingCapture?.window === current) pendingCapture = null;
+      if (visible && current === win && !current.isDestroyed() && !closing) current.show();
+    }
+  });
+  pendingCapture = { window: current, result };
+  return result;
+}
 
 async function detach() {
   if (detached || !win || win.isDestroyed()) return;
@@ -78,7 +101,7 @@ function init(options) {
   });
   ipcMain.handle('snip:copy', async (event, rect) => {
     if (!own(event)) return false;
-    const target = display, snapshot = detached ? shot : await deps.capture(target);
+    const target = display, snapshot = await captureSelection();
     if (!own(event)) return false;
     const image = crop(rect, snapshot, target);
     if (!image) return false;
@@ -92,7 +115,7 @@ function init(options) {
   });
   ipcMain.handle('snip:chat', async (event, rect) => {
     if (!own(event)) return false;
-    const target = display, snapshot = detached ? shot : await deps.capture(target);
+    const target = display, snapshot = await captureSelection();
     if (!own(event)) return false;
     const image = crop(rect, snapshot, target);
     if (!image) return false;
@@ -105,7 +128,7 @@ function init(options) {
     const controller = analysis = new AbortController();
     let hiddenForSearch = false;
     try {
-      const target = display, snapshot = detached ? shot : await deps.capture(target);
+      const target = display, snapshot = await captureSelection();
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
       const image = crop(rect, snapshot, target);
       if (!image) return { ok: false, error: 'Выделите область побольше.' };
@@ -142,6 +165,7 @@ function init(options) {
 async function launch(point) {
   if (deps.enabled?.() === false) return;
   if (win && !win.isDestroyed()) {
+    if (pendingCapture?.window === win) return;
     if (!detached && !closing && win.isVisible()) { win.focus(); return; }
     win.destroy();
   }
@@ -158,7 +182,6 @@ async function launch(point) {
       webPreferences: { preload: path.join(__dirname, '..', 'snip-preload.js'), backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     win.setMenu(null);
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setContentProtection(true);
     win.on('close', event => {
       analysis?.abort();
       if (!win.isVisible() || deps.motion() === 'reduced') return;

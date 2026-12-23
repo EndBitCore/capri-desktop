@@ -14,6 +14,25 @@
   --layout-scale: 1;
 }
 
+html[data-theme="nightcity"] {
+  --panel: var(--nc-cell);
+  --panel-hover: var(--nc-cell-hi);
+  --key-bg: var(--nc-ink);
+  --border: var(--nc-red-line);
+  --text: var(--nc-text);
+  --text-muted: var(--nc-muted);
+  --wheel-font: var(--font-display);
+  --wheel-mono: var(--font-mono);
+}
+
+html[data-theme="nightcity"] .petal-shape { fill: var(--nc-cell); }
+html[data-theme="nightcity"] :is(.petal-shape, .petal-outline) { stroke: var(--nc-red-line); }
+html[data-theme="nightcity"] .sector.hot .petal-outline { stroke: var(--nc-cyan); }
+html[data-theme="nightcity"] .radial-fill { fill: var(--nc-cyan); }
+html[data-theme="nightcity"] .petal-strip { fill: var(--nc-red-dim); }
+html[data-theme="nightcity"] .sector.hot .petal-strip { fill: var(--nc-ink); }
+html[data-theme="nightcity"] .w-core-poly { fill: var(--nc-void); }
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; user-select: none; }
 /* A nearly transparent layer keeps angular hit testing active anywhere on the monitor. */

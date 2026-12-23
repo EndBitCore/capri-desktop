@@ -103,11 +103,31 @@ public static class CapriWindows {
   static IntPtr procOf = IntPtr.Zero;
   static string proc = "";
   static string game = "";
+  static string foregroundApp = "";
 
   // A game: its program sits in a launcher's library (Steam, Epic, Riot, Xbox, GOG). The game is the
   // name of its folder there (the launchers themselves aren't games).
   static readonly Regex GAME = new Regex(@"\\(?:steamapps\\common|Epic Games|Riot Games|XboxGames|GOG Galaxy\\Games)\\([^\\]+)\\", RegexOptions.IgnoreCase);
   static readonly Regex NOT_GAME = new Regex(@"launcher|client|redistributable|steamworks", RegexOptions.IgnoreCase);
+  static readonly Dictionary<string,string> knownGameProcesses = new Dictionary<string,string> {
+    { "cyberpunk2077", "Cyberpunk 2077" }, { "ddlc", "Doki Doki Literature Club" },
+    { "ddlcplus", "Doki Doki Literature Club Plus" }, { "doki doki literature club plus", "Doki Doki Literature Club Plus" },
+    { "shproto-win64-shipping", "Silent Hill 2" }, { "eldenring", "Elden Ring" },
+    { "darksouls", "Dark Souls" }, { "darksoulsremastered", "Dark Souls Remastered" },
+    { "darksoulsii", "Dark Souls II" }, { "darksoulsiii", "Dark Souls III" },
+    { "re2", "Resident Evil 2" }, { "re3", "Resident Evil 3" }, { "re4", "Resident Evil 4" },
+    { "re7", "Resident Evil 7" }, { "re8", "Resident Evil Village" },
+    { "minecraft.windows", "Minecraft for Windows" }, { "terraria", "Terraria" }, { "witcher3", "The Witcher 3" },
+    { "cs2", "CS2" }, { "valorant-win64-shipping", "Valorant" },
+    { "gta5", "GTA V" }, { "gta5_enhanced", "GTA V Enhanced" }, { "gtaiv", "GTA IV" },
+    { "deadlock", "Deadlock" }, { "r5apex", "Apex Legends" }, { "r5apex_dx12", "Apex Legends" },
+    { "dontstarve_steam_x64", "Don't Starve Together" },
+    { "factorio", "Factorio" }, { "factorygame-win64-shipping", "Satisfactory" },
+    { "tf_win64", "Team Fortress 2" }, { "isaac-ng", "The Binding of Isaac: Rebirth" },
+    { "gmod", "Garry's Mod" }, { "subnautica", "Subnautica" }, { "titanfall2", "Titanfall 2" },
+    { "deadbydaylight-win64-shipping", "Dead by Daylight" },
+  };
+  static readonly Regex MINECRAFT_TITLE = new Regex(@"^Minecraft(?:$| [0-9])", RegexOptions.IgnoreCase);
 
   static string ProcName(IntPtr hwnd) {
     uint pid;
@@ -120,7 +140,14 @@ public static class CapriWindows {
     if (fg == procOf) return;
     procOf = fg;
     proc = ProcName(fg);
+    if (knownGameProcesses.TryGetValue(proc, out game)) return;
     game = "";
+    if (proc == "krita") return;
+    if (proc == "javaw" || proc == "java") {
+      var title = new StringBuilder(128);
+      GetWindowText(fg, title, title.Capacity);
+      if (MINECRAFT_TITLE.IsMatch(title.ToString())) { game = "Minecraft"; return; }
+    }
     uint pid;
     GetWindowThreadProcessId(fg, out pid);
     IntPtr h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
@@ -214,6 +241,9 @@ public static class CapriWindows {
     GetWindowText(fg, title, 512);
     Program(fg);
     string t = title.ToString();
+    foregroundApp = proc == "krita" && (t == "Krita" || t.EndsWith(" - Krita", StringComparison.Ordinal)
+      || t.EndsWith(" \u2014 Krita", StringComparison.Ordinal) || t.EndsWith(" \u2013 Krita", StringComparison.Ordinal))
+      ? "krita" : "";
     bool browser = BROWSERS.Contains(proc);
     var keys = new StringBuilder();
     var pages = new StringBuilder();
@@ -426,8 +456,9 @@ public static class CapriWindows {
     return name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd";
   }
 
-  // A minimized or cloaked window still owns its HWND. Remember the previous
-  // foreground briefly because the hide notification often precedes destruction.
+  // A minimized or cloaked window still owns its HWND. Keep tracking announced
+  // windows until destruction, so leaving the foreground is not mistaken for closing.
+  static bool trackForegroundUntilClosed = false;
   static readonly Dictionary<IntPtr,DateTime> departed = new Dictionary<IntPtr,DateTime>();
   public static string Snapshot(long self) {
     var sb = new StringBuilder();
@@ -440,6 +471,7 @@ public static class CapriWindows {
       .Append(",\"problem\":").Append(Problem(fg) ? "true" : "false")
       .Append(",\"ai\":").Append(Ai(fg))
       .Append(",\"game\":").Append(game == "" ? "null" : Json(game))
+      .Append(",\"foregroundApp\":").Append(foregroundApp == "" ? "null" : Json(foregroundApp))
       .Append(",\"usb\":").Append(Usb());
     RECT fgBounds;
     bool hasFgBounds = DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, out fgBounds, 16) == 0;
@@ -451,7 +483,7 @@ public static class CapriWindows {
       foregroundMovedAt = DateTime.UtcNow;
     }
     if (fg != trackedForeground && trackedForeground != IntPtr.Zero)
-      departed[trackedForeground] = DateTime.UtcNow.AddSeconds(2);
+      departed[trackedForeground] = trackForegroundUntilClosed ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(2);
     departed.Remove(fg);
     if (departed.Count > 0) {
       var removed = new List<string>();
@@ -463,6 +495,7 @@ public static class CapriWindows {
       if (removed.Count > 0) sb.Append(",\"destroyed\":[").Append(string.Join(",",removed.ToArray())).Append("]");
     }
     trackedForeground = fg;
+    trackForegroundUntilClosed = game != "" || foregroundApp != "";
     if (hasFgBounds) trackedForegroundBounds = fgBounds;
     windowDragActive = (GetAsyncKeyState(1) & 0x8000) != 0 && foregroundMovedAt != DateTime.MinValue
       && (DateTime.UtcNow - foregroundMovedAt).TotalMilliseconds < 500;

@@ -31,6 +31,7 @@ test('mini hides during a drag and returns with an impulse at the screen edge',a
   assert.equal(chip.morphValue(chip.morph.start+130),1);
   chip.velocity={x:5,y:0};
   const dropped=chip.drop();
+  assert.ok(chip.flight.start <= performance.now(), 'release starts flying without a charge delay');
   chip.updateDrag(chip.flight.start+32);
   await dropped;
   assert.ok(events.some(event=>event.phase==='impact'&&event.impact>0));

@@ -132,7 +132,7 @@ h2 { padding-bottom: 7px; font-size: 14px; }
 .indexed-actions button { padding: 5px 8px; font-size: 11px; }
 select:disabled { opacity: .5; cursor: not-allowed; }
 .foot { padding: 10px 30px; }
-.mood-card { padding: 16px; border: 1px solid #934256; background: linear-gradient(130deg,#20101ec9,#0a2028c9); clip-path: polygon(0 10px,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%); }
+.mood-card { padding: 16px 0; border: 0; border-top: 1px solid #934256; background: transparent; clip-path: none; }
 .mood-card header { display: flex; justify-content: space-between; align-items: start; gap: 15px; }
 .mood-card header h2 { margin: 0; }
 .mood-card #mood-name { margin: 5px 0 12px; color: #effbff; font-size: 19px; }
@@ -149,9 +149,38 @@ select:disabled { opacity: .5; cursor: not-allowed; }
 .mood-test-heading, .mood-test-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .mood-test-heading h3 { margin: 0; }
 #mood-test-status { color: #8ee9e9; font-size: 11px; }
-.mood-test-buttons { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
-.mood-test-buttons button { border: 1px solid #455761; border-left: 3px solid var(--mood-color); padding: 7px 11px; color: #d2e5ea; background: #0a1823; transition: background .15s, border-color .15s; }
-.mood-test-buttons button:hover, .mood-test-buttons button[aria-pressed='true'] { border-color: var(--mood-color); background: #20313c; color: #fff; box-shadow: inset 0 -2px var(--mood-color); }
+.mood-test-buttons { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 12px 0; }
+.mood-test-buttons .mood-btn { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 15px; border: 0; color: #d2e5ea; background: #0a1823; overflow: hidden; clip-path: polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%); transition: transform 160ms ease,color 160ms ease; }
+.mood-test-buttons .mood-btn::before { content:''; position:absolute; inset:0 auto 0 0; width:5px; background:var(--mood-color); transition:width 220ms ease; }
+.mood-test-buttons .mood-btn::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(110deg,color-mix(in srgb,var(--mood-color) 20%,transparent),transparent 65%); opacity:0; transition:opacity 180ms ease; }
+.mood-test-buttons .mood-btn span { position:relative; z-index:1; }
+.mood-test-buttons .mood-btn:hover { transform:translateX(3px); }
+.mood-test-buttons .mood-btn:hover::before { width:11px; }
+.mood-test-buttons .mood-btn[aria-pressed='true'] { color:#091018; font-weight:700; }
+.mood-test-buttons .mood-btn[aria-pressed='true']::before { width:100%; }
+.mood-test-buttons .mood-btn[aria-pressed='true']::after { opacity:1; }
+.mood-test-buttons .mood-btn__label { display: inline-flex; gap: 9px; align-items: center; }
+.mood-btn__glyph { width: 1.15em; text-align: center; font-weight: 700; }
+.mood-test-buttons .mood-btn.is-charging::before { width: var(--hold-fill, 5%); transition: none; }
+.mood-test-buttons .mood-btn.is-charging { color: #fff; text-shadow: 0 1px 5px #080710; touch-action: none; }
+.mood-ticks {
+  height: 7px;
+  margin: 4px 0 14px;
+  background: repeating-linear-gradient(90deg, var(--core-color, #38cdc7) 0 1px, transparent 1px calc(100% / 12));
+  opacity: .48;
+}
+.mood-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--c-muted, #aaa); }
+.mood-readout strong { color: var(--core-color, #38cdc7); font: 700 24px var(--font-mono, monospace); }
+.mood-window { overflow: hidden; }
+.mood-shift .mood-window::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--core-color, #38cdc7), transparent);
+  animation: mood-color-sweep .48s cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes mood-color-sweep {
+  from { transform: translateX(-100%); opacity: .34; }
+  to { transform: translateX(100%); opacity: 0; }
+}
 .mood-test-buttons button:focus-visible { outline: 2px solid #84f5f5; outline-offset: 2px; }
 .mood-test-options label { display: flex; align-items: center; gap: 7px; color: #b7d5df; font-size: 12px; }
 #mood-test-auto:disabled { opacity: .4; cursor: default; }

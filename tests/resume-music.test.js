@@ -30,6 +30,24 @@ async function withMockMusic(run) {
   finally { Module._load = previous; }
 }
 
+test('short playback commands control Capri media without sending system keys', async () => {
+  const calls = [];
+  const oldSession = browser.mediaSession, oldControl = browser.controlPlayback;
+  browser.mediaSession = async () => ({ hasMedia: true, playing: true });
+  browser.controlPlayback = async action => { calls.push(action); return true; };
+  mediaKeys.length = 0;
+  try {
+    for (const action of ['next', 'previous', 'pause', 'play']) {
+      assert.equal(await withMockMusic(() => launch.media(action)), true);
+    }
+    assert.deepEqual(calls, ['next', 'previous', 'pause', 'play']);
+    assert.equal(mediaKeys.length, 0);
+  } finally {
+    browser.mediaSession = oldSession;
+    browser.controlPlayback = oldControl;
+  }
+});
+
 test('a playing session is reported without sending a play/pause toggle', async () => {
   mediaKeys.length = 0;
   music.now = async () => ({ playing: true, title: 'Track' });

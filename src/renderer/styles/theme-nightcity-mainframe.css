@@ -1,0 +1,483 @@
+/* The Night City mockup applied to the live Mainframe components. */
+html[data-theme="nightcity"] body.native-settings {
+  --win-poly: polygon(
+    0 12px, 12px 0, calc(100% - 22px) 0, 100% 22px,
+    100% calc(100% - 12px), calc(100% - 12px) 100%,
+    22px 100%, 0 calc(100% - 22px)
+  );
+  --ns-red: var(--nc-red);
+  --ns-red-soft: var(--nc-red-2);
+  --ns-dim: var(--nc-red-dim);
+  --ns-cyan: var(--nc-cyan);
+  --ns-cyan-solid: var(--nc-cyan);
+  --ns-ink: var(--nc-void);
+  --ns-line: var(--nc-red-line);
+  --ns-rail: var(--nc-red);
+  --ns-text: var(--nc-text);
+  --ns-surface: var(--nc-cell);
+  --ns-surface-elevated: var(--nc-cell-hi);
+  color: var(--nc-text);
+  font: 14px/1.45 var(--font-ui);
+}
+
+html[data-theme="nightcity"] body.native-settings:not(.workspace-expanded) {
+  padding: 1px !important;
+}
+
+html[data-theme="nightcity"] body.native-settings .capri-window-offset {
+  inset: 0;
+  background: linear-gradient(150deg, #f2554ed9, #f2554e4d 45%, #5ef2ff85);
+}
+
+html[data-theme="nightcity"] #capri-shell {
+  background: radial-gradient(58% 36% at 15% 100%, #153e4754, transparent 72%), var(--nc-screen);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+html[data-theme="nightcity"] #capri-shell::before {
+  background: none;
+}
+
+html[data-theme="nightcity"] :is(.hud, .cp-crt, .tab-ink),
+html[data-theme="nightcity"] .bar-brand h1 {
+  display: none;
+}
+
+html[data-theme="nightcity"] .native-settings .bar-top {
+  position: relative;
+  align-items: center;
+  min-height: 66px;
+  padding: 13px 26px 0 22px;
+}
+
+html[data-theme="nightcity"] .native-settings .bar-top::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: calc(50% - 32px);
+  width: 64px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--nc-cyan-dim), transparent);
+  pointer-events: none;
+}
+
+html[data-theme="nightcity"] .bar-brand .capri-crown__logo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+html[data-theme="nightcity"] .capri-crown__name {
+  color: var(--nc-red-2);
+  font: 700 21px/1.1 var(--font-display);
+  letter-spacing: .14em;
+}
+
+html[data-theme="nightcity"] .capri-crown__name::first-letter {
+  color: var(--nc-cyan);
+}
+
+html[data-theme="nightcity"] .capri-crown__model {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #a3d6dc;
+  font: 11px/1.3 var(--font-mono);
+}
+
+html[data-theme="nightcity"] #crown-model-text {
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme="nightcity"] .capri-crown__dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  background: var(--nc-cyan);
+}
+
+html[data-theme="nightcity"] .native-settings .tabs button.tab {
+  color: var(--nc-red-2);
+  padding-inline: clamp(5px, .9vw, 13px);
+  font-size: clamp(12px, 1.45vw, 16px);
+  letter-spacing: .04em;
+}
+
+html[data-theme="nightcity"] .native-settings .tabs button.tab:is(.on, :hover) {
+  color: var(--nc-cyan);
+}
+
+html[data-theme="nightcity"] .tabs__arc {
+  color: var(--nc-red-line);
+}
+
+html[data-theme="nightcity"] .native-settings .tabs__pill {
+  height: 32px;
+  border: 1px solid var(--nc-cyan-dim);
+  background: linear-gradient(180deg, #5ef2ff13, #5ef2ff05);
+  clip-path: var(--nc-button);
+  filter: none;
+}
+
+html[data-theme="nightcity"] .native-settings main#capri-window {
+  min-width: 0;
+  margin: 0;
+  padding: 8px clamp(14px, 2.5vw, 28px) 14px;
+  scrollbar-color: var(--nc-red-dim) transparent;
+}
+
+html[data-theme="nightcity"] .native-settings main#capri-window > .page {
+  width: 100%;
+  max-width: none;
+}
+
+html[data-theme="nightcity"] .native-settings .resource strong {
+  color: var(--nc-cyan);
+}
+
+html[data-theme="nightcity"] .native-settings .resource meter::-webkit-meter-optimum-value {
+  background: var(--nc-cyan);
+}
+
+html[data-theme="nightcity"] .native-settings .resource meter::-webkit-meter-bar {
+  background: var(--nc-teal);
+}
+
+html[data-theme="nightcity"] .native-settings :is([data-notes-widget], [data-tasks-widget]) {
+  --c-bg: var(--nc-ink);
+  --c-widget: var(--nc-cell);
+  --c-well: var(--nc-void);
+  --c-void: var(--nc-void);
+  --c-slab: var(--nc-cell);
+  --c-slab-hi: var(--nc-cell-hi);
+  --c-slab-hover: #1b323b;
+  --c-paper: var(--nc-text);
+  --c-paper-2: var(--nc-text-soft);
+  --c-muted: var(--nc-muted);
+  --c-pink: var(--nc-red);
+  --c-pink-hot: var(--nc-red-2);
+  --c-pink-tint: #261318;
+  --c-pink-glow: #f2554e38;
+  --c-green: var(--nc-cyan);
+  --c-green-hot: #9cfcff;
+  --c-green-tint: var(--nc-teal);
+  --c-green-glow: #5ef2ff33;
+  --c-violet: var(--nc-red-dim);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.settings-nav-shell, .settings-content > section, .chat-topics, .mood-panel, .memory-add-box, .role-box, .timerpage .timer-card) {
+  background: var(--nc-surface);
+  border: 1px solid var(--nc-red-line);
+  border-radius: 0;
+  clip-path: var(--nc-cut);
+  box-shadow: inset 2px 0 var(--nc-red-dim);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.settings-content, .timerpage, [data-page="notes"], [data-page="role"]) section > :is(h2, h3) {
+  color: var(--nc-red-2);
+  font-family: var(--font-display);
+  text-shadow: none;
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content :is(.field, .switch, .radio) {
+  background: var(--nc-cell);
+  border-color: #f2554e22;
+  box-shadow: none;
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content :is(.field, .switch, .radio):is(:hover, :focus-within) {
+  background: var(--nc-cell-hi);
+  border-color: var(--nc-cyan-dim);
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content .native-range:not(.gate-track .native-range) {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 7px;
+  gap: 0;
+  background: var(--nc-ink);
+  border-color: var(--nc-red-line);
+  clip-path: var(--nc-button);
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content .native-range:not(.gate-track .native-range) .native-range-value {
+  z-index: 1;
+  grid-column: 1 !important;
+  justify-self: center;
+  min-width: 4ch;
+  border: 0;
+  color: var(--nc-text);
+  background: var(--nc-ink);
+  font: 12px var(--font-mono);
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content .native-range:not(.gate-track .native-range) input::-webkit-slider-runnable-track {
+  height: 10px;
+  background: linear-gradient(90deg, var(--nc-red-dim) var(--fill, 0%), #48212a var(--fill, 0%));
+  box-shadow: inset 0 1px var(--nc-red-line);
+}
+
+html[data-theme="nightcity"] .native-settings .settings-content .native-range:not(.gate-track .native-range) input::-webkit-slider-thumb {
+  width: 15px;
+  height: 22px;
+  margin-top: -6px;
+  border: 0;
+  background: var(--nc-red);
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.settings-content, .timerpage) :is(.field > span, .switch > b, .radio > b) {
+  color: var(--nc-text);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.settings-content, .chatpage, .timerpage) .hint {
+  color: var(--nc-text-soft);
+}
+
+html[data-theme="nightcity"] .native-settings .settings-nav-shell :is(.on, [aria-selected="true"]) {
+  color: var(--nc-cyan);
+  background: var(--nc-teal);
+  text-shadow: none;
+}
+
+html[data-theme="nightcity"] .native-settings .chatpage {
+  --chat-sidebar-width: 220px;
+  --chat-column-gap: 12px;
+  min-height: 0;
+}
+
+html[data-theme="nightcity"] .native-settings .chat-heading .code-tabs {
+  flex-flow: row wrap;
+  justify-content: flex-end;
+}
+
+html[data-theme="nightcity"] .native-settings .chat-workspace {
+  grid-template-columns: minmax(0, var(--chat-sidebar-width)) minmax(0, 1fr);
+  gap: var(--chat-column-gap);
+}
+
+html[data-theme="nightcity"] .native-settings .chat-workspace.sidebar-closed {
+  grid-template-columns: 0 minmax(0, 1fr);
+  gap: 0;
+}
+
+html[data-theme="nightcity"] .native-settings .chat-topics {
+  display: block;
+  padding: 0;
+}
+
+html[data-theme="nightcity"] .chat-topics__inner {
+  display: flex;
+  flex-direction: column;
+  width: var(--chat-sidebar-width);
+  height: 100%;
+  min-height: 0;
+  padding: 9px;
+  gap: 7px;
+}
+
+html[data-theme="nightcity"] .chat-topic-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+html[data-theme="nightcity"] .native-settings .chat-topics .cp-sel > .capri-select-trigger {
+  font-size: 12px;
+  letter-spacing: 0;
+  padding-inline: 3px;
+}
+
+html[data-theme="nightcity"] .native-settings .chat-conversation .msg .bub {
+  font: 14px/1.5 var(--font-ui);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.chat-topics .chat-search, .chat-topic-filters, .chat-topic, .composer, .msg .bub, .voice-input) {
+  border-radius: 0;
+}
+
+html[data-theme="nightcity"] .native-settings :is(.chat-topics .chat-search, .chat-topics .chat-topic-filters, .chat-topics #c-topic-sort, .composer, .msg .bub) {
+  background: var(--nc-cell);
+  border-color: var(--nc-red-line);
+  color: var(--nc-text);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.chat-topics .chat-topic.is-active, .chat-topics .chat-topic-filters button.is-active, .msg.is-user .bub) {
+  background: var(--nc-teal);
+  border-color: var(--nc-cyan-dim);
+  color: var(--nc-text);
+}
+
+html[data-theme="nightcity"] .native-settings :is(#c-send, #reminder-start, .api-modal .primary) {
+  color: var(--nc-void);
+  background: var(--nc-cyan);
+  border-color: var(--nc-cyan);
+  clip-path: var(--nc-button);
+}
+
+html[data-theme="nightcity"] .native-settings :is(#c-send, #reminder-start):hover:not(:disabled) {
+  background: var(--c-green-hot);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.api-modal, .cp-search-modal, .backpack-drawer) {
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  border-color: var(--nc-red-line);
+}
+
+html[data-theme="nightcity"] .native-settings .backpack-drawer {
+  border-width: 1px;
+  clip-path: var(--nc-cut);
+  filter: none;
+}
+
+html[data-theme="nightcity"] .native-settings :is(.seg-pills, #role-access-toggles) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html[data-theme="nightcity"] .native-settings .persona-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+html[data-theme="nightcity"] .native-settings .persona-subtab {
+  min-height: 38px;
+  padding-inline: 16px;
+  color: var(--nc-red-2);
+  background: var(--nc-cell);
+  border: 1px solid var(--nc-red-line);
+  clip-path: var(--nc-button);
+}
+
+html[data-theme="nightcity"] .native-settings .persona-subtab.is-active {
+  color: var(--nc-cyan);
+  border-color: var(--nc-cyan-dim);
+  background: var(--nc-teal);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.timers-layout, .mood-layout, .role-layout) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+html[data-theme="nightcity"] .native-settings .mood-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+html[data-theme="nightcity"] .native-settings :is(.mood-card, .memory-card) {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  clip-path: none;
+}
+
+html[data-theme="nightcity"] .native-settings :is(.memory-note, .memory-views button, .role-editor textarea) {
+  background: var(--nc-cell);
+  border-color: var(--nc-red-line);
+}
+
+html[data-theme="nightcity"] .native-settings :is(.memory-views button[aria-pressed="true"], .memory-note:hover) {
+  background: var(--nc-teal);
+  border-color: var(--nc-cyan-dim);
+}
+
+html[data-theme="nightcity"] .native-settings :is(#capri-window, .settings-sections, .widget-body)::-webkit-scrollbar {
+  width: 4px !important;
+  height: 4px !important;
+}
+
+html[data-theme="nightcity"] .native-settings :is(#capri-window, .settings-sections, .widget-body)::-webkit-scrollbar-track {
+  background: transparent !important;
+  border: 0;
+}
+
+html[data-theme="nightcity"] .native-settings :is(#capri-window, .settings-sections, .widget-body)::-webkit-scrollbar-thumb {
+  background: var(--nc-red-dim) !important;
+  border: 0 !important;
+  box-shadow: none;
+}
+
+html[data-theme="nightcity"] #memory-card .memory-add-box__top {
+  padding-right: 0;
+}
+
+html[data-theme="nightcity"] #memory-card #memory-editor > summary {
+  position: static;
+  width: fit-content;
+  margin-block: 8px;
+  background: var(--nc-red);
+  color: var(--nc-void);
+}
+
+html[data-theme="nightcity"] #memory-card #note-subj-pills button.is-active,
+html[data-theme="nightcity"] #memory-card .memory-views button[aria-pressed="true"] {
+  color: var(--nc-cyan);
+  border-color: var(--nc-cyan-dim);
+  background: var(--nc-teal);
+}
+
+html[data-theme="nightcity"] #memory-card .memory-note.is-pinned {
+  --note-accent: var(--nc-cyan) !important;
+}
+
+html[data-theme="nightcity"] .native-settings footer.foot {
+  min-height: 40px;
+  padding-inline: 27px;
+  background: linear-gradient(180deg, transparent, #050b10a0);
+  border-top: 1px solid var(--nc-red-line);
+  color: var(--nc-text-soft);
+}
+
+html[data-theme="nightcity"] .native-settings footer.foot .ver {
+  color: var(--nc-red-2);
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 760px) {
+  html[data-theme="nightcity"] .native-settings .bar-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+
+  html[data-theme="nightcity"] .native-settings .bar-top .tabs {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    overflow: hidden;
+  }
+
+  html[data-theme="nightcity"] .native-settings .tabs__row {
+    gap: 5px;
+  }
+
+  html[data-theme="nightcity"] .native-settings .tabs__list {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-theme="nightcity"] .native-settings .tabs__list::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  html[data-theme="nightcity"] .native-settings :is(.timers-layout, .mood-layout, .role-layout) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-theme="nightcity"] .native-settings .chatpage {
+    --chat-sidebar-width: 212px;
+    --chat-column-gap: 8px;
+  }
+}

@@ -4,6 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const web = require('../src/main/web');
 
+test('named web navigation needs one matching site and ignores similar host names', () => {
+  const similar = { url: 'https://funpay.example.org/' };
+  const site = { url: 'https://funpay.com/en/' };
+  assert.equal(web.matchingSite('FunPay', [similar, site]), 'https://funpay.com');
+  assert.equal(web.matchingSite('FunPay', [similar]), null);
+  assert.equal(web.matchingSite('FunPay', [site, { url: 'https://funpay.ru/' }]), null);
+});
+
 const DUCK = `<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fedgerunners&amp;rut=x">Cyberpunk: <b>Edgerunners</b> 2</a>
 <a class="result__snippet" href="#">Season 2 is coming &amp; more.</a></div>
 <div class="result"><a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=x">Ad</a></div>

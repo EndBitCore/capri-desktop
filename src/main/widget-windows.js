@@ -72,7 +72,20 @@ function hideGrid(){
  clearTimeout(guideTimer);
  guideOwner=null;
  lastPreview='';
- if(guide&&!guide.isDestroyed())guide.hide();
+ if(!guide||guide.isDestroyed())return;
+ const hiddenGuide=guide;
+ if(quitting){
+   guide=null;
+   hiddenGuide.destroy();
+   return;
+ }
+ hiddenGuide.hide();
+ guideTimer=setTimeout(()=>{
+   if(guide!==hiddenGuide||guideOwner||hiddenGuide.isDestroyed())return;
+   guide=null;
+   hiddenGuide.destroy();
+ },15_000);
+ guideTimer.unref?.();
 }
 
 function gridCoordinate(value,origin,size,length){
@@ -93,17 +106,22 @@ function previewGrid(rect,area){
 
 function prepareGrid(display){
  if(!guide||guide.isDestroyed()){
-   guide=new BrowserWindow({...display.workArea,show:false,frame:false,transparent:true,focusable:false,
+   const grid=guide=new BrowserWindow({...display.workArea,show:false,frame:false,transparent:true,focusable:false,
      skipTaskbar:true,resizable:false,hasShadow:false,backgroundColor:'#00000000',
      webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
    guide.setIgnoreMouseEvents(true);
    guide.once('ready-to-show',()=>{
-     if(!guideOwner||quitting)return;
+     if(guide!==grid||!guideOwner||quitting)return;
      if(latestPlacement)previewGrid(latestPlacement.rect,latestPlacement.area);
      guide.showInactive();
      desktopOrder.belowWindow(guide,guideOwner);
    });
-   guide.loadURL('capri://app/src/renderer/widget-grid.html').catch(()=>hideGrid());
+   guide.loadURL('capri://app/src/renderer/widget-grid.html').catch(()=>{
+     if(guide!==grid||grid.isDestroyed())return;
+     hideGrid();
+     guide=null;
+     grid.destroy();
+   });
  }
 }
 function showGrid(widget,rect){
@@ -214,10 +232,19 @@ function show(type,rect){
      finishMove();
    }
  };
- win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win,true);save();prepareGrid(displayFor(win.getBounds()));});
+ win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win,true);save();});
  win.on('blur',()=>{if(pointer){pointer=null;finishMove();}if(guideOwner===win)hideGrid();placeOnDesktop(win,true);});
  win.on('close',()=>{clearTimeout(timer);if(win.widgetRemoved)remember(type,null);else save();});
- win.on('closed',()=>{if(guideOwner===win)hideGrid();windows.delete(type);if(!windows.size&&guide&&!guide.isDestroyed()){guide.destroy?.();guide=null;}});
+ win.on('closed',()=>{
+   if(guideOwner===win)hideGrid();
+   windows.delete(type);
+   if(!windows.size&&guide&&!guide.isDestroyed()){
+     clearTimeout(guideTimer);
+     const lastGuide=guide;
+     guide=null;
+     lastGuide.destroy();
+   }
+ });
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.loadURL('capri://app/src/renderer/new_datachip.html?widget='+type).catch(()=>win.destroy());
  win.widgetSave=save;
@@ -236,7 +263,7 @@ function toggleDesktopWidgets(){
 function dockWidgets(){
  if(quitting||widgetsHidden||guideOwner)return;
  const group=[...windows.values()].filter(w=>w.widgetReady&&!w.isDestroyed()&&!w.widgetRemoved&&!w.isAlwaysOnTop());
- if(!group.some(w=>w.isFocused?.()))desktopOrder.dockWidgets?.(group);
+ if(group.length&&!group.some(w=>w.isFocused?.()))desktopOrder.dockWidgets?.(group);
 }
 function placeOnDesktop(win,refresh=false){
  if(widgetsHidden||win.widgetRemoved||win.isDestroyed()||!win.widgetReady||quitting||guideOwner===win)return;
@@ -248,7 +275,7 @@ function placeOnDesktop(win,refresh=false){
  if(refresh)dockWidgets();
 }
 function register(){
- const visibility=setInterval(()=>{if(widgetsHidden||quitting)return;for(const win of windows.values())placeOnDesktop(win);dockWidgets();},180);
+ const visibility=setInterval(()=>{if(widgetsHidden||quitting||!windows.size)return;for(const win of windows.values())placeOnDesktop(win);dockWidgets();},180);
  visibility.unref?.();
  app.on('before-quit',()=>{freeze();clearInterval(visibility);});
  ipcMain.on?.('widget:detachPreview',(event,phase,type,rect)=>{

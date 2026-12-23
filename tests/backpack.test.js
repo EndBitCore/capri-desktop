@@ -6,6 +6,36 @@ const os = require('node:os');
 const path = require('node:path');
 const { createBackpackStore } = require('../src/main/backpack-store');
 
+test('a linked folder operates on the original files and unlink only removes the reference', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-folder-link-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const vault = path.join(root, 'vault'), source = path.join(root, 'original');
+  fs.mkdirSync(source);
+  const original = path.join(source, 'original.txt');
+  fs.writeFileSync(original, 'before');
+  const store = createBackpackStore(() => vault);
+  assert.throws(() => store.linkFolder(original), /Выберите папку/);
+  const folder = store.linkFolder(source);
+  assert.equal(store.linkFolder(source).id, folder.id);
+  assert.equal(fs.existsSync(path.join(vault, 'original')), false);
+  const [file] = store.load().items.filter(item => item.tabId === folder.id);
+  assert.equal(store.file(file), fs.realpathSync(original));
+  store.writeText(file.id, 'after');
+  assert.equal(fs.readFileSync(original, 'utf8'), 'after');
+  const [added] = store.add({ text: 'new note', tabId: folder.id });
+  assert.equal(path.dirname(store.file(added)), fs.realpathSync(source));
+  store.renameTab(folder.id, 'Alias');
+  assert.equal(fs.existsSync(original), true);
+  fs.writeFileSync(path.join(source, 'outside.txt'), 'external change');
+  assert(store.load().items.some(item => item.name === 'outside.txt' && item.tabId === folder.id));
+  const local = store.createTab('Local');
+  const moved = store.moveToTab(added.id, local.id);
+  assert.equal(path.dirname(store.file(moved)), path.join(vault, 'Local'));
+  store.deleteTab(folder.id);
+  assert(!store.load().tabs.some(tab => tab.id === folder.id));
+  assert.deepEqual(fs.readdirSync(source).sort(), ['original.txt', 'outside.txt']);
+});
+
 test('Windows shortcuts can be imported, migrated and moved as real .url files',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'capri-link-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

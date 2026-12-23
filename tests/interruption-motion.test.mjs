@@ -63,10 +63,11 @@ test('(v83) "a clear phrase" cuts her off only after half a second of a voice we
 test('spoken stop does not send a new model request', async () => {
   const events = [];
   const listen = Object.create(Listen.prototype);
+  listen.host = { media: async action => events.push(action) };
   listen.chat = { stop: () => events.push('stop'), send: () => events.push('model') };
   listen.speaker = { fadeStop: () => events.push('voice') };
   await listen.heard('Капри, стой!');
-  assert.deepEqual(events, ['voice', 'stop']);
+  assert.deepEqual(events, ['voice', 'stop', 'pause']);
 });
 test('stopped speech cannot resume from late audio chunks or queued sentences; echo is muted', () => {
   const speaker = new Speaker({ host: { voiceCancel() {} } });
@@ -130,20 +131,39 @@ test('screen changes use disappearance, effect cleanup and arrival again', async
   await c.jumpScreen(async()=>({inside:true,x:100}));
 });
 
-test('dragging across the screen edge restores both portal effects and teleport sounds', async () => {
-  const c = Object.create(Capri.prototype), effects = [], sounds = [], down = {};
+test('a held crossing masks the old pose and keeps the grip under the destination cursor', async t => {
+  const c = Object.create(Capri.prototype), effects = [];
+  const frames = [];
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = callback => frames.push(callback);
+  t.after(() => { globalThis.requestAnimationFrame = raf; });
+  const down = { at: { x: 120, y: 180 } };
+  let transfer;
   Object.assign(c, {
-    scale: .6, facing: 1, view: { w: 1920, floor: 1040 }, root: {}, hidden: false,
-    p: { pix: 0, glitch: 0, split: 0 },
-    fx: { infect: (_x, _y, opts) => effects.push(opts.leaving), strike() {}, pixels() {}, clear() {} },
-    voice: { play: name => sounds.push(name) }, screenPoint: () => ({ x: 1800, y: 600 }),
-    onCross: async () => ({ y: 600 }), place() {},
+    scale: .6, facing: 1, view: { w: 1920, floor: 1040 }, hidden: false, root: { hidden: false },
+    held: { at: down.at, fromRest: true },
+    fx: { clear: () => effects.push('clear'), infect: () => effects.push('portal'), strike: () => effects.push('lightning') },
+    voice: { play: name => effects.push(name) },
+    positionCarry(x, y) { this.pos = { x, y }; },
+    onCross: (_side, _at, options) => {
+      assert.equal(options.held, true);
+      return new Promise(resolve => { transfer = resolve; });
+    },
+    place: () => { assert.equal(c.root.hidden, true); effects.push('place'); },
   });
-  await c.dragCross(1, 600, down);
-  assert.deepEqual(effects, [true, false]);
-  assert.deepEqual(sounds, ['teleport-out', 'teleport-in']);
-  assert.equal(c.dragCrossing, false); assert.equal(c.root.hidden, false); assert.equal(down.rebase, true);
-  assert.ok(c.pos.x >= 40 && c.pos.x <= 1880);
+  const crossing = c.dragCross(1, 600, down);
+  assert.equal(c.root.hidden, true);
+  assert.equal(transfer, undefined);
+  frames.shift()();
+  frames.shift()();
+  await Promise.resolve();
+  assert.equal(typeof transfer, 'function');
+  transfer({ y: 600, cursor: { x: 24, y: 586 } });
+  await crossing;
+  assert.deepEqual(down.pos, { x: 24, y: 586 });
+  assert.deepEqual(effects, ['clear', 'place', 'portal', 'lightning', 'teleport-in']);
+  assert.equal(c.dragCrossing, false);
+  assert.equal(c.root.hidden, false);
 });
 
 const { Chat } = await import('../src/renderer/js/chat.js');
@@ -228,7 +248,7 @@ test('noise recovery restores voice and recognized speech interrupts completed p
   const panel = { setMic() {}, setPlaceholder() {}, setMicLevel() {} };
   const chat = { open: true, turn: 0, stop: () => events.push('stop'), send: text => events.push(text) };
   const listen = new Listen({ host, panel, chat, brain: { lang: 'ru' } });
-  listen.mode = 'live'; listen.speaker.busy = true;
+  listen.mode = 'chat'; listen.speaker.busy = true;
   listen.speaker.duck = on => events.push(on ? 'duck' : 'restore');
   listen.speaker.fadeStop = () => events.push('fade');
   listen.hear.onSpeechStart(); listen.hear.onState('listening');

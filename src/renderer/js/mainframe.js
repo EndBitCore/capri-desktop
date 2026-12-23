@@ -3,7 +3,7 @@
 
 import { render as md } from './md.js';
 import { openMicrophone } from './hear.js';
-import { DEFAULT_ROLE, DEFAULT_CHARACTER, roleInstructions } from './role.js';
+import { DEFAULT_ROLE, DEFAULT_CHARACTER } from './role.js';
 import * as cp from './cpfx.js';
 import { scanText } from './scanline.js';
 import { icon, applyIcons } from './icons.js';
@@ -117,7 +117,7 @@ const T = {
     handsHint: 'PC control enables task tools. Fewer confirmations applies to routine edits, overwrites and closing apps. Deletion, installation, arbitrary commands and screen control still require confirmation.',
     size: 'Size', sizes: [['Small', 0.45], ['Medium', 0.6], ['Large', 0.8]], theme: 'Theme', themes: themeOptions('en'),
     motion: 'Animations', motions: [['auto', 'Like Windows'], ['full', 'Full'], ['reduced', 'Reduced']],
-    fps: 'Frame rate', fpsList: [['60', '60 fps (smooth)'], ['30', '30 fps'], ['anime', 'Anime (24 fps)']],
+    fps: 'Frame rate',
     introAgain: 'Play her intro', uiSfx: ['Menu sounds', 'clicks and blips of this window'], uiGlitch: ['Glitches', 'the screen lags and tears now and then'],
     render: 'Drawing', renders: [['auto', 'Auto'], ['gl', 'Graphics card'], ['software', 'Processor']], restarts: '(restarts her)',
     rest: 'She rests', rests: [['auto', 'Automatic: taskbar or corner'], ['corner', 'In a corner'], ['taskbar', 'On the taskbar']], watches: 'Watches', watchNone: 'Nothing',
@@ -129,7 +129,7 @@ const T = {
     moreMenu: 'Classic menu',
     getAll: 'Get her files', quit: 'Quit Capri',
     ears: 'Hearing', earsModel: 'Her ears', mic: 'Mic', micDefault: 'default', test: 'Test',
-    listen: { off: ['Off', 'she doesn’t listen'], chat: ['Chat', 'listens even when the chat is closed'], wake: ['“Hey Capri”', 'always, say her name'], live: ['Live talk', 'always listening, answers aloud, cut in anytime'] },
+    listen: { off: ['Off', 'she doesn’t listen'], chat: ['Chat', 'listens even when the chat is closed'], wake: ['“Hey Capri”', 'always, say her name'] },
     models: { gigaam3: ['GigaAM v3', 'Russian speech, with punctuation and text normalization'] },
     get: 'Get', using: (m) => `Hearing with: ${m}`, noEars: 'Her ears aren’t downloaded yet: pick “In the chat” and she offers them, or press Get.',
     sens: 'Sensitivity', sensList: [['low', 'Low (noisy room)'], ['normal', 'Normal'], ['high', 'High (quiet voice)']],
@@ -175,7 +175,7 @@ const T = {
     handsHint: 'Управление ПК включает инструменты действий. Упрощённые подтверждения действуют для обычных правок, замены файлов и закрытия приложений. Удаление, установка, произвольные команды и управление экраном требуют подтверждения.',
     size: 'Размер', sizes: [['Маленькая', 0.45], ['Средняя', 0.6], ['Большая', 0.8]], theme: 'Тема', themes: themeOptions('ru'),
     motion: 'Анимации', motions: [['auto', 'Как в Windows'], ['full', 'Полные'], ['reduced', 'Меньше']],
-    fps: 'Кадры', fpsList: [['60', '60 кадров (плавно)'], ['30', '30 кадров'], ['anime', 'Аниме (24 кадра)']],
+    fps: 'Кадры',
     introAgain: 'Показать заставку', uiSfx: ['Звуки меню', 'щелчки и сигналы этого окна'], uiGlitch: ['Помехи', 'экран иногда лагает и рвётся'],
     render: 'Отрисовка', renders: [['auto', 'Авто'], ['gl', 'Видеокарта'], ['software', 'Процессор']], restarts: '(перезапуск)',
     rest: 'Где отдыхает', rests: [['auto', 'Автоматически: панель или угол'], ['corner', 'В углу'], ['taskbar', 'На панели задач']], watches: 'Следит за', watchNone: 'Ни за чем',
@@ -187,7 +187,7 @@ const T = {
     moreMenu: 'Старое меню',
     getAll: 'Скачать файлы', quit: 'Выйти',
     ears: 'Слух', earsModel: 'Её уши', mic: 'Микрофон', micDefault: 'по умолчанию', test: 'Тест',
-    listen: { off: ['Выкл', 'не слушает'], chat: ['В чате', 'кнопка микрофона в чате'], wake: ['«Эй, Капри»', 'всегда, позовите по имени'], live: ['Живой разговор', 'слушает всегда, отвечает вслух, можно перебить'] },
+    listen: { off: ['Выкл', 'не слушает'], chat: ['В чате', 'кнопка микрофона в чате'], wake: ['«Эй, Капри»', 'всегда, позовите по имени'] },
     models: { gigaam3: ['GigaAM v3', 'русская речь, с пунктуацией и нормализацией текста'] },
     get: 'Скачать', using: (m) => `Слышит через: ${m}`, noEars: 'Уши ещё не скачаны: выберите «В чате», и она предложит, или нажмите «Скачать».',
     sens: 'Чувствительность', sensList: [['low', 'Низкая (шумно)'], ['normal', 'Обычная'], ['high', 'Высокая (тихий голос)']],
@@ -213,7 +213,21 @@ const status = (text, kind = '') => { $('status').textContent = text || ''; $('s
 let cancelArrival=null;
 function glitch() {
   cancelArrival?.();
-  cancelArrival=windowArrival(document.querySelector('.frame'), {duration:480});
+  const frame = document.querySelector('.frame');
+  let cancelled = false;
+  let cancelEffect;
+  const play = () => {
+    if (cancelled || document.hidden) return;
+    document.removeEventListener('visibilitychange', play);
+    cancelEffect = windowArrival(frame);
+  };
+  cancelArrival = () => {
+    cancelled = true;
+    document.removeEventListener('visibilitychange', play);
+    cancelEffect?.();
+  };
+  if (document.hidden) document.addEventListener('visibilitychange', play);
+  else play();
 }
 
 async function act(name, arg) {
@@ -234,16 +248,6 @@ function choice(options, value, onPick) {
   fill(sel, options, value);
   sel.onchange = () => onPick(options.find(([v]) => String(v) === sel.value)[0]);
   return sel;
-}
-
-// ring · NAME · note · (something at the end)
-function radio({ on, name, note, end, onClick }) {
-  const row = el('div', { className: `radio${on ? ' on' : ''}`, tabIndex: 0 }, el('i'), el('b', { textContent: name }), el('small', { textContent: note }), end || el('span'));
-  row.setAttribute('role', 'radio');
-  row.setAttribute('aria-checked', String(Boolean(on)));
-  row.onclick = (e) => { if (!e.target.closest('button, select')) onClick(); };
-  row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') onClick(); }; // (a handler that returns false cancels the key)
-  return row;
 }
 
 // a switch line, as in Cyberpunk's settings: the name on the left, OFF | ON on the right (the lit one is the state)
@@ -302,75 +306,49 @@ const dlAmount = (k, bytes) => (bytes >= 1e9 ? `${(bytes / 1073741824).toFixed(1
 let dlSure = null; // the item whose "Delete" was pressed once
 
 function renderDevice() {
-  const k = DLT[s.lang] || DLT.en;
   const ru = s.lang === 'ru';
   const d = s.device || { pick: 'auto', now: '', own: true };
-  if (isCapriTheme()) {
-    $('h-device').textContent = ru ? 'Локальный движок' : 'Local engine';
-    const provOpts = s.providers
-      .filter((p) => !p.winOnly || s.platform === 'win32')
-      .map((p) => [p.id, p.id === 'capri' ? (ru ? 'Локально (Gemma 4 E4B)' : 'Local (Gemma 4 E4B)') : p.label.replace(/\s*\(.*\)$/, '').replace(/^Capri brain\s*[—–-]\s*/i, '')]);
-    const devOpts = [
-      ['auto', ru ? 'Авто (GPU)' : 'Auto (GPU)'],
-      ['gpu', ru ? 'Видеокарта (GPU)' : 'GPU'],
-      ['hybrid', ru ? 'GPU + CPU' : 'GPU + CPU'],
-      ['cpu', ru ? 'Процессор (CPU)' : 'CPU'],
-    ];
-    $('device').replaceChildren(
-      fieldWithHint(
-        ru ? 'Источник мозга' : 'Brain source',
-        ru ? 'Локальная Gemma 4 работает бесплатно и без интернета.' : 'Local Gemma 4 runs free and offline.',
-        choice(provOpts, s.provider, (val) => { $('provider').value = val; $('provider').dispatchEvent(new Event('change')); }),
-      ),
-      fieldWithHint(
-        ru ? 'Устройство обработки' : 'Processing device',
-        ru ? 'Авто — видеокарта; при нехватке VRAM переходит на CPU.' : 'Auto uses GPU and falls back to CPU if VRAM is low.',
-        choice(devOpts, d.pick, (v) => d.pick !== v && act('set', { key: 'brainDevice', value: v })),
-      ),
-    );
-    $('device-now').textContent = '';
-    $('device-now').hidden = true;
-    const vision = d.vision;
-    const visionText = !vision?.selected || vision.hasProjector ? ''
-      : vision.fallback
-        ? (ru ? `Зрение: у ${vision.selected} нет mmproj. Используется ${vision.fallback}.` : `Vision: ${vision.selected} lacks mmproj. Using ${vision.fallback}.`)
-        : (ru ? `Зрение: у ${vision.selected} не найден mmproj.` : `Vision: ${vision.selected} has no matching mmproj.`);
-    $('device-vision').textContent = visionText;
-    $('device-vision').hidden = !visionText;
-    $('h-speed').textContent = t.speed;
-    $('h-speed').hidden = true;
-    $('speed').hidden = false;
-    $('speed').replaceChildren(
-      fieldWithHint(
-        ru ? 'Уровень раздумья' : 'Response effort',
-        ru ? 'Low снижает раздумья только у моделей с поддержкой этой настройки. Контекст не урезается.' : 'Low reduces reasoning only on models that support it. Context stays intact.',
-        choice(effortModes.map((v) => [v, t.speeds[v][0]]), s.more.chatEffort || 'basic', (v) => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v })),
-      ),
-    );
-    renderChatEffort();
-    return;
-  }
-  $('h-device').textContent = k.head;
-  $('device-now').hidden = false;
-  $('device-vision').hidden = false;
-  $('device').replaceChildren(...['auto', 'gpu', 'hybrid', 'cpu'].map((v) => radio({
-    on: d.pick === v, name: k.device[v][0], note: k.device[v][1],
-    onClick: () => d.pick !== v && act('set', { key: 'brainDevice', value: v }),
-  })));
-  $('device-now').textContent = d.own ? k.now[d.now || ''] : k.notOwn;
-  const vision=d.vision;
-  $('device-vision').textContent = !vision?.selected ? '' : vision.hasProjector
-    ? (s.lang === 'ru' ? `Зрение: изображения обрабатывает ${vision.selected}.` : `Vision: images are processed by ${vision.selected}.`)
+  $('h-device').textContent = ru ? 'Локальный движок' : 'Local engine';
+  const provOpts = s.providers
+    .filter((p) => !p.winOnly || s.platform === 'win32')
+    .map((p) => [p.id, p.id === 'capri' ? (ru ? 'Локально (Gemma 4 E4B)' : 'Local (Gemma 4 E4B)') : p.label.replace(/\s*\(.*\)$/, '').replace(/^Capri brain\s*[—–-]\s*/i, '')]);
+  const devOpts = [
+    ['auto', ru ? 'Авто (GPU)' : 'Auto (GPU)'],
+    ['gpu', ru ? 'Видеокарта (GPU)' : 'GPU'],
+    ['hybrid', ru ? 'GPU + CPU' : 'GPU + CPU'],
+    ['cpu', ru ? 'Процессор (CPU)' : 'CPU'],
+  ];
+  $('device').replaceChildren(
+    fieldWithHint(
+      ru ? 'Источник мозга' : 'Brain source',
+      ru ? 'Локальная Gemma 4 работает бесплатно и без интернета.' : 'Local Gemma 4 runs free and offline.',
+      choice(provOpts, s.provider, (val) => { $('provider').value = val; $('provider').dispatchEvent(new Event('change')); }),
+    ),
+    fieldWithHint(
+      ru ? 'Устройство обработки' : 'Processing device',
+      ru ? 'Авто — видеокарта; при нехватке VRAM переходит на CPU.' : 'Auto uses GPU and falls back to CPU if VRAM is low.',
+      choice(devOpts, d.pick, (v) => d.pick !== v && act('set', { key: 'brainDevice', value: v })),
+    ),
+  );
+  $('device-now').textContent = '';
+  $('device-now').hidden = true;
+  const vision = d.vision;
+  const visionText = !vision?.selected || vision.hasProjector ? ''
     : vision.fallback
-      ? (s.lang === 'ru' ? `Зрение: у ${vision.selected} не найден совместимый mmproj. Изображения обрабатывает ${vision.fallback}.` : `Vision: ${vision.selected} has no matching mmproj. Images are processed by ${vision.fallback}.`)
-      : (s.lang === 'ru' ? `Зрение: у ${vision.selected} не найден совместимый mmproj; модель не сможет обрабатывать изображения.` : `Vision: ${vision.selected} has no matching mmproj and cannot process images.`);
+      ? (ru ? `Зрение: у ${vision.selected} нет mmproj. Используется ${vision.fallback}.` : `Vision: ${vision.selected} lacks mmproj. Using ${vision.fallback}.`)
+      : (ru ? `Зрение: у ${vision.selected} не найден mmproj.` : `Vision: ${vision.selected} has no matching mmproj.`);
+  $('device-vision').textContent = visionText;
+  $('device-vision').hidden = !visionText;
   $('h-speed').textContent = t.speed;
-  $('h-speed').hidden = false;
+  $('h-speed').hidden = true;
   $('speed').hidden = false;
-  $('speed').replaceChildren(...effortModes.map((v) => radio({
-    on: (s.more.chatEffort || 'basic') === v, name: t.speeds[v][0], note: t.speeds[v][1],
-    onClick: () => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v }),
-  })));
+  $('speed').replaceChildren(
+    fieldWithHint(
+      ru ? 'Уровень раздумья' : 'Response effort',
+      ru ? 'Low снижает раздумья только у моделей с поддержкой этой настройки. Контекст не урезается.' : 'Low reduces reasoning only on models that support it. Context stays intact.',
+      choice(effortModes.map((v) => [v, t.speeds[v][0]]), s.more.chatEffort || 'basic', (v) => s.more.chatEffort !== v && act('set', { key: 'chatEffort', value: v })),
+    ),
+  );
   renderChatEffort();
 }
 
@@ -436,7 +414,9 @@ function renderDownloads() {
   for (const g of ['system', 'brain', 'ears']) {
     const items = dl.items.filter((i) => i.group === g);
     if (!items.length) continue;
-    rows.push(el('div', { className: 'dl-group', textContent: k.groups[g] }));
+    const group = el('section', { className: 'dl-category' },
+      el('h3', { className: 'dl-group', textContent: k.groups[g] }));
+    rows.push(group);
     for (const it of items) {
       const busy = it.id === busyId;
       const tags = [it.inUse && it.installed && k.using, it.required && !it.installed && k.need, it.recommended && !it.installed && k.rec, it.smart && k.smart].filter(Boolean);
@@ -459,7 +439,7 @@ function renderDownloads() {
       const row = el('div', { className: `dl-item${busy ? ' busy' : ''}` }, name, acts, info);
       row.dataset.id = it.id;
       if (busy) row.append(el('div', { className: 'meter' }, el('i', { style: `width:${dl.live?.pct || 0}%` })));
-      rows.push(row);
+      group.append(row);
     }
   }
   $('dl-list').replaceChildren(...rows);
@@ -953,34 +933,22 @@ function renderEars() {
   $('h-ears2').textContent = t.ears;
   $('h-earsmodel').textContent = t.earsModel;
   if ($('home-ears-badge')) $('home-ears-badge').textContent = h.using ? h.using.toUpperCase() : 'GIGAAM V3';
-  if (isCapriTheme()) {
-    const listenSel = choice(['off', 'chat', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen || 'off', (value) => act('set', { key: 'listen', value }));
-    listenSel.setAttribute('aria-label', t.ears);
-    $('listen').replaceChildren(listenSel);
-  } else {
-    $('listen').replaceChildren(...['off', 'chat', 'wake', 'custom', 'live'].map((v) => radio({ on: h.listen === v, name: v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0], note: v === 'custom' ? (ru ? 'Свои слова-активаторы' : 'Your wake phrases') : t.listen[v][1], onClick: () => act('set', { key: 'listen', value: v }) })));
-  }
+  const listenSel = choice(['off', 'chat', 'wake', 'custom'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen || 'off', (value) => act('set', { key: 'listen', value }));
+  listenSel.setAttribute('aria-label', t.ears);
+  $('listen').replaceChildren(listenSel);
   $('mic-test').textContent = t.test;
   const anyEars = Object.values(h.models).some(Boolean);
   $('ears-note').textContent = !anyEars ? t.noEars : h.using ? t.using(t.models[h.using][0]) : t.noEars;
-  if (isCapriTheme()) {
-    $('ears-models').replaceChildren(fieldWithHint(
-      t.models.gigaam3[0],
-      t.models.gigaam3[1],
-      !h.models.gigaam3
-        ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') })
-        : el('span', { className: 'sub', textContent: ru ? 'Установлено ✓' : 'Installed ✓' }),
-    ));
-  } else {
-    $('ears-models').replaceChildren(radio({
-      on: true, name: t.models.gigaam3[0], note: t.models.gigaam3[1],
-      end: !h.models.gigaam3 ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') }) : null,
-      onClick: () => {},
-    }));
-  }
+  $('ears-models').replaceChildren(fieldWithHint(
+    t.models.gigaam3[0],
+    t.models.gigaam3[1],
+    !h.models.gigaam3
+      ? el('button', { type: 'button', textContent: t.get, onclick: () => act('downloads', 'ears-v3') })
+      : el('span', { className: 'sub', textContent: ru ? 'Установлено ✓' : 'Installed ✓' }),
+  ));
   renderAudioDevices();
   $('ears-tune').replaceChildren(
-    field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'custom', 'live'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
+    field(ru ? 'Режим микрофона' : 'Microphone mode', choice(['off', 'wake', 'custom'].map((v) => [v, v === 'custom' ? (ru ? 'Своё имя' : 'Custom name') : t.listen[v][0]]), h.listen === 'chat' ? 'off' : h.listen || 'off', (value) => act('set', { key: 'listen', value }))),
     ...(h.listen === 'custom' ? [wakeWordsField(h.wakeWords || [], ru)] : []),
     field(ru ? 'Пауза после ответа' : 'Pause after a spoken reply', Object.assign(choice(
       Array.from({ length: 11 }, (_, seconds) => [String(seconds), seconds === 0 ? (ru ? 'Сразу' : 'Immediately') : `${seconds} ${ru ? 'с' : 's'}`]),
@@ -1207,7 +1175,8 @@ function renderLook() {
     field(t.theme, choice(t.themes, m.theme || 'capri', set('theme'))),
     field(ru?'Стиль плеера':'Player style',choice([['classic',ru?'Осколочный':'Shards'],['vinyl',ru?'Винил':'Vinyl']],m.playerStyle||'classic',set('playerStyle'))),
     field(t.size, choice(t.sizes.map(([l, v]) => [v, l]), nearest, set('scale'))),
-    field(t.fps || 'FPS', choice(t.fpsList || [['60', '60'], ['30', '30'], ['anime', 'anime']], m.fps || '60', set('fps'))),
+    field(t.fps || 'FPS', choice(['60', '30', '20', '6'].map(rate => [rate, rate + ' FPS']), m.fps || '60', set('fps'))),
+    switchLine(ru ? ['Отрисовка окна', '60 FPS при перетаскивании, броске и сидении на окне'] : ['Window rendering', '60 FPS while dragging, throwing, or sitting on a window'], m.smoothWindowMotion !== false, set('smoothWindowMotion')),
     field(t.motion, choice(t.motions, m.motion, set('motion'))),
     switchLine(ru ? ['Блёстки Капри', 'Мерцание волос и редкие искры'] : ['Capri sparkles', 'Hair shimmer and occasional sparks'], m.glitterEnabled !== false, set('glitterEnabled')),
     slider(ru ? ['Количество блёсток', '100% — обычная плотность'] : ['Sparkle density', '100% is the default'], Number(m.glitterAmount ?? 100), 'glitterAmount', { max: 200, disabled: m.glitterEnabled === false }),
@@ -1337,9 +1306,7 @@ function renderExtras() {
   $('h-extras').closest('section').hidden = true;
 }
 
-const NIGHTCITY_PAGES = ['main', 'chat', 'vault', 'settings', 'notes', 'role'];
-const CAPRI_PAGES = ['main', 'chat', 'vault', 'notes', 'settings'];
-const activePages = () => (isCapriTheme() ? CAPRI_PAGES : NIGHTCITY_PAGES);
+const MAIN_PAGES = ['main', 'chat', 'vault', 'notes', 'settings'];
 let personaTab = 'mood';
 try {
   const savedPersona = localStorage.getItem('mf-persona-tab');
@@ -1367,14 +1334,13 @@ function setPage(next) {
     return;
   }
   if (next === 'keys') { goTo('keys'); return; }
-  if (isCapriTheme() && next === 'role') {
+  if (next === 'role') {
     personaTab = 'role';
     try { localStorage.setItem('mf-persona-tab', personaTab); } catch { /* no storage */ }
     next = 'notes';
     if (page === 'notes') { renderPageVisibility(); return; }
   }
-  const pages = activePages();
-  if (!pages.includes(next) || next === page) return;
+  if ((!MAIN_PAGES.includes(next) && next !== 'timers') || next === page) return;
   closeDropdown();
   cp.sfx.tab();
   if(next!=='settings'&&commandTabOpen){resizeCommands(false);commandTabOpen=false;}
@@ -1428,33 +1394,19 @@ function arcMetrics() {
 
 function layoutTabArc(targetPage = page) {
   // Capri uses flat tabs: measure only the active tab, with no character-by-character geometry work.
-  if(document.documentElement.dataset.theme==='capri')return;
+  if (isCapriTheme()) { moveMainTabPill(targetPage); return; }
 
   const m = arcMetrics();
   if (!m) return;
   const { row, prev, next, list, spanW, sag, sample } = m;
-  const isCapri = document.documentElement.dataset.theme === 'capri';
-
   for (const keyBtn of [prev, next]) {
-    if (isCapri) {
-      keyBtn.style.setProperty('--arc-y', '0px');
-      keyBtn.style.setProperty('--arc-rot', '0deg');
-    } else {
-      const p = sample(keyBtn.offsetLeft + keyBtn.offsetWidth / 2);
-      keyBtn.style.setProperty('--arc-y', `${p.y.toFixed(2)}px`);
-      keyBtn.style.setProperty('--arc-rot', `${p.deg.toFixed(2)}deg`);
-    }
+    const p = sample(keyBtn.offsetLeft + keyBtn.offsetWidth / 2);
+    keyBtn.style.setProperty('--arc-y', `${p.y.toFixed(2)}px`);
+    keyBtn.style.setProperty('--arc-rot', `${p.deg.toFixed(2)}deg`);
   }
 
   const listLeft = list.offsetLeft;
   for (const b of list.querySelectorAll('button.tab')) {
-    if (isCapri) {
-      b.style.setProperty('--arc-y', '0px');
-      b.style.setProperty('--arc-rot', '0deg');
-      b.style.setProperty('--arc-scale', '1');
-      for (const ch of b.querySelectorAll('.tab-ch')) ch.style.transform = '';
-      continue;
-    }
     const tabCenterX = listLeft + b.offsetLeft + b.offsetWidth / 2;
     const tb = sample(tabCenterX);
     b.style.setProperty('--arc-y', `${tb.y.toFixed(2)}px`);
@@ -1473,16 +1425,12 @@ function layoutTabArc(targetPage = page) {
 
   const arcEl = row.parentElement?.querySelector('.tabs__arc');
   if (arcEl) {
-    if (isCapri) {
-      arcEl.innerHTML = '';
-    } else {
-      const arcW = Math.round(spanW + 32);
-      const arcH = Math.ceil(sag + 8);
-      const ctrlY = (2 + 2 * sag).toFixed(1);
-      arcEl.style.width = `${arcW}px`;
-      arcEl.style.height = `${arcH}px`;
-      arcEl.innerHTML = `<svg viewBox="0 0 ${arcW} ${arcH}" preserveAspectRatio="none"><path d="M 0,2 Q ${arcW / 2},${ctrlY} ${arcW},2" fill="none" stroke="rgba(233,112,112,0.34)" stroke-width="1" vector-effect="non-scaling-stroke" /></svg>`;
-    }
+    const arcW = Math.round(spanW + 32);
+    const arcH = Math.ceil(sag + 8);
+    const ctrlY = (2 + 2 * sag).toFixed(1);
+    arcEl.style.width = `${arcW}px`;
+    arcEl.style.height = `${arcH}px`;
+    arcEl.innerHTML = `<svg viewBox="0 0 ${arcW} ${arcH}" preserveAspectRatio="none"><path d="M 0,2 Q ${arcW / 2},${ctrlY} ${arcW},2" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" /></svg>`;
   }
 
   moveMainTabPill(targetPage, m);
@@ -1490,11 +1438,10 @@ function layoutTabArc(targetPage = page) {
 
 // Gliding cyan highlight under the chosen tab along the concave arc
 function moveMainTabPill(targetPage = page, metrics = null) {
-  const m = metrics || arcMetrics();
   const tabsWrap = $('main-tabs');
   const activeTab = tabsWrap?.querySelector(`.tab[data-page="${targetPage}"]`) || tabsWrap?.querySelector('.tab.on');
   const pill = $('main-tab-pill');
-  if (!m || !tabsWrap || !activeTab || !pill || !activeTab.offsetWidth) return;
+  if (!tabsWrap || !activeTab || !pill || !activeTab.offsetWidth) return;
 
   const x = activeTab.offsetLeft;
   if (document.documentElement.dataset.theme === 'capri') {
@@ -1502,6 +1449,8 @@ function moveMainTabPill(targetPage = page, metrics = null) {
     pill.style.transform = `translate3d(${x.toFixed(1)}px, 0px, 0)`;
     return;
   }
+  const m = metrics || arcMetrics();
+  if (!m) return;
   const tabCenterX = m.list.offsetLeft + x + activeTab.offsetWidth / 2;
   const { y, deg } = m.sample(tabCenterX);
 
@@ -1514,8 +1463,6 @@ let tabArcQueued = 0;
 function scheduleTabLayout(){if(tabArcQueued)return;tabArcQueued=requestAnimationFrame(()=>{tabArcQueued=0;layoutTabArc();});}
 function renderTabs() {
   const ru = s.lang === 'ru';
-  const capri = isCapriTheme();
-  const pages = activePages();
   const names = {
     main: t.tabMain,
     vault: s.lang==='ru'?'Хранилище':'Storage',
@@ -1524,7 +1471,7 @@ function renderTabs() {
     commands: ru?'Команды':'Commands',
     settings: t.settings,
     timers: ru ? 'Таймеры' : 'Timers',
-    notes: capri ? (ru ? 'Личность' : 'Persona') : (ru ? 'Память' : 'Memory'),
+    notes: ru ? 'Личность' : 'Persona',
     keys: t.tabKeys,
     role: t.tabRole,
   };
@@ -1551,9 +1498,9 @@ function renderTabs() {
   }
 
   const currentTabPages = [...list.querySelectorAll('button.tab')].map((b) => b.dataset.page);
-  if (currentTabPages.join(',') !== pages.join(',')) {
+  if (currentTabPages.join(',') !== MAIN_PAGES.join(',')) {
     const pill = $('main-tab-pill') || el('span', { className: 'tabs__pill', id: 'main-tab-pill', 'aria-hidden': 'true' });
-    list.replaceChildren(pill, ...pages.map((p) => {
+    list.replaceChildren(pill, ...MAIN_PAGES.map((p) => {
       const b = el('button', { type: 'button', className: 'tab', onclick: () => setPage(p) });
       b.setAttribute('role', 'tab');
       b.dataset.page = p;
@@ -1588,14 +1535,12 @@ function renderTabs() {
   scheduleTabLayout();
 }
 function stepPage(step) {
-  const pages = activePages();
-  const i = Math.max(0, pages.indexOf(page));
-  setPage(pages[((i + step) % pages.length + pages.length) % pages.length]);
+  const i = Math.max(0, MAIN_PAGES.indexOf(page));
+  setPage(MAIN_PAGES[((i + step) % MAIN_PAGES.length + MAIN_PAGES.length) % MAIN_PAGES.length]);
 }
 
 const searchText = (value) => String(value || '').toLocaleLowerCase().replaceAll('ё', 'е').trim();
 function searchItems(query) {
-  const capri = isCapriTheme();
   const ru = s.lang === 'ru';
   const names = {
     main: t.tabMain,
@@ -1604,9 +1549,9 @@ function searchItems(query) {
     browser: 'Браузер',
     settings: t.settings,
     timers: ru ? 'Таймеры' : 'Timers',
-    notes: capri ? (ru ? 'Личность' : 'Persona') : (ru ? 'Память' : 'Memory'),
+    notes: ru ? 'Личность' : 'Persona',
     keys: t.tabKeys,
-    role: capri ? (ru ? 'Личность · Роль' : 'Persona · Role') : t.tabRole,
+    role: ru ? 'Личность · Роль' : 'Persona · Role',
   };
   const seen = new Set();
   const matches = [];
@@ -1713,18 +1658,19 @@ function wireSearch() {
       renderSettingsSections();
       if (isExtensionsSettingsVisible()) renderExtensions();
     } else if (pageName === 'settings') {
-      settingsCategory = isCapriTheme() ? 'all' : 'brain';
+      settingsCategory = 'all';
       settingsCategoryTouched = true;
       setHorizontalSelection('data', 'all');
       renderSettingsSections();
     }
-    if (isCapriTheme() && pageName === 'notes' && !isPage && /память|заметк|memory|note/i.test(label)) {
+    if (pageName === 'notes' && !isPage && /память|заметк|memory|note/i.test(label)) {
       personaTab = 'memory';
-    } else if (isCapriTheme() && pageName === 'notes' && !isPage && /настроен|mood/i.test(label)) {
+    } else if (pageName === 'notes' && !isPage && /настроен|mood/i.test(label)) {
       personaTab = 'mood';
     }
-    const changed = page !== pageName || (isCapriTheme() && pageName === 'role');
+    const changed = page !== pageName;
     if (changed) setPage(pageName);
+    else if (pageName === 'notes') renderPageVisibility();
     setTimeout(() => {
       if (isPage) { document.querySelector('main').scrollTop = 0; return; }
       const root = document.querySelector(`.page[data-page="${pageName}"]`);
@@ -1783,37 +1729,15 @@ function renderReply() {
   renderAdvancedReply();
   const ru = s.lang === 'ru';
   const now = s.more.replyLen || 'short';
-  let how = $('reply-how');
-  if (!how) { how = el('div', { id: 'reply-how' }); $('reply').after(how); }
-  if (isCapriTheme()) {
-    $('h-reply').textContent = t.reply;
-    $('h-reply').hidden = true;
-    $('reply').replaceChildren(
-      fieldWithHint(
-        ru ? 'Длина ответов' : 'Reply length',
-        ru ? 'Кратко — 1–2 предложения; Подробно — с шагами и пояснениями.' : 'Short — 1–2 sentences; Detailed — with steps and explanations.',
-        choice(['short', 'normal', 'long'].map((v) => [v, t.replies[v][0]]), now, set('replyLen')),
-      ),
-    );
-    how.replaceChildren(
-      switchLine(ru ? ['Подготовка текста к озвучке','Читает ответ из чата, пропуская код, адреса ссылок и символы разметки.'] : ['Prepare text for speech','Reads the chat answer, skipping code, link addresses and formatting symbols.'],s.more.voiceBrief !== false,set('voiceBrief')),
-      switchLine(ru ? ['Доп. проверка диалога', 'Повторная проверка смысла ответа (тратит время и токены).'] : ['Extra reply check', 'Re-checks reply wording (adds latency and tokens).'], s.more.talkCheck === true, set('talkCheck')),
-      switchLine(ru ? ['Проверка после действий', 'Сверяет отчёт Капри с реальными итогами инструментов ПК.'] : ['Verify after actions', 'Cross-checks replies against real PC tool results.'], s.more.answerCheck, set('answerCheck')),
-    );
-    return;
-  }
-  $('h-reply').hidden = false;
   $('h-reply').textContent = t.reply;
-  $('reply').replaceChildren(...['short', 'normal', 'long'].map((v) => radio({ on: now === v, name: t.replies[v][0], note: t.replies[v][1], onClick: () => act('set', { key: 'replyLen', value: v }) })));
-  how.replaceChildren(
-    switchLine(ru ? ['Подготовка текста к озвучке','Читает ответ из чата, пропуская код, адреса ссылок и символы разметки.'] : ['Prepare text for speech','Reads the chat answer, skipping code, link addresses and formatting symbols.'],s.more.voiceBrief !== false,set('voiceBrief')),
-    switchLine(ru ? ['Дополнительная проверка диалога', 'Ещё один запрос к модели: медленнее и расходует токены API. Обычно не нужен'] : ['Check her replies', 'each reply is checked for sense and natural speech before it shows (a second longer); off: written live, unchecked'], s.more.talkCheck === true, set('talkCheck')),
-    switchLine(ru ? ['Проверка после действий', 'Ещё один запрос к модели для сверки ответа с инструментами. В локальном агенте отключён; результат действий проверяется отдельно'] : ['Check after actions', 'an answer about what she did on the PC is checked against her tools’ results'], s.more.answerCheck, set('answerCheck')),
-    el('p', { className: 'hint', textContent: ru
-      ? 'Быстрый и базовый режимы отвечают потоком. Дополнительная проверка диалога задерживает начало ответа. Тяжёлый режим проверяет содержательные ответы, когда включена проверка ответов; после действий результат подтверждается инструментами.'
-      : 'Fast and basic modes stream replies. Additional conversation checking delays the first text. Heavy mode reviews substantive replies when answer checking is enabled; actions are verified against tool results.' }),
+  $('h-reply').hidden = true;
+  $('reply').replaceChildren(
+    fieldWithHint(
+      ru ? 'Длина ответов' : 'Reply length',
+      ru ? 'Кратко — 1–2 предложения; Подробно — с шагами и пояснениями.' : 'Short — 1–2 sentences; Detailed — with steps and explanations.',
+      choice(['short', 'normal', 'long'].map((v) => [v, t.replies[v][0]]), now, set('replyLen')),
+    ),
   );
-
 }
 
 // ---- the Chat page: your conversation with her; what you send here, she answers here and in her panel ----
@@ -1871,6 +1795,36 @@ async function loadChat() {
   chat.log = await mf.chatHistory().catch(() => chat.log);
   await Promise.all([loadThreads(),loadLog()]);
   if (page === 'chat') renderChat(true);
+}
+let sourceHighlightTimer;
+async function openNoteSource(source) {
+  if (chat.busy) throw new Error('Сначала дождитесь ответа или остановите его.');
+  if (source.threadId && source.threadId !== conversations.active) {
+    Object.assign(conversations, await mf.threadSwitch(source.threadId));
+    shown.clear();
+    tl.live = null;
+    chat.pending = '';
+    chat.live = '';
+  }
+  goTo('chat');
+  await loadChat();
+  const message = [...$('c-log').querySelectorAll('[data-message-id]')].find(item => item.dataset.messageId === source.id);
+  if (!message) throw new Error('Исходное сообщение не найдено.');
+  clearTimeout(sourceHighlightTimer);
+  const previous = $('c-log').querySelector('[aria-current="location"]');
+  previous?.removeAttribute('aria-current');
+  previous?.classList.remove('is-source-highlight');
+  message.setAttribute('aria-current', 'location');
+  message.classList.remove('is-source-highlight');
+  void message.offsetWidth;
+  message.classList.add('is-source-highlight');
+  sourceHighlightTimer = setTimeout(() => {
+    message.classList.remove('is-source-highlight');
+    message.removeAttribute('aria-current');
+  }, 4800);
+  message.tabIndex = -1;
+  message.focus({ preventScroll: true });
+  message.scrollIntoView({ block: 'center' });
 }
 
 const conversations = { active: '', threads: [] };
@@ -2157,15 +2111,42 @@ function renderChat(toBottom = false) {
     shown.set(key, { sig, node });
     return node;
   };
+  let logDay = '';
+  const notesBySource = new Map((s.notes || []).filter(note => note.sourceMessageId).map(note => [note.sourceMessageId, note]));
   chat.log
     .filter((m) => !m.scripted && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-    .forEach((m, i) => items.push(keep(`h|${conversations.active}|${i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []), () => {
+    .forEach((m, i) => {
+      const currentDay = Number(m.t) > 0 ? new Date(m.t).toLocaleDateString(s.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'long' }) : '';
+      if (currentDay && currentDay !== logDay) {
+        items.push(keep(`day|${conversations.active}|${i}`, currentDay, () =>
+          el('div', { className: 'chat-day-divider', textContent: currentDay })));
+      }
+      logDay = currentDay;
+      const messageId = m.id || (m.t ? `${m.t}:${m.role}` : '');
+      const savedNote = notesBySource.get(messageId);
+      items.push(keep(`h|${conversations.active}|${messageId || i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []) + '|' + (savedNote?.id || '') + '|' + (savedNote?.status || ''), () => {
       const node = bubble(m.role === 'user' ? 'user' : 'her', m.content.replace(/\s*\[\[[^\]]*\]\]/g, ''), '', m.t, m.sources || []);
+      if (messageId) node.dataset.messageId = messageId;
       if (m.role === 'user') {
         const text = splitFiles(m.content).text;
         const action = (glyph, title, run) => el('button', { type: 'button', title, 'aria-label': title, onclick: run }, icon(glyph));
+        const memoryLabel = savedNote
+          ? (s.lang === 'ru' ? 'В памяти — открыть запись' : 'Remembered — open note')
+          : (s.lang === 'ru' ? 'Запомнить сообщение' : 'Remember message');
         node.append(el('div', { className: 'msg-actions' },
           action('copy', s?.lang === 'ru' ? 'Копировать' : 'Copy', () => navigator.clipboard.writeText(text)),
+          el('button', { type: 'button', className: 'msg-memory', title: memoryLabel, 'aria-label': memoryLabel,
+            'data-saved': String(Boolean(savedNote)), onclick: async event => {
+            if (savedNote) return openSavedNote(savedNote);
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+              const result = await mf.rememberMessage(messageId);
+              if (!result.ok) status(result.error, 'bad');
+              else status(s.lang === 'ru' ? 'Сообщение сохранено в памяти' : 'Message saved to memory', 'good');
+            } catch (error) { status(error.message, 'bad'); }
+            finally { button.disabled = false; }
+          } }, icon(savedNote ? 'memorySaved' : 'memory')),
           action('edit', s?.lang === 'ru' ? 'Изменить с этого сообщения' : 'Edit from here', () => rewindMessage(m, text)),
           el('button', { type: 'button', textContent: '↶', title: s?.lang === 'ru' ? 'Вернуться к этому сообщению' : 'Rewind to here', onclick: () => rewindMessage(m, text) })));
       } else {
@@ -2176,7 +2157,8 @@ function renderChat(toBottom = false) {
         node.append(el('div', { className: 'msg-actions' }, el('button', { type: 'button', title: s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', 'aria-label': s.lang === 'ru' ? 'Копировать ответ' : 'Copy answer', onclick: () => navigator.clipboard.writeText(untag(m.content)) }, icon('copy')), read));
       }
       return node;
-    })));
+      }));
+    });
   const lastUser=[...chat.log].reverse().find(m=>m.role==='user');
   const traceAt=tl.log.findLastIndex(entry=>entry.kind==='you'&&entry.text.trim()===lastUser?.content?.trim());
   const trace=traceAt>=0?tl.log.slice(traceAt+1).filter(entry=>!['you','say','think'].includes(entry.kind)):[];
@@ -2371,31 +2353,30 @@ function renderHeardLog(toBottom = false) {
 }
 
 // ---- the Role page: her role and her character, as her brain reads them (empty in the settings: hers) ----
+function updateRoleCount(id) {
+  $(`${id}-count`).textContent = `${$(id).value.length} ${s.lang === 'ru' ? 'симв.' : 'chars'}`;
+}
+
+function moveRoleRail() {
+  moveSelectionRail($('role-mode'), '[aria-selected=true]');
+}
+
 function renderRole() {
   const ru = s.lang === 'ru';
-  const rulesParent = isCapriTheme() ? (document.querySelector('[data-page="role"] .role-dialog') || $('character-hint').parentElement) : $('character-hint').parentElement;
-  let rules = $('response-rules');
-  if (!rules) {
-    rules = el('details', { id: 'response-rules', className: 'response-rules' });
-  }
-  if (rules.parentElement !== rulesParent) rulesParent.append(rules);
-  const open = rules.open;
-  rules.replaceChildren(
-    el('summary', { textContent: ru ? (isCapriTheme() ? 'Сохранённые правила ответа' : 'Сохранённые настройки роли и ответа') : 'Response and workload rules' }),
-    el('p', { className: 'hint', textContent: ru
-      ? 'Эти инструкции добавляются к роли. На ответ также влияют характер, настроение, память и история диалога. Ограничения самой модели этим переключателем не отключаются.'
-      : 'These instructions supplement the role. Character, mood, memory and conversation history also influence replies. The model’s own restrictions are unchanged.' }),
-    el('pre', { textContent: roleInstructions(s.more) }),
-  );
-  rules.open = open;
-  $('h-dialog').textContent = t.dialogTitle;
-  if ($('role-access-toggles')) {
+  $('h-dialog').textContent = ru ? 'Какая она сегодня' : 'How she sounds today';
+  $('role-editor-title').textContent = ru ? 'Роль и характер' : 'Role and character';
+  if (!$('role-access-toggles').children.length || $('role-access-toggles').dataset.lang !== s.lang) {
+    $('role-access-toggles').dataset.lang = s.lang;
     $('role-access-toggles').replaceChildren(
-      switchLine(ru ? ['Мат и крепкие выражения', ''] : ['Swearing & strong language', ''], s.more.allowSwearing !== false, set('allowSwearing')),
-      switchLine(ru ? ['Режим 18+', ''] : ['18+ mode', ''], s.more.adultMode, set('adultMode')),
+      switchLine(ru ? ['Мат и крепкие выражения', 'Резкая лексика в диалоге'] : ['Swearing & strong language', 'Strong language in dialogue'], s.more.allowSwearing !== false, set('allowSwearing')),
+      switchLine(ru ? ['Режим 18+', 'Темы для взрослых'] : ['18+ mode', 'Adult topics'], s.more.adultMode, set('adultMode')),
     );
   }
+  const [swearing, adult] = $('role-access-toggles').querySelectorAll('input');
+  swearing.checked = s.more.allowSwearing !== false;
+  adult.checked = Boolean(s.more.adultMode);
   const noPersona = (s.more.dialogStyle || 'capri') === 'none';
+  $('personality-hint').hidden = !noPersona;
   $('personality-hint').textContent = noPersona
     ? (ru ? 'В режиме «Без личности» роль и характер не применяются.' : 'Role and character text are ignored in No personality mode.')
     : (ru ? 'Выберите манеру общения. Роль, характер и предпочтения можно менять в текстовых полях справа.' : 'Choose how she communicates. Edit her role, character and preferences in the text fields.');
@@ -2410,26 +2391,39 @@ function renderRole() {
     ['sweet', 'Милая', 'Тёплая, внимательная и заботливая. Общается по-дружески, с мягким юмором и без резкого сарказма.', 'Sweet', 'Warm, attentive, and caring. Friendly, with gentle humour and no sharp sarcasm.'],
     ['neutral', 'Нейтральная', 'Спокойная, дружелюбная и уравновешенная. Ясные ответы без лишних эмоций, флирта и сарказма.', 'Neutral', 'Calm, friendly, and balanced. Clear answers without extra emotion, flirting, or sarcasm.'],
     ['strict', 'Строгая', 'Сдержанная, прямая и точная. Замечает ошибки и предлагает конкретные действия, без заигрывания и пустых похвал.', 'Strict', 'Reserved, direct, and precise. Spots mistakes and suggests clear actions, without flirting or empty praise.'],
-    ['none', 'Без личности', 'Прямые ответы по делу, без отыгрыша характера, сленга и эмоциональных комментариев. Полезность и точность сохраняются.', 'No personality', 'Direct, practical answers without roleplay, slang, or emotional commentary. Stays useful and accurate.'],
+    ['sarcastic', 'Саркастичная', 'Остроумная, прямая, со своим мнением. Подбирает тон под ситуацию: может пошутить, поддержать или помочь серьёзно.', 'Sarcastic', 'Witty, direct, and opinionated. Adapts her tone to the situation: joking, supporting you, or helping seriously.'],
   ];
   $('l-dialog-style').textContent = ru ? 'Стиль общения' : 'Conversation style';
   const selectedStyle = s.more.dialogStyle || 'capri';
   const select = $('dialog-style');
   select.replaceChildren(...styles.map(([value, ruTitle, , enTitle]) => el('option', { value, textContent: ru ? ruTitle : enTitle })));
   select.value = selectedStyle;
+  refreshDropdown(select);
   const active = styles.find(([value]) => value === selectedStyle) || styles[0];
+  const activeIndex = styles.indexOf(active);
+  $('role-style-count').textContent = `${activeIndex + 1} / ${styles.length}`;
+  const samples = [
+    ['Ок, вижу план. Половина норм, вторую я бы срезала — давай покажу как.', 'I see the plan. Half works. Let me show you what I’d trim.'],
+    ['Ты уже круто продвинулся. Давай разберёмся с остальным вместе.', 'You’ve made good progress. Let’s work through the rest together.'],
+    ['Готово. Сохранила настройки, можно проверять.', 'Done. The settings are saved and ready to check.'],
+    ['Начнём с положения кнопок. Затем подключим анимацию.', 'Start with the button positions. Then add the animation.'],
+    ['Блестящий план. Шанс, что ничего не сломается, почти не нулевой.', 'Brilliant plan. The chance that nothing breaks is almost nonzero.'],
+  ];
+  $('role-example-label').textContent = ru ? 'ПРИМЕР ОТВЕТА КАПРИ' : 'CAPRI RESPONSE EXAMPLE';
+  $('role-example-text').textContent = `“${samples[activeIndex][ru ? 0 : 1]}”`;
   $('dialog-style-description').textContent = ru ? active[2] : active[4];
   $('h-role').textContent = t.role;
   $('role-hint').textContent = t.roleHint;
   $('h-character').textContent = t.character;
   $('character-hint').textContent = t.characterHint;
   $('role-save').textContent = t.roleSave;
-  $('role-reset').textContent = t.roleReset;
   $('role-save').disabled = noPersona;
   for (const [id, mine, theirs] of [['role', s.more.role, DEFAULT_ROLE], ['character', s.more.character, DEFAULT_CHARACTER]]) {
     $(id).disabled = noPersona;
     if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = mine || theirs;
+    updateRoleCount(id);
   }
+  moveRoleRail();
 }
 
 
@@ -2656,39 +2650,167 @@ let moodMotion = true;
 try { moodMotion = localStorage.getItem('mf-mood-motion') !== '0'; } catch { /* no storage */ }
 function renderMood() {
   const state = s.mood || { dominant: 'calm', mix: [{ kind: 'calm', weight: 1 }] };
-  $('mood-name').textContent = MOODS[state.dominant]?.[0] || 'Спокойствие';
+  const dominant = MOODS[state.dominant] || MOODS.calm;
+  $('mood-name').textContent = dominant[0];
+  $('mood-card').style.setProperty('--core-color', `rgb(${dominant[1].join(',')})`);
+  const dominantPercent = Math.round((state.mix.find(part => part.kind === state.dominant)?.weight || 0) * 100);
+  $('mood-dominant-pct').textContent = `${dominantPercent}%`;
+  $('mood-core-code').textContent = `CORE // ${(state.dominant || 'calm').toUpperCase()}_${dominantPercent}`;
+  $('mood-card').style.setProperty('--core-weight', `${dominantPercent}%`);
   $('mood-motion').setAttribute('aria-pressed', String(moodMotion));
   $('mood-test-status').textContent = state.preview ? 'Задано вручную · влияет на ответы' : `Автоматически · стиль ${Math.round((state.styleWeight || 0) * 100)}% · диалог и события`;
   $('mood-test-auto').disabled = !state.preview;
   document.querySelectorAll('[data-test-mood]').forEach(button => {
+    button.classList.toggle('is-dominant', button.dataset.testMood === state.dominant);
     button.setAttribute('aria-pressed', String(Boolean(state.preview && state.mix.some(part => part.kind === button.dataset.testMood))));
+    const weight = state.mix.find(part => part.kind === button.dataset.testMood)?.weight || 0;
+    button.style.setProperty('--mood-weight', `${weight * 100}%`);
+    button.querySelector('.mood-btn__pct').textContent = weight ? `${Math.round(weight * 100)}%` : '';
   });
-  $('mood-legend').replaceChildren(...state.mix.filter(part => part.weight > .025).slice(0, 5).map(part => {
+  $('mood-legend').replaceChildren(...state.mix.filter(part => Math.round(part.weight * 100) > 0).slice(0, 4).map(part => {
     const info = MOODS[part.kind] || MOODS.calm;
-    const chip = el('span', { className: 'mood-chip', textContent: `${info[0]} ${Math.round(part.weight * 100)}%` });
+    const chip = el('span', { className: 'mood-chip' },
+      el('span', { textContent: info[0] }),
+      el('span', { className: 'mood-meter' }),
+      el('strong', { textContent: `${Math.round(part.weight * 100)}%` }));
     chip.style.setProperty('--mood-color', `rgb(${info[1].join(',')})`);
+    chip.style.setProperty('--mood-weight', `${Math.round(part.weight * 100)}%`);
     return chip;
   }));
-  const moodVisible = page === 'notes' && (!isCapriTheme() || personaTab === 'mood') && !document.hidden;
+  const moodVisible = page === 'notes' && personaTab === 'mood' && !document.hidden;
   if (moodVisible && !moodView) { moodView = new MoodView($('mood-organism')); moodView.motion = moodMotion; }
-  if (moodView) { moodView.motion = moodMotion && s.more.motion !== 'reduced'; moodView.update(state); moodView.setActive(moodVisible); }
+  if (moodView) { moodView.motion = moodMotion && !calm() && s.more.motion !== 'reduced'; moodView.update(state); moodView.setActive(moodVisible); }
 }
+let notesView = 'active';
+function openSavedNote(note) {
+  notesView = note.status === 'archived' ? 'archived' : 'active';
+  $('note-subject').value = note.subject;
+  $('notes-kind').value = '';
+  $('notes-search').value = '';
+  personaTab = 'memory';
+  goTo('notes');
+  renderNotes();
+  const card = [...$('notes-list').children].find(item => item.dataset.noteId === note.id);
+  if (card) {
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'center' });
+  }
+}
+const noteCategories = {
+  identity: 'Личное', preferences: 'Предпочтения', location: 'Место', pets: 'Питомцы',
+  people: 'Люди', work: 'Работа', projects: 'Проекты', plans: 'Планы', interests: 'Интересы', other: 'Другое',
+};
+const noteTopics = new Set(['preferences', 'projects', 'interests', 'work']);
+const noteKind = note => note.kind || (/^(?:taste|favorite):/.test(note.key || '') ? 'preferences' : 'other');
+
+function moveSelectionRail(group, selector) {
+  const active = group.querySelector(selector);
+  if (!active?.offsetWidth) return;
+  group.style.setProperty('--rail-x', `${active.offsetLeft}px`);
+  group.style.setProperty('--rail-y', `${active.offsetTop}px`);
+  group.style.setProperty('--rail-width', `${active.offsetWidth}px`);
+  group.style.setProperty('--rail-height', `${active.offsetHeight}px`);
+}
+
+function moveMemoryRails() {
+  moveSelectionRail($('note-subj-pills'), '.is-active');
+  moveSelectionRail($('memory-views'), '[aria-pressed=true]');
+  moveSelectionRail($('persona-subnav'), '.is-active');
+}
+
 function renderNotes() {
+  const subject = $('note-subject').value || 'user';
+  const category = $('notes-kind');
+  if (category.options.length === 1) category.append(...Object.entries(noteCategories)
+    .map(([value, textContent]) => el('option', { value, textContent })));
+  refreshDropdown(category);
   refreshDropdown($('note-subject'));
-  const subj = $('note-subject')?.value || 'user';
-  const labels = { identity: 'Личное', preferences: 'Предпочтения', location: 'Место', pets: 'Питомцы', people: 'Люди', work: 'Работа', projects: 'Проекты', plans: 'Планы', interests: 'Интересы', other: 'Другое' };
-  const order = Object.keys(labels);
-  const kindOf = note => note.kind || (/^(?:taste|favorite):/.test(note.key || '') ? 'preferences' : 'other');
-  document.querySelectorAll('#note-subj-pills button').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.notesubj === subj));
-  const notes = (s.notes || []).filter(note => note.subject === subj).sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)) || (b.at || 0) - (a.at || 0));
-  $('notes-list').replaceChildren(...notes.map(note => el('article', { className: 'memory-note' },
-    el('b', { textContent: note.subject === 'capri' ? 'КАПРИ' : 'ПОЛЬЗОВАТЕЛЬ' }),
-    el('p', { textContent: note.text }),
-    el('small', { textContent: `${labels[kindOf(note)]} · ${note.source === 'manual' ? 'Вручную' : 'Из диалога'} · ${new Date(note.at).toLocaleDateString()}` }),
-    el('div', { className: 'row' },
-      el('button', { type: 'button', textContent: 'Изменить', onclick: () => { editingNote = note.id; $('note-subject').value = note.subject; renderNotes(); $('note-text').value = note.text; $('note-cancel').hidden = false; $('note-text').focus(); } }),
-      el('button', { type: 'button', textContent: 'Удалить', onclick: () => act('noteRemove', note.id) })))));
-  if (!notes.length) $('notes-list').append(el('p', { className: 'hint', textContent: 'Заметок пока нет.' }));
+  document.querySelectorAll('#note-subj-pills button').forEach(button => {
+    const active = button.dataset.notesubj === subject;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('notes-clear').hidden = !$('notes-search').value;
+  const subjectNotes = (s.notes || []).filter(note => note.subject === subject);
+  const inView = (note, view) => {
+    if (view === 'archived') return note.status === 'archived';
+    if (note.status === 'archived') return false;
+    if (view === 'pinned') return note.pinned;
+    if (view === 'topics') return noteTopics.has(noteKind(note));
+    if (view === 'plans') return noteKind(note) === 'plans';
+    return true;
+  };
+  document.querySelectorAll('#memory-views button').forEach(button => {
+    const view = button.dataset.memoryView;
+    button.setAttribute('aria-pressed', String(view === notesView));
+    let count = button.querySelector('small');
+    if (!count) { count = el('small'); button.append(count); }
+    count.textContent = subjectNotes.filter(note => inView(note, view)).length;
+  });
+  moveMemoryRails();
+  const query = $('notes-search').value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const sort = $('notes-sort').value;
+  const notes = subjectNotes.filter(note => {
+    if (!inView(note, notesView)) return false;
+    const kind = noteKind(note);
+    if (category.value && category.value !== kind) return false;
+    const haystack = `${note.text} ${noteCategories[kind] || ''} ${note.sourceQuote || ''} ${note.chatQuote || ''}`.toLocaleLowerCase();
+    return query.every(word => haystack.includes(word));
+  }).sort((a, b) => {
+    if (sort === 'oldest') return (a.at || 0) - (b.at || 0);
+    if (sort === 'alpha') return a.text.localeCompare(b.text, 'ru');
+    if (sort === 'category') return (noteCategories[noteKind(a)] || '').localeCompare(noteCategories[noteKind(b)] || '', 'ru') || (b.at || 0) - (a.at || 0);
+    return (b.at || 0) - (a.at || 0);
+  });
+  const button = (textContent, onclick) => el('button', { type: 'button', textContent, onclick });
+  const cards = notes.map(note => {
+    const archived = note.status === 'archived';
+    const origin = note.learnedBy === 'explicit' ? 'По просьбе запомнить' : note.source === 'manual' ? 'Добавлено вручную'
+      : note.learnedBy === 'model' ? 'Запомнила Капри' : 'Из разговора';
+    const date = note.at ? new Date(note.at).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const card = el('article', { className: `memory-note${note.pinned ? ' is-pinned' : ''}` },
+      el('header', {}, el('b', { textContent: noteCategories[noteKind(note)] || 'Другое' }),
+        el('time', { textContent: date }),
+        note.pinned ? el('small', { textContent: 'Закреплена' }) : null),
+      el('p', { textContent: note.text }),
+      el('div', { className: 'row memory-note__actions' },
+        note.sourceMessageId || note.sourceQuote ? button('Открыть источник', async () => {
+          try {
+            const source = note.sourceMessageId ? await mf.noteSource(note.id) : null;
+            const dialog = $('note-source-dialog');
+            if (dialog.open || $('memory-card').hidden || page !== 'notes') return;
+            $('note-source-quote').textContent = source?.content || note.sourceQuote || 'Исходное сообщение больше не доступно.';
+            $('note-source-chat').hidden = !source;
+            $('note-source-chat').onclick = async () => {
+              dialog.close();
+              try { await openNoteSource(source); } catch (error) { status(error.message, 'bad'); }
+            };
+            dialog.showModal();
+          } catch (error) { status(error.message, 'bad'); }
+        }) : null,
+        button('Изменить', () => {
+          editingNote = note.id;
+          $('note-subject').value = note.subject;
+          $('note-text').value = note.text;
+          $('note-quote').value = note.sourceQuote || '';
+          $('memory-editor').open = true;
+          $('memory-editor').querySelector('summary').textContent = 'Изменить запись';
+          $('note-text').focus();
+        }),
+        archived ? null : button(note.pinned ? 'Открепить' : 'Закрепить', () => act('notePin', note.id)),
+        button(archived ? 'Восстановить' : 'В архив', () => act('noteArchive', note.id)),
+        archived ? button('Удалить навсегда', () => act('noteRemove', note.id)) : null),
+      el('details', {}, el('summary', { textContent: 'Детали' }),
+        el('small', { textContent: [origin, date, note.sourceMessageId ? 'Из сообщения' : 'Без источника'].filter(Boolean).join(' · ') })));
+    card.dataset.noteId = note.id;
+    const categoryColors = { preferences: '#f51657', plans: '#f7c123', projects: '#4a8bff', interests: '#4a8bff' };
+    card.style.setProperty('--note-accent', categoryColors[noteKind(note)] || '#26d9c7');
+    return card;
+  });
+  $('notes-list').replaceChildren(...cards);
+  if (!cards.length) $('notes-list').append(el('p', { className: 'hint',
+    textContent: query.length ? 'Записей по этому запросу нет.' : notesView === 'archived' ? 'Архив записей пуст.' : 'В этом разделе пока нет записей.' }));
 }
 const SETTINGS_ICONS = {
   all: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 6h16M4 12h16M4 18h16"/><rect x="7" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="13.5" y="10" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="8.5" y="16" width="3.5" height="4" fill="currentColor" stroke="none"/></svg>',
@@ -3175,10 +3297,10 @@ async function renderExtensions() {
   } catch (error) { $('extension-status').textContent = error.message || String(error); renderSettingsSections(); }
 }
 
-async function saveRole(reset = false) {
+async function saveRole() {
   const patch = {};
   for (const [id, theirs] of [['role', DEFAULT_ROLE], ['character', DEFAULT_CHARACTER]]) {
-    const text = reset ? '' : $(id).value.trim();
+    const text = $(id).value.trim();
     patch[id] = text === theirs.trim() ? '' : text;
   }
   const result = await act('saveRole', patch);
@@ -3247,9 +3369,9 @@ function renderChangedPanels() {
     [renderDevice, s.platform, s.device, provider, providers, m.chatEffort],
     [renderDownloads, dl, s.missing],
     [renderYou, m.userName, m.lang, m.langs],
-    [renderReply, m.answerCheck, m.talkCheck, m.replyLen, m.voiceBrief, s.device?.speed],
+    [renderReply, m.replyLen, s.device?.speed],
     [renderHands, capri.pcControl, capri.fullAccess, m.pcReact, m.winErrors, m.fileReact, m.webAlways, m.browserOnlySearch],
-    [renderLook, m.glitterEnabled, m.glitterAmount, m.clickEffect, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.motion, m.dialogStyle, m.rest],
+    [renderLook, m.glitterEnabled, m.glitterAmount, m.clickEffect, m.speakBuiltInPhrases, m.playerStyle, m.miniPlayerView, m.islandPosition, m.scale, m.fps, m.smoothWindowMotion, m.motion, m.dialogStyle, m.rest],
     [renderHabits, capri.wander, capri.possess, capri.jealous, capri.muted, m.browserMiniPlayer, m.playerVisible, m.playerPinned, m.pinShortcut, m.closePages, m.follow, m.screens, m.stowedTalk, m.startup],
     [renderKeys, m.quickBinds, m.shortcuts, m.backpackRoot, s.platform],
     [renderExtras],
@@ -3275,9 +3397,9 @@ function renderChangedPanels() {
 
 function renderPageVisibility() {
   if(page==='commands')renderLocalCommands();
-  const capriRoleOpen = isCapriTheme() && page === 'notes' && personaTab === 'role';
+  const roleOpen = page === 'notes' && personaTab === 'role';
   for (const panel of document.querySelectorAll('.page')) {
-    panel.hidden = panel.dataset.page !== page && !(capriRoleOpen && panel.dataset.page === 'role');
+    panel.hidden = panel.dataset.page !== page && !(roleOpen && panel.dataset.page === 'role');
   }
   window.capriDesktop?.setMode(page==='main'?'desktop':page==='vault'?'vault':'none');
   document.querySelectorAll('#persona-subnav button[data-personatab]').forEach((btn) => {
@@ -3285,9 +3407,11 @@ function renderPageVisibility() {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
-  if ($('mood-card')) $('mood-card').hidden = isCapriTheme() && personaTab !== 'mood';
-  if ($('memory-card')) $('memory-card').hidden = isCapriTheme() && personaTab !== 'memory';
-  const moodVisible = page === 'notes' && (!isCapriTheme() || personaTab === 'mood') && !document.hidden;
+  if ($('mood-card')) $('mood-card').hidden = personaTab !== 'mood';
+  if ($('memory-card')) $('memory-card').hidden = personaTab !== 'memory';
+  moveMemoryRails();
+  moveRoleRail();
+  const moodVisible = page === 'notes' && personaTab === 'mood' && !document.hidden;
   if (moodVisible && !moodView) renderMood();
   else moodView?.setActive(moodVisible);
 }
@@ -3320,18 +3444,14 @@ function render() {
   document.documentElement.lang = s.lang;
   applyTheme(s.more?.theme);
   if (!settingsCategoryTouched) {
-    settingsCategory = isCapriTheme() ? 'all' : 'brain';
+    settingsCategory = 'all';
     settingsCategoryTouched = true;
-  }
-  if (isCapriTheme() && page === 'role') {
-    page = 'notes';
-    personaTab = 'role';
   }
   configureWindowEffects({muted:s.capri.muted,volume:(s.voice?.sfx??70)/100,fps:s.more?.fps});
   cp.setMotion(s.more?.motion);
   if (calm()) tabAnimation?.cancel();
   cp.setFps(s.more?.fps || '60');
-  $('ver').textContent = `v${s.version}`;
+  $('ver').textContent = `v${String(s.version).replace(/^(\d+\.\d+)\.0$/, '$1')}`;
   $('top-search').placeholder = t.searchPlaceholder;
   $('top-search').setAttribute('aria-label', t.searchPlaceholder);
   if ($('open-search')) {
@@ -3363,6 +3483,7 @@ function closeSettings() {
   cancelArrival?.();
   cancelArrival = null;
   settingsClosing = true;
+  mf.closing?.();
   const version = ++settingsClosingVersion;
   closeDropdown();
   tabAnimation?.cancel();
@@ -3502,24 +3623,80 @@ function wire() {
     catch(e){$('code-status').textContent=e.message||String(e);} finally{button.disabled=false;}
   };
   let moodTestBusy = false;
-  async function testMood(kind) {
+  async function testMood(kind, strength = 1) {
     if (moodTestBusy) return;
     moodTestBusy = true;
-    try { s.mood = await mf.testMood(kind, $('mood-test-blend').checked); renderMood(); }
+    try { s.mood = await mf.testMood(kind, true, strength); renderMood();
+      const panel = $('mood-card');
+      if (moodMotion && !calm()) {
+        panel.classList.remove('mood-shift');
+        void panel.offsetWidth;
+        panel.classList.add('mood-shift');
+      } }
     catch (error) { $('mood-test-status').textContent = error.message || 'Не удалось изменить настроение'; }
     finally { moodTestBusy = false; }
   }
   $('mood-test-buttons').replaceChildren(...Object.entries(MOODS).map(([kind, [label, color]]) => {
-    const button = el('button', { type: 'button', textContent: label, onclick: () => testMood(kind) });
+    const button = el('button', { type: 'button', onclick: event => { if (!event.detail) testMood(kind, 5); } });
+    button.addEventListener('keydown', event => {
+      if (event.key !== '-' && event.key !== '+') return;
+      event.preventDefault();
+      testMood(kind, event.key === '-' ? -5 : 5);
+    });
+    button.className = 'mood-btn';
+    const name = el('span', { textContent: label });
+    const percent = el('span', { className: 'mood-btn__pct' });
+    const glyphs = { calm: '◉', angry: '⚡', joy: '✦', laugh: '✹', tease: '◇', curious: '?', surprise: '!', excited: '»', shy: '◈', sad: '◒' };
+    const glyph = el('span', { className: 'mood-btn__glyph', textContent: glyphs[kind] });
+    glyph.setAttribute('aria-hidden', 'true');
+    button.append(el('span', { className: 'mood-btn__label' }, glyph, name), percent);
     button.dataset.testMood = kind;
     button.setAttribute('aria-pressed', 'false');
     button.style.setProperty('--mood-color', `rgb(${color.join(',')})`);
     return button;
   }));
   $('mood-test-auto').onclick = () => testMood(null);
+  let moodHold = null;
+  let holdFrame = 0;
+  const charge = 1350;
+  const moodStep = elapsed => Math.min(100, 5 + Math.floor(Math.max(0, elapsed - 220) / 55) * 5);
+  const endHold = (commit, pointerId) => {
+    if (!moodHold || moodHold.pointerId !== pointerId) return;
+    const { button, started, direction } = moodHold;
+    moodHold = null;
+    cancelAnimationFrame(holdFrame);
+    button.style.removeProperty('--hold-fill');
+    button.classList.remove('is-charging');
+    if (commit) {
+      const elapsed = Math.min(charge, performance.now() - started);
+      testMood(button.dataset.testMood, direction * moodStep(elapsed));
+    }
+  };
+  document.querySelectorAll('[data-test-mood]').forEach(button => {
+    button.addEventListener('contextmenu', event => event.preventDefault());
+    button.addEventListener('pointerdown', event => {
+      if (![0, 2].includes(event.button) || moodHold || moodTestBusy) return;
+      button.setPointerCapture(event.pointerId);
+      const direction = event.button === 2 ? -1 : 1;
+      const previous = (s.mood?.mix || []).find(part => part.kind === button.dataset.testMood)?.weight || 0;
+      moodHold = { button, pointerId: event.pointerId, started: performance.now(), direction };
+      button.classList.add('is-charging');
+      const frame = now => {
+        if (!moodHold || moodHold.button !== button) return;
+        const elapsed = now - moodHold.started;
+        const percent = Math.max(0, Math.min(100, previous * 100 + direction * moodStep(elapsed)));
+        button.style.setProperty('--hold-fill', `${percent}%`);
+        if (elapsed < charge) holdFrame = requestAnimationFrame(frame);
+      };
+      if (moodMotion && !calm()) holdFrame = requestAnimationFrame(frame);
+    });
+    button.addEventListener('pointerup', event => endHold(true, event.pointerId));
+    button.addEventListener('pointercancel', event => endHold(false, event.pointerId));
+    button.addEventListener('lostpointercapture', event => endHold(false, event.pointerId));
+  });
   $('mood-motion').onclick = () => { moodMotion = !moodMotion; try { localStorage.setItem('mf-mood-motion', moodMotion ? '1' : '0'); } catch { /* no storage */ } moodView?.setMotion(moodMotion); renderMood(); };
-  document.addEventListener('visibilitychange', () => moodView?.setActive(page === 'notes' && (!isCapriTheme() || personaTab === 'mood') && !document.hidden));
-  setInterval(async () => { if (page !== 'notes' || (isCapriTheme() && personaTab !== 'mood') || document.hidden) return; try { s.mood = await mf.mood(); renderMood(); } catch { /* closed window */ } }, 2500);
+  document.addEventListener('visibilitychange', () => moodView?.setActive(page === 'notes' && personaTab === 'mood' && !document.hidden));
+  setInterval(async () => { if (page !== 'notes' || personaTab !== 'mood' || document.hidden) return; try { s.mood = await mf.mood(); renderMood(); } catch { /* closed window */ } }, 2500);
   setInterval(() => {
     if (page !== 'timers' || document.hidden || !s) return;
     const ru = s.lang === 'ru';
@@ -3542,6 +3719,17 @@ function wire() {
       renderNotes();
     };
   });
+  $('notes-search').oninput = renderNotes;
+  $('notes-kind').onchange = renderNotes;
+  $('notes-sort').onchange = renderNotes;
+  $('note-subject').onchange = renderNotes;
+  $('memory-views').onclick = event => {
+    const button = event.target.closest('[data-memory-view]');
+    if (!button) return;
+    notesView = button.dataset.memoryView;
+    $('notes-kind').value = '';
+    renderNotes();
+  };
   const resizeHandle = $('window-resize');
   const resizeQueue=frameResize(bounds=>mf.resize(bounds));
   let resizeStart;
@@ -3574,11 +3762,87 @@ function wire() {
     stepPage(event.key === 'ArrowRight' ? 1 : -1);
     setTimeout(() => $('tabs').querySelector('.tab.on')?.focus(), 170);
   });
-  $('note-cancel').onclick = () => { editingNote = ''; $('note-text').value = ''; $('note-cancel').hidden = true; };
-  $('note-save').onclick = async () => {
-    const result = await act('noteSave', { id: editingNote, subject: $('note-subject').value, text: $('note-text').value });
-    if (result.ok) $('note-cancel').click();
+  $('notes-clear').onclick = () => {
+    $('notes-search').value = '';
+    $('notes-search').focus();
+    renderNotes();
   };
+  const railObserver = new ResizeObserver(moveMemoryRails);
+  for (const id of ['note-subj-pills', 'memory-views', 'persona-subnav']) railObserver.observe($(id));
+  new ResizeObserver(moveRoleRail).observe($('role-mode'));
+  const sourceDialog = $('note-source-dialog');
+  sourceDialog.addEventListener('click', event => {
+    if (event.target !== sourceDialog) return;
+    const bounds = sourceDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) sourceDialog.close();
+  });
+  const editor = $('memory-editor');
+  $('note-cancel').onclick = () => {
+    editor.open = false;
+    editor.querySelector('summary').focus();
+  };
+  editor.addEventListener('toggle', () => {
+    const summary = editor.querySelector('summary');
+    if (editor.open) $('note-text').focus();
+    else {
+      editingNote = '';
+      $('note-text').value = '';
+      $('note-quote').value = '';
+      summary.textContent = 'Новая запись';
+    }
+  });
+  editor.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && editor.open) {
+      event.stopPropagation();
+      $('note-cancel').click();
+    }
+  });
+  $('note-save').onclick = async () => {
+    const save = $('note-save');
+    save.disabled = true;
+    try {
+      const result = await act('noteSave', { id: editingNote, subject: $('note-subject').value,
+        text: $('note-text').value, sourceQuote: $('note-quote').value });
+      if (result.ok) $('note-cancel').click();
+    } finally { save.disabled = false; }
+  };
+  const sidebarGrip = $('c-sidebar-resize');
+  const resizableChatPage = sidebarGrip.closest('.chatpage');
+  const chatWorkspace = sidebarGrip.parentElement;
+  let sidebarWidth = null;
+  let sidebarDrag = null;
+  const applySidebarWidth = width => {
+    const maximum = Math.max(212, Math.min(360, chatWorkspace.clientWidth - 360));
+    sidebarWidth = Math.round(Math.max(212, Math.min(maximum, width)));
+    resizableChatPage.style.setProperty('--chat-sidebar-width', sidebarWidth + 'px');
+    sidebarGrip.setAttribute('aria-valuenow', sidebarWidth);
+    sidebarGrip.setAttribute('aria-valuemax', maximum);
+  };
+  sidebarGrip.onpointerdown = event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    sidebarDrag = { x: event.clientX, width: $('c-sidebar').getBoundingClientRect().width };
+    chatWorkspace.classList.add('is-resizing');
+    sidebarGrip.setPointerCapture(event.pointerId);
+  };
+  sidebarGrip.onpointermove = event => {
+    if (sidebarDrag) applySidebarWidth(sidebarDrag.width + event.clientX - sidebarDrag.x);
+  };
+  const finishSidebarResize = () => {
+    sidebarDrag = null;
+    chatWorkspace.classList.remove('is-resizing');
+  };
+  sidebarGrip.onpointerup = sidebarGrip.onpointercancel = sidebarGrip.onlostpointercapture = finishSidebarResize;
+  sidebarGrip.onkeydown = event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const current = $('c-sidebar').getBoundingClientRect().width;
+    applySidebarWidth(event.key === 'Home' ? 212 : event.key === 'End' ? 360 : current + (event.key === 'ArrowRight' ? 10 : -10));
+  };
+  window.addEventListener('resize', () => {
+    if (sidebarWidth !== null) applySidebarWidth(sidebarWidth);
+  });
   $('c-sidebar-toggle').onclick = () => {
     sidebarClosed = !sidebarClosed;
     try { localStorage.setItem('mf-sidebar-closed', sidebarClosed ? '1' : '0'); } catch { /* storage unavailable */ }
@@ -3818,11 +4082,73 @@ function wire() {
   $('c-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
   });
-  $('dialog-style').onchange = () => act('set', { key: 'dialogStyle', value: $('dialog-style').value });
+  $('dialog-style').onchange = async () => {
+    const result = await act('set', { key: 'dialogStyle', value: $('dialog-style').value });
+    if (!result.ok || calm() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const target of [document.querySelector('.role-style-control .capri-select-trigger > span'), $('role-example')]) {
+      if (!target) continue;
+      target.getAnimations().forEach(animation => animation.cancel());
+      target.animate([{ opacity: .25, transform: 'translateX(7px)' },
+        { opacity: 1, transform: 'translateX(0)' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
+  };
   $('role-save').onclick = () => saveRole();
-  $('role-reset').onclick = () => saveRole(true);
 
-  for (const id of ['role', 'character']) $(id).oninput = () => { $(id).dataset.dirty = '1'; };
+  const editorTabs = [...$('role-mode').querySelectorAll('[data-editor]')];
+  const selectEditor = (tab, focus = false) => {
+    if (tab.getAttribute('aria-selected') === 'true') return;
+    for (const button of editorTabs) {
+      const active = button === tab;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      $(button.getAttribute('aria-controls')).hidden = !active;
+    }
+    moveRoleRail();
+    const panel = $(tab.getAttribute('aria-controls'));
+    if (!calm() && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const direction = tab === editorTabs[0] ? -1 : 1;
+      panel.getAnimations().forEach(animation => animation.cancel());
+      panel.animate([{ opacity: 0, transform: `translateX(${direction * 18}px)` },
+        { opacity: 1, transform: 'translateX(0)' }], { duration: 230, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
+    if (focus) tab.focus();
+  };
+  editorTabs.forEach((tab, index) => {
+    tab.onclick = () => selectEditor(tab);
+    tab.onkeydown = event => {
+      const next = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      selectEditor(editorTabs[next], true);
+    };
+  });
+  document.querySelector('[data-page="role"]').addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+    event.preventDefault();
+    $('role-save').click();
+  });
+  for (const [id, standard] of [['role', DEFAULT_ROLE], ['character', DEFAULT_CHARACTER]]) {
+    const textarea = $(id);
+    textarea.oninput = () => { textarea.dataset.dirty = '1'; updateRoleCount(id); };
+    const copy = document.querySelector(`[data-role-copy="${id}"]`);
+    const reset = document.querySelector(`[data-role-reset="${id}"]`);
+    let copyFeedback;
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(textarea.value);
+        clearTimeout(copyFeedback);
+        copy.classList.add('is-copied');
+        copyFeedback = setTimeout(() => copy.classList.remove('is-copied'), 1400);
+        status(s.lang === 'ru' ? 'Текст скопирован' : 'Text copied', 'good');
+      } catch (error) { status(error.message, 'bad'); }
+    };
+    reset.onclick = () => {
+      if (textarea.disabled) return;
+      textarea.value = standard;
+      textarea.oninput();
+    };
+  }
   // The plus opens persistent chips; files may still be dropped into the chat.
   $('c-attach').title = 'Чип данных';
   $('c-attach').setAttribute('aria-label', 'Чип данных');
@@ -3911,19 +4237,26 @@ async function boot() {
   navigator.mediaDevices?.addEventListener?.('devicechange', () => mics());
   onChatPage();
   // (v102) opening: drawn while still folded away, then shown, then it opens on screen (no flash, no half-played animation)
-  const shown = () => {++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;glitch(); onChatPage(); };
+  const shown = where => {
+    ++settingsClosingVersion;
+    cancelHandoff?.();
+    cancelHandoff = null;
+    settingsClosing = false;
+    if (typeof where === 'string') goTo(where);
+    glitch();
+    onChatPage();
+  };
   if (mf.onVisible) {
     mf.onVisible(shown);
     mf.ready();
-    // never left folded away: shown and still waiting a moment later, it opens by itself
-    setTimeout(() => { if (document.querySelector('.frame').classList.contains('cp-pre') && document.visibilityState === 'visible') shown(); }, 1200);
   } else shown();
   mf.onShut?.(closeSettings);
   mf.onChanged(async () => { s = await mf.state(); render(); });
-  mf.onOpened(async () => {
+  mf.onOpened(() => {
     ++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;
-    document.querySelector('.frame').classList.add('cp-pre'); s = await mf.state(); render(); if (s.goto) goTo(s.goto); mf.ready?.();
-    setTimeout(() => { if (document.querySelector('.frame').classList.contains('cp-pre') && document.visibilityState === 'visible') glitch(); }, 1200);
+    cancelArrival?.();
+    document.querySelector('.frame').classList.add('cp-pre');
+    mf.state().then(state => { s = state; render(); }).catch(console.error);
   });
   mf.onGoto?.((where) => goTo(where));
   // a download's bar, live (any of them): only the bar moves, the rest of the page stays as it is

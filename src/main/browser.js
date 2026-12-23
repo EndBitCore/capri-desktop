@@ -61,7 +61,7 @@ function register({ owner, restore, controlOwner }) {
     const wc = source()?.webContents;
     if (!wc || wc.isDestroyed()) return null;
     try {
-      const state = await deadline(wc.executeJavaScript(media.stateScript), 2000);
+      const state = await readPlayback(wc);
       return state?.hasMedia ? { ...state, url: wc.getURL() } : null;
     } catch { return null; }
   };
@@ -69,7 +69,8 @@ function register({ owner, restore, controlOwner }) {
     const wc = source()?.webContents;
     if (!wc || wc.isDestroyed()) return false;
     try {
-      await deadline(wc.executeJavaScript(media.commandScript(action), true), 3000);
+      await readPlayback(wc);
+      await deadline((playbackFrames.get(wc) || wc).executeJavaScript(media.commandScript(action), true), 3000);
       return true;
     } catch { return false; }
   };

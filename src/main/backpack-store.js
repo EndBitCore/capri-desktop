@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
+const { isMainThread } = require('node:worker_threads');
 
 const mainTab = { id: 'main', name: 'Capri-chip', folder: '' };
 const media = /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg|ico|tiff?|mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i;
@@ -60,10 +61,25 @@ function shortcutUrl(file) {
   } catch { return ''; }
 }
 
+function renameForTransfer(source, destination) {
+  const retries = isMainThread ? 0 : 3;
+  for (let attempt = 0; ; attempt++) {
+    try { fs.renameSync(source, destination); return; }
+    catch (error) {
+      if (error.code !== 'EBUSY') throw error;
+      if (attempt === retries) {
+        throw new Error(`«${path.basename(source)}» занят другой программой. Закройте файл или добавьте его копию в хранилище.`, { cause: error });
+      }
+      // Only wait on the transfer worker, so a short file lock cannot freeze the window.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120 * (attempt + 1));
+    }
+  }
+}
+
 // Keep the previous path recoverable until the inventory has been saved.
 function transfer(source, destination) {
   try {
-    fs.renameSync(source, destination);
+    renameForTransfer(source, destination);
     return { undo: () => fs.renameSync(destination, source), finish() {} };
   } catch (error) {
     if (error.code !== 'EXDEV') throw error;
@@ -71,7 +87,7 @@ function transfer(source, destination) {
   const staging = path.join(path.dirname(source), `.capri-transfer-${randomUUID()}`);
   try {
     copy(source, destination);
-    fs.renameSync(source, staging);
+    renameForTransfer(source, staging);
   } catch (error) {
     cleanup(destination);
     throw error;
@@ -165,7 +181,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const internal = name => ignoredEntry.test(name) || /^(?:inventory\.json(?:\.(?:tmp|bak))?|released)$/i.test(name);
     const rootEntries = fs.readdirSync(root,{withFileTypes:true});
     const registered = new Set(tabs.filter(group=>group.folder).map(group=>folderPath(group.folder).toLowerCase()));
-    const directoryItems = new Set(items.filter(item=>item.directory && !item.folder).map(item=>item.asset.toLowerCase()));
+    const directoryItems = new Set(items.filter(item=>item.directory && !item.folder && !item.linkedPath).map(item=>item.asset.toLowerCase()));
     for (const entry of rootEntries) {
       if (!entry.isDirectory() || internal(entry.name) || registered.has(entry.name.toLowerCase()) || directoryItems.has(entry.name.toLowerCase())) continue;
       tabs.push({id:randomUUID(),name:entry.name,folder:entry.name,parentId:null});
@@ -174,6 +190,8 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     }
     const present = items.filter(item => {
       try {
+        const group = tabs.find(group => group.id === item.tabId);
+        if (item.linkedPath !== group?.linkedPath) return false;
         const stat = fs.lstatSync(file(item));
         const bytes = stat.isDirectory() ? 0 : stat.size;
         if (item.bytes !== bytes) { item.bytes = bytes; changed = true; }
@@ -182,18 +200,25 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     });
     changed ||= present.length!==items.length;
     for (const group of tabs) {
-      const folder = path.join(root,folderPath(group.folder));
-      if (!fs.existsSync(folder)) continue;
+      let folder, entries;
+      try {
+        folder = directoryFor(group);
+        entries = fs.readdirSync(folder, { withFileTypes: true });
+      } catch (error) {
+        if (group.linkedPath || error.code === 'ENOENT') continue;
+        throw error;
+      }
       const known = new Set(present.filter(item=>(item.tabId||'main')===group.id).map(item=>item.asset.toLowerCase()));
-      for (const entry of fs.readdirSync(folder,{withFileTypes:true})) {
-        if (ignoredEntry.test(entry.name) || (!group.folder && internal(entry.name))) continue;
-        if (!group.folder && registered.has(entry.name.toLowerCase())) continue;
+      for (const entry of entries) {
+        if (group.linkedPath && entry.isSymbolicLink()) continue;
+        if (ignoredEntry.test(entry.name) || (group.id === 'main' && internal(entry.name))) continue;
+        if (group.id === 'main' && registered.has(entry.name.toLowerCase())) continue;
         if (isIgnoredPath?.(path.join(folder,entry.name))) continue;
         if (known.has(entry.name.toLowerCase()) || !entry.isFile() && !entry.isDirectory() && !entry.isSymbolicLink()) continue;
         const source = path.join(folder,entry.name), stat=fs.lstatSync(source);
         present.push({id:randomUUID(),name:entry.name,asset:entry.name,
           kind:entry.isFile()&&media.test(entry.name)?'media':'file',
-          tabId:group.id,folder:group.folder,directory:entry.isDirectory(),
+          tabId:group.id,folder:group.folder,linkedPath:group.linkedPath,directory:entry.isDirectory(),
           source,bytes:entry.isDirectory()?0:stat.size,text:'',tags:[],created:stat.birthtimeMs||Date.now()});
         changed=true;
       }
@@ -201,7 +226,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const migrations=[];
     try {
       for (const item of present) {
-        if (item.directory || (!/\.url$/i.test(item.name) && item.kind!=='link')) continue;
+        if (item.linkedPath || item.directory || (!/\.url$/i.test(item.name) && item.kind!=='link')) continue;
         const source=file(item);
         if (/\.url$/i.test(item.name)) {
           const url=shortcutUrl(source);
@@ -239,10 +264,23 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return {watch:false,...state,tabs,items:present.map(item=>({tabId:'main',...item}))};
   }
 
+  function directoryFor(group) {
+    if (!group.linkedPath) return path.join(dir(), folderPath(group.folder || ''));
+    const target = group.linkedPath;
+    try {
+      if (path.isAbsolute(target) && path.relative(target, fs.realpathSync(target)) === '' &&
+          fs.lstatSync(target).isDirectory()) return target;
+    } catch { /* The external folder can be offline. */ }
+    throw Error('Папка по ссылке недоступна.');
+  }
+
   function file(item) {
     if (!item) throw Error('Некорректный чип.');
-    const folder = item.folder ? folderPath(item.folder) : '';
-    return path.join(dir(), folder, component(item.asset));
+    const target = path.join(directoryFor(item), component(item.asset));
+    if (item.linkedPath && fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw Error('Ссылка на другой файл недоступна внутри подключённой папки.');
+    }
+    return target;
   }
 
   function tab(state, id = mainTab.id) {
@@ -259,7 +297,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
 
   function addShortcuts(files, tabId, writeShortcut) {
     const group = tab(load(), tabId);
-    const directory = path.join(dir(), folderPath(group.folder));
+    const directory = directoryFor(group);
     fs.mkdirSync(directory, { recursive: true });
     const created = [];
     try {
@@ -283,11 +321,11 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     // Imports can outlive the selected tab (for example, a tab is deleted
     // while a file dialog is open). Put those files in the main tab.
     const group = state.tabs.find(entry => entry.id === tabId) || tab(state);
-    const directory = path.join(dir(), folderPath(group.folder));
+    const directory = directoryFor(group);
     const added = [];
     const changes = [];
     const record = (name, destination, kind, extra) => {
-      const item = { id: randomUUID(), name, asset: path.basename(destination), kind, tabId: group.id, folder: group.folder,
+      const item = { id: randomUUID(), name, asset: path.basename(destination), kind, tabId: group.id, folder: group.folder, linkedPath: group.linkedPath,
         text: '', tags: [], created: Date.now(), ...extra };
       state.items.unshift(item);
       added.push(item);
@@ -303,8 +341,10 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
         }))].map(source => {
           const stat = fs.lstatSync(source);
           const physical = fs.realpathSync(source);
-          if (sameTree(physical, root)) throw Error('Нельзя положить в чип папку, содержащую его хранилище, даже если добавить её как архив.');
-          if (move && (sameTree(root, physical) || sameTree(dir(), source))) {
+          if (sameTree(physical, root) || sameTree(physical, directory)) throw Error('Нельзя положить в чип папку, содержащую его хранилище, даже если добавить её как архив.');
+          if (group.linkedPath && stat.isSymbolicLink()) throw Error('Выберите исходный файл вместо символической ссылки.');
+          if (move && (sameTree(root, physical) || sameTree(dir(), source) ||
+              path.relative(path.dirname(source), directory) === '')) {
             throw Error('Этот файл уже находится в хранилище. Используйте перенос между вкладками.');
           }
           if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink()) throw Error('Этот тип файла не поддерживается.');
@@ -363,7 +403,8 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const target = file(item);
     const stat = fs.lstatSync(target);
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw Error('Редактор открывает текстовые файлы до 2 МБ.');
-    if (!sameTree(fs.realpathSync(dir()), fs.realpathSync(target))) throw Error('Файл находится вне хранилища.');
+    const base = item.linkedPath ? directoryFor(item) : fs.realpathSync(dir());
+    if (!sameTree(base, fs.realpathSync(target))) throw Error('Файл находится за пределами выбранной папки.');
     return target;
   }
 
@@ -517,6 +558,22 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return entry;
   }
 
+  function linkFolder(sourcePath) {
+    if (!path.isAbsolute(sourcePath) || !fs.statSync(sourcePath).isDirectory()) throw Error('Выберите папку.');
+    const linkedPath = fs.realpathSync(sourcePath);
+    const state = load();
+    const storage = fs.realpathSync(dir());
+    if (sameTree(storage, linkedPath) || sameTree(linkedPath, storage)) {
+      throw Error('Выберите папку за пределами хранилища.');
+    }
+    const existing = state.tabs.find(group => group.linkedPath && path.relative(group.linkedPath, linkedPath) === '');
+    if (existing) return existing;
+    const entry = { id: randomUUID(), name: path.basename(linkedPath) || linkedPath, folder: '', linkedPath, parentId: null };
+    state.tabs.push(entry);
+    save(state);
+    return entry;
+  }
+
   function importFolder(sourcePath) {
     if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) throw Error('Нужен полный путь к папке.');
     const source = path.resolve(sourcePath);
@@ -528,6 +585,8 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     if (sameTree(sourceReal, storageReal) || sameTree(storageReal, sourceReal)) throw Error('Нельзя импортировать папку хранилища или её родительскую папку.');
 
     const state = load();
+    const linked = state.tabs.find(entry => entry.linkedPath && path.relative(entry.linkedPath, sourceReal) === '');
+    if (linked) return linked;
     for (const entry of state.tabs) fs.mkdirSync(path.join(storage, folderPath(entry.folder)), { recursive: true });
     const label = tabName(path.basename(source));
     const destination = available(storage, label, true);
@@ -544,6 +603,11 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const state = load(), entry = tab(state, id);
     const label = tabName(name);
     if (label === entry.name) return entry;
+    if (entry.linkedPath) {
+      entry.name = label;
+      save(state);
+      return entry;
+    }
     const source = path.join(dir(), folderPath(entry.folder));
     const parentFolder = entry.parentId ? path.join(dir(), folderPath(tab(state, entry.parentId).folder)) : dir();
     const destination = available(parentFolder, label, true);
@@ -571,6 +635,12 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     if (state.tabs.length <= 1) throw Error('Нельзя удалить последнюю папку.');
     const entry = tab(state, id);
     const fallback = tab(state,'main');
+    if (entry.linkedPath) {
+      state.tabs = state.tabs.filter(group => group.id !== id);
+      state.items = state.items.filter(item => item.tabId !== id);
+      save(state);
+      return { fallbackTabId: fallback.id, movedCount: 0 };
+    }
     for (const child of state.tabs) if (child.parentId === entry.id) child.parentId = entry.parentId || null;
     const fallbackDir = path.join(dir(), folderPath(fallback.folder));
     const sourceDir = path.join(dir(), folderPath(entry.folder));
@@ -637,15 +707,18 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
 
   function moveManyToTab(ids,tabId){
     const state=load(),items=[...new Set(ids)].map(id=>chip(state,id)),group=tab(state,tabId);
-    const folder = path.join(dir(), folderPath(group.folder));
+    const folder = directoryFor(group);
     fs.mkdirSync(folder, { recursive: true });
     const changes=[];
     try{
       for(const item of items){
         if(item.tabId===group.id)continue;
+        const source = file(item);
+        if (path.relative(path.dirname(source), folder) === '') continue;
+        if (item.directory && sameTree(source, folder)) throw Error('Нельзя перенести папку в неё саму.');
         const destination=available(folder,item.name,item.directory);
-        changes.push(transfer(file(item),destination));
-        Object.assign(item,{folder:group.folder,tabId:group.id,name:path.basename(destination),asset:path.basename(destination)});
+        changes.push(transfer(source,destination));
+        Object.assign(item,{folder:group.folder,linkedPath:group.linkedPath,tabId:group.id,name:path.basename(destination),asset:path.basename(destination)});
       }
       if(changes.length)save(state);
     }catch(error){
@@ -660,6 +733,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     if (id==='main') throw Error('Корень хранилища нельзя переместить.');
     if (parentId) throw Error("В инвентаре нельзя создавать вложенные папки.");
     const state = load(), entry = tab(state, id);
+    if (entry.linkedPath) return entry;
     if (parentId) tab(state, parentId);
     let cursor = parentId;
     while (cursor) {
@@ -696,6 +770,10 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     const source = path.resolve(dir()), destination = path.resolve(destinationRoot);
     if (path.relative(source, destination) === '') return destination;
     if (sameTree(source, destination) || sameTree(destination, source)) throw Error('Выберите отдельную папку для хранилища.');
+    if (load().tabs.some(group => group.linkedPath &&
+        (sameTree(group.linkedPath, destination) || sameTree(destination, group.linkedPath)))) {
+      throw Error('Путь хранилища не должен пересекаться с подключённой папкой.');
+    }
     if (fs.existsSync(destination) && fs.readdirSync(destination).length) throw Error('В выбранном хранилище уже есть файлы.');
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     const staging = path.join(path.dirname(destination), `.capri-storage-${randomUUID()}`);
@@ -708,7 +786,7 @@ function createBackpackStore(dir, legacyDir, { isIgnoredPath } = {}) {
     return destination;
   }
 
-  return { load, add, addShortcuts, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveManyToTab, moveTab, rename, exportTo,exportMany, relocate, root: dir,
+  return { load, add, addShortcuts, linkFolder, directoryFor, readText, writeText, update, remove, forget, restore, withdraw, move, reorderTab, file, createTab, importFolder, renameTab, deleteTab, togglePin, moveToTab, moveManyToTab, moveTab, rename, exportTo,exportMany, relocate, root: dir,
     setWatch: watch => save({ ...load(), watch: watch === true, watchExplicit: true }) };
 }
 

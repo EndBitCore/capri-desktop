@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('mf', {
   state: () => ipcRenderer.invoke('mf:state'),
   widenCommands: open => ipcRenderer.invoke('mf:widen-commands', open),
   planCommands: open => ipcRenderer.invoke('mf:commands-plan', open),
-  expandWorkspace: () => ipcRenderer.invoke('mf:expand-workspace'),
+  expandWorkspace: expanded => ipcRenderer.invoke('mf:expand-workspace', expanded),
   planWorkspace: () => ipcRenderer.invoke('mf:workspace-plan'),
   browser: (action, input) => ipcRenderer.invoke('browser:action', action, input),
   vpn: (action, input) => ipcRenderer.invoke('vpn:action', action, input),
@@ -72,7 +72,7 @@ contextBridge.exposeInMainWorld('mf', {
   codeGenerate: request => ipcRenderer.invoke('code:generate', request),
   choose: (id,choice) => ipcRenderer.send('agent:answer',{id,choice:typeof choice==='string'?choice:'',yes:false}),
   mood: () => ipcRenderer.invoke('mf:mood'),
-  testMood: (kind, blend = false) => ipcRenderer.invoke('mf:mood-test', kind, blend),
+  testMood: (kind, blend = false, strength = 1) => ipcRenderer.invoke('mf:mood-test', kind, blend, strength, true),
   act: (name, arg) => ipcRenderer.invoke('mf:act', name, arg),
   voiceSay: (text, lang) => ipcRenderer.invoke('voice:say', { text, feel: 'joy', lang }),
   voiceStream: (sid,text,feel,lang,speed=1) => ipcRenderer.send('voice:stream',{sid,text,feel,lang,speed}),
@@ -80,12 +80,13 @@ contextBridge.exposeInMainWorld('mf', {
   onVoiceChunk: fn => ipcRenderer.on('voice:chunk',(_event,data)=>fn(data)),
   onVoiceEnd: fn => ipcRenderer.on('voice:end',(_event,data)=>fn(data)),
   close: () => ipcRenderer.send('mf:close'),
+  closing: () => ipcRenderer.send('mf:closing'),
   resize: (size) => ipcRenderer.send('mf:resize', size),
   move: (point) => ipcRenderer.send('mf:move', point),
   onChanged: (fn) => ipcRenderer.on('mf:changed', () => fn()),
   onOpened: (fn) => ipcRenderer.on('mf:opened', () => fn()),
   ready: () => ipcRenderer.send('mf:ready'), // (v102) drawn and folded away: it can be shown now
-  onVisible: (fn) => ipcRenderer.on('mf:visible', () => fn()), // …and it's on screen: its opening plays
+  onVisible: (fn) => ipcRenderer.on('mf:visible', (_event, page) => fn(page)),
   onShut: (fn) => ipcRenderer.on('mf:shut', () => fn()), // closed from elsewhere: its closing plays first
   reportPage: page => ipcRenderer.send('mf:page', page),
   onGoto: (fn) => ipcRenderer.on('mf:goto', (_e, page) => fn(page)), // opened for a page (her downloads)
@@ -93,6 +94,8 @@ contextBridge.exposeInMainWorld('mf', {
   // the Chat tab: your conversation with her, a message to her, her answer as it comes
   chatHistory: () => ipcRenderer.invoke('mf:chatHistory'),
   historySearch: (query) => ipcRenderer.invoke('mf:historySearch', query),
+  noteSource: (id) => ipcRenderer.invoke('mf:noteSource', id),
+  rememberMessage: (id) => ipcRenderer.invoke('mf:rememberMessage', id),
   threads: () => ipcRenderer.invoke('mf:threads'),
   threadNew: () => ipcRenderer.invoke('mf:threadNew'),
   threadSwitch: (id) => ipcRenderer.invoke('mf:threadSwitch', id),

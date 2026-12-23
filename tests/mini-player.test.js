@@ -1,9 +1,10 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events'),Module=require('node:module');
-test('compact player morphs from settings and captures only the selected tab without muting it',async()=>{
+test('compact player morphs, captures only the selected tab, and releases hidden windows',async t=>{
  const cfg={motion:'full'},handlers=new Map(),ipc=new EventEmitter();ipc.handle=(name,fn)=>handlers.set(name,fn);const instances=[];
  class Window extends EventEmitter{constructor(options){super();this.options=options;this.bounds=options;this.webContents=new EventEmitter();this.messages=[];this.webContents.mainFrame={};this.webContents.send=(...args)=>this.messages.push(args);this.webContents.executeJavaScript=async()=>{};this.webContents.session={setDisplayMediaRequestHandler:fn=>this.capture=fn,setPermissionCheckHandler:fn=>this.permissionCheck=fn,setPermissionRequestHandler:fn=>this.permissionRequest=fn};this.webContents.setWindowOpenHandler=()=>{};instances.push(this);}isDestroyed(){return false;}isVisible(){return Boolean(this.shown);}getBounds(){return this.bounds;}setMenu(){}setResizable(){}setMaximumSize(){}setMinimumSize(){}setContentProtection(on){this.protected=on;}setAlwaysOnTop(on,level){this.level=level;}loadURL(){}loadFile(){return Promise.resolve();}setBounds(bounds){this.bounds=bounds;}setIgnoreMouseEvents(on){this.ignore=on;}showInactive(){this.shown=true;}hide(){this.shown=false;}}
- const application=new EventEmitter(),load=Module._load;Module._load=function(name,...args){if(name==='electron')return {app:application,BrowserWindow:Window,ipcMain:ipc,screen:{getCursorScreenPoint:()=>({x:0,y:0}),getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1920,height:1080}})},systemPreferences:{getAnimationSettings:()=>({prefersReducedMotion:false})}};if(name==='./config')return {load:()=>cfg};return load.call(this,name,...args);};
+ const display=()=>({workArea:{x:0,y:0,width:1920,height:1080}});
+ const application=new EventEmitter(),load=Module._load;Module._load=function(name,...args){if(name==='electron')return {app:application,BrowserWindow:Window,ipcMain:ipc,screen:{getCursorScreenPoint:()=>({x:0,y:0}),getDisplayNearestPoint:display,getDisplayMatching:display},systemPreferences:{getAnimationSettings:()=>({prefersReducedMotion:false})}};if(name==='./config')return {load:()=>cfg};return load.call(this,name,...args);};
  let player;try{player=require('../src/main/mini-player');}finally{Module._load=load;}
  const source={isDestroyed:()=>false};player.register({state:async()=>({title:'Track'}),control:async()=>{},sourceFrame:()=>source,restore:()=>{}});player.open({from:{x:0,y:0,width:980,height:820}});const win=instances[0];assert.equal(win.options.width,390);assert.equal(win.options.height,200);assert.equal(win.options.resizable,false);assert.equal(win.options.maximizable,false);assert.equal(win.options.fullscreenable,false);assert.equal(win.options.transparent,true);
  ipc.emit('mini-player:window',{sender:win.webContents},'ready');assert.equal(win.bounds.width,390);await new Promise(r=>setTimeout(r,480));assert.equal(win.bounds.width,390);assert.equal(win.bounds.height,200);assert.equal(win.ignore,false);
@@ -30,13 +31,38 @@ test('compact player morphs from settings and captures only the selected tab wit
  player.hide();assert.equal(dock.shown,true);
  assert.equal(dock.protected,true);
  cfg.miniPlayerView='normal';player.changed();assert.equal(dock.shown,false);
+ Window.prototype.isDestroyed=function(){return Boolean(this.destroyed);};
+ Window.prototype.destroy=function(){this.destroyed=true;this.shown=false;this.emit('closed');};
+ t.mock.timers.enable({apis:['setTimeout']});
+ player.open();
+ win.setBounds({x:100,y:120,width:390,height:200});win.emit('move');
+ player.hide();
+ t.mock.timers.tick(59_999);
+ assert.equal(player.owner(),win);
+ player.open({defer:true});
+ t.mock.timers.tick(1);
+ assert.equal(await player.prepareHandoff(),true);
+ assert.equal(player.owner(),win);
+ assert.equal(player.releaseHandoff(()=>{}),true);
+ player.hide();
+ t.mock.timers.tick(60_000);
+ assert.equal(win.destroyed,true);
+ assert.equal(player.owner(),null);
+ player.open({defer:true});
+ const reopened=instances[2];
+ const {x,y,width,height}=reopened.getBounds();
+ assert.deepEqual({x,y,width,height},{x:100,y:120,width:390,height:200});
+ assert.equal(reopened.isVisible(),false);
+ ipc.emit('mini-player:window',{sender:reopened.webContents},'ready');
+ assert.equal(await player.prepareHandoff(),true);
+ assert.equal(player.releaseHandoff(()=>{}),true);
+ assert.equal(reopened.isVisible(),true);
  // Farewell closes both player surfaces and late media/settings callbacks cannot reopen them.
- for(const surface of [win,dock])surface.destroy=function(){this.destroyed=true;this.shown=false;this.emit('closed');};
  player.shutdown();
- assert.equal(win.destroyed,true);assert.equal(dock.destroyed,true);
+ assert.equal(reopened.destroyed,true);assert.equal(dock.destroyed,true);
  assert.equal(player.requested(),false);
  player.open({manual:true});cfg.miniPlayerView='both';player.changed();
- assert.equal(instances.length,2);
- assert.equal(win.shown,false);assert.equal(dock.shown,false);
+ assert.equal(instances.length,3);
+ assert.equal(reopened.shown,false);assert.equal(dock.shown,false);
  application.emit('before-quit');
 });

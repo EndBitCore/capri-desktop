@@ -25,7 +25,6 @@ class Small {
     this.gameActive = false;
     this.loopTimer = 0;
     this.shownAt = 0;
-    this.last = 0;
     this.x = 0;
     this.y = 0;
     this.loop = this.loop.bind(this);
@@ -69,25 +68,27 @@ class Small {
   loop(now) {
     if (!this.visible) return;
     const morphing = this.morphing?.(now);
+    const smoothDrag = this.dragging && this.smoothWindowMotion !== false;
+    const drawStep = smoothDrag && this.frameMs ? 1000 / 60 : (this.frameMs || 1000 / 24);
     const gameIdle = this.gameActive && !this.dragging && !this.dvd && !morphing;
     if (gameIdle) {
       this.loopTimer ||= setTimeout(() => {
         this.loopTimer = 0;
         this.loop(performance.now());
-      }, 1000 / 24);
+      }, drawStep);
     } else requestAnimationFrame(this.loop);
-    const step = this.dragging ? 0 : this.frameMs || 0;
+    const step = smoothDrag ? 0 : this.frameMs || 0;
     if (!step || now >= (this.nextMotion ?? 0)-1) {
       this.nextMotion = this.nextMotion && now-this.nextMotion < step ? this.nextMotion+step : now+step;
       this.updateDrag?.(now);
     }
-    const drawStep = 1000 / 24;
-    if (now - this.last < drawStep - 1) return;
-    this.last = this.last ? this.last + Math.max(1, Math.floor((now - this.last + 1) / drawStep)) * drawStep : now;
+    if (this.drawStep === drawStep && now < this.nextDraw - 1) return;
+    this.nextDraw = this.drawStep === drawStep && now - this.nextDraw < drawStep ? this.nextDraw + drawStep : now + drawStep;
+    this.drawStep = drawStep;
     const dpr = window.devicePixelRatio || 1;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.clearRect(0, 0, this.w, this.h);
-    this.draw(now, Math.floor(now / drawStep));
+    this.draw(now, Math.floor(now * 24 / 1000));
   }
 
   // it lands as a white silhouette, one drawing, like her impact frames
@@ -212,7 +213,7 @@ export class Chip extends Small {
   show() {
     if (this.visible) return;
     this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
-    this.last = 0;
+    this.nextDraw = 0;
     super.show();
     if (!reducedMotion.matches) this.modeMorph(0);
   }
@@ -278,7 +279,7 @@ export class Chip extends Small {
       this.dragSample = { x, y, at: now };
       this.velocity = { x: 0, y: 0 };
       this.dragging = true;
-      this.morph = null;
+      this.beginMorph(1, now);
       this.canvas.style.opacity = '1';
       this.onDrag?.({ phase: 'start', from: this.center(), to: this.center() });
     }
@@ -385,7 +386,7 @@ export class Chip extends Small {
   }
 
   morphValue(now) {
-    if (!this.morph || reducedMotion.matches) return 0;
+    if (!this.morph || reducedMotion.matches) return this.dragging && !reducedMotion.matches ? 1 : 0;
     const t = Math.min(1, Math.max(0, (now - this.morph.start) / this.morph.duration));
     if (this.morph.mode) {
       const index = Math.min(5,Math.floor(t*5));
@@ -506,8 +507,8 @@ export class Chip extends Small {
       if (this.mode === 'alert' && frame % 10 === 0) return 'glitch';
     }
     if (this.talking()) {
-      // Hold each mouth drawing for three frames: open, wider, open, shut.
-      const beat = Math.floor(frame / 3) % 4;
+      // Her mouth on twos: open, wider, open, shut.
+      const beat = Math.floor(frame / 2) % 4;
       if (cross) return beat % 2 ? 'annoyed' : 'annoyed_talk';
       return ['talk', 'talk2', 'talk', 'idle'][beat];
     }
@@ -535,7 +536,7 @@ export class Chip extends Small {
     const im = this.img[name]?.complete && this.img[name].naturalWidth ? this.img[name] : this.img.idle;
     if (!im?.complete || !im.naturalWidth) return;
     const bob = calm || this.dragging || this.morphing(now) ? 0 : [0, -1.5, -3, -1.5][Math.floor(frame / 6) % 4];
-    const shake = 0;
+    const shake = !this.dragging && (this.pointer || this.mode === 'alert') && !calm ? rand(-1, 1) : 0;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     this.drawMiniImage(im, PAD.x + shake, PAD.y + bob, this.iw, this.ih, now);

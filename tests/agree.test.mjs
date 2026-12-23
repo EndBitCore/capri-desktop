@@ -14,5 +14,5 @@ test('agreeing words are read as "do it"', () => {
 test('her role and character have defaults to show and rewrite', async () => {
   const { DEFAULT_ROLE, DEFAULT_CHARACTER } = await import('../src/renderer/js/role.js');
   assert.match(DEFAULT_ROLE, /Capri/);
-  assert.match(DEFAULT_CHARACTER, /How you talk/);
+  assert.ok(DEFAULT_CHARACTER.length > 100 && DEFAULT_CHARACTER.length <= 4000);
 });

@@ -3,6 +3,7 @@ import { watchCursor } from './cursor-watch.js';
 import { applyTheme as applyUiTheme } from './themes.mjs';
 import { installClickEffect } from './cursor-click.js';
 import { Capri } from './capri.js';
+import { fpsValue } from './frame-rate.mjs';
 import { loadCel } from './cels.js';
 import { createScreenFollower } from './screen-follow.js';
 import { FxLayer } from './fx.js';
@@ -22,7 +23,7 @@ import { Look } from './look.js';
 import { Listen } from './listen.js';
 import { Pc } from './pc.js';
 import { linesFor } from './lines.js';
-import { pick, fmt, reducedMotion, sleep } from './util.js';
+import { pickLine as pick, fmt, reducedMotion, sleep } from './util.js';
 
 const wait = sleep;
 // resolves when test() is true, or after `ms` anyway
@@ -42,7 +43,7 @@ const SNOOZE_MS = 10 * 60 * 1000;
 // (v89) her sounds (blips, lightning, steps): Settings › Voice › Sounds, 0…100 %
 const sounds = (cfg) => ({ ...cfg, volume: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : cfg.volume });
 const CAPS = { short: 2, normal: 0, long: 0 };
-const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { voiceBrief: cfg.voiceBrief !== false, userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
+const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
 
 // (v55) her splash's drawings (22 of them, 3840x2880, lossless): kept compressed (≈20 MB), each one decoded only a
 // few drawings ahead of being shown, straight to the size it's drawn at on your screen (its device pixels, so no
@@ -122,8 +123,6 @@ async function boot() {
   // her windows: Capri (default), Night City, or future registered themes
   const applyTheme = (theme) => applyUiTheme(theme);
   applyTheme(config.theme);
-  // (v101) her frame rate: 60 (default), 30, or the anime way (12/24)
-  let applyFps = () => {};
 
   loadWindowProcessor().catch(error => console.warn('Using JS window contacts', error.message));
   const fx = new FxLayer(document.getElementById('fx'), {
@@ -162,17 +161,21 @@ async function boot() {
   capri.p.alpha = 0;
   capri.hidden = true;
   capri.root.hidden = true;
-  applyFps = (fps) => {
-    const ms = fps === 'anime' ? 1000 / 24 : fps === '30' ? 1000 / 30 : 1000 / 60;
+  function applyFps(cfg) {
+    const ms = 1000 / fpsValue(cfg.fps);
+    const smooth = cfg.smoothWindowMotion !== false;
     capri.frameMs = ms;
+    capri.smoothWindowMotion = smooth;
     chip.frameMs = ms;
+    chip.smoothWindowMotion = smooth;
     fx.frameMs = ms;
-  };
+    fx.smoothWindowMotion = smooth;
+  }
   function applyGlitter(cfg) {
     capri.glitterDensity = cfg.glitterEnabled === false ? 0 : Math.min(2, Math.max(0, (cfg.glitterAmount ?? 100) / 100));
   }
   applyGlitter(config);
-  applyFps(config.fps);
+  applyFps(config);
   // (v98) she keeps still while her chat is open, or for a while after a new line of hers (as long as it's up)
   capri.calm = () => !panel.el.hidden && !panel.leaving && (Boolean(panel.current?.chat) || performance.now() - (panel.shownAt || 0) < 15000 || Boolean(panel.lastTalk && performance.now() - panel.lastTalk < 4000));
   capri.onDrawn = (canvas, facing, shot, ok) => { if (ok !== false) panel.mirror(canvas, facing, shot); }; // Capri herself in her window's icon (v81: drawn sharp at its size)
@@ -417,7 +420,16 @@ async function boot() {
   chip.onMoved = () => { if (!chip.dragging && capri.stowed && ((chat.mini && chat.open) || panel.current?.mini)) panel.setAnchor(chipAnchor(), capri.view); }; // (v59) it goes with it
   chip.onDrag = ({ phase, from, to, impact, nx, ny, dvd }) => {
     if (reducedMotion.matches || !from || !to) return;
-    if (phase === 'impact') {
+    if (phase === 'start') {
+      fx.miniBolt(() => chip.lightningHead());
+      fx.strike(from.x, from.y, { reach: 32, count: 3, cross: 0, life: 130, inward: true, width: 0.4 });
+      voice.play('bolt', { soft: true });
+    } else if (phase === 'move') {
+      fx.miniWindowPass(capri, from, to);
+    } else if (phase === 'charge') {
+      voice.play('charge');
+      fx.strike(from.x, from.y, { reach: 58, count: 4, life: 208, inward: true, width: .65 });
+    } else if (phase === 'impact') {
       fx.miniImpact(to, nx, ny, impact);
       if (!dvd) voice.play('bolt', { soft: impact < 0.65 });
     } else if (phase === 'land' || phase === 'release') {
@@ -446,7 +458,7 @@ async function boot() {
     }
     const shown = sayShown(display);
     if (shown && msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
-      try { chat.scripted(msg.line, msg.face || ''); } catch { /* the bubble still appears */ }
+      try { chat.scripted(msg.line, msg.face || '', { windowTransition: msg.windowTransition }); } catch { /* the bubble still appears */ }
     }
     return shown;
   };
@@ -486,6 +498,7 @@ async function boot() {
   pc.winErrors = config.winErrors !== false;
   let wantsOut = config.visible !== false; // not put away in your settings (Ctrl+Alt+C, her menu)
   pc.wantsOut = () => wantsOut;
+  pc.gameChatter = () => wantsOut && (!capri.stowed || stowedTalk !== 'quiet');
 
   // Clicking her: what's going on, or she offers to talk. Sulking, she turns her back on you.
   // About to close one of your other AIs' pages, she leaves it.
@@ -521,7 +534,7 @@ async function boot() {
   capri.onThrown = ({ how, hard = 0 }) => {
     const t = brain.t.thrown;
     if (how === 'leap') {
-      if (Math.random() < 0.2) reactQuietly({ ambient: true, kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 2500 });
+      if (Math.random() < 0.2) reactQuietly({ ambient: true, kind: 'info', face: 'smug', line: pick(brain.t.screens.hello), hold: 2000 });
       return;
     }
     const now = performance.now();
@@ -556,13 +569,13 @@ async function boot() {
       feel = 'thrown';
     }
     if (feel && bond.feeling !== 'angry') bond.feel(feel);
-    reactQuietly({ kind: 'info', face, line, hold: 2500 });
+    reactQuietly({ kind: 'info', face, line, hold: 2000 });
   };
   bond.onCalm = () => jealousy.forgive();
   capri.onHeld = (phase) => {
     const t = brain.t.thrown;
     const lines = phase === 'dizzy' ? t.upside : t.held;
-    if (lines?.length) reactQuietly({ kind: 'info', face: phase === 'dizzy' ? 'wide' : 'aside', line: pick(lines), hold: 2500 });
+    if (lines?.length) reactQuietly({ kind: 'info', face: phase === 'dizzy' ? 'wide' : 'aside', line: pick(lines), hold: 2000 });
   };
 
   // Petted (your pointer back and forth over her mane): she purrs, says something now and then
@@ -579,10 +592,12 @@ async function boot() {
       if (quiet && now - petTalk > 90000) {
         petTalk = now;
         const attached = bond.stage >= 2;
-        reactQuietly({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(attached ? t.high : t.low), hold: 2500 });
+        const rare = attached && t.highRare && Math.random() < 0.01;
+        const lines = rare ? t.highRare : (attached ? t.high : t.low);
+        reactQuietly({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(lines), hold: 2000 });
       }
     } else if (phase === 'enough') {
-      if (quiet) reactQuietly({ kind: 'info', face: 'many', line: pick(t.enough), hold: 2500 });
+      if (quiet) reactQuietly({ kind: 'info', face: 'many', line: pick(t.enough), hold: 2000 });
       if (!mouse || !capri.zap(mouse.x, mouse.y)) capri.perform('huff', capri.towardCenter());
     }
   };
@@ -602,7 +617,13 @@ async function boot() {
       && !['alert', 'work', 'sleep'].includes(capri.mode) && !chat.open && !chat.turn
       && !guide.running && !panel.visible && !vc.speaking && !brain.busySessions.length
       && (!capri.stowed || stowedTalk !== 'quiet');
-    if (available) panel.say({ kind: 'idle', face: 'calm', line: brain.idleLine(), hold: 5000, ambient: true });
+    if (!available) return;
+    const hour = new Date().getHours();
+    const late = hour >= 23 || hour < 5;
+    const rare = !capri.gameActive && Math.random() < 0.01
+      ? pick(late && Math.random() < 0.5 ? brain.t.rareLate : brain.t.rare)
+      : undefined;
+    panel.say({ kind: 'idle', face: 'calm', line: rare || brain.idleLine({ late }), hold: rare ? 8500 : 5000, ambient: true });
   }, 60000);
   setInterval(async () => {
     if (!newStage || !quiet()) return;
@@ -765,8 +786,8 @@ async function boot() {
     return screens.list.find((d) => d.id !== here.id && gy >= d.y && gy < d.y + d.h
       && (side > 0 ? Math.abs(d.x - (here.x + here.w)) <= 2 : Math.abs(d.x + d.w - here.x) <= 2)) || null;
   };
-  const moveTo = async (id) => {
-    const res = await host.moveScreen(id);
+  const moveTo = async (id, held = false) => {
+    const res = await host.moveScreen(id, held);
     if (!res) return null;
     screens = { ...screens, current: id, origin: res.origin };
     applySize(res);
@@ -792,13 +813,13 @@ async function boot() {
     return { data: await host.windowsNow().catch(() => null) }; // the list as seen from there
   };
   capri.canCross = (side, y) => Boolean(beyond(side, y)) || (capri.flight?.kind === 'leap' && Boolean(screens?.list.some((d) => d.id === capri.leapTargetId)));
-  capri.onCross = async (side, at) => {
+  capri.onCross = async (side, at, { held = false } = {}) => {
     const there = (capri.flight?.kind === 'leap' && screens?.list.find((d) => d.id === capri.leapTargetId)) || beyond(side, at.y);
     if (!there) return null;
     capri.leapTargetId = null;
     const gy = screens.origin.y + at.y;
-    const res = await moveTo(there.id);
-    return res && { y: gy - res.origin.y };
+    const res = await moveTo(there.id, held);
+    return res && { y: gy - res.origin.y, cursor: res.cursor };
   };
   capri.onScreenOf = (cursor) => capri.jumpScreen(async () => {
     await moveTo(cursor.display);
@@ -869,7 +890,7 @@ async function boot() {
     capri.restOn = restMode;
     applyMotion(cfg.motion);
     applyTheme(cfg.theme);
-    applyFps(cfg.fps);
+    applyFps(cfg);
     brain.custom = mine(cfg);
     chat.configure(cfg);
     panel.labels = linesFor(cfg.lang);
@@ -1008,8 +1029,6 @@ async function boot() {
       case 'chatThread':
         if (chat.open) chat.close();
         chat.history = await host.chatMemory().catch(() => []);
-        chat.summary = await host.chatSummary().catch(() => null);
-        chat.earlier = [];
         break;
       case 'commandVoice':
         vc.speaker.say(String(cmd.text || ''), 'calm');

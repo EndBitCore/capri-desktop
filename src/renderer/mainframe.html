@@ -27,8 +27,11 @@
 <link rel="stylesheet" href="styles/settings-workspace.css">
 <link rel="stylesheet" href="styles/timer-dials.css">
 <link rel="stylesheet" href="styles/desktop-notes.css">
+<link rel="stylesheet" href="styles/memory-pane.css">
+<link rel="stylesheet" href="styles/role-pane.css">
   <link rel="stylesheet" href="styles/vault-workspace.css">
 <link rel="stylesheet" href="styles/widget-menu.css">
+  <link rel="stylesheet" href="styles/theme-nightcity-mainframe.css">
 </head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
@@ -121,7 +124,7 @@
           </div>
         </div>
         <p id="c-agent-info" class="hint agent-info" hidden></p>
-        <div class="chat-workspace">
+        <div class="chat-workspace"><div id="c-sidebar-resize" role="separator" aria-label="Ширина списка бесед" aria-orientation="vertical" aria-valuemin="212" aria-valuemax="360" tabindex="0"></div>
           <aside class="chat-topics" id="c-sidebar" aria-label="Диалоги">
             <div class="chat-topics__inner">
             <header class="chat-topics-head"><div><small>ИСТОРИЯ</small><b id="c-topic-count"></b></div></header>
@@ -334,15 +337,20 @@
         <section class="mood-card" id="mood-card" aria-label="Настроение Капри">
           <div class="mood-layout">
             <div class="mood-panel mood-panel--core">
-              <header><div><span class="c-kicker capri-only" id="kicker-mood-core">ЭМОЦИОНАЛЬНОЕ ЯДРО</span><h2 id="h-mood-card">Настроение Капри</h2><p id="mood-name" aria-live="polite">Спокойствие</p></div><button type="button" id="mood-motion" aria-pressed="true">Анимация</button></header>
-              <div class="mood-window"><canvas id="mood-organism" width="112" height="48" aria-label="Пиксельное смешение цветов настроения"></canvas><span class="mood-window-tag" aria-hidden="true">CAPRI / EMOTIONAL CORE</span></div>
+              <header><div><span class="c-kicker capri-only" id="kicker-mood-core">АКТИВНОЕ СОСТОЯНИЕ</span><h2 id="h-mood-card">Настроение Капри</h2><p id="mood-name" aria-live="polite">Спокойствие</p></div><div class="mood-readout"><span>Доминанта</span><strong id="mood-dominant-pct">100%</strong></div></header>
+              <div class="mood-window">
+                <div class="mood-window-tag" aria-hidden="true"><span id="mood-core-code">CORE // CALM_100</span><span>112×48 PX</span></div>
+                <canvas id="mood-organism" width="112" height="48" aria-label="Пиксельное смешение цветов настроения"></canvas>
+                <div class="mood-ticks" aria-hidden="true"></div>
+              </div>
               <div id="mood-legend" class="mood-legend"></div>
+              <button type="button" id="mood-motion" aria-pressed="true">Анимация</button>
             </div>
             <div class="mood-test-panel mood-panel mood-panel--controls">
               <div class="mood-test-heading"><span class="c-kicker capri-only" id="kicker-mood-ctrl">УПРАВЛЕНИЕ НАСТРОЕНИЕМ</span><h3>Управление настроением</h3><span id="mood-test-status" role="status">Автоматически</span></div>
               <div id="mood-test-buttons" class="mood-test-buttons" role="group" aria-label="Выбрать настроение для проверки"></div>
-              <div class="mood-test-options"><label><input type="checkbox" id="mood-test-blend"> Смешивать с выбранными</label><button type="button" id="mood-test-auto">Вернуть авто</button></div>
-              <p class="hint">Выбор влияет на следующие ответы, мимику и интонацию голоса. Смешивайте эмоции; повторное нажатие усиливает выбранную. «Вернуть авто» возвращает автоматическое настроение. Стиль общения и память сохраняются.</p>
+              <div class="mood-test-options"><button type="button" id="mood-test-auto">Вернуть авто</button></div>
+              <p class="hint">Выбор смешивается с текущим настроением и влияет на следующие ответы, мимику и интонацию голоса. Удерживайте кнопку, чтобы усилить выбранную эмоцию; нажмите правой кнопкой, чтобы ослабить её. «Вернуть авто» возвращает автоматическое настроение. Стиль общения и память сохраняются.</p>
             </div>
           </div>
           <p class="hint mood-footnote">Стиль общения задаёт 25% эмоционального фона. Остальные 75% зависят от текста диалога и наблюдаемых событий; эмоции постепенно возвращаются к спокойствию. Экран влияет только после разрешённого просмотра. Ручной выбор действует до «Вернуть авто» или перезапуска.</p>
@@ -353,21 +361,43 @@
               <div class="memory-add-box__top">
                 <div>
                   <span class="c-kicker capri-only" id="kicker-memory">ДОЛГАЯ ПАМЯТЬ</span>
-                  <h2 id="h-memory-title">Заметки и память</h2>
+                  <h2 id="h-memory-title">Записи памяти</h2>
                 </div>
                 <div class="seg-pills capri-only" id="note-subj-pills">
                   <button type="button" class="is-active" data-notesubj="user">О пользователе</button>
                   <button type="button" data-notesubj="capri">О Капри</button>
                 </div>
               </div>
-              <p class="hint">История переписки хранится отдельно и доступна в чате. В долговременные заметки попадает только важное, по категориям и ключам. Для ответа Капри получает последние сообщения и подходящие записи, а не весь архив.</p>
-              <h3>Личность и предпочтения</h3>
-              <p class="hint">Записи Капри и пользователя хранятся отдельно. Стиль общения меняет тон, но не роль и сохранённые вкусы. Явные любимые вещи из диалога добавляются автоматически; остальные важные сведения можно записать здесь.</p>
-              <select id="note-subject"><option value="user">О пользователе</option><option value="capri">О Капри</option></select>
-              <textarea id="note-text" rows="3" maxlength="1200" placeholder="Например: любимый цвет — красный; предпочитает короткие ответы"></textarea>
-              <div class="row"><button type="button" id="note-save" class="hot">Сохранить заметку</button><button type="button" id="note-cancel" hidden>Отмена</button></div>
+              <p class="hint">Скажи «запомни» и добавь то, что пригодится в следующих разговорах.</p>
+              <div class="memory-views" id="memory-views" aria-label="Разделы записей">
+                <button type="button" data-memory-view="active" aria-pressed="true">Текущие</button>
+                <button type="button" data-memory-view="pinned" aria-pressed="false">Закреплённые</button>
+                <button type="button" data-memory-view="topics" aria-pressed="false">Темы</button>
+                <button type="button" data-memory-view="plans" aria-pressed="false">Планы</button>
+                <button type="button" data-memory-view="archived" aria-pressed="false">Архив</button>
+              </div>
+              <div class="memory-filters">
+                <div class="memory-search">
+                <input id="notes-search" type="search" aria-label="Поиск по памяти" placeholder="Найти запись">
+                <button type="button" id="notes-clear" aria-label="Очистить поиск" hidden>×</button>
+                </div>
+                <select id="notes-kind" aria-label="Категория записи"><option value="">Все категории</option></select>
+                <select id="notes-sort" aria-label="Сортировка записей"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="alpha">По алфавиту</option><option value="category">По категориям</option></select>
+              </div>
+              <details id="memory-editor">
+                <summary>Новая запись</summary>
+                <select id="note-subject" aria-label="О ком запись"><option value="user">О пользователе</option><option value="capri">О Капри</option></select>
+                <textarea id="note-text" rows="3" maxlength="1200" aria-label="Текст записи" placeholder="Например: мой кот — Луна"></textarea>
+                <input id="note-quote" maxlength="1200" aria-label="Цитата из чата" placeholder="Исходная фраза из чата (необязательно)">
+                <div class="row"><button type="button" id="note-save" class="hot">Сохранить заметку</button><button type="button" id="note-cancel">Отмена</button></div>
+              </details>
             </div>
-            <div id="notes-list" class="memory-notes-grid"></div>
+            <div id="notes-list" class="memory-notes-grid" aria-live="polite"></div>
+            <dialog id="note-source-dialog" aria-labelledby="note-source-title">
+              <form method="dialog"><h3 id="note-source-title">Источник из чата</h3><button autofocus>Закрыть</button></form>
+              <blockquote id="note-source-quote"></blockquote>
+              <button type="button" id="note-source-chat">Перейти в чат</button>
+            </dialog>
           </div>
         </section>
       </div>
@@ -376,27 +406,43 @@
         <div class="role-layout">
           <div class="role-col-left">
             <section class="role-dialog role-box">
-              <span class="c-kicker capri-only" id="kicker-role-tone">ТОН И ДОСТУП</span>
+              <span class="c-kicker capri-only" id="kicker-role-tone">ЛИЧНОСТЬ И ТОН</span>
               <h2 id="h-dialog"></h2>
-              <label class="field"><span id="l-dialog-style">Стиль общения</span><select id="dialog-style" aria-describedby="dialog-style-description"></select></label>
+              <div class="role-style-caption"><label id="l-dialog-style" for="dialog-style">Стиль общения</label><span id="role-style-count"></span></div>
+              <div class="role-style-control">
+                <select id="dialog-style" aria-describedby="dialog-style-description"></select>
+              </div>
               <p class="hint" id="dialog-style-description"></p>
+              <div class="role-example"><span class="c-kicker" id="role-example-label">ПРИМЕР ОТВЕТА КАПРИ</span><p id="role-example-text" aria-live="polite"></p></div>
               <div id="role-access-toggles" class="capri-only"></div>
               <p class="hint" id="personality-hint"></p>
             </section>
           </div>
           <div class="role-col-right role-box">
-            <span class="c-kicker capri-only" id="kicker-role-text">ТЕКСТ РОЛИ И ХАРАКТЕРА</span>
-            <section>
+            <header><span class="c-kicker capri-only" id="kicker-role-text">СИСТЕМНОЕ ОПИСАНИЕ</span><h2 id="role-editor-title">Роль и характер</h2></header>
+            <div class="role-mode" id="role-mode" role="tablist" aria-labelledby="role-editor-title">
+              <button type="button" id="role-tab-role" data-editor="role" role="tab" aria-selected="true" aria-controls="role-panel">Её роль</button>
+              <button type="button" id="role-tab-character" data-editor="character" role="tab" aria-selected="false" aria-controls="character-panel" tabindex="-1">Характер</button>
+            </div>
+            <section class="role-editor" id="role-panel" role="tabpanel" aria-labelledby="role-tab-role">
+              <div class="role-field-head"><div class="role-field-title">
               <h2 id="h-role"></h2>
               <p class="hint" id="role-hint"></p>
-              <textarea id="role" rows="7" maxlength="4000" spellcheck="true"></textarea>
+              </div>
+              <div class="role-tools"><output id="role-count" for="role"></output><button type="button" data-role-copy="role">Копия</button><button type="button" data-role-reset="role">Сброс</button></div>
+              </div>
+              <textarea id="role" rows="9" maxlength="4000" spellcheck="true" aria-labelledby="h-role"></textarea>
             </section>
-            <section>
+            <section class="role-editor" id="character-panel" role="tabpanel" aria-labelledby="role-tab-character" hidden>
+              <div class="role-field-head"><div class="role-field-title">
               <h2 id="h-character"></h2>
               <p class="hint" id="character-hint"></p>
-              <textarea id="character" rows="9" maxlength="4000" spellcheck="true"></textarea>
+              </div>
+              <div class="role-tools"><output id="character-count" for="character"></output><button type="button" data-role-copy="character">Копия</button><button type="button" data-role-reset="character">Сброс</button></div>
+              </div>
+              <textarea id="character" rows="9" maxlength="4000" spellcheck="true" aria-labelledby="h-character"></textarea>
             </section>
-            <div class="row"><button type="button" id="role-save" class="hot"></button><button type="button" id="role-reset"></button></div>
+            <div class="role-actions"><button type="button" id="role-save" class="hot"></button></div>
           </div>
         </div>
       </div>
@@ -425,6 +471,7 @@
         <div id="search-results" class="cp-search-modal__results"></div>
       </div>
     </div>
+    <p class="status" id="status" role="status"></p>
     <footer class="foot" aria-label="Быстрые действия">
       <div class="foot__left">
         <span class="ver" id="ver"></span>
@@ -436,7 +483,6 @@
         <button type="button" class="foot__btn is-danger danger" id="quit"><span id="foot-quit-lbl">Выйти</span></button>
       </div>
     </footer>
-    <p class="status" id="status" role="status"></p>
     <button type="button" id="window-resize" title="Изменить ширину и высоту окна" aria-label="Изменить размер окна">◢</button>
 
   </div>

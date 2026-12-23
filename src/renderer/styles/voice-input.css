@@ -31,6 +31,20 @@ html[data-theme] .voice-input .voice-input__cancel {
 .panel__stop-square { display: block; flex: none; width: 12px; height: 12px; background: currentColor; }
 .panel__chat .voice-input { inset: 0 0 auto; height: 34px; grid-template-columns: minmax(0,1fr) 40px; gap: 6px; padding: 0; }
 .panel__chat .voice-input__wave { height: 32px; padding-inline: 5px; box-shadow: inset 2px 0 var(--accent, #00ff9c), inset -2px 0 var(--accent, #00ff9c); }
+.panel__key { display: contents; }
+.panel__chat.voice-mode .panel__key--send { display: none; }
+.panel__chat .voice-input--toolbar-stop { grid-template-columns: minmax(0, 1fr); }
+.voice-input__frame {
+  display: grid; align-items: center; min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px;
+}
+.voice-input__recording {
+  display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap; color: #ff1258;
+  font: 700 11px/1 var(--font-mono, monospace);
+}
+.voice-input__recording time { color: var(--c-paper, #fff); font-variant-numeric: tabular-nums; }
 html[data-theme] .panel__chat .voice-input .voice-input__cancel { width: 40px; height: 32px; min-width: 40px; min-height: 32px; }
 .voice-input__cancel:focus-visible { outline: 2px solid #fff !important; outline-offset: -5px; }
 html[data-motion='reduced'] .voice-input, html[data-motion='reduced'] .voice-input__wave i { transition: none; }

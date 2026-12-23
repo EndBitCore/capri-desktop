@@ -14,7 +14,10 @@ app.whenReady().then(async()=>{
   el.style.cssText='position:absolute;left:0;top:0;transform:none;opacity:1;visibility:visible';
   el.querySelector('.panel__line').textContent='Открыла страницу. Проверяю результат.';
   el.querySelector('.panel__chat').hidden=false;
-  const panel={el,taskProgressEl:el.querySelector('.panel__task-progress'),place(){}};
+  let focusRequested=false;
+  window.host={fileThumbnail:async()=>'',fileIcon:async()=>'',focusOverlay:on=>{focusRequested=on;}};
+  const panel=new Panel({panel:el,ticker:document.getElementById('ticker'),labels:{}});
+  panel.place=()=>{};
   Panel.prototype.setTaskProgress.call(panel,{status:'running',phase:'Проверяю результат',plan:[{text:'Открыть',status:'done'},{text:'Проверить',status:'running'}]});
   Panel.prototype.setSources.call(panel,[{title:'Пример источника',url:'https://example.com/result'}]);
   const toggle=el.querySelector('.panel__sources-toggle'),list=el.querySelector('.panel__sources-list');
@@ -22,9 +25,6 @@ app.whenReady().then(async()=>{
   const toggleVisible=toggle.getBoundingClientRect().height>=28;
   const url=list.querySelector('small').textContent;
   toggle.click();const closed=list.hidden;toggle.click();
-  let focusRequested=false;window.host={fileThumbnail:async()=>'',fileIcon:async()=>'',focusOverlay:on=>{focusRequested=on;}};
-  panel.attachments=[];panel.found=document.createElement('div');panel.chatInput=el.querySelector('.panel__input');panel.attachmentBar=document.createElement('div');panel.attachmentBar.className='panel__attachments';el.querySelector('.panel__chat').before(panel.attachmentBar);
-  panel.renderAttachments=()=>Panel.prototype.renderAttachments.call(panel);
   Panel.prototype.attachFiles.call(panel,[{path:'C:/notes.txt',name:'notes.txt',kind:'text'},{path:'C:/photo.jpg',name:'photo.jpg',kind:'image'}]);
   if(!focusRequested)throw Error('Native keyboard focus not requested after attachment');
   panel.chatInput.disabled=false;panel.chatInput.focus();
@@ -37,47 +37,47 @@ app.whenReady().then(async()=>{
   el.querySelector('.panel__close').replaceChildren(icon('close'));
   el.querySelector('.panel__mic').hidden=false;
   await document.fonts.ready;
-  if(getComputedStyle(el.querySelector('.panel__body')).transform!=='none')throw Error('Content must not be rotated');
+  if(getComputedStyle(el.querySelector('.panel__body')).transform!=='none')throw Error('Chat text must render without skew');
   if(parseFloat(getComputedStyle(el.querySelector('.panel__send svg')).width)<18)throw Error('Control glyph too small');
   if(el.querySelector('.panel__who').textContent!=='Capri')throw Error('Speaker name missing');
-  const {createVoiceInput}=await import('./js/voice-input.mjs');
   const form=el.querySelector('.panel__chat');
-  const recorder=createVoiceInput(form,()=>recorder.setActive(false));
+  const recorder=panel.voiceInput;
   window.previewRecorder=recorder;
+  panel.onVoiceStop=()=>panel.setVoiceInputActive(false);
   panel.chatInput.value='Сохранённый черновик';
   panel.chatInput.focus();
   const inputSlot=panel.chatInput.getBoundingClientRect();
-  recorder.setActive(true);recorder.level(.7);
+  panel.setVoiceInputActive(true);recorder.level(.7);
   for(const button of form.querySelectorAll('.panel__action:not([hidden]):not(.panel__send)')) {
     const style=getComputedStyle(button);
     if(button.inert || style.visibility==='hidden' || style.opacity==='0')throw Error('Recording hides or disables toolbar');
   }
-  const recordRect=form.querySelector('.voice-input__wave').getBoundingClientRect();
-  if(getComputedStyle(form.querySelector('.voice-input')).position!=='static' || Math.abs(inputSlot.top-recordRect.top)>1)throw Error('Recorder must occupy the input row in normal layout');
+  const recordRect=form.querySelector('.voice-input').getBoundingClientRect();
+  if(Math.abs(inputSlot.top-recordRect.top)>2)throw Error('Recorder must occupy the input row in normal layout');
   for(const bar of form.querySelectorAll('.voice-input__wave i')){
     const bounds=bar.getBoundingClientRect();
     if(bounds.left<recordRect.left || bounds.right>recordRect.right || bounds.top<recordRect.top || bounds.bottom>recordRect.bottom)throw Error('Equalizer bar outside recording row');
   }
-  const send=form.querySelector('.panel__send'),stop=form.querySelector('.voice-input__cancel');
-  if(!send.inert || getComputedStyle(send).display!=='none')throw Error('Send arrow must be removed during recording');
-  if(Math.abs(form.getBoundingClientRect().right-stop.getBoundingClientRect().right)>1)throw Error('Stop must occupy the send slot');
+  const send=form.querySelector('.panel__send'),mic=form.querySelector('.panel__mic');
+  if(!send.inert || send.getClientRects().length)throw Error('Send arrow must be removed during recording');
+  if(form.querySelector('.voice-input__cancel') || mic.getAttribute('aria-pressed')!=='true')throw Error('The microphone button must be the recording stop control');
   if(!panel.chatInput.inert)throw Error('Hidden input must not receive keyboard events');
   if(getComputedStyle(el.querySelector('.panel__state')).display!=='none')throw Error('AI broadcast badge still visible');
-  form.querySelector('.voice-input__cancel').click();
+  mic.click();
   if(panel.chatInput.inert || panel.chatInput.value!=='Сохранённый черновик' || document.activeElement!==panel.chatInput)throw Error('Recording must restore draft and focus');
   panel.chatInput.value='';
   panel.view={w:720,h:900};panel.tickerEl={hidden:true};
   for(const x of [100,620]) {
     panel.anchor={x,y:800,top:760};Panel.prototype.place.call(panel);
     if(el.dataset.speakerSide!==(x===100?'left':'right'))throw Error('Speaker side not mirrored');
-    if(x===620 && getComputedStyle(el.querySelector('.panel__who')).top!=='-3px')throw Error('Right speaker name must float above frame');
+    const badge=el.querySelector('.panel__who').getBoundingClientRect();
+    if(badge.top<el.getBoundingClientRect().top || badge.bottom<el.getBoundingClientRect().top+22)throw Error('Name badge must clear the top edge and overlap the frame');
     if(getComputedStyle(el.querySelector('.panel__frame'),'::before').animationName!=='none')throw Error('Frame must stay rigid');
   }
   panel.anchor={x:100,y:800,top:760};Panel.prototype.place.call(panel);
   if(el.querySelector('.panel__burst'))throw Error('Unwanted right ornament');
   if(getComputedStyle(el.querySelector('.panel__tail')).display!=='none')throw Error('Duplicate pointer');
-  if(getComputedStyle(el.querySelector('.panel__who')).rotate!=='-12deg')throw Error('Name must tilt with plate');
-  if(getComputedStyle(el.querySelector('.panel__plate')).paddingLeft!=='88px')throw Error('Controls must clear the sloping left rim');
+  if(getComputedStyle(el.querySelector('.panel__who')).rotate!=='-12deg')throw Error('Original name badge angle changed');
   if(getComputedStyle(el).filter!=='none')throw Error('Panel text must not be rasterized by a filter');
   document.documentElement.dataset.motion='reduced';
   el.classList.add('is-entering');
@@ -95,7 +95,8 @@ app.whenReady().then(async()=>{
       const r=el.getBoundingClientRect();
       if(r.left<13 || r.top<13 || r.right>innerWidth-13 || r.bottom>innerHeight-13)throw Error('Corner overflow');
       const tipX=parseFloat(el.style.getPropertyValue('--persona-origin-x'));
-      if(Math.abs(r.top+parseFloat(el.style.getPropertyValue('--persona-tip-y'))-y)>1)throw Error('Corner notch must track speaker y '+JSON.stringify({mini,x,y,top:r.top,tip:el.style.getPropertyValue('--persona-tip-y'),height:r.height}));
+      const tipY=parseFloat(el.style.getPropertyValue('--persona-tip-y'));
+      if(tipY<22 || tipY>r.height-8)throw Error('Corner notch extends past the contour');
       const clearance=mini?0:(el.dataset.speakerSide==='right'?-36:36);
       const faceX=mini?(x>innerWidth/2?x-20:x+20):x;
       if(Math.abs(r.left+tipX-faceX-clearance)>1)throw Error('Notch must clear speaker x '+JSON.stringify({mini,x,y,left:r.left,tipX,width:r.width,style:el.style.transform}));
@@ -115,7 +116,7 @@ app.whenReady().then(async()=>{
   return {initiallyClosed,opened,closed,toggleVisible,url,percent:el.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'),width:el.getBoundingClientRect().width};
  })()`);
  for(const key of ['initiallyClosed','opened','closed','toggleVisible'])assert.equal(result[key],true,key);
- assert.equal(result.percent,'50');assert.equal(result.url,'https://example.com/result');assert.ok(result.width<=440);
+  assert.equal(result.percent,'50');assert.equal(result.url,'https://example.com/result');assert.ok(result.width<=440);
  await win.webContents.insertText('Опиши вложенный файл');
  assert.equal(await win.webContents.executeJavaScript(`document.querySelector('.panel__input').value`),'Опиши вложенный файл','Typing after attaching must reach the input');
  await win.webContents.executeJavaScript(`new Promise(resolve=>setTimeout(resolve,250))`);

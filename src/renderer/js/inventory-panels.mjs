@@ -11,7 +11,7 @@ export function mountPanels(root) {
             <div class="folder-actions">
               <button type="button" id="create-folder" title="Создать папку">+ Папка</button>
               <button type="button" id="import-file" title="Перенести файлы с диска">+ Файл</button>
-              <button type="button" id="add-shortcut" title="Создать ярлык. Файл останется на месте">↗ Добавить ссылку</button>
+              <button type="button" id="add-shortcut" title="Открывать папку по её исходному пути">↗ Подключить папку</button>
             </div>
     </div>`);
   body.innerHTML = `        <aside class="win-sidebar" aria-label="Навигация хранилища">

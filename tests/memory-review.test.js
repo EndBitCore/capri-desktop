@@ -13,6 +13,53 @@ function fixture(t) {
   t.after(() => { for (const store of stores) store.close(); fs.rmSync(root, { recursive: true, force: true }); });
   return { root, store: () => { const store = createMemoryStore({ dir: () => path.join(root, 'brain-neighbour/memory'), legacy: () => path.join(root, 'legacy.json') }); stores.add(store); return store; } };
 }
+test('a short question finds the saved person, and a one-letter mismatch asks for confirmation', t => {
+  const { personInMemory } = require('../src/main/note-lookup');
+  const store = fixture(t).store();
+  store.upsertFacts([{ id: 'm1', subject: 'user', key: 'design', text: 'Ведя делал дизайн', source: 'manual' }]);
+  assert.deepEqual(personInMemory('Кто Федя?', store), { text: 'Ведя делал дизайн', name: 'Ведя', approximate: true });
+  assert.deepEqual(personInMemory('Что ты знаешь про Ведю?', store), { text: 'Ведя делал дизайн', approximate: false });
+  store.patchFact('m1', { status: 'archived' });
+  assert.equal(personInMemory('Кто Федя?', store), null);
+});
+test('archived and pinned memories keep their source while staying independent of chat', t => {
+  const f = fixture(t), stamp = new Date(2026, 11, 13, 14).getTime(), store = f.store();
+  const message = { role: 'user', content: 'Запомни: проект Луна', t: stamp, threadId: 'old' };
+  const id = stamp + ':user';
+  store.save({ history: [message] });
+  store.upsertFacts([{ id: 'my-note', subject: 'user', key: 'project', kind: 'projects',
+    text: 'Проект Луна', source: 'manual', pinned: true, sourceMessageId: id, threadId: 'old', at: stamp }]);
+  assert.equal(store.messageRef(id).threadId, 'old');
+  assert.equal(store.factRecords({ all: true, withSource: true })[0].chatQuote, message.content);
+  assert.equal(store.factRecords({ query: 'луна', excludeThreads: ['old'] }).length, 1);
+  store.patchFact('my-note', { status: 'archived' });
+  assert.equal(store.factRecords({ query: 'луна' }).length, 0);
+  assert.equal(f.store().factRecords({ all: true })[0].status, 'archived');
+  store.patchFact('my-note', { status: 'active' });
+  store.upsertFacts([{ id: 'attempt', subject: 'user', key: 'project', text: 'Другая запись Луна', source: 'dialogue' }]);
+  assert.equal(store.fact('my-note').text, 'Проект Луна');
+  store.forget([message]);
+  assert.equal(store.messageRef(id), null);
+  assert.equal(store.factRecords({ all: true, withSource: true })[0].chatQuote, undefined);
+  assert.equal(store.fact('my-note').sourceMessageId, id);
+});
+
+test('model can save a compact relevant note, revise its topic, and skip noise or secrets', t => {
+  const { extract } = require('../src/main/learn-memory');
+  const f = fixture(t), store = f.store();
+  const user = 'Я теперь пишу приключенческую игру про маяк для портфолио';
+  const reply = text => 'О, любопытно. <capri-memory>' + JSON.stringify([{ kind: 'projects', key: 'маяк', text }]) + '</capri-memory>';
+  assert.deepEqual(extract(reply('Маяк'), 'Пук'), []);
+  assert.deepEqual(extract(reply('Пароль для игры: secret'), user), []);
+  assert.deepEqual(extract(reply('Любит хоккей'), user), []);
+  store.upsertFacts(extract(reply('Пишет игру про маяк для портфолио'), user));
+  store.upsertFacts(extract(reply('Пишет приключенческую игру про маяк'), user));
+  const notes = f.store().factRecords({ query: 'маяк', matchedOnly: true });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].text, 'Пишет приключенческую игру про маяк');
+  assert.equal(store.factRecords({ query: 'пук', matchedOnly: true }).length, 0);
+  assert.deepEqual(extract(reply('Пишет игру про маяк'), user, { ignoredKeys: [`user:${notes[0].key}`] }), []);
+});
 test('migrates old memory without removing the source, and persists summary and session', t => {
   const f = fixture(t), original = { history: [{ role: 'user', content: 'Мою кошку зовут Луна', t: 10 }], summary: { text: 'Луна' }, claude: { id: 'session' } };
   fs.writeFileSync(path.join(f.root, 'legacy.json'), JSON.stringify(original));

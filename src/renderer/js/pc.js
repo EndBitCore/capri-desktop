@@ -2,7 +2,7 @@
 // network, things you plug in (a USB stick, a phone, a controller...) and the games you play.
 // Her menu › React to my PC turns it off.
 
-import { pick, fmt, reducedMotion } from './util.js';
+import { pickLine as pick, fmt, reducedMotion } from './util.js';
 
 const HOT = 85; // % of the processor, for HOT_FOR
 const HOT_FOR = 12000;
@@ -11,6 +11,8 @@ const CHARGER_EVERY = 60 * 1000;
 const PLUG_EVERY = 15 * 1000;
 const GAME_AFTER = 6000;  // a game in front this long: you're playing
 const GAME_OVER = 8000;   // and gone this long: you're done
+const GAME_REFERENCE_CHANCE = 0.01;
+const LONG_GAME = 60 * 60 * 1000;
 
 const PHONE = /phone|iphone|apple|galaxy|samsung|pixel|xiaomi|redmi|poco|oneplus|huawei|honor|motorola|oppo|vivo|realme|nokia|xperia|android|mobile|t[ée]l[ée]phone|celular|телефон/i;
 const PAD = /controller|gamepad|manette|mando|controle|xbox|dualsense|dualshock|joy-?con|геймпад/i;
@@ -34,6 +36,31 @@ export function loadReason({cpu, ram, gpu, temp}) {
   return null;
 }
 
+export function gameLineKey(name) {
+  const key = String(name ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  if (/^(?:cyberpunk|киберпанк)(?:2077)?$/.test(key)) return 'cyberpunk';
+  if (/^(?:ddlc|dokidokiliteratureclub)(?:plus)?$/.test(key)) return 'ddlc';
+  if (/^silenthill/.test(key)) return 'silentHill';
+  if (/^(?:eldenring|darksouls)/.test(key)) return 'souls';
+  if (/^(?:residentevil|biohazard)/.test(key)) return 'residentEvil';
+  if (/^minecraft(?:javaedition|bedrockedition|forwindows|windows|\d.*)?$/.test(key)) return 'minecraft';
+  if (/^(?:tmodloader|terraria)$/.test(key)) return 'terraria';
+  if (/^(?:the)?witcher(?:3|iii)/.test(key)) return 'witcher';
+  if (/^(?:cs2|valorant|counterstrike|overwatch|fortnite|pubg|r6siege|tomclancysrainbowsixsiege|callofduty)/.test(key)) return 'shooter';
+  if (/^(?:grandtheftauto|gta)/.test(key)) return 'gta';
+  if (key === 'deadlock') return 'deadlock';
+  if (key === 'apexlegends') return 'apex';
+  if (key === 'dontstarvetogether') return 'dontStarve';
+  if (key === 'factorio' || key === 'satisfactory') return 'factory';
+  if (key === 'teamfortress2' || key === 'tf2') return 'tf2';
+  if (/^(?:the)?bindingofisaac/.test(key)) return 'isaac';
+  if (key === 'garrysmod') return 'garrysMod';
+  if (key === 'subnautica') return 'subnautica';
+  if (key === 'titanfall2') return 'titanfall';
+  if (key === 'deadbydaylight') return 'deadByDaylight';
+  return null;
+}
+
 export class Pc {
   constructor({ capri, panel, brain, host, voice, chat, guide, look, chip }) {
     Object.assign(this, { capri, panel, brain, host, voice, chat, guide, look, chip });
@@ -51,6 +78,8 @@ export class Pc {
     this.plugAt = -Infinity;
     this.problem = false;
     this.game = null;
+    this.windowEntries = new Map();
+    this.gameChatter = () => true;
     setInterval(() => this.checkCpu(), 3000);
     setInterval(() => this.checkGame(), 1000);
     this.watchBattery();
@@ -239,12 +268,34 @@ export class Pc {
   }
 
   // what windows.ps1 sees: USB sticks by letter, devices plugged in or out, the game in front
-  onWindows({ usb = [], plug = null, game = null, problem = false }) {
+  onWindows({ usb = [], plug = null, game = null, foregroundApp = null, fg = null, destroyed = [], problem = false }) {
+    const g = this.game;
+    const now = Date.now();
+    for (const id of destroyed) {
+      if (g?.id === id) g.closedAt = now;
+      this.windowEntries.delete(id);
+    }
+    if (game) {
+      if (g?.name === game && g.id === fg) {
+        g.gone = 0;
+      } else {
+        this.game = { name: game, id: fg, key: gameLineKey(game), since: now, gone: 0, said: false, put: g?.put || false };
+      }
+    } else if (g && !g.gone) {
+      g.gone = now;
+    }
+
     if (!this.enabled) {
       this.drives = usb;
       this.plugs = plug?.n ?? 0;
       this.problem = Boolean(problem);
       return;
+    }
+    const appLines = foregroundApp && this.t.appEntry?.[foregroundApp];
+    if (appLines?.length && fg && !this.windowEntries.has(fg) && this.gameChatter()
+        && this.quiet && !this.chat.turn && !this.chat.vc?.speaking) {
+      this.windowEntries.set(fg, now);
+      this.say(pick(appLines), 'look', 5000, '', { ambient: false, windowTransition: true });
     }
     if (problem && !this.problem) this.windowsProblem();
     this.problem = Boolean(problem);
@@ -259,13 +310,6 @@ export class Pc {
     if (this.plugs !== null && plug && plug.n !== this.plugs) this.device(plug);
     this.plugs = plug?.n ?? 0;
 
-    const g = this.game;
-    if (game) {
-      if (g?.name === game) g.gone = 0;
-      else this.game = { name: game, since: Date.now(), gone: 0, said: false, put: false };
-    } else if (g && !g.gone) {
-      g.gone = Date.now();
-    }
   }
 
   // (v82) Windows' own report of trouble (main.js, winerrors.js): a program crashed or hung, or the PC came back from
@@ -355,9 +399,19 @@ export class Pc {
     // you're playing: a word about it, then she gets out of the way (she's always on top)
     if (!g.said && !g.gone && now - g.since >= GAME_AFTER) {
       g.said = true;
+      const intro = this.t.gameEntry?.[g.key];
+      const references = this.t.gameRare?.[g.key];
+      const announced = this.windowEntries.has(g.id);
+      g.started = this.windowEntries.get(g.id) ?? g.since;
+      if (g.id) this.windowEntries.set(g.id, g.started);
+      if (!announced && this.gameChatter() && !this.chat.turn && !this.chat.vc?.speaking) {
+        const line = references?.length && Math.random() < GAME_REFERENCE_CHANCE ? pick(references) : pick(intro);
+        if (line || !this.capri.stowed) {
+          this.say(line || fmt(pick(this.t.game), { game: g.name }), 'smug', 5000, '', { ambient: false, windowTransition: true });
+        }
+      }
       if (this.capri.stowed || this.capri.mode === 'alert') return;
       this.capri.wake();
-      this.say(fmt(pick(this.t.game), { game: g.name }), 'smug', 3000, `The user started playing ${g.name}; you will step out of the way.`);
       setTimeout(() => {
         if (this.game !== g || g.gone || this.capri.stowed || this.capri.mode === 'alert') return;
         g.put = true;
@@ -368,7 +422,12 @@ export class Pc {
     if (g.gone && now - g.gone >= GAME_OVER) {
       this.game = null;
       if (g.put && this.capri.stowed && this.wantsOut()) {
-        this.capri.unstow().then(() => this.say(pick(this.t.gameBack), 'look', 5000, 'The user stopped playing, you are back on the screen.'));
+        this.capri.unstow().then(() => {
+          if (!g.closedAt || this.game) return;
+          const lines = g.closedAt - (g.started ?? g.since) >= LONG_GAME && this.t.gameBackLong
+            ? this.t.gameBackLong : this.t.gameBack;
+          this.say(pick(lines), 'look', 5000, '', { ambient: false, windowTransition: true });
+        });
       }
     }
   }

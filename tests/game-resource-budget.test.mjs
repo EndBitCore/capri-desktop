@@ -58,7 +58,7 @@ test('a moving bolt clears only the previous trail and respects the game budget'
     moveTo(){}, lineTo(){}, closePath(){}, fill(){}, stroke(){}, setTransform(){} };
   const fx = new FxLayer({style:{},getContext:()=>ctx});
   fx.resize(3840,2160);
-  fx.frameMs = 1000/60;
+  fx.frameMs = 1000/30;
   const bolt = fx.add({ type:'miniBolt', smooth:true, life:Infinity, trail:[], follow:()=>({x:900,y:500}) });
   fx.frame(bolt.born+10);
   fx.frame(bolt.born+27);
@@ -71,12 +71,32 @@ test('a moving bolt clears only the previous trail and respects the game budget'
   assert.equal(clears.length,3);
 });
 
-test('smooth and regular effects use the same 24 Hz budget', () => {
+test('window interference keeps the moving mini bolt at the selected frame rate', t => {
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => { globalThis.requestAnimationFrame = raf; });
+  const draws = [];
+  const fx = Object.assign(Object.create(FxLayer.prototype), {
+    frameMs: 1000 / 60, last: 1000, nextFrame: 1000 + 1000 / 60,
+    canvas: { width: 3840, height: 2160 },
+    ctx: { clearRect() {}, save() {}, restore() {} },
+    items: [{ type: 'miniBolt', smooth: true, born: 0, life: Infinity },
+      { type: 'miniInterference', born: 1000, life: 300,
+        rect: () => ({ x: 100, y: 100, w: 800, h: 600 }) }],
+    draw: item => draws.push(item.type),
+  });
+  fx.frame(1017);
+  fx.frame(1034);
+  assert.deepEqual(draws, ['miniBolt', 'miniInterference', 'miniBolt', 'miniInterference']);
+  assert.deepEqual(fx.boltBounds, { left: 100, top: 100, right: 900, bottom: 700 });
+});
+
+test('ordinary effects use the configured drawing rate during games', () => {
   const nativeRaf = globalThis.requestAnimationFrame;
   let rafs = 0, plainDraws = 0, smoothDraws = 0;
   globalThis.requestAnimationFrame = () => { rafs++; };
   const layer = (smooth, draw) => Object.assign(Object.create(FxLayer.prototype), {
-    gameActive: true, frameMs: 1000 / 30, maxFps: 0, last: 1000,
+    gameActive: true, frameMs: 1000 / 30, frameStep: 1000 / 30, last: 1000, nextFrame: 1000 + 1000 / 30,
     canvas: { width: 1, height: 1 }, ctx: { clearRect() {}, save() {}, restore() {} },
     size: { w: 1, h: 1 }, excludeRects: [], items: [{ smooth, born: 0, life: 5000 }], draw,
   });

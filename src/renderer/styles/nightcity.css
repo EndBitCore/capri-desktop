@@ -1,32 +1,6 @@
-/* ------------------------------------------------------------------
-   "Night City" theme: her windows as Cyberpunk 2077's settings screen
-   (the same look as her Mainframe, cp77.css). Salmon-red words on a
-   dark red-to-teal plate, fine scan lines, cyan for what's lit or
-   chosen, cut corners, a thin red rim, tiny print round the edges,
-   condensed type, buttons as the game's key hints. No copies of the
-   plate knocked out of register. Only what differs from capri.css;
-   app.js sets html[data-theme].
-------------------------------------------------------------------- */
+/* Night City desktop speech panel and ticker. */
 
 html[data-theme='nightcity'] {
-  --nc-red: #ff5d55;
-  --nc-red-2: #ff8a82;
-  --nc-red-dim: #9a3a3a;
-  --nc-red-line: #ff5d5566;
-  --nc-cyan: #5ef6ff;
-  --nc-cyan-dim: #2a8c95;
-  --nc-cell: #141c20;
-  --nc-teal: #0e2a2e;
-  --ink: #120b0d;
-  --ink-2: #1b2529;
-  --paper: #ffd9d4;
-  --paper-2: #f0a29b;
-  --paper-3: #a8564f;
-  --red: var(--nc-red);
-  --yellow: var(--nc-red);
-  --cyan: var(--nc-cyan);
-  --font-display: 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Agency FB', 'Arial Narrow', 'DejaVu Sans Condensed', 'Segoe UI', sans-serif;
-  --font-cond: 'Bahnschrift Condensed', 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Arial Narrow', sans-serif;
   --text-line: clamp(15px, calc(0.45vw + 9px), 19px);
   --cut: 16px;
 }
@@ -61,49 +35,22 @@ html[data-theme='nightcity'] .panel__frame {
   box-shadow: none;
 }
 
-/* the plate: a red glow from the top fading to dark teal, fine scan lines, the top-right and bottom-left corners cut */
 html[data-theme='nightcity'] .panel__plate {
-  grid-template-columns: 54px 1fr;
   padding: 14px 18px 20px 14px;
   background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
     linear-gradient(90deg, var(--nc-red-line), transparent 65%) top / 100% 1px no-repeat,
-    linear-gradient(180deg, var(--nc-red-line), transparent 85%) left / 1px 100% no-repeat,
-    radial-gradient(120% 70% at 30% -20%, #5a1820 0%, rgba(90, 24, 32, 0) 70%),
-    linear-gradient(180deg, #2c1016 0%, #1d1117 40%, #0e1b20 85%, #0b1a1f 100%);
+    var(--nc-surface);
   clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
-/* tiny print in its corners, as round the game's screens */
-html[data-theme='nightcity'] .panel__plate::before {
-  content: 'PROTOCOL 6520-A44';
-  position: absolute; right: 22px; bottom: 6px;
-  font: 600 7px/1 var(--font-cond); letter-spacing: .14em; color: var(--nc-red-dim); opacity: .8; pointer-events: none;
-}
-html[data-theme='nightcity'] .panel__plate::after {
-  content: '';
-  position: absolute; left: 14px; bottom: 7px; width: 28px; height: 6px; pointer-events: none;
-  background: repeating-linear-gradient(90deg, var(--nc-red-dim) 0 2px, transparent 2px 4px);
-  opacity: .7;
-}
-
-/* her face: framed like a selected tile, a cyan corner mark */
-html[data-theme='nightcity'] .panel__face {
-  width: 54px; height: 54px;
-  background: var(--nc-red);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
-  box-shadow: 0 0 10px #ff5d5544;
-}
-html[data-theme='nightcity'] .panel__face img {
-  clip-path: polygon(1px 1px, calc(100% - 11px) 1px, calc(100% - 1px) 11px, calc(100% - 1px) calc(100% - 1px), 1px calc(100% - 1px));
-  filter: saturate(1.05) contrast(1.05);
-}
+html[data-theme='nightcity'] .panel__plate::before,
+html[data-theme='nightcity'] .panel__plate::after { content: none; }
 
 /* the top line: CAPRI condensed, its first letter cyan; the tag dim; the state as a lit red block */
 html[data-theme='nightcity'] .panel__meta { font-family: var(--font-cond); font-size: 12px; letter-spacing: .16em; align-items: center; }
 html[data-theme='nightcity'] .panel__who { color: var(--nc-red); font-weight: 700; font-size: 14px; letter-spacing: .14em; text-shadow: 0 0 8px #ff5d5540; }
 html[data-theme='nightcity'] .panel__who::before { content: ''; }
 html[data-theme='nightcity'] .panel__who::first-letter { color: var(--nc-cyan); }
-html[data-theme='nightcity'] .panel__tag { color: var(--nc-red-dim); margin-left: -6px; }
+html[data-theme='nightcity'] .panel__tag { color: var(--nc-muted); margin-left: -6px; }
 html[data-theme='nightcity'] .panel__tag:not(:empty)::before { color: var(--nc-red-dim); }
 html[data-theme='nightcity'] .panel__state {
   padding: 3px 10px 2px 9px;
@@ -116,14 +63,13 @@ html[data-theme='nightcity'] .panel[data-kind='idle'] .panel__state { background
 html[data-theme='nightcity'] .panel[data-kind='done'] .panel__state,
 html[data-theme='nightcity'] .panel[data-kind='remind'] .panel__state { background: var(--nc-cyan); color: #06282b; box-shadow: 0 0 10px #5ef6ff55; }
 
-/* what she says: condensed, the game's salmon red, a faint glow */
 html[data-theme='nightcity'] .panel__line {
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--font-ui);
+  font-weight: 500;
   letter-spacing: .01em;
   line-height: 1.25;
-  color: var(--nc-red-2);
-  text-shadow: 0 0 10px #ff5d5530;
+  color: var(--nc-text);
+  text-shadow: none;
 }
 html[data-theme='nightcity'] .panel__line.is-streaming::after { color: var(--nc-cyan); }
 
@@ -163,14 +109,14 @@ html[data-theme='nightcity'] .panel__action:active { filter: brightness(1.6) dro
 html[data-theme='nightcity'] .panel__input {
   border-bottom: 1px solid var(--nc-red-dim);
   background: linear-gradient(var(--nc-cyan), var(--nc-cyan)) left 3px center / 4px 4px no-repeat, var(--nc-cell);
-  color: #ffd9d4;
-  font: 14px var(--font-display);
+  color: var(--nc-text);
+  font: 14px var(--font-ui);
   caret-color: var(--nc-cyan);
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
   transition: border-color .2s, box-shadow .3s;
 }
 html[data-theme='nightcity'] .panel__input:focus { background-color: #172328; border-bottom-color: var(--nc-cyan); box-shadow: inset 0 -1px 0 var(--nc-cyan); }
-html[data-theme='nightcity'] .panel__input::placeholder { color: #7a3d39; }
+html[data-theme='nightcity'] .panel__input::placeholder { color: var(--nc-muted); }
 html[data-theme='nightcity'] .panel__chat .panel__action:disabled { background: #141619; color: #5a3a3a; box-shadow: inset 0 0 0 1px #3a2226; }
 html[data-theme='nightcity'] .panel__mic[data-state='listening'],
 html[data-theme='nightcity'] .panel__mic[data-state='hearing'],
@@ -221,7 +167,7 @@ html[data-theme='nightcity'] .panel__line.is-glitching { animation: nc-line .32s
 /* ---------- the ticker over her head ---------- */
 html[data-theme='nightcity'] .ticker { --frame: var(--nc-red); }
 html[data-theme='nightcity'] .ticker__plate {
-  background: linear-gradient(180deg, #2c1016, #0e1b20);
+  background: var(--nc-surface);
   border-radius: 0;
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
   font-family: var(--font-cond); letter-spacing: .08em; color: var(--nc-red-2);

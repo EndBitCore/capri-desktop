@@ -28,7 +28,7 @@ const state = {
   local: [], brain: 'off', missing: [], downloading: null,
   capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false, jealous: false },
   device: { pick: 'auto', now: '', own: true, speed: 'fast' }, dl: { items: [] }, reminders: [], notes: [],
-  more: { motion: process.argv.includes('--workflows') ? 'reduced' : 'full', chatEffort: 'basic', theme: process.env.CAPRI_UI_THEME || 'nightcity', scale: .6, fps: '60', rest: 'corner',
+  more: { motion: process.argv.some(arg => ['--workflows', '--nightcity'].includes(arg)) ? 'reduced' : 'full', chatEffort: 'basic', theme: process.env.CAPRI_UI_THEME || 'nightcity', scale: .6, fps: '60', rest: 'corner',
     replyLen: 'normal', chatMemory: 20, memorySteps: [10,20,40], chatIdle: 60, lang: 'ru',
     langs: [{ id: 'ru', name: 'Русский', english: 'Russian' }], assistants: [], shortcuts: {}, quickBinds: [],
     role: '', character: '', dialogStyle: 'capri', adultMode: true, allowSwearing: true,
@@ -83,13 +83,17 @@ async function checkCapriControls(win, js, wait) {
   await js(`${theme}.click(); document.querySelector('[role=listbox]:popover-open').children[${id === 'capri' ? 0 : 1}].click()`);
   await wait(450);
   assert.equal(await js(`document.documentElement.dataset.theme`), id);
-  assert.equal(await shape(), nightCity);
+  assert.equal((await shape()) === nightCity, id === 'nightcity');
   assert.deepEqual(win.getBounds(), bounds);
  }
  win.setSize(680, 540);
  await wait(100);
  assert.equal(await js(`document.documentElement.scrollWidth <= innerWidth`), true);
- await js(`for (const tab of ['timers', 'main', 'timers']) document.querySelector('#tabs button[data-page="' + tab + '"]').click()`);
+ win.webContents.send('mf:goto', 'timers');
+ await wait(100);
+ await js(`document.querySelector('#tabs [data-page="main"]').click()`);
+ win.webContents.send('mf:goto', 'timers');
+ await wait(100);
  assert.equal(await js(`document.querySelector('[data-page="timers"]').hidden`), false);
  assert.equal(await js(`(() => {
    const dial = document.querySelector('.timer-dial'); dial.focus();
@@ -106,11 +110,47 @@ async function checkCapriControls(win, js, wait) {
 
 
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
-if (process.argv.includes('--click-effect')) {
- // Embedded dashboard widgets also start when opening the settings panel.
- for (const [channel, reply] of Object.entries({ timer: {}, diskUsage: [], systemUsage: {}, windowControl: {}, notes: [], state: { items: [] } })) {
-  ipcMain.handle('backpack:' + channel, () => reply);
- }
+const memoryCheck = process.argv.includes('--memory-and-arrival');
+const mood = require('../src/main/mood-state').createMoodState();
+ipcMain.handle('mf:mood', () => mood.snapshot());
+let moodPress;
+if (memoryCheck) {
+ const { createMemoryStore } = require('../src/main/memory-store');
+ const store = createMemoryStore({ dir: () => path.join(temp, 'archive') });
+ history.splice(0, history.length,
+  { role: 'user', content: 'Запомни проект Маяк', t: new Date(2026, 11, 13, 14).getTime(), threadId: 'preview' },
+  { role: 'assistant', content: 'Поболтаем про музыку?', t: new Date(2026, 11, 22, 14).getTime(), threadId: 'preview' });
+ store.save({ history });
+ state.more.theme = 'capri';
+ state.more.motion = 'full';
+ state.notes = [{ id: 'my-note', subject: 'user', kind: 'projects', text: 'Проект Маяк', pinned: true,
+  sourceMessageId: history[0].t + ':user', at: Date.now() },
+ { id: 'old-note', subject: 'user', kind: 'plans', text: 'Старый план', status: 'archived', at: 1 }];
+ ipcMain.handle('mf:noteSource', (_event, id) => {
+  const note = state.notes.find(item => item.id === id);
+  return note?.sourceMessageId ? store.messageRef(note.sourceMessageId) : null;
+ });
+ ipcMain.handle('mf:threadSwitch', (_event, threadId) => ({
+  active: threadId,
+  threads: [{ id: 'preview', title: 'Проверка Capri', count: history.length, updated: history.at(-1).t }],
+ }));
+ ipcMain.handle('mf:mood-test', (_event, kind, blend, strength) => {
+  moodPress = { kind, blend, strength };
+  mood.test(kind, blend, strength);
+  return mood.snapshot();
+ });
+ app.on('will-quit', () => store.close());
+}
+// Embedded dashboard widgets also start when opening the settings panel.
+for (const [channel, reply] of Object.entries({
+ timer: state.reminders,
+ diskUsage: { used: 80 * 1024 ** 3, free: 170 * 1024 ** 3, total: 250 * 1024 ** 3 },
+ systemUsage: { cpuPercent: 20, memoryUsed: 8 * 1024 ** 3, memoryTotal: 16 * 1024 ** 3, uptime: 3600 },
+ windowControl: {},
+ notes: [],
+ state: { items: [], tabs: [{ id: 'main', name: 'Capri-chip' }] },
+})) {
+ ipcMain.handle('backpack:' + channel, () => reply);
 }
 app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
@@ -123,6 +163,127 @@ app.whenReady().then(async()=>{
   }
   throw Error('Missing page tab: '+name);
  };
+ if (process.argv.includes('--nightcity')) {
+  const shellBackground = () => js(`getComputedStyle(document.querySelector('#capri-shell')).backgroundImage`);
+  assert.equal(await js(`document.documentElement.dataset.theme`), 'nightcity');
+  assert.match(await shellBackground(), /rgb\(104, 27, 34\)/);
+  assert.match(await js(`getComputedStyle(document.querySelector('#capri-shell')).clipPath`), /^polygon\(0px 12px, 12px 0px/);
+  assert.equal(await js(`document.querySelector('#device select').tagName`), 'SELECT');
+  for (const pane of ['main', 'chat', 'vault', 'notes', 'settings']) {
+   await pageTab(pane);
+   assert.equal(await js(`document.querySelector('[data-page="${pane}"].page').hidden`), false);
+   if (pane === 'chat') {
+    assert.equal(await js(`(() => {
+     const sidebar = document.querySelector('#c-sidebar').getBoundingClientRect();
+     const messages = document.querySelector('.chat-conversation').getBoundingClientRect();
+     return messages.left >= sidebar.right && messages.width > sidebar.width;
+    })()`), true);
+   }
+   win.webContents.invalidate();
+   await wait(100);
+   await capture(win, 'nightcity-' + pane + '.png');
+  }
+  await js(`document.querySelector('#settings-sections button[data-group="look"]').click()`);
+  const trigger = "document.querySelector('#m-look .capri-select-trigger')";
+  for (const [index, theme] of ['capri', 'nightcity'].entries()) {
+   await js(`${trigger}.click(); document.querySelector('[role=listbox]:popover-open').children[${index}].click()`);
+   await wait(120);
+   assert.equal(await js(`document.documentElement.dataset.theme`), theme);
+   assert.equal((await shellBackground()).includes('rgb(104, 27, 34)'), theme === 'nightcity');
+   assert.equal(await js(`document.querySelector('#tabs [data-page="settings"]').getAttribute('aria-selected')`), 'true');
+  }
+  await pageTab('notes');
+  for (const [tab, panel] of [['memory', '#memory-card'], ['role', '.page[data-page="role"]']]) {
+   await js(`document.querySelector('#persona-subnav [data-personatab="${tab}"]').click()`);
+   assert.equal(await js(`document.querySelector('${panel}').hidden`), false);
+   assert.equal(await js(`document.querySelector('${panel}').getBoundingClientRect().height > 100`), true);
+   assert.equal(await js(`document.querySelector('#mood-card').hidden`), true);
+   win.webContents.invalidate();
+   await wait(100);
+   await capture(win, 'nightcity-' + tab + '.png');
+  }
+  win.webContents.send('mf:goto', 'timers');
+  await wait(120);
+  assert.equal(await js(`document.querySelector('.timerpage').hidden`), false);
+  await capture(win, 'nightcity-timers.png');
+  win.setSize(680, 540);
+  await pageTab('settings');
+  assert.equal(await js(`document.querySelector('#capri-window').scrollWidth <= document.querySelector('#capri-window').clientWidth`), true);
+  await capture(win, 'nightcity-narrow.png');
+  assert.deepEqual(errors, []);
+  win.destroy();
+  console.log('Night City theme passed. Screenshots: ' + temp);
+  app.quit();
+  return;
+ }
+ if(memoryCheck) {
+  await pageTab('notes');
+  await js("document.querySelector('[data-personatab=memory]').click()");
+  await wait(200);
+  assert.equal(await js("Boolean(document.querySelector('#memory-history-search'))"), false);
+  assert.match(await js("document.querySelector('#notes-list').textContent"), /Проект Маяк/);
+  assert.doesNotMatch(await js("document.querySelector('#notes-list').textContent"), /Поболтаем|Старый план/);
+  await js("document.querySelector('[data-memory-view=archived]').click()");
+  assert.match(await js("document.querySelector('#notes-list').textContent"), /Старый план/);
+  await js("document.querySelector('[data-memory-view=pinned]').click()");
+  await js(`(() => {
+    const search = document.querySelector('#notes-search');
+    search.value = 'маяк';
+    search.dispatchEvent(new Event('input'));
+  })()`);
+  await wait(350);
+  assert.match(await js("document.querySelector('#notes-list').textContent"), /Проект Маяк/);
+  await js("[...document.querySelectorAll('#notes-list button')].find(button => button.textContent === 'Открыть источник').click()");
+  await wait(120);
+  assert.equal(await js("document.querySelector('#note-source-dialog').open"), true);
+  assert.match(await js("document.querySelector('#note-source-quote').textContent"), /Запомни проект Маяк/);
+  await js("document.querySelector('#note-source-chat').click()");
+  await wait(300);
+  assert.equal(await js("document.querySelector('.page[data-page=chat]').hidden"), false);
+  assert.equal(await js("document.querySelectorAll('#c-log .chat-day-divider').length"), 2);
+  assert.match(await js("document.querySelector('#c-log [aria-current=location]')?.textContent || ''"), /Запомни проект Маяк/);
+  await js("document.querySelector('#c-log .msg-memory[data-saved=true]').click()");
+  await wait(120);
+  assert.equal(await js("document.querySelector('#memory-card').hidden"), false);
+  assert.match(await js("document.querySelector('#notes-list [data-note-id=my-note]').textContent"), /Проект Маяк/);
+  await js(`(() => {
+   document.querySelector('[data-personatab=mood]').click();
+   document.querySelector('#mood-test-blend').checked = true;
+   const button = document.querySelector('[data-test-mood=joy]');
+   button.setPointerCapture = () => {};
+   button.dispatchEvent(new PointerEvent('pointerdown', {pointerId:1, button:0}));
+  })()`);
+  await wait(380);
+  assert.equal(await js("document.querySelector('[data-test-mood=joy]').classList.contains('is-charging')"), true);
+  await js(`document.querySelector('[data-test-mood=joy]').dispatchEvent(new PointerEvent('pointerup', {pointerId:1})); void 0;`);
+  await wait(80);
+  assert.equal(moodPress?.kind, 'joy');
+  assert.ok(moodPress?.strength > 1);
+  assert.equal(await js("document.querySelector('#mood-dominant-pct').textContent"), '100%');
+  await js(`Object.defineProperty(document, 'hidden', { value: false, configurable: true }); void 0;`);
+  win.webContents.send('mf:visible');
+  await wait(40);
+  const fade = await js(`(() => {
+   const layers = document.querySelectorAll('#capri-shell > .window-arrival-silhouette');
+   const animation = layers[0]?.getAnimations()[0];
+   if (!animation) return null;
+   animation.pause();
+   const samples = [0, 220, 445, 680].map(time => {
+    animation.currentTime = time;
+    return Number(getComputedStyle(layers[0]).opacity);
+   });
+   return { layers: layers.length, samples };
+  })()`);
+  assert.equal(fade?.layers, 1);
+  assert.ok(fade.samples.every((opacity, i, all) => i === 0 || opacity < all[i - 1]));
+  await wait(780);
+  assert.equal(await js("document.querySelectorAll('#capri-shell > .window-arrival-silhouette').length"), 0);
+  assert.deepEqual(errors, []);
+  console.log('Memory cards, both chat links, mood hold and smooth settings fade passed.');
+  win.destroy();
+  app.quit();
+  return;
+ }
  if(process.argv.includes('--click-effect')){
   await js("document.querySelector('#home-open-keys').click()");
   await wait(180);
@@ -183,28 +344,37 @@ app.whenReady().then(async()=>{
  await capture(win,'thoughts.png');
  for(let attempt=0;attempt<5;attempt++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="settings"]'))`)){await js(`document.querySelector('#tabs button[data-page="settings"]').click()`);break;}await js(`document.querySelector('#tabs .next').click()`);await wait(220);}await wait(450);
  assert.equal(await js(`document.querySelector('[data-page="settings"]').hidden`),false);
- await pageTab(state.more.theme==='capri'?'notes':'role');
- if(state.more.theme==='capri'){await js(`document.querySelector('#persona-subnav button[data-personatab="role"]').click()`);await wait(80);}
+ await pageTab('notes');
+ await js(`document.querySelector('#persona-subnav button[data-personatab="role"]').click()`);
+ await wait(80);
  assert.equal(await js(`document.querySelector('[data-page="role"]').hidden`),false);
+ assert.equal(await js(`document.querySelectorAll('#role-mode [role=tab]').length`),2);
+ assert.equal(await js(`document.querySelectorAll('.role-style-control button.cp-arr').length`),2);
+ assert.equal(await js(`document.querySelectorAll('.role-style-control .cp-pips').length`),1);
+ await js(`document.querySelector('#role-tab-role').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))`);
+ assert.equal(await js(`document.querySelector('#role-panel').hidden && !document.querySelector('#character-panel').hidden`),true);
+ assert.equal(await js(`document.activeElement.id`),'role-tab-character');
+ await js(`document.querySelector('#role-tab-role').click()`);
+ assert.equal(await js(`!document.querySelector('#role-panel').hidden && document.querySelector('#character-panel').hidden`),true);
  assert.equal(await js(`Boolean(document.querySelector('.dialog-style-cards,.dialog-style-card'))`),false);
- assert.deepEqual(await js(`Array.from(document.querySelector('#dialog-style').options).map(e=>[e.value,e.textContent])`),[['capri','Основная'],['sweet','Милая'],['neutral','Нейтральная'],['strict','Строгая'],['none','Без личности']]);
+ assert.deepEqual(await js(`Array.from(document.querySelector('#dialog-style').options).map(e=>[e.value,e.textContent])`),[['capri','Основная'],['sweet','Милая'],['neutral','Нейтральная'],['strict','Строгая'],['sarcastic','Саркастичная']]);
  await js(`(() => {const select=document.querySelector('#dialog-style');select.value='strict';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.dialogStyle,'strict');
  assert.equal(await js(`document.querySelector('#dialog-style').value`),'strict');
  assert.equal(await js(`document.querySelector('#dialog-style-description').textContent.includes('Сдержанная')`),true);
  await capture(win,'dialog-styles.png');
- await js(`(() => {const select=document.querySelector('#dialog-style');select.value='none';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.dialogStyle,'none');
- assert.equal(await js(`document.querySelector('#role').disabled && document.querySelector('#character').disabled && document.querySelector('#role-save').disabled`),true);
- assert.equal(await js(`document.querySelector('#personality-hint').textContent.includes('не применяются')`),true);
+ await js(`(() => {const select=document.querySelector('#dialog-style');select.value='sarcastic';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.dialogStyle,'sarcastic');
+ assert.equal(await js(`document.querySelector('#role').disabled || document.querySelector('#character').disabled || document.querySelector('#role-save').disabled`),false);
+ assert.match(await js(`document.querySelector('#role-example-text').textContent`),/Блестящий план\. Шанс, что ничего не сломается, почти не нулевой\./);
  await js(`(() => {const select=document.querySelector('#dialog-style');select.value='strict';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);
  assert.equal(await js(`document.querySelector('#role').disabled`),false);
  assert.equal(await js(`document.querySelector('#reply').textContent.includes('Окно памяти')`),false);
- assert.equal(await js(`document.querySelector('#reply-how .switch').textContent.includes('Краткая озвучка')`),true);
+ assert.equal(await js(`document.querySelector('#reply-how .switch').textContent.includes('Подготовка текста к озвучке')`),true);
  await pageTab('settings');
  assert.equal(await js(`Boolean(document.querySelector('#c-deep-mode'))`),false);
  assert.equal(await js(`/Большая задача|Large task|deepMode|deepProvider|deepModel/i.test(document.querySelector('#reply-advanced').textContent)`),false);
  assert.equal(await js(`Boolean(document.querySelector('[data-cat="archive"],#conversation-storage,#archive-storage,[data-key="searchProvider"],[data-key="searxngUrl"],[data-key="searchFallback"]'))`),false);
- assert.deepEqual(await js(`Array.from(document.querySelector('#reply-advanced select').options,o=>o.value)`),['rare','off']);
- await js(`(() => {const select=document.querySelector('#reply-advanced select');select.value='off';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.ambientChatter,'off');
+ assert.deepEqual(await js(`Array.from(document.querySelector('#llmMaxTokens').options,o=>o.value)`),['0','1024','2048','4096','8192','16384','32768']);
+ await js(`(() => {const select=document.querySelector('#llmMaxTokens');select.value='2048';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);assert.equal(state.more.llmMaxTokens,2048);
  const categories=await js(`Array.from(document.querySelectorAll('#settings-sections button')).map(b=>b.querySelector('b').textContent)`);
  for(const name of categories){await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent===${JSON.stringify(name)}).click()`);await wait(40);assert(await js(`document.documentElement.scrollWidth<=innerWidth`),name);const missing=await js(`Array.from(document.querySelectorAll('.settings-content section:not([hidden]) input[type=range]')).filter(e=>!e.closest('.native-range')).length`);assert.equal(missing,0,name);}
  const pick=async name=>{await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.querySelector('b').textContent.includes(${JSON.stringify(name)})).click()`);await wait(80);};

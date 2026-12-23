@@ -99,13 +99,14 @@ function drawShardGlueLightning(ctx, offsets, radius, scatter, now) {
 
 const base=['#F51657','#26FF7A'];
 let accents=base,from=base,target=base,fade=1,layers,previous,blend=1;
+let paintedPalette=false;
 function transition(){
  const next=accents;
  if(next.join()===target.join())return;
  from=state.palette;target=next;fade=0;
 }
 function colors(dt,reduced){
- if(fade===1&&layers)return;
+ if(fade===1&&paintedPalette)return;
  fade=reduced?1:Math.min(1,fade+dt/(state.vinyl?.65:.29));
  const t=fade*fade*(3-2*fade);
  state.palette=fade===1?target:target.map((c,i)=>mixHex(from[i],c,t));
@@ -113,6 +114,7 @@ function colors(dt,reduced){
  style.setProperty('--rp-c1',state.palette[0]);
  style.setProperty('--rp-c2',state.palette[1]);
  style.setProperty('--rp-glow',state.palette[0]+'40');
+ paintedPalette=true;
 }
 function applyPalette(palette){
  accents=palette;

@@ -30,6 +30,7 @@
     <div class="panel__frame">
       <svg class="panel__outline" viewBox="0 80 1090 260" preserveAspectRatio="none" aria-hidden="true"><path d="M154 135 L1048 88 L1084 331 L202 256 L175 274 L110 220 L86 240 L28 187 L73 204 L88 159 L140 197 Z"/><path class="panel__outline-jitter" d="M154 135 L1048 88 L1084 331 L202 256 L175 274 L110 220 L86 240 L28 187 L73 204 L88 159 L140 197 Z"/></svg>
       <div class="panel__plate">
+        <span class="panel__who panel__who--capri">Capri</span>
         <figure class="panel__face" aria-hidden="true">
           <canvas class="panel__live" width="192" height="192"></canvas>
           <img src="../../assets/capri/poses/face-calm.webp" alt="">
@@ -54,17 +55,21 @@
           <div class="panel__actions" hidden></div>
           <section class="panel__sources" hidden><button class="panel__sources-toggle" type="button" aria-expanded="false">▸ Источники</button><div class="panel__sources-list" hidden></div></section>
           <div class="panel__task-progress" hidden>
-            <div class="panel__task-label"></div>
+            <div class="panel__task-summary">
+              <span class="panel__task-badge"></span>
+              <span class="panel__task-label"></span>
+              <span class="panel__task-percent" aria-hidden="true"></span>
+            </div>
             <div class="panel__task-track" role="progressbar" aria-label="Выполнение задачи" aria-valuemin="0" aria-valuemax="100"><span class="panel__task-fill"></span></div>
           </div>
           <form class="panel__chat" hidden autocomplete="off">
             <input class="panel__input" type="text" maxlength="4000" spellcheck="true">
-            <button class="panel__action panel__mic" type="button" data-state="off" hidden>
+            <span class="panel__key panel__key--mic"><button class="panel__action panel__mic" type="button" data-state="off" hidden>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="panel__mic-slash" d="M3 3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            </button>
-            <button class="panel__action panel__web" type="button" aria-pressed="false" title="Поиск в сети" aria-label="Поиск в сети"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
-            <button class="panel__action is-primary panel__send" type="submit"></button>
-            <button class="panel__action panel__close" type="button" hidden>✕</button>
+            </button></span>
+            <span class="panel__key panel__key--web"><button class="panel__action panel__web" type="button" aria-pressed="false" title="Поиск в сети" aria-label="Поиск в сети"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button></span>
+            <span class="panel__key panel__key--send"><button class="panel__action is-primary panel__send" type="submit"></button></span>
+            <span class="panel__key panel__key--close"><button class="panel__action panel__close" type="button" hidden>✕</button></span>
           </form>
           <section class="backpack-drawer" hidden aria-label="Чип данных Капри">
             <header class="backpack-drawer__top"><b>ЧИП ДАННЫХ</b><output class="backpack-drawer__count"></output><nav class="backpack-drawer__tabs" aria-label="Фильтр"><button type="button" data-filter="all" aria-pressed="true">Всё</button><button type="button" data-filter="media">Медиа</button><button type="button" data-filter="link">Ссылки</button><button type="button" data-filter="file">Файлы</button></nav><span class="backpack-drawer__brand" aria-hidden="true">Capri</span><button class="backpack-drawer__close" type="button" aria-label="Закрыть чип данных">✕</button></header>

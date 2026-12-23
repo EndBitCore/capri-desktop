@@ -12,16 +12,35 @@ const frame = (overrides = {}) => Object.assign(Object.create(Capri.prototype), 
   drawFrame() {}, behave() {}, flyOffLedge() {},
 }, overrides);
 
-test('24 drawings per second, with independent physics at the configured rate', () => {
+test('ordinary animations draw at the selected FPS on both 60 and 144 Hz displays', () => {
   const request = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = () => {};
   try {
-    for (const hz of [24, 30, 60, 120, 144]) {
-      let physics = 0, draws = 0;
-      const pet = frame({ stance:'fly', frameMs:1000/hz, behave(){physics++;}, drawFrame(){draws++;}, place(){} });
-      for (let i=0;i<144;i++) pet.loop(1000+i*1000/144);
-      assert.equal(physics,hz);
-      assert.equal(draws,24);
+    for (const hz of [60, 144]) {
+      for (const rate of [6, 20, 30, 60]) {
+        let draws = 0;
+        const pet = frame({ frameMs: 1000 / rate, drawFrame() { draws++; } });
+        for (let i = 0; i < hz; i++) pet.loop(1000 + i * 1000 / hz);
+        assert.equal(draws, rate);
+      }
+    }
+  } finally { globalThis.requestAnimationFrame = request; }
+});
+
+test('window rendering switches interactive drawing between 60 FPS and the selected FPS', () => {
+  const request = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};
+  try {
+    for (const state of [{ dragging: true }, { stance: 'fly' }, { stance: 'sit', perch: { id: 'editor' } }]) {
+      for (const smooth of [true, false]) {
+        let draws = 0;
+        const pet = frame({
+          ...state, smoothWindowMotion: smooth, frameMs: 1000 / 6,
+          drawFrame() { draws++; }, place() {},
+        });
+        for (let i = 0; i < 144; i++) pet.loop(1000 + i * 1000 / 144);
+        assert.equal(draws, smooth ? 60 : 6);
+      }
     }
   } finally { globalThis.requestAnimationFrame = request; }
 });

@@ -22,6 +22,8 @@ app.whenReady().then(async () => {
     displayAt: () => display,
     windows: () => [{ x: 40, y: 60, w: 220, h: 150 }],
     capture: async () => {
+      assert.equal(BrowserWindow.getAllWindows().some(win => win.isVisible()), false,
+        'the selection window must be hidden when taking the screenshot');
       captures++;
       const { width, height } = display.bounds;
       return nativeImage.createFromBitmap(Buffer.alloc(width * height * 4, 38), { width, height });

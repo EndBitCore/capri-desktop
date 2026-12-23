@@ -115,11 +115,6 @@ function createMemoryStore({ dir, legacy = () => null }) {
     if (!db.prepare("SELECT 1 FROM meta WHERE key='scripted_removed'").get()) {
       db.exec("DELETE FROM messages WHERE json_extract(data, '$.scripted')=1; INSERT INTO meta(key,value) VALUES ('scripted_removed','1');");
     }
-    const conversations = path.join(loadedDir, 'conversations');
-    if (fs.existsSync(conversations)) for (const name of fs.readdirSync(conversations).filter(name => /^\d{4}-\d\d-\d\d\.jsonl$/.test(name))) {
-      const file = path.join(conversations, name);
-      if (fs.statSync(file).size === 0) fs.rmSync(file);
-    }
     revision = Number(db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM messages').get().n) || 0;
     dbReady = true;
     scheduleClose();
@@ -285,13 +280,18 @@ function createMemoryStore({ dir, legacy = () => null }) {
       confidence=excluded.confidence, importance=excluded.importance, status=excluded.status, at=excluded.at, data=excluded.data`);
     const evidence = database.prepare('INSERT OR IGNORE INTO fact_evidence(fact_id, message_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM messages WHERE id=?)');
     if (!facts?.length) return;
+    const sameValue = database.prepare('SELECT 1 FROM fact_items WHERE subject=? AND value_text=? LIMIT 1');
     database.exec('BEGIN');
     try {
+      let changed = false;
       for (const proposed of facts) {
         if (!proposed?.id || typeof proposed.text !== 'string' || !proposed.text.trim()) continue;
         const subject = proposed.subject || 'user', objectKey = proposed.key || proposed.id;
         const previous = existing.get(subject, objectKey), old = previous && JSON.parse(previous.data);
-        if (old?.source === 'manual' && proposed.source === 'dialogue') continue;
+        if ((old?.source === 'manual' || old?.pinned || old?.status === 'archived') && proposed.source === 'dialogue') continue;
+        if ((old?.text === proposed.text && old.source === proposed.source && old.sourceMessageId === proposed.sourceMessageId &&
+            old.status === proposed.status && old.pinned === proposed.pinned) ||
+            (proposed.learnedBy === 'model' && (old?.text === proposed.text || (!old && sameValue.get(subject, proposed.text))))) continue;
         const fact = { ...old, ...proposed, id: previous?.id || proposed.id };
         const kind = fact.kind || 'other', slot = fact.slotKey || require('./personal-notes').SLOTS[kind] || `user.${kind}`;
         const sourceMessageId = fact.sourceMessageId || '';
@@ -300,19 +300,29 @@ function createMemoryStore({ dir, legacy = () => null }) {
           fact.status || 'active', Number(fact.at) || Date.now(), JSON.stringify(fact));
         database.prepare('DELETE FROM fact_evidence WHERE fact_id=?').run(fact.id);
         if (sourceMessageId) evidence.run(fact.id, sourceMessageId, sourceMessageId);
+        changed = true;
       }
-      database.prepare("INSERT INTO meta(key,value) VALUES ('facts_revision','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1").run();
+      if (changed) database.prepare("INSERT INTO meta(key,value) VALUES ('facts_revision','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1").run();
       database.exec('COMMIT');
     } catch (error) { database.exec('ROLLBACK'); throw error; }
   }
   const factRevision = () => Number(openDb().prepare("SELECT value FROM meta WHERE key='facts_revision'").get()?.value) || 0;
-  function factRecords({ query = '', limit = 12, all = false, excludeThreads = [] } = {}) {
+  function factRecords({ query = '', limit = 12, all = false, includeArchived = all, matchedOnly = false, source = '', excludeThreads = [], withSource = false } = {}) {
     const database = openDb(), stop = new Set(['это','как','что','для','мне','меня','тебя','сейчас','просто','мой','моя','мои','про','обо','the','and','you','this','that','what','when','where','your','about','with']);
     const words = [...new Set(String(query).toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].filter(word => !stop.has(word)).slice(-12);
-    const excluded = [...new Set(excludeThreads)], hidden = excluded.length ? ` AND thread_id NOT IN (${excluded.map(() => '?').join(',')})` : '';
-    const factHidden = excluded.length ? ` AND f.thread_id NOT IN (${excluded.map(() => '?').join(',')})` : '';
+    const excluded = [...new Set(excludeThreads)];
+    const hidden = excluded.length ? ` AND (thread_id NOT IN (${excluded.map(() => '?').join(',')}) OR source='manual')` : '';
+    const factHidden = excluded.length ? ` AND (f.thread_id NOT IN (${excluded.map(() => '?').join(',')}) OR f.source='manual')` : '';
     const tail = all ? '' : ' LIMIT ?', params = all ? [] : [limit];
-    if (!words.length) return database.prepare(`SELECT data FROM fact_items WHERE status=?${hidden} ORDER BY at DESC${tail}`).all('active', ...excluded, ...params).map(row => JSON.parse(row.data));
+    const sourceParams = source ? [source] : [];
+    if (!words.length) {
+      if (matchedOnly) return [];
+      const projection = withSource ? ', (SELECT substr(content, 1, 1200) FROM messages WHERE id=fact_items.source_message_id) AS chatQuote' : '';
+      return database.prepare(`SELECT data${projection} FROM fact_items WHERE 1=1${includeArchived ? '' : " AND status='active'"}${hidden}${source ? ' AND source=?' : ''} ORDER BY at DESC${tail}`)
+        .all(...excluded, ...sourceParams, ...params).map(row => ({
+          ...JSON.parse(row.data), ...(row.chatQuote ? { chatQuote: row.chatQuote } : {}),
+        }));
+    }
     const aliases = [
       [/(?:кот|кошк|собак|пёс|пес|питом|pet|cat|dog)/i, 'pets pet cat dog кот кошка собака пёс питомец'],
       [/(?:проект|делаю|создаю|работаю|project|build|make)/i, 'projects work project проект работа'],
@@ -326,7 +336,26 @@ function createMemoryStore({ dir, legacy = () => null }) {
     const text = words.join(' '), aliasesToAdd = aliases.filter(([pattern]) => pattern.test(text)).flatMap(([, value]) => value.split(' '));
     const match = [...new Set([...words, ...aliasesToAdd])].map(word => `"${word.replaceAll('"', '""')}"*`).join(' OR ');
     return database.prepare(`SELECT f.data FROM fact_items_fts JOIN fact_items f ON f.rowid=fact_items_fts.rowid
-      WHERE fact_items_fts MATCH ? AND f.status='active'${factHidden} ORDER BY bm25(fact_items_fts), f.at DESC${tail}`).all(match, ...excluded, ...params).map(row => JSON.parse(row.data));
+      WHERE fact_items_fts MATCH ?${includeArchived ? '' : " AND f.status='active'"}${factHidden}${source ? ' AND f.source=?' : ''} ORDER BY bm25(fact_items_fts), f.at DESC${tail}`).all(match, ...excluded, ...sourceParams, ...params).map(row => JSON.parse(row.data));
+  }
+  function fact(id) {
+    const row = openDb().prepare('SELECT data FROM fact_items WHERE id=?').get(id);
+    return row ? JSON.parse(row.data) : null;
+  }
+  function factWithText(subject, text) {
+    const row = openDb().prepare('SELECT data FROM fact_items WHERE subject=? AND value_text=? ORDER BY at DESC LIMIT 1').get(subject, text);
+    return row ? JSON.parse(row.data) : null;
+  }
+  function patchFact(id, patch) {
+    const database = openDb(), current = fact(id);
+    if (!current) return false;
+    const next = { ...current, ...patch };
+    database.prepare('UPDATE fact_items SET status=?, data=? WHERE id=?').run(next.status || 'active', JSON.stringify(next), id);
+    database.prepare("INSERT INTO meta(key,value) VALUES ('facts_revision','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1").run();
+    return true;
+  }
+  function messageRef(id) {
+    return openDb().prepare('SELECT id, thread_id AS threadId, t, role, content FROM messages WHERE id=?').get(id) || null;
   }
   function searchHistory(query, limit = 100) {
     const words = String(query || '').trim().match(/[\p{L}\p{N}]{2,}/gu)?.slice(0, 8) || [];
@@ -454,11 +483,11 @@ function createMemoryStore({ dir, legacy = () => null }) {
     state = next;
     return state;
   }
-  function recall(query, { limit = 12, exclude = [], excludeMessages = [], excludeThreads = [], recent = false } = {}) {
+  function recall(query, { limit = 12, exclude = [], excludeMessages = [], excludeThreads = [], recent = false, since = 0 } = {}) {
     read();
     const words = [...new Set(String(query).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])]
       .filter(w => !/^(это|как|что|для|мне|тебя|сейчас|просто|the|and|you|this|that)$/.test(w))
-      .map(w => w.slice(0, Math.max(3, w.length - 2)));
+      .slice(0, 12).map(w => w.slice(0, Math.max(3, w.length - 2)));
     if (!words.length) return [];
     const database = openDb(), skip = new Set(exclude.map(m => m.content));
     const skipIds = new Set(excludeMessages.map(key)), skipThreads = new Set(excludeThreads);
@@ -471,12 +500,12 @@ function createMemoryStore({ dir, legacy = () => null }) {
         ? database.prepare(`SELECT data FROM messages WHERE thread_id=?${notHidden} ORDER BY t DESC, seq DESC LIMIT 30`).all(threadId, ...excluded)
         : database.prepare(`SELECT data FROM messages WHERE 1=1${notHidden} ORDER BY t DESC, seq DESC LIMIT 30`).all(...excluded);
       const history = rows.map(row => JSON.parse(row.data)).filter(m => !skipIds.has(m.id || key(m)) && !skipThreads.has(m.threadId));
-      return history.slice(0, 8).reverse().map(m => `${m.role === 'user' ? 'User' : 'Capri'}: ${m.content.slice(0, 1600)}`);
+      return history.slice(0, Math.min(8, limit)).reverse().map(m => `${m.role === 'user' ? 'User' : 'Capri'}: ${m.content.slice(0, 1600)}`);
     }
     const scoreSql = words.map(() => 'CASE WHEN instr(lower(m.content), ?) > 0 THEN 1 ELSE 0 END').join(' + ');
     const match = words.map(w => `"${w.replaceAll('"', '""')}"*`).join(' OR ');
     const rows = database.prepare(`SELECT m.data, (${scoreSql}) AS score FROM messages_fts f JOIN messages m ON m.rowid=f.rowid
-      WHERE messages_fts MATCH ? AND json_extract(m.data, '$.memoryExcluded') IS NOT 1 AND (m.role='user' OR m.content LIKE '%[[did:%') ORDER BY score DESC, m.t DESC LIMIT 500`).all(...words, match);
+      WHERE messages_fts MATCH ? AND m.t>=? AND json_extract(m.data, '$.memoryExcluded') IS NOT 1 AND (m.role='user' OR m.content LIKE '%[[did:%') ORDER BY score DESC, bm25(messages_fts), m.t DESC LIMIT 500`).all(...words, match, since);
     const selected = rows.map(row => ({ m: JSON.parse(row.data), score: Number(row.score) }))
       .filter(({ m }) => ['user', 'assistant'].includes(m.role) && (m.role === 'user' || /\[\[did:/.test(m.content))
         && !skip.has(m.content) && !skipIds.has(m.id || key(m)) && !skipThreads.has(m.threadId))
@@ -600,6 +629,7 @@ function createMemoryStore({ dir, legacy = () => null }) {
     if (thread && Array.isArray(thread.history)) thread.history = thread.history.map(mark);
     if ((state?.activeThread || 'original') === id && Array.isArray(state.history)) state.history = state.history.map(mark);
   }
-  return { read, save, recall, factRecords, upsertFacts, factRevision, searchHistory, records, recordsBetween, iterateRecords, rethreadRecords, groupRecords, setThreadExcluded, forget, dir, threadHistory, threadInfo, close: closeDb };
+  const hasMessage = id => Boolean(openDb().prepare('SELECT 1 FROM messages WHERE id=?').get(id));
+  return { read, save, recall, fact, factWithText, patchFact, messageRef, factRecords, upsertFacts, factRevision, searchHistory, records, recordsBetween, iterateRecords, rethreadRecords, groupRecords, setThreadExcluded, forget, dir, threadHistory, threadInfo, hasMessage, close: closeDb };
 }
 module.exports = { createMemoryStore };

@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('host', {
   rearm: () => ipcRenderer.send('overlay:rearm'),
   cursor: () => ipcRenderer.invoke('overlay:cursor'),
   screens: () => ipcRenderer.invoke('screens:list'),
-  moveScreen: (id) => ipcRenderer.invoke('screens:move', id),
+  moveScreen: (id, held) => ipcRenderer.invoke('screens:move', id, held),
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   openMenu: () => ipcRenderer.send('menu:open'),
@@ -71,8 +71,6 @@ contextBridge.exposeInMainWorld('host', {
   chatMemory: () => ipcRenderer.invoke('chat:memory'),
   chatRemember: (history) => ipcRenderer.invoke('chat:remember', history),
   chatRememberFact: (fact, sourceMessageId) => ipcRenderer.invoke('chat:rememberFact', fact, sourceMessageId),
-  chatSummary: () => ipcRenderer.invoke('chat:summary'),
-  chatSummarize: (request) => ipcRenderer.invoke('chat:summarize', request),
   chatLive: (live) => ipcRenderer.send('chat:live', live),
   chatPrewarm: (request) => ipcRenderer.send('chat:prewarm', request), // her prompt read ahead, while you type // her answer as it comes, for the Mainframe's Chat tab
   onChatDelta: on('chat:delta'),

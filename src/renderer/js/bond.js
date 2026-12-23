@@ -10,7 +10,7 @@
 // a while on it and, once she's attached enough, she goes and sits on its window, glares at you and
 // takes it over for a moment. Then she sulks for a bit: click her and she turns her back on you.
 
-import { pick, fmt, today } from './util.js';
+import { pickLine as pick, fmt, today } from './util.js';
 
 // the xp each stage starts at; 1000 is 100 %
 export const STAGES = [0, 100, 300, 550, 850];

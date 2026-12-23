@@ -63,6 +63,8 @@ function browserDestination(match) {
 function browserLinkCommand(value) {
   const text = require('./dialogue-context').requestText(value).replace(/[.!?\s]+$/u, '');
   const browser = BROWSER_TARGET.exec(text);
+  const youtube = require('../renderer/js/site-target.mjs').youtubeHome(text);
+  if (youtube) return { target: youtube, destination: browser ? browserDestination(browser) : 'preferred' };
   if (!browser || !OPEN.test(text)) return null;
   const target = text.slice(0, browser.index).replace(OPEN, '').replace(/^(?:сайт|ссылку|site)\s+/iu, '');
   if (!/^(?:https?:\/\/[^\s]+|(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?)$/iu.test(target)) return null;

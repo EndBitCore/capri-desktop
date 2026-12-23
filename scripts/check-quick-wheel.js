@@ -88,6 +88,7 @@ app.whenReady().then(async () => {
 
   theme = 'nightcity';
   wheel.open();
+  assert.equal(await win.webContents.executeJavaScript("document.documentElement.dataset.theme"), 'nightcity');
   assert.equal(await win.webContents.executeJavaScript("wheel.run('settings')"), true);
   assert.equal(ran, 'settings');
   assert.equal(win.isVisible(), false);

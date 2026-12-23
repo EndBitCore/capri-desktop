@@ -1,6 +1,4 @@
-/* Original inventory styling scoped to its tab. */
-#pane-vault {
-      /* Exact CAPRI // CONSTRUCT Design System (tokens.css) */
+:where(html:not([data-theme="nightcity"])) #pane-vault {
       --c-void: #07050B;
       --c-ink: #0E0916;
       --c-slab: #171024;
@@ -22,11 +20,14 @@
       --c-violet: #6E2BFF;
       --c-cyan: #38BDF8;
       --c-amber: #F59E0B;
-
       --font-display: 'Chakra Petch', 'Bahnschrift', 'Segoe UI', sans-serif;
       --font-ui: 'Segoe UI', 'Bahnschrift', system-ui, sans-serif;
       --font-mono: 'JetBrains Mono', Consolas, ui-monospace, monospace;
+}
 
+/* Original inventory styling scoped to its tab. */
+#pane-vault {
+      /* Exact CAPRI // CONSTRUCT Design System (tokens.css) */
       --cut-wedge: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
       --cut-slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
       --cut-slant-sm: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
@@ -743,7 +744,7 @@
 }
 
 /* The prototype fills a page. Capri hosts it inside the settings window. */
-#pane-vault:not([hidden]) {display:flex;flex-direction:column;min-height:0;background:#0E0916}
+#pane-vault:not([hidden]) {display:flex;flex-direction:column;min-height:0;background:var(--c-ink)}
 #pane-vault #desktop-wrap {
   min-height:0;flex:1;padding:16px 8px 8px;display:block;
   background:transparent;
@@ -800,6 +801,8 @@
   color:var(--c-paper);background:var(--c-slab);overflow:auto;
 }
 #pane-vault #file-preview::backdrop {background:#07050b99}
+#pane-vault #file-preview,
+#pane-vault #file-preview :is(video, .media-video-bar, input, button) { -webkit-app-region:no-drag }
 #pane-vault #file-preview:not([open]) {display:none}
 #pane-vault #file-preview[open] {display:block;animation:inventory-media-in 180ms var(--ease-snap)}
 #pane-vault #file-preview .media-dialog {width:100%;max-height:none;overflow:visible;transform:none;box-shadow:none}
@@ -1474,9 +1477,7 @@ html body:is(.native-settings,.floating-folder) #pane-vault .palette-presets but
 #pane-vault #file-preview .media-stage {margin:0;min-height:0;background:var(--c-void);height:clamp(100px,52vh,calc(100vh - 236px));overflow:hidden}
 #pane-vault #file-preview .media-stage.is-file-info {height:180px}
 #pane-vault #file-preview .inventory-video {cursor:pointer;display:block}
-#pane-vault #file-preview.cinema {width:calc(100vw - 20px)!important;max-width:none!important}
-#pane-vault #file-preview.cinema .media-stage {height:calc(100vh - 165px)}
-#pane-vault #file-preview.cinema .media-foot,#pane-vault .media-video-bar[hidden] {display:none!important}
+#pane-vault .media-video-bar[hidden] {display:none!important}
 #pane-vault .media-video-bar {margin:0;padding:6px 8px;gap:12px}
 #pane-vault .media-video-bar button svg {width:16px;height:16px}
 #pane-vault #media-progress {height:5px;min-width:50px}
@@ -1497,13 +1498,13 @@ html body:is(.native-settings,.floating-folder) #pane-vault .palette-presets but
 }
 #pane-vault .folder-actions {display:flex;flex-wrap:wrap;gap:8px}
 html[data-theme="capri"] body.native-settings #pane-vault .folder-actions button {
-  background:var(--c-slab-hi)!important;color:var(--c-green)!important;box-shadow:none!important;
+  background:var(--c-slab-hi)!important;color:var(--c-paper)!important;box-shadow:none!important;
   min-width:0!important;width:auto!important;min-height:32px!important;height:32px!important;padding:0 12px!important;
   font:700 13px var(--font-display)!important;letter-spacing:.05em!important;white-space:nowrap;
   clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)!important;cursor:pointer;transition:background-color .15s ease
 }
 html[data-theme="capri"] body.native-settings #pane-vault .folder-actions button:is(:hover,:focus-visible) {
-  background:var(--c-green)!important;color:var(--c-void)!important;
+  background:var(--c-slab-hi)!important;color:var(--c-green)!important;
 }
 #pane-vault .folder-actions button:hover {filter:none}
 #pane-vault .widget-header input.widget-title-input {min-width:0!important;width:100%!important;height:24px!important;padding:2px 4px!important;border:1px solid var(--w-accent)!important;background:var(--c-void)!important;color:var(--c-paper)!important;font:700 12px var(--font-display)!important;user-select:text}
@@ -1535,10 +1536,21 @@ html body.native-settings #pane-vault #inventory-search {min-width:0!important;f
 #pane-vault #media-play-btn span:last-child {clip-path:polygon(47% 20%,100% 50%,100% 50%,47% 80%)}
 #pane-vault #media-play-btn.is-playing span:first-child {clip-path:polygon(8% 0,40% 0,40% 100%,8% 100%)}
 #pane-vault #media-play-btn.is-playing span:last-child {clip-path:polygon(60% 0,92% 0,92% 100%,60% 100%)}
-#pane-vault #file-preview .media-dialog:fullscreen {width:100vw!important;height:100vh!important;padding:0;background:#050308;display:flex;gap:0}
-#pane-vault #file-preview .media-dialog:fullscreen :is(.media-head,.media-foot) {display:none!important}
-#pane-vault #file-preview .media-dialog:fullscreen .media-stage {flex:1;height:auto;width:100%;border:0}
-#pane-vault #file-preview .media-dialog:fullscreen .media-video-bar {padding:12px 20px}
+#pane-vault #file-preview:is(.cinema,:fullscreen) {
+  position:fixed;inset:0;margin:0;padding:0;border:0;
+  width:100vw!important;height:100vh!important;max-width:none;max-height:none;
+  overflow:hidden;background:#050308;animation:none;transition:none;
+}
+#pane-vault #file-preview:is(.cinema,:fullscreen) .media-dialog {
+  width:100%;height:100%;padding:0;gap:0;background:#050308;
+  display:grid;grid-template-rows:minmax(0,1fr) auto;
+}
+#pane-vault #file-preview:is(.cinema,:fullscreen) :is(.media-head,.media-foot) {display:none!important}
+#pane-vault #file-preview:is(.cinema,:fullscreen) .media-stage {
+  width:100%;height:100%;min-height:0;max-height:none;border:0;transition:none;
+}
+#pane-vault #file-preview:is(.cinema,:fullscreen) .media-stage video {animation:none}
+#pane-vault #file-preview:is(.cinema,:fullscreen) .media-video-bar {padding:12px 20px}
 @media(prefers-reduced-motion:no-preference) {
   html:not([data-motion="reduced"]) #pane-vault #media-play-btn span {transition:clip-path .22s var(--ease-snap)}
 }

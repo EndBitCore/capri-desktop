@@ -178,6 +178,7 @@ class Extensions {
     const stat = fs.lstatSync(source); if (stat.isSymbolicLink()) throw Error('Ссылки не импортируются.');
     const dir = stat.isDirectory() ? source : path.dirname(source);
     let foreignManifest=null,mcpServers=null;
+    let bundledSkills = [];
     // Claude and Codex packages share SKILL.md; import their skills without executing hooks.
     if (kind === 'plugin' && !fs.existsSync(path.join(dir,'capri-plugin.json'))) {
       const metadata=['.claude-plugin','.codex-plugin'].map(name=>path.join(dir,name,'plugin.json')).find(file=>fs.existsSync(file));
@@ -201,21 +202,18 @@ class Extensions {
           {name:'call_tool',description:'Call an MCP tool using its name and arguments from list_tools.',parameters:{type:'object',properties:{server:{type:'string',enum:names},name:{type:'string'},arguments:{type:'object'}},required:['server','name','arguments']}}
         ]};
       }
-      if(!foreignManifest){
       const skillsDir=path.join(dir,'skills');
-      const skills=fs.existsSync(skillsDir)?fs.readdirSync(skillsDir,{withFileTypes:true}).filter(e=>e.isDirectory()).map(e=>path.join(skillsDir,e.name)).filter(file=>fs.existsSync(path.join(file,'SKILL.md'))):[];
-      if(!skills.length)throw Error('В пакете нет совместимых skills/SKILL.md. Команды и интеграции этого формата пока не поддерживаются.');
-      const installed=[];
-      try {
-        for(const skill of skills){
-          const before=new Set(this.skillIds());this.import('skill',skill);
-          installed.push(...this.skillIds().filter(id=>!before.has(id)));
-        }
-      }catch(error){
-        for(const id of installed){const target=path.resolve(this.root,'skills',id);if(path.dirname(target)!==path.resolve(this.root,'skills'))throw Error('Неверный путь отката импорта.');fs.rmSync(target,{recursive:true,force:true});}
-        throw error;
+      if (fs.existsSync(skillsDir)) {
+        if (fs.lstatSync(skillsDir).isSymbolicLink()) throw Error('Ссылки не импортируются.');
+        bundledSkills = fs.readdirSync(skillsDir, { withFileTypes: true })
+          .filter(entry => entry.isDirectory())
+          .map(entry => path.join(skillsDir, entry.name))
+          .filter(folder => fs.existsSync(path.join(folder, 'SKILL.md')));
       }
-      return this.list();
+      if (!foreignManifest) {
+        if (!bundledSkills.length) throw Error('В пакете нет совместимых skills/SKILL.md. Команды и интеграции этого формата пока не поддерживаются.');
+        this.importBundledSkills(bundledSkills);
+        return this.list();
       }
     }
     let id;
@@ -241,9 +239,33 @@ class Extensions {
     if (!foreignManifest && !entries.some(([,rel]) => rel === (kind === 'skill' ? 'SKILL.md' : 'capri-plugin.json'))) throw Error('Не найден SKILL.md или capri-plugin.json.');
     // Validate before copying; nothing is executed on import.
     if (kind === 'plugin') validatePlugin(foreignManifest || JSON.parse(readSmall(path.join(dir,'capri-plugin.json'),64000)),id);
-    for (const [file, rel] of entries) { const target = path.join(dest,rel); fs.mkdirSync(path.dirname(target),{recursive:true}); fs.copyFileSync(file,target); }
-    if(foreignManifest){fs.writeFileSync(path.join(dest,'capri-plugin.json'),JSON.stringify(foreignManifest,null,2));fs.writeFileSync(path.join(dest,'mcp-config.json'),JSON.stringify(mcpServers,null,2));}
-    this.toggle(kind,id,false); return this.list();
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.mkdirSync(dest);
+    try {
+      for (const [file, rel] of entries) { const target = path.join(dest,rel); fs.mkdirSync(path.dirname(target),{recursive:true}); fs.copyFileSync(file,target); }
+      if(foreignManifest){fs.writeFileSync(path.join(dest,'capri-plugin.json'),JSON.stringify(foreignManifest,null,2));fs.writeFileSync(path.join(dest,'mcp-config.json'),JSON.stringify(mcpServers,null,2));}
+      this.toggle(kind,id,false);
+      if (bundledSkills.length) this.importBundledSkills(bundledSkills);
+    } catch (error) {
+      fs.rmSync(dest, { recursive: true, force: true });
+      throw error;
+    }
+    return this.list();
+  }
+  importBundledSkills(folders) {
+    const root = path.resolve(this.root, 'skills');
+    const existing = new Set(this.skillIds());
+    try {
+      for (const folder of folders) this.import('skill', folder);
+    } catch (error) {
+      for (const id of this.skillIds()) {
+        if (existing.has(id)) continue;
+        const target = path.resolve(root, id);
+        if (path.dirname(target) !== root) throw Error('Неверный путь отката импорта.');
+        fs.rmSync(target, { recursive: true, force: true });
+      }
+      throw error;
+    }
   }
 }
 module.exports = { Extensions, GROUPS, BUILTIN_SKILLS };

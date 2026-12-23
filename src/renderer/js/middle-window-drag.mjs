@@ -18,6 +18,7 @@ export function installMiddleWindowDrag(mf, brand = '.bar-brand', middle = true)
     if(pointerId!==undefined && document.documentElement.hasPointerCapture(pointerId))document.documentElement.releasePointerCapture(pointerId);
   };
   document.addEventListener('pointerdown', event => {
+    if (event.target.closest('input, #file-preview[open]')) return;
     const title = event.button === 0 && event.target.closest(brand) && !event.target.closest('button,input,a');
     if ((!title && (!middle || event.button !== 1)) || drag || document.body.classList.contains('workspace-expanded') || document.body.classList.contains('workspace-transitioning')) return;
     if (!title) event.preventDefault();

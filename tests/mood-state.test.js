@@ -2,6 +2,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createMoodState } = require('../src/main/mood-state');
+test('one hold can fill a mixed mood without issuing repeated updates', () => {
+  const mood = createMoodState();
+  mood.test('calm');
+  mood.test('joy', true, 20);
+  const result = mood.snapshot();
+  assert.equal(result.dominant, 'joy');
+  assert.ok(result.mix.find(part => part.kind === 'joy').weight > 0.94);
+  mood.test(null);
+  assert.equal(Boolean(mood.snapshot().preview), false);
+});
 test('recent emotions blend and fade to calm after restart', () => {
   const mood = createMoodState();
   mood.add('angry', 'event', 1000000);

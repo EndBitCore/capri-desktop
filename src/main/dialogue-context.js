@@ -16,6 +16,14 @@ module.exports = { recallQuery };
 function requestText(value){return String(value||'').replace(/^\s*(?:(?:капри|capri|ты|вы|пожалуйста|ну|а|можешь|можете|могла бы|не могла бы|не можешь ли|давай|давайте|тогда|помоги(?: мне)?|мне (?:нужно|надо|хочется)|я (?:хочу|хотел[а]? бы)|please|can you|could you|would you|help me|i (?:need|want) (?:you )?to)[,\s]+)*/iu,'').trim();}
 module.exports.requestText=requestText;
 
+// Verify attribution for a named channel or show even without a search command.
+function needsAttributionLookup(text) {
+  const request = requestText(text);
+  return /(?:^|[,;]\s*)кто\s+(?:вед[её]т|создал|основал|владеет|автор)\s+(?:(?:ютуб|youtube)[-\s]+)?(?:канал(?:ом|а)?|шоу|подкаст(?:ом|а)?)\s+["«“']?[\p{L}\p{N}]/iu.test(request)
+    || /(?:^|[,;]\s*)who\s+(?:runs|hosts|created|founded|owns)\s+(?:the\s+)?(?:(?:youtube\s+)?channel|show|podcast)\s+["“']?[\p{L}\p{N}]/iu.test(request);
+}
+module.exports.needsAttributionLookup = needsAttributionLookup;
+
 const plain = message => (typeof message?.content === 'string' ? message.content : Array.isArray(message?.content) ? message.content.filter(p=>p.type==='text').map(p=>p.text).join(' ') : '').split('\n\n(Note for you')[0].replace(/\s*\[\[[^\]]*\]\]/g,'').trim();
 // Only the immediately preceding unanswered clarification can bind a fragment
 // to an older request. An unrelated topic or a completed task breaks that link.

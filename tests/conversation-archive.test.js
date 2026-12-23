@@ -46,3 +46,36 @@ test('newConversation creates a distinct ID each time and preserves existing arc
   assert.equal(state.summary, null);
   assert.equal(calls.filter(call => call === 'chatThread').length, 2);
 });
+
+test('daily chat rolls over on a new user turn and keeps a late reply with its question', () => {
+  const source = fs.readFileSync(require.resolve('../src/main/main'), 'utf8');
+  const code = [
+    source.slice(source.indexOf('function localDate('), source.indexOf('function excludedThreads')),
+    source.slice(source.indexOf('function saveMemory('), source.indexOf('function switchConversation(')),
+  ].join('\n');
+  const first = { role: 'user', content: 'Вопрос вечером', t: +new Date(2026, 11, 12, 23, 58) };
+  const late = { role: 'assistant', content: 'Ответ после полуночи', t: +new Date(2026, 11, 13, 0, 1) };
+  const next = { role: 'user', content: 'Вопрос утром', t: +new Date(2026, 11, 13, 8, 0) };
+  let state = { activeThread: 'day-2026-12-12', threads: [
+    { id: 'day-2026-12-12', day: '2026-12-12', daily: true, remember: true },
+    { id: 'chat-named', title: 'Именованный разговор', daily: false },
+  ], history: [first] };
+  const archives = new Map();
+  const memory = {
+    read: () => state, threadHistory: id => archives.get(id) || [], upsertFacts() {},
+    save(patch) { state = { ...state, ...patch }; archives.set(state.activeThread, state.history); return state; },
+  };
+  const context = {
+    console, Date, memory, readMemory: memory.read, conversationThreads: data => [...data.threads],
+    messageIdentity: m => `${m.t}:${m.role}:${m.content}`, require: () => ({ learnNotes: () => [] }), syncProfile() {},
+  };
+  vm.runInNewContext(`${code}\nthis.save = saveMemory;`, context);
+  context.save({ history: [first, late] });
+  assert.equal(state.activeThread, 'day-2026-12-12');
+  assert.deepEqual(Array.from(state.history, m => m.content), [first.content, late.content]);
+  context.save({ history: [first, late, next] });
+  assert.equal(state.activeThread, 'day-2026-12-13');
+  assert.deepEqual(Array.from(state.history, m => m.content), [next.content]);
+  assert.deepEqual(Array.from(archives.get('day-2026-12-12'), m => m.content), [first.content, late.content]);
+  assert.ok(state.threads.some(thread => thread.title === 'Именованный разговор'));
+});

@@ -1,5 +1,4 @@
-.embedded-workspace {
-      color-scheme: dark;
+:where(html:not([data-theme="nightcity"])) .embedded-workspace {
       --c-void: #07050B;
       --c-ink: #0E0916;
       --c-slab: #150F22;
@@ -20,6 +19,10 @@
 
       --c-violet: #6E2BFF;
       --c-danger: #FF2942;
+}
+
+.embedded-workspace {
+      color-scheme: dark;
 
       
       
@@ -1117,8 +1120,6 @@ html[data-theme] body.native-settings.workspace-expanded .frame {width:100vw!imp
 html[data-theme] body.native-settings.workspace-expanded .capri-window-offset {display:none!important}
 .embedded-workspace .widgets-grid {contain:layout style}
 /* Widget dimensions belong to the widget, not to the current viewport. */
-html[data-theme="capri"] body.native-settings .tabs__pill {display:none!important}
-html[data-theme="capri"] body.native-settings .tabs button.tab.on {background:var(--c-pink)!important;color:var(--c-void)!important;box-shadow:inset 0 -3px var(--c-green)!important;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)!important}
 .embedded-workspace .widgets-grid {position:relative;display:flex!important;flex-wrap:wrap;gap:14px;align-items:flex-start;align-content:flex-start;contain:layout style}
 .embedded-workspace .w-card {flex:0 0 auto!important;box-sizing:border-box;grid-column:auto!important;margin:0!important;transition:background-color 120ms,border-color 120ms}
 .embedded-workspace .w-card.is-drag-over {box-shadow:none!important;border-color:var(--c-pink)!important}

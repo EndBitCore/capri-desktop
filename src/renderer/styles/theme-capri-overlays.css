@@ -902,3 +902,16 @@ html[data-theme="capri"] .dlframe .bar-top #x:hover {
 html[data-theme="capri"] .dlframe .bar-top #x:active {
   transform: scale(0.96);
 }
+html[data-theme="nightcity"] :is(.preview-frame, .dlframe) {
+  background: var(--nc-screen);
+  color: var(--nc-text);
+}
+
+html[data-theme="nightcity"] :is(.preview-frame, .dlframe) :is(header, .bar-top, footer) {
+  background: var(--nc-cell);
+  border-color: var(--nc-red-line);
+}
+
+html[data-theme="nightcity"] :is(.preview-frame, .dlframe) :is(.hud, .scan, .cp-crt) {
+  display: none;
+}

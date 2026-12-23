@@ -1,6 +1,7 @@
 import {calm,sfx} from './cpfx.js';
 import {FxLayer} from './fx.js';
 import {Voice} from './voice.js';
+import {fpsValue} from './frame-rate.mjs';
 const voice=new Voice();let effectFps=60;
 function animateWindow(frame,keyframes,options){
  const animation=frame.animate(keyframes,options);
@@ -14,7 +15,7 @@ function animateWindow(frame,keyframes,options){
  return animation;
 }
 export function playPinSound(pinned){voice.play(pinned?'blip':'tick');}
-export function configureWindowEffects(settings={}){voice.configure({muted:Boolean(settings.muted),volume:Math.max(0,Math.min(1,Number(settings.volume??.7)))});effectFps=settings.fps==='anime'?24:settings.fps==='30'?30:60;}
+export function configureWindowEffects(settings={}){voice.configure({muted:Boolean(settings.muted),volume:Math.max(0,Math.min(1,Number(settings.volume??.7)))});effectFps=fpsValue(settings.fps);}
 export function transitionBetween(frame,source,target){if(calm()||document.documentElement.dataset.theme==='capri'||!frame||!source||!target)return;const root=frame.getBoundingClientRect(),a=source.getBoundingClientRect(),b=target.getBoundingClientRect();if(!a.width||!b.width)return;const canvas=document.createElement('canvas');canvas.className='window-capri-fx';canvas.setAttribute('aria-hidden','true');frame.append(canvas);const fx=new FxLayer(canvas);fx.maxFps=effectFps;fx.resize(frame.clientWidth,frame.clientHeight);const from={x:a.left+a.width/2-root.left,y:a.top+a.height/2-root.top},to={x:b.left+b.width/2-root.left,y:b.top+b.height/2-root.top};fx.strike(from.x,from.y,{reach:40,count:2,life:150,width:1});fx.travel(from,to,{life:180,reach:35+Math.random()*45,sharp:true});setTimeout(()=>fx.strike(to.x,to.y,{reach:70+Math.random()*45,count:3,life:210,inward:true,width:1.3}),150);setTimeout(()=>{fx.items=[];canvas.remove();},450);}
 const arrivals = new WeakMap();
 const departures = new WeakMap();
@@ -46,14 +47,14 @@ export function revealWhenVisible(frame) {
   windowArrival(frame,{sound:false});
 }
 
-export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null,duration=320}={}) {
+export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null,duration=650,fade=false}={}) {
   departures.get(frame)?.();
   surfaces.set(frame, reduced);
   arrivals.get(frame)?.();
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
-  return redReveal(frame, onReady, ready, duration);
+  return redReveal(frame, onReady, ready, duration, fade);
 }
 
 export function revealContent(frame) {
@@ -72,51 +73,76 @@ function tintSilhouette(frame, closing=false, duration=320) {
   svg.style.position = 'absolute';
   svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
     <feFlood flood-color="#f50044" flood-opacity="${closing ? 0 : 1}">
-      <animate attributeName="flood-color" begin="indefinite" values="#f50044;#12051c;#f50044;#f50044"
-        keyTimes="0;.36;.72;1" dur="${closing ? 185 : duration}ms" fill="freeze"/>
-      <animate attributeName="flood-opacity" begin="indefinite" values="${closing ? '0;.45;.9;1' : '1;.9;.45;0'}"
-        keyTimes="0;.36;.72;1" dur="${closing ? 185 : duration}ms" fill="freeze"/>
+      <animate attributeName="flood-opacity" begin="indefinite" from="${closing ? 0 : 1}" to="${closing ? 1 : 0}"
+        calcMode="spline" keyTimes="0;1" keySplines=".2 .45 .35 1" dur="${closing ? 185 : duration}ms" fill="freeze"/>
     </feFlood>
     <feComposite in2="SourceGraphic" operator="atop"/>
   </filter>`;
   document.body.append(svg);
-  const old = frame.style.filter;
-  frame.style.filter = `url(#${id})`;
+  const old = frame.style.getPropertyValue('filter');
+  const priority = frame.style.getPropertyPriority('filter');
+  frame.style.setProperty('filter', `url(#${id})`, 'important');
   return {
     play: () => svg.querySelectorAll('animate').forEach(track => track.beginElement()),
-    remove: () => { frame.style.filter = old; svg.remove(); },
+    remove: () => {
+      if (old) frame.style.setProperty('filter', old, priority);
+      else frame.style.removeProperty('filter');
+      svg.remove();
+    },
   };
 }
 
-function redReveal(frame, onReady, ready = null, duration = 320) {
-  // A background Chromium window can pause both animation and timeout clocks.
-  // Never leave its native page waiting for the foreground to unmask it.
-  if (document.hidden) { onReady(); return () => {}; }
-  const {play, remove} = tintSilhouette(frame, false, duration);
-  let timer, started = false;
+function fadeSilhouette(frame, duration) {
+  const layer = document.createElement('div');
+  layer.className = 'window-arrival-silhouette';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.opacity = '0';
+  frame.append(layer);
+  let animation;
+  return {
+    play: () => { animation = layer.animate([{ opacity: 0.76 }, { opacity: 0 }], { duration, easing: 'cubic-bezier(.25,.55,.3,1)', fill: 'both' }); },
+    remove: () => { animation?.cancel(); layer.remove(); },
+  };
+}
+
+function redReveal(frame, onReady, ready = null, duration = 650, fade = false) {
+  const {play, remove} = fade ? fadeSilhouette(frame, duration) : tintSilhouette(frame, false, duration);
+  let timer, frameRequest, started = false, surfaceReady = !ready;
   const cancel = () => {
     if (arrivals.get(frame) !== cancel) return false;
     arrivals.delete(frame);
     clearTimeout(timer);
-    document.removeEventListener('visibilitychange', finish);
+    cancelAnimationFrame(frameRequest);
+    document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', finish);
     remove();
     return true;
   };
   const finish = () => { if (cancel()) onReady(); };
   const reveal = () => {
-    if (started || arrivals.get(frame) !== cancel) return;
+    if (started || !surfaceReady || document.hidden || arrivals.get(frame) !== cancel) return;
     started = true;
+    // Let Chromium paint the fully red silhouette before starting the fade.
+    frameRequest = requestAnimationFrame(() => {
+      frameRequest = requestAnimationFrame(() => {
+        play();
+        timer = setTimeout(finish, duration + 35);
+      });
+    });
+  };
+  const onVisibility = () => document.hidden ? (started && finish()) : reveal();
+  const markReady = () => {
+    if (surfaceReady || arrivals.get(frame) !== cancel) return;
     clearTimeout(timer);
-    timer = setTimeout(finish, duration + 20);
-    play();
+    surfaceReady = true;
+    reveal();
   };
   arrivals.set(frame, cancel);
-  document.addEventListener('visibilitychange', finish);
+  document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', finish);
   if (ready) {
-    timer = setTimeout(reveal, 900);
-    ready.then(reveal, reveal);
+    timer = setTimeout(markReady, 900);
+    ready.then(markReady, markReady);
   } else reveal();
   return cancel;
 }

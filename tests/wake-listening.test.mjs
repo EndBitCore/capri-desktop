@@ -12,10 +12,10 @@ function fixture(mode='wake') {
     speaker:{playing:false},begin:async()=>calls.push(['begin'])});
   return {listener,calls};
 }
-test('opening a text chat and playing a reply never start a microphone outside live mode',async()=>{
+test('opening a text chat never starts the microphone',()=>{
   for(const mode of ['off','wake','chat']) {
     const {listener,calls}=fixture(mode);
-    listener.hear={on:false};listener.chatOpened();await listener.voiceListening(true);
+    listener.hear={on:false};listener.chatOpened();
     assert.deepEqual(calls,[],mode);
   }
 });
@@ -27,11 +27,9 @@ test('wake phrase opens chat, accepts one following request, then returns to wai
   assert.deepEqual(calls.at(-1),['send','Как устроены звёзды?']);
   const n=calls.length;await listener.heard('это не запрос к Капри');assert.equal(calls.length,n);
 });
-test('name and request in the same phrase work; live mode needs no name',async()=>{
+test('name and request in the same phrase work',async()=>{
   const {listener,calls}=fixture();await listener.heard('Эй Капри, привет');
   assert.deepEqual(calls.at(-1),['send','привет']);
-  const live=fixture('live');await live.listener.heard('Привет, как дела?');
-  assert.deepEqual(live.calls.at(-1),['send','Привет, как дела?']);
 });
 
 test('spoken clarification delivers free text and keeps consent separate', async () => {

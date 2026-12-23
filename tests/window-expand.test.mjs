@@ -41,11 +41,15 @@ test('settings and browser expansion use full display bounds, restore position a
   const source=fs.readFileSync(new URL('../src/main/'+kind+'.js',import.meta.url),'utf8'),handlers=new Map(),initial={x:-1500,y:100,width:900,height:700},display={x:-1920,y:0,width:1920,height:1080};
   let bounds={...initial},resizes=0,captures=0;
   const win={getBounds:()=>({...bounds}),setBounds:next=>{bounds={...next};resizes++;},webContents:{send(){},capturePage(){captures++;throw Error('Must not capture');}}};
-  const prefix=kind==='mainframe'?'mf':'browser',start=source.indexOf(kind==='mainframe'?"  ipcMain.handle('mf:expand-workspace'":"  const guard=event=>"),end=source.indexOf(kind==='mainframe'?"  ipcMain.on('mf:close'":"  ipcMain.handle('browser:settings'",start);
+  const prefix=kind==='mainframe'?'mf':'browser',start=source.indexOf(kind==='mainframe'?"  ipcMain.handle('mf:expand-workspace'":"  const guard=event=>"),end=source.indexOf(kind==='mainframe'?"  ipcMain.on('mf:page'":"  ipcMain.handle('browser:settings'",start);
   const context=vm.createContext({geometry,win,workspaceRestore:null,expansion:null,owner:()=>win,screen:{getDisplayMatching:()=>({bounds:display})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
   vm.runInContext(source.slice(start,end),context);
   const event={sender:win.webContents},plan=await handlers.get(prefix+':workspace-plan')(event);assert.equal(plan.to.width,1920);assert.equal(plan.expanded,true);assert.equal(resizes,0);
   const expanded=await handlers.get(prefix+':expand-workspace')(event);assert.equal(expanded.transform,expansionTransform(initial,display));assert.equal(expanded.expanded,true);assert.deepEqual(bounds,display);assert.equal(resizes,1);
+  if(kind==='mainframe') {
+   assert.equal(await handlers.get('mf:expand-workspace')(event,true),null);
+   assert.deepEqual(bounds,display);assert.equal(resizes,1);
+  }
   await handlers.get(prefix+':expand-workspace')(event);assert.deepEqual(bounds,initial);assert.equal(resizes,2);assert.equal(captures,0);
   await assert.rejects(async()=>handlers.get(prefix+':workspace-plan')({sender:{}}));
  }

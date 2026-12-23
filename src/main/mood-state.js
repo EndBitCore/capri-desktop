@@ -7,6 +7,7 @@ const STYLE_MIX = {
   sweet: { joy: .6, shy: .2, calm: .2 },
   neutral: { calm: 1 },
   strict: { calm: .8, curious: .2 },
+  sarcastic: { calm: .45, tease: .4, curious: .15 },
   none: { calm: 1 },
 };
 function createMoodState(saved = []) {
@@ -14,10 +15,26 @@ function createMoodState(saved = []) {
   let preview = null;
   let style = 'capri';
   function configure(value) { style = Object.hasOwn(STYLE_MIX, value) ? value : 'capri'; }
-  function test(kind, blend = false) {
+  function test(kind, blend = false, strength = 1, percentage = false) {
     if (kind === null) { preview = null; return true; }
     if (!KINDS.has(kind)) return false;
-    preview = blend ? { ...preview, [kind]: (preview?.[kind] || 0) + 1 } : { [kind]: 1 };
+    if (!percentage) {
+      const weight = Math.max(1, Math.min(20, Math.round(Number(strength) || 1)));
+      preview = blend ? { ...preview, [kind]: (preview?.[kind] || 0) + weight } : { [kind]: weight };
+      return true;
+    }
+    const delta = Math.max(-100, Math.min(100, Math.round(Number(strength) || 1))) / 100;
+    const current = snapshot().mix;
+    const previous = current.find(part => part.kind === kind)?.weight || 0;
+    const next = Math.max(0, Math.min(1, previous + delta));
+    if (next === previous) return true;
+    const rest = current.filter(part => part.kind !== kind);
+    const fallback = kind === 'calm' ? 'curious' : 'calm';
+    preview = blend && previous < 1
+      ? Object.fromEntries(rest.map(part => [part.kind, (1 - next) * part.weight / (1 - previous)]))
+      : { [fallback]: 1 - next };
+    preview[kind] = next;
+    for (const key of Object.keys(preview)) if (preview[key] <= 0) delete preview[key];
     return true;
   }
   function add(kind, source = 'dialogue', now = Date.now()) {

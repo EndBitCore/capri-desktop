@@ -1189,19 +1189,19 @@ export class FxLayer {
 
   // ---------- loop ----------
 
-  // Whole frames at 24 fps, or every screen refresh while something that moves smoothly is on
-  // (her intro: its camera moves follow the clock, its drawings still change on whole frames).
+  // Follow the configured rate, with a smoother cadence for effects attached to moving surfaces.
   frame(now) {
     const following = this.items.some(it => it.smooth &&
-      (it.type === 'ledgeLying' || (it.type === 'miniBolt' && this.items.length === 1 && !this.gameActive)));
-    const interval = following ? (this.frameMs || FRAME_MS) : this.maxFps ? 1000 / this.maxFps : FRAME_MS;
-    if (this.last && now < (this.nextFrame ?? this.last + interval) - 1) {
+      (it.type === 'ledgeLying' || (it.type === 'miniBolt' && !this.gameActive)));
+    const interval = following && this.smoothWindowMotion !== false ? 1000 / 60
+      : this.frameMs || (this.maxFps ? 1000 / this.maxFps : FRAME_MS);
+    const sameRate = this.last && this.frameStep === interval;
+    if (sameRate && now < this.nextFrame - 1) {
       requestAnimationFrame((t) => this.frame(t));
       return;
     }
-    if (!this.last || !this.nextFrame || now >= this.nextFrame - 1) {
-      this.nextFrame = this.last && now - this.nextFrame < interval ? this.nextFrame + interval : now + interval;
-    }
+    this.nextFrame = sameRate && now - this.nextFrame < interval ? this.nextFrame + interval : now + interval;
+    this.frameStep = interval;
     const dt = Math.min(0.08, (now - (this.last || now)) / 1000);
     this.last = now;
 
@@ -1217,9 +1217,18 @@ export class FxLayer {
       if (!alive) it.done?.();
       return alive;
     });
-    // Track the actual lightning geometry only when it owns the whole layer.
-    this.boltBounds = this.items.length === 1 && this.items[0].type === 'miniBolt'
+    // Keep clears local while a mini bolt crosses windows too.
+    this.boltBounds = this.items.length && this.items.every(it => it.type === 'miniBolt' || it.type === 'miniInterference')
       ? { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity } : null;
+    if (this.boltBounds) for (const it of this.items) {
+      if (it.type !== 'miniInterference') continue;
+      const r = it.rect();
+      if (!r) continue;
+      this.boltBounds.left = Math.min(this.boltBounds.left, r.x);
+      this.boltBounds.top = Math.min(this.boltBounds.top, r.y);
+      this.boltBounds.right = Math.max(this.boltBounds.right, r.x + r.w);
+      this.boltBounds.bottom = Math.max(this.boltBounds.bottom, r.y + r.h);
+    }
     // (v88) one item that throws must not stop the loop for all the others (it used to: the loop's next frame was never
     // asked for, and every effect, her lying drawing too, froze for good): that item goes, the rest carry on
     ctx.save();

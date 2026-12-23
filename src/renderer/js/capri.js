@@ -579,7 +579,7 @@ export class Capri {
     if (to.x !== this.pos.x || to.y !== this.pos.y) {
       this.pos = to; // ride along with the window
       this.riding = now;
-      if (!this.frameMs || now >= (this.nextMotion ?? 0)-1) this.place();
+      if (this.smoothWindowMotion !== false || !this.frameMs) this.place();
     }
   }
 
@@ -736,7 +736,10 @@ export class Capri {
   // ---------- frame loop ----------
 
   interval() {
-    return ON_ONES;
+    if (!this.frameMs) return ON_ONES;
+    const interactive = this.dragging || this.stance === 'held' || this.stance === 'fly' ||
+      this.air || (this.stance === 'sit' && this.perch && this.perch.id !== 'taskbar');
+    return interactive && this.smoothWindowMotion !== false ? 1000 / 60 : this.frameMs;
   }
 
   loop(now) {
@@ -749,21 +752,21 @@ export class Capri {
     }
     requestAnimationFrame(this.loop);
     // Advance physics on its own deadline, independent of the drawing clock.
-    const ms = this.frameMs || 0;
+    const step = this.interval();
+    const ms = 1000 / 60;
     const advance = !ms || now >= (this.nextMotion ?? 0) - 1;
     if (advance) this.nextMotion = this.nextMotion && now-this.nextMotion < ms ? this.nextMotion+ms : now+ms;
     if (advance && this.air) this.flyOffLedge(now);
     const moving = this.recovery || this.braking || this.stance === 'fall' || this.stance === 'fly' || this.stance === 'held';
     if (moving && advance) this.behave(now);
-    const step = this.interval();
     if (now < (this.nextCelAt || 0) - 1 && this.celStep === step) {
       // Reuse the held drawing. Only its physical rotation follows the display.
-      if ((this.stance === 'held' || this.stance === 'fly') && this.spin !== this.drawSpin) {
+      if (this.smoothWindowMotion !== false && (this.stance === 'held' || this.stance === 'fly') && this.spin !== this.drawSpin) {
         this.tilt = this.spin + (this.celLean || 0);
         this.drawSpin = this.spin;
         if (!this.heldCanvas) this.sprite.draw(this.displayPose || this.p, this.turn * DEG, this.facing * this.sx, this.sy);
       }
-      if (this.dragPositionPending || (advance && (moving || this.air || this.stance === 'sit'))) {
+      if (this.smoothWindowMotion !== false && (this.dragPositionPending || (advance && (moving || this.air || this.stance === 'sit')))) {
         this.applyPendingDrag();
         this.place();
       }
@@ -782,7 +785,7 @@ export class Capri {
     this.pendingDragPoint = null;
     if (this.held?.fromRest) this.positionCarry(point.x, point.y);
     else this.pos = {
-      x: clamp(point.down.pos.x + point.dx, 40, this.view.w - 40),
+      x: point.down.pos.x + point.dx,
       y: clamp(point.down.pos.y + point.dy, SPRITE.height * this.scale * 0.5, this.floor),
     };
   }
@@ -1891,7 +1894,7 @@ export class Capri {
   // Flash the current silhouette as the lightning strikes.
   // Leaves her invisible until the caller brings her back at the destination.
   // (v54) toward: where she's going (a point on screen): her lightning leans that way, no burst out of her.
-  async vanish({ beam = true, toward = null } = {}) { // eslint-disable-line no-unused-vars
+  async vanish({ beam = true, toward = null, fixed = false } = {}) { // eslint-disable-line no-unused-vars
     if (this.restFig) return this.restVanish(); // lying as her drawing: it goes in lightning
     const p = this.p;
     const s = this.scale;
@@ -1913,7 +1916,8 @@ export class Capri {
     p.split = 3;
     const dy = mid.y - this.pos.y;
     const lean = toward && Math.hypot(toward.x - mid.x, toward.y - mid.y) > 60 ? Math.atan2(toward.y - mid.y, toward.x - mid.x) : null;
-    this.fx.strike(mid.x, mid.y, { reach: tall * 0.55 + 30, count: 3, cross: 1, life: 380, dir: lean, cone: 0.3, follow: () => ({ x: this.pos.x, y: this.pos.y + dy }) });
+    const follow = fixed ? null : () => ({ x: this.pos.x, y: this.pos.y + dy });
+    this.fx.strike(mid.x, mid.y, { reach: tall * 0.55 + 30, count: 3, cross: 1, life: 380, dir: lean, cone: 0.3, follow });
     this.drawFrame();
     await sleep(ON_ONES * 2);
     p.sil = RED_SIL;
@@ -2230,13 +2234,11 @@ export class Capri {
     this.wake();
     this.onTeleport?.('start');
     await this.perform('dive');
-    const head = await this.vanish({ beam: false });
-    this.fx.streak(head.x, head.y, this.pos.x, win.y + 40 * s);
+    await this.enterPossessedWindow({ x: win.x + entry, y: win.y + 40 * s });
 
     const rect = () => this.takeoverRect(id);
     const covers = () => this.coversOf(id);
     const taken = this.fx.possess(rect, { covers, entry, look: () => this.mouse, say, angry });
-    this.voice.play('bolt');
     await sleep(300);
     this.voice.play(angry ? 'jealous' : 'possess');
     await sleep(say ? clamp(1600 + say.length * 60, 3000, 6500) : 2600); // a line written across it: time to read it (and time to see the window bug out)
@@ -2262,6 +2264,13 @@ export class Capri {
     return true;
   }
 
+  async enterPossessedWindow(into) {
+    const head = await this.vanish({ toward: into, fixed: true });
+    this.fx.travel(head, into, { life: 180, reach: 52, sharp: true });
+    this.voice.play('bolt');
+    await sleep(150);
+    this.fx.strike(into.x, into.y, { reach: 95, count: 3, life: 300, inward: true });
+  }
   // Check the exposed outline and the grip against windows ahead in Z order.
   peekPositions(side, win) {
     const s = this.scale, top = side === 'top', left = side === 'left';
@@ -2761,7 +2770,7 @@ export class Capri {
       if (this.stowing || (this.busy && !thrown)) return;
       this.pressed = true;
       down = { x: e.clientX, y: e.clientY, pos: { ...this.pos }, at: this.spritePoint(e.clientX, e.clientY) };
-      this.track = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+      this.track = [{ x: e.screenX, y: e.screenY, t: performance.now() }];
       if (thrown) this.pickUp(down);
     });
     window.addEventListener('mousemove', (e) => {
@@ -2769,22 +2778,16 @@ export class Capri {
       if (down) {
         if (e.isTrusted && !(e.buttons & 1) && !this.dragCrossing) { this.cancelGrab(); return; }
         const now = performance.now();
-        this.track.push({ x: e.clientX, y: e.clientY, t: now });
+        const screenDx = e.screenX - (this.track.at(-1)?.x ?? e.screenX);
+        this.track.push({ x: e.screenX, y: e.screenY, t: now });
         while (this.track.length > 2 && now - this.track[0].t > 160) this.track.shift();
         if (this.dragCrossing) return; // her window is moving to the other screen
-        // just carried through to another screen: she's held from where the pointer is now
-        if (down.rebase) {
-          const at = this.held?.at || down.at;
-          const s = this.scale;
-          down = { ...down, rebase: false, x: e.clientX, y: e.clientY, pos: { x: e.clientX - (at.x - SPRITE.feet.x) * s * this.facing, y: e.clientY - (at.y - SPRITE.feet.y) * s } };
-          this.track = [{ x: e.clientX, y: e.clientY, t: now }];
-        }
         const dx = e.clientX - down.x, dy = e.clientY - down.y;
         if (!this.dragging && Math.hypot(dx, dy) > 5 && !this.busy) this.pickUp(down);
         if (this.dragging) {
-          // carried to the edge where another of your screens is: through a portal to it, not into the wall
+          // Move the held pose across the shared edge.
           const side = e.clientX >= this.view.w - 2 ? 1 : e.clientX <= 1 ? -1 : 0;
-          if (side && this.canCross?.(side, e.clientY)) {
+          if (side && side * screenDx > 0 && this.canCross?.(side, e.clientY)) {
             this.dragCross(side, e.clientY, down);
             return;
           }
@@ -2799,7 +2802,7 @@ export class Capri {
     });
     const release = (cancel = false) => {
       if (!down) return;
-      if (this.dragCrossing) { down.releaseOnArrival = true; return; }
+      if (this.dragCrossing) { if (!cancel) down.releaseOnArrival = () => release(); return; }
       this.pressed = false;
       this.applyPendingDrag();
       const wasDragging = this.dragging;
@@ -2826,39 +2829,39 @@ export class Capri {
     window.addEventListener('pointercancel', this.cancelGrab);
   }
 
-  // Carried over the edge to another of your screens: a portal opens where she goes through, her window moves
-  // there (onCross), and she comes out of a portal at the matching edge, still in your hand.
+  // Keep the held pose and grip as the native overlay moves to the next screen.
   async dragCross(side, y, down) {
     this.dragCrossing = true;
-    const s = this.scale;
-    this.fx.infect(side > 0 ? this.view.w + 14 : -14, y, { h: 260 * s + 60, dir: -side, leaving: true, clean: true });
-    this.fx.strike(side > 0 ? this.view.w - 30 : 30, y, { reach: 120 * s + 40, count: 3, cross: 1, life: 260 });
-    this.voice.play('teleport-out');
-    this.p.glitch = 0.6;
-    this.p.split = 3;
-    await tween(this.p, { pix: 0.95 }, 150, ease.in);
+    this.pendingDragPoint = null;
     this.root.hidden = true;
-    this.fx.clear();
-    const there = this.onCross ? await this.onCross(side, { x: side > 0 ? this.view.w : 0, y }).catch(() => null) : null;
-    this.root.hidden = this.hidden;
-    const inY = clamp(there ? there.y : y, 60, this.view.floor - 20);
-    // in through the edge you came from, right where the pointer comes in
-    const edge = there ? (side > 0 ? 0 : this.view.w) : (side > 0 ? this.view.w : 0);
-    const at = this.held?.at || { x: MID.x, y: MID.y };
-    this.pos = { x: clamp(edge + (side > 0 ? 50 : -50) * (there ? 1 : -1) - (at.x - SPRITE.feet.x) * s * this.facing, 40, this.view.w - 40), y: inY - (at.y - SPRITE.feet.y) * s };
-    if (there) {
-      this.fx.infect(edge - side * 14, inY, { h: 260 * s + 60, dir: side, leaving: false, clean: true });
-      this.fx.strike(edge + side * 40, inY, { reach: 120 * s + 40, count: 3, cross: 1, life: 300, inward: true, follow: () => this.screenPoint(MID.x, MID.y) });
-      this.voice.play('teleport-in');
+    try {
+      // Let the overlay paint without the old pose before moving its native surface.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const there = await this.onCross?.(side, { x: side > 0 ? this.view.w : 0, y }, { held: true });
+      if (!there) return;
+      this.fx.clear();
+      const x = there.cursor?.x ?? (side > 0 ? 0 : this.view.w - 1);
+      const nextY = there.cursor?.y ?? there.y;
+      const at = this.held?.at || down.at;
+      const s = this.scale;
+      if (this.held?.fromRest) this.positionCarry(x, nextY);
+      else this.pos = { x: x - (at.x - SPRITE.feet.x) * s * this.facing, y: nextY - (at.y - SPRITE.feet.y) * s };
+      Object.assign(down, { x, y: nextY, pos: { ...this.pos } });
+      this.place();
+      if (!reducedMotion.matches) {
+        const edge = side > 0 ? 0 : this.view.w;
+        this.fx.infect(edge - side * 14, there.y, { h: 260 * s + 60, dir: side, leaving: false, clean: true });
+        this.fx.strike(edge + side * 36, there.y, { reach: 120 * s + 40, count: 3, cross: 1, life: 300, inward: true });
+        this.voice.play('teleport-in');
+      }
+    } catch (error) {
+      console.warn('Capri could not cross to the next display:', error);
+    } finally {
+      this.root.hidden = this.hidden;
+      this.dragCrossing = false;
+      down.releaseOnArrival?.();
     }
-    tween(this.p, { pix: 0 }, 320, ease.out);
-    tween(this.p, { glitch: 0, split: 0 }, 260, ease.out);
-    this.place();
-    down.rebase = true; // the pointer is somewhere else in her window now
-    this.dragCrossing = false;
-    if (down.releaseOnArrival) this.cancelGrab?.();
   }
-
   // How fast the pointer holding her was going just now (px/s): none if it had stopped.
   pointerSpeed(now = performance.now()) {
     const pts = this.track.filter((p) => now - p.t < 80);
@@ -3462,14 +3465,13 @@ export class Capri {
     if (this.busy || this.stance !== 'stand') return false;
     await this.perform('glare', this.towardCenter());
     if (!take) return true;
-    // a bolt off her hand into it, and it's hers for a moment
+    // Enter the window from the current standing pose.
     this.busy = true;
-    const dir = win.x + win.w / 2 < this.pos.x ? -1 : 1;
-    const side = this.armToward(dir);
+    this.onTeleport?.('start');
+    const from = { ...this.pos };
     const into = { x: clamp(win.x + win.w / 2, 40, this.view.w - 40), y: clamp(win.y + win.h * 0.46, 40, this.view.floor - 40) };
     this.zapAt = null;
-    this.fx.bolt(() => this.limb(side).hand, into, { life: 320, forks: 3, width: 3 });
-    this.voice.play('bolt');
+    await this.enterPossessedWindow(into);
     const rect = () => this.takeoverRect(win.id);
     const taken = this.fx.possess(rect, { covers: () => this.coversOf(win.id), entry: win.w / 2, look: () => this.mouse, say, angry: true });
     await sleep(300);
@@ -3477,7 +3479,8 @@ export class Capri {
     await sleep(say ? clamp(1400 + say.length * 60, 2600, 6500) : 1600); // long enough to read what she says
     taken.leave();
     await sleep(260);
-    this.busy = false;
+    await this.arrive(from, { fromHead: into, trail: true });
+    await this.settle();
     return true;
   }
 

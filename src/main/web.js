@@ -112,6 +112,21 @@ async function read(url, { max = 6000, timeout = 6000, open = false } = {}) {
 }
 
 /** The fast way: the results AND the text of the first `pages` of them, read in parallel. */
+function matchingSite(query, results) {
+  const name = String(query || '').trim().toLowerCase().replace(/^сайт\s+/iu, '');
+  if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(name)) return null;
+  const matches = new Set();
+  for (const result of results) {
+    try {
+      const url = new URL(result.url);
+      const host = url.hostname.replace(/^www\./, '');
+      if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+          host.split('.').length === 2 && host.split('.')[0] === name) matches.add(url.origin);
+    } catch { /* skip malformed search results */ }
+  }
+  return matches.size === 1 ? matches.values().next().value : null;
+}
+
 async function lookup(query, { pages = 2, perPage = 2500 } = {}) {
   const results = await search(query);
   const firstPages = results.filter((r) => !/youtube\.com|tiktok\.com|instagram\.com|facebook\.com|vk\.com\/video/.test(r.url)).slice(0, pages);
@@ -134,4 +149,4 @@ function sources(found, limit = 5) {
   return (found?.results || []).slice(0, limit).map((r) => ({ title: String(r.title || r.url || '').slice(0, 180), url: r.url })).filter((r) => /^https?:\/\//i.test(r.url));
 }
 
-module.exports = { fetcher, search, read, lookup, brief, sources, parseDuck, htmlToText, _cache: cache, _setFetch: (f) => { netFetch = f; } };
+module.exports = { fetcher, search, matchingSite, read, lookup, brief, sources, parseDuck, htmlToText, _cache: cache, _setFetch: (f) => { netFetch = f; } };

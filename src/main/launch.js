@@ -495,6 +495,11 @@ const KEY_DOWN = 1; // KEYEVENTF_EXTENDEDKEY
 const KEY_UP = 3;   // ...and KEYEVENTF_KEYUP
 
 async function media(action) {
+  if (['play', 'pause', 'next', 'previous'].includes(action)) {
+    const browser = require('./browser');
+    const session = await browser.mediaSession?.();
+    if (session?.hasMedia && await browser.controlPlayback?.(action)) return true;
+  }
   if (!WIN || !MEDIA[action]) return false;
   const [key, times] = MEDIA[action];
   return powershell(

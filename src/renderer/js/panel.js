@@ -115,18 +115,25 @@ export class Panel {
       const files = await window.host.pickFiles();
       if (files.length) this.attachFiles(files);
     };
-    this.chatForm.append(attach);
+    const attachKey = document.createElement('span');
+    attachKey.className = 'panel__key panel__key--attach';
+    attachKey.append(attach);
+    this.chatForm.append(attachKey);
     this.chatSend = panel.querySelector('.panel__send');
     this.chatClose = panel.querySelector('.panel__close');
     this.chatClose.replaceChildren(icon('close'));
     this.chatMic = panel.querySelector('.panel__mic');
     this.onMic = null;     // () => void: the microphone button of her chat (voicechat.js)
-    this.chatMic.addEventListener('click', () => this.onMic?.());
-    this.dictationActive = false;
-    this.voiceInput = createVoiceInput(this.chatForm, () => {
+    const stopRecording = () => {
       if (this.onVoiceStop) this.onVoiceStop();
       else this.onVoiceCancel?.();
+    };
+    this.chatMic.addEventListener('click', () => {
+      if (this.dictationActive || ['listening', 'hearing'].includes(this.chatMic.dataset.state)) stopRecording();
+      else this.onMic?.();
     });
+    this.dictationActive = false;
+    this.voiceInput = createVoiceInput(this.chatForm, stopRecording, { stopControl: this.chatMic });
     this.chatWeb = panel.querySelector('.panel__web');
     this.chatWeb?.addEventListener('click', () => this.onWebSearch?.(this.chatWeb.getAttribute('aria-pressed') !== 'true'));
     this.chatEffort = panel.querySelector('.panel__effort');
@@ -428,7 +435,6 @@ export class Panel {
     this.place();
     this.decode(msg.line || '', msg.kind);
 
-    if (msg.hold) this.hideTimer = setTimeout(() => this.hide(), msg.hold);
     return true;
   }
 
@@ -900,10 +906,6 @@ export class Panel {
       this.el.querySelector('.panel__plate')?.append(this.meter);
     }
     if (state === 'off') this.meter.style.width = '28px';
-    this.chatMic.setAttribute('aria-pressed', state === 'off' || state === 'wake' ? 'false' : 'true');
-    const ru = (document.documentElement.lang || 'ru').startsWith('ru');
-    this.chatMic.title = state === 'wake' ? (ru ? 'Ожидание «Эй, Капри»' : 'Waiting for “Hey Capri”') : (this.current?.chat?.mic || (ru ? 'Микрофон' : 'Microphone'));
-    this.chatMic.setAttribute('aria-label', this.chatMic.title);
   }
 
   setMicLevel(level) {
@@ -921,6 +923,12 @@ export class Panel {
   setVoiceInputActive(active) {
     if (active && !this.chatForm.classList.contains('voice-mode')) this.voiceDraftBefore = this.chatInput.value;
     this.voiceInput.setActive(active);
+    const ru = (document.documentElement.lang || 'ru').startsWith('ru');
+    this.chatMic.title = active ? (ru ? 'Завершить запись' : 'Stop recording')
+      : this.chatMic.dataset.state === 'wake' ? (ru ? 'Ожидание «Эй, Капри»' : 'Waiting for “Hey Capri”')
+      : (this.current?.chat?.mic || (ru ? 'Микрофон' : 'Microphone'));
+    this.chatMic.setAttribute('aria-label', this.chatMic.title);
+    this.chatMic.setAttribute('aria-pressed', String(active || this.chatMic.dataset.state === 'thinking'));
   }
 
   // (v95) dictated words added to the line, after what's already typed there
@@ -954,7 +962,9 @@ export class Panel {
     el.dataset.state = state.status;
     el.dataset.unknown = state.percent === null ? '1' : '0';
     el.dataset.active = state.active ? '1' : '0';
-    el.querySelector('.panel__task-label').textContent = state.text;
+    el.querySelector('.panel__task-badge').textContent = state.badge;
+    el.querySelector('.panel__task-label').textContent = state.caption;
+    el.querySelector('.panel__task-percent').textContent = state.percent === null ? '' : `${state.percent}%`;
     el.title = state.detail;
     const track = el.querySelector('.panel__task-track');
     track.setAttribute('aria-valuetext', state.text);
@@ -1055,23 +1065,29 @@ export class Panel {
     if (this.el.hidden || this.leaving) return;
     if (this.keysForCopy) { this.keysForCopy = false; if (!this.current?.chat) window.host.focusOverlay?.(false); }
     const gone = this.current;
+    const closing = this.closingPanel = {};
     this.current = null;
     this.leaving = true;
-    if (gone) {
-      this.onDismiss?.(gone);
-      gone.onLeave?.();
-    }
+    // Keep the mini layout intact until the frame and toolbar have left together.
+    // onLeave closes Chat, which resets mini mode and may suspend the panel.
+    const finish = () => {
+      if (this.closingPanel !== closing || !this.leaving || this.current) return;
+      this.closingPanel = null;
+      this.el.hidden = true;
+      if (gone) {
+        this.onDismiss?.(gone);
+        gone.onLeave?.();
+      }
+    };
     // what Claude said while you were talking with her, now that you're done
     const missed = gone?.chat && this.missed;
     this.missed = null;
     if (missed && performance.now() - missed.missedAt < 120000) setTimeout(() => this.say(missed), 400);
     if (reducedMotion.matches) {
-      this.el.hidden = true;
+      finish();
     } else {
       this.el.classList.add('is-leaving');
-      setTimeout(() => {
-        if (this.leaving) this.el.hidden = true;
-      }, 190);
+      setTimeout(finish, 190);
     }
     // back to the ticker if Claude is still busy
     if (this.tickerAction) this.setTicker(this.tickerAction);
@@ -1115,6 +1131,7 @@ export class Panel {
     if (reducedMotion.matches || !text || (kind === 'chat' && INSTANT())) {
       this.setSpeaking('type', false);
       this.line.textContent = text;
+      this.scheduleLineHide();
       return;
     }
     const chars = [...text];
@@ -1135,10 +1152,22 @@ export class Panel {
         clearInterval(this.decodeTimer);
         this.line.textContent = text;
         this.setSpeaking('type', false);
+        this.scheduleLineHide();
       }
     };
     if (chars.length > 2) this.decodeTimer = setInterval(step, DECODE_STEP_MS);
     step();
+  }
+
+  scheduleLineHide() {
+    const msg = this.current;
+    if (!msg?.hold || msg.chat) return;
+    const text = [msg.line, msg.quote, msg.reply, msg.summary].filter(Boolean).join(' ').trim();
+    const words = text.split(/\s+/u).length;
+    const readingTime = Math.min(6500, Math.max(2000, words * 240));
+    const hold = !text || msg.actions?.length || msg.report ? msg.hold : readingTime;
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => this.hide(), hold);
   }
 
   // Ticker: "▸ Modifie  main.js" floating over her head while Claude works.
@@ -1194,7 +1223,8 @@ export class Panel {
       const miniSideFits = miniBox && Math.max(leftRoom, rightRoom) >= 270;
       const available = miniSideFits ? Math.max(leftRoom, rightRoom)
         : Math.max(230, (Math.max(x - margin, w - x - margin) - clearance) / (1 - 28 / 1090));
-      this.el.style.setProperty('--persona-available-width', `${available}px`);
+      this.el.style.setProperty('--persona-available-width', `${Math.min(available, Math.max(0, w - 2 * margin))}px`);
+      this.el.style.setProperty('--persona-available-height', `${Math.max(0, h - 2 * margin)}px`);
       const pw = this.el.offsetWidth, ph = this.el.offsetHeight;
       const preferLeft = this.anchor.lean ? this.anchor.lean < 0 : x > w / 2;
       const fitsLeft = x - pw * (1 - 28 / 1090) >= margin;

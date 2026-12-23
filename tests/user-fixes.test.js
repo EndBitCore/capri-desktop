@@ -21,7 +21,13 @@ test('MCP stdio initializes, lists schema and invokes a tool through the importe
  fs.writeFileSync(path.join(source,'.claude-plugin','plugin.json'),JSON.stringify({name:'mcp-example'}));
  const server=path.join(source,'server.js');fs.writeFileSync(server,`const rl=require('node:readline').createInterface({input:process.stdin});rl.on('line',line=>{const m=JSON.parse(line);if(!m.id)return;const result=m.method==='initialize'?{protocolVersion:'2025-06-18',capabilities:{tools:{}}}:m.method==='tools/list'?{tools:[{name:'echo',inputSchema:{type:'object'}}]}:{content:[{type:'text',text:m.params.arguments.text}]};process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`);
  fs.writeFileSync(path.join(source,'.mcp.json'),JSON.stringify({mcpServers:{example:{command:'node',args:['${CLAUDE_PLUGIN_ROOT}/server.js']}}}));
- const ext=new Extensions(path.join(root,'installed'));ext.import('plugin',source);assert.equal(ext.enabled('plugin','mcp-example'),false);ext.toggle('plugin','mcp-example',true);
+ fs.mkdirSync(path.join(source,'skills','example'),{recursive:true});
+ fs.writeFileSync(path.join(source,'skills','example','SKILL.md'),'---\nname: example\ndescription: Echo guidance\n---\nUse the echo tool.');
+ const ext=new Extensions(path.join(root,'installed'));
+ const imported=ext.import('plugin',source);
+ assert(imported.skills.some(skill=>skill.id==='example'&&!skill.enabled));
+ assert.equal(ext.enabled('plugin','mcp-example'),false);
+ ext.toggle('plugin','mcp-example',true);
  const list=await ext.run('ext_mcp-example_list_tools',{server:'example'},{confirm:async()=>true});assert.equal(list.ok,true,JSON.stringify(list));assert.equal(list.tools[0].name,'echo');
  const called=await ext.run('ext_mcp-example_call_tool',{server:'example',name:'echo',arguments:{text:'hello'}},{confirm:async()=>true});assert.equal(called.content[0].text,'hello');
 });

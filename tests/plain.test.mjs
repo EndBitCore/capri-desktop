@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
 globalThis.window = globalThis;
-const { Chat, imagesAsked } = await import('../src/renderer/js/chat.js');
+const { Chat, imagesAsked, webAsked } = await import('../src/renderer/js/chat.js');
 const { LINES } = await import('../src/renderer/js/lines.js');
 const { backgroundRecording } = await import('../src/main/song-request.js');
 
@@ -26,6 +26,41 @@ function quietFixture(extraHost={}) {
  });
  return {instance,events};
 }
+
+test('explicit memory saves full text without PC control or a model and links the user message', async () => {
+  const saved = [];
+  const { instance, events } = quietFixture({
+    chatRememberFact: async (text, id) => { saved.push({ text, id }); return { ok: true }; },
+  });
+  instance.brain.custom.pcControl = false;
+  const text = `Новый проект — Маяк.\n${'Детали задания '.repeat(24).trim()}`;
+  await instance.send(`Капри, запомни, что ${text}`);
+  assert.deepEqual(saved, [{ text, id: `${instance.history[0].t}:user` }]);
+  assert.equal(events.model, 0);
+  assert.match(events.live.at(-1).text, /запомню/i);
+});
+
+test('remember this links to the previous user message, not Capri’s answer', async () => {
+  const { memoryCapture } = await import('../src/renderer/js/memory-capture.mjs');
+  const history = [{ role: 'user', content: 'Кота зовут Луна', id: 'my-message' },
+    { role: 'assistant', content: 'Достойное имя.' }, { role: 'user', content: 'Сохрани это в память.' }];
+  assert.deepEqual(memoryCapture('Сохрани это в память.', history), { text: 'Кота зовут Луна', sourceMessageId: 'my-message' });
+  assert.equal(memoryCapture('Запомни.').text, '');
+});
+
+test('opening YouTube routes directly to the website before installed apps or a model', async () => {
+  for (const command of ['открой ютуб', 'открой ютуб в браузере', 'Капри, открой в браузере YouTube']) {
+    const opened = [];
+    const { instance, events } = quietFixture({
+      openSite: async url => { opened.push(url); return true; },
+      findLaunch: async () => assert.fail('YouTube must not resolve against installed applications'),
+    });
+    await instance.send(command);
+    assert.deepEqual(opened, ['https://www.youtube.com/']);
+    assert.equal(events.model, 0);
+    assert.match(events.live.at(-1).text, /Открыла YouTube в браузере/);
+  }
+});
 
 test('short commands execute without a model, thinking, speech or an assistant bubble',async()=>{
  for(const route of [{hands:true,agent:false},{hands:false,agent:false},{hands:false,agent:true},{hands:true,agent:false,voice:true}]){
@@ -91,7 +126,7 @@ test('a running game and a failed launcher produce visible and spoken feedback',
 test('all application launch routes show and speak the observed result', async () => {
  for(const kind of ['system','app','path','file','steam','epic']) {
   for(const [result,expected] of [
-   [{ok:true,status:'running'},/процесс проверен/],
+   [{ok:true,status:'running'},/процесс проверен|вижу процесс|процесс на месте/i],
    [{ok:true,status:'alreadyRunning'},/уже запущена/],
    [{ok:true,status:'launchRequested'},/Запуск ещё не подтверждён/],
    [{ok:false,error:'Launch failed'},/Launch failed/],
@@ -328,6 +363,29 @@ test('image and browser searches open the browser, whatever her brain', () => {
   assert.match(b.query, /cyberpunk/);
   assert.equal(imagesAsked('найди файл отчёт'), null);
   assert.equal(imagesAsked('открой браузер'), null);
+});
+
+test('news and explicit browser searches route to web with the requested target intact', () => {
+  assert.equal(webAsked('открой новости'), 'новости');
+  assert.equal(webAsked('Открой мне погоду'), 'погоду');
+  assert.equal(webAsked('найди в браузере и открой funpay'), 'funpay');
+  assert.equal(webAsked('найди funpay в браузере и открой funpay'), 'funpay');
+  assert.equal(webAsked('открой и найди funpay'), 'funpay');
+  assert.equal(webAsked('открой блокнот'), null);
+});
+
+test('opening news searches the browser and find-and-open acknowledges the returned site', async () => {
+  for (const [command, query, expected] of [['открой новости', 'новости', undefined], ['найди в браузере и открой funpay', 'funpay', { openMatch: true }]]) {
+    const calls = [];
+    const { instance, events } = quietFixture({
+      webSearch: async (target, options) => { calls.push([target, options]); return options?.openMatch ? { url: 'https://funpay.com/' } : true; },
+      findLaunch: async () => assert.fail('routed to a local app search'),
+    });
+    await instance.send(command);
+    assert.deepEqual(calls, [[query, expected]]);
+    assert.equal(events.model, 0);
+    assert.match(events.live.at(-1).text, expected ? /https:\/\/funpay\.com/ : /Открыла поиск/);
+  }
 });
 
 test('v48: "открой next gen up" opens the program, never skips your track', () => {

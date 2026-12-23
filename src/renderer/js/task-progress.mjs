@@ -11,6 +11,9 @@ export function taskProgress(task) {
     failed: '✕ Задача не завершена', cancelled: '■ Остановлено', interrupted: '■ Прервано',
     unverified: '△ Результат не проверен', answered: '△ Ответ подготовлен — выполнение не подтверждено' };
   const stage = labels[task.status] || (total && done === total ? 'Проверяю результат' : task.phase || 'Выполняю задачу');
-  return { percent, active, status: task.status, text: `${stage}${total ? ` · шаги ${done}/${total}` : ''}${percent === null ? '' : ` · ${percent}%`}`,
+  const badges = { completed: 'Готово', failed: 'Ошибка', waiting: 'Ожидание', stopping: 'Остановка',
+    cancelled: 'Отменено', interrupted: 'Прервано', unverified: 'Без проверки', answered: 'Ответ' };
+  const caption = (task.status === 'failed' && task.phase ? task.phase : stage).replace(/^[✓✕Ⅱ■△]\s*/u, '');
+  return { percent, active, status: task.status, badge: badges[task.status] || 'В работе', caption, text: `${stage}${total ? ` · шаги ${done}/${total}` : ''}${percent === null ? '' : ` · ${percent}%`}`,
     detail: total ? plan.map(step => `${step.status === 'done' ? '✓' : '○'} ${step.text}`).join(String.fromCharCode(10)) : 'План ещё не определён; процент завершения неизвестен.' };
 }

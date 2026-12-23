@@ -301,6 +301,7 @@ body {
 }
 
 /* "/// CAPRI.BASH", the way the site labels its modules */
+.panel__who--capri { display: none; }
 .panel__who {
   color: var(--cyan);
   font-weight: 600;
@@ -1174,15 +1175,26 @@ html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps
 
 
 /* Task progress in the dialogue: text and geometry carry the state, not colour alone. */
-.panel__task-progress { margin: 8px 0 10px; min-width: 0; }
+.panel__task-progress { --task-color: #ffca24; margin: 8px 0 10px; min-width: 0; }
 .panel__task-progress[hidden] { display: none !important; }
-.panel__task-label { font: 600 11px/1.4 var(--font-cond, 'Chakra Petch', sans-serif); color: inherit; overflow-wrap: anywhere; margin-bottom: 6px; }
-.panel__task-track { height: 7px; background: #102837; border: 1px solid #284e65; position: relative; overflow: hidden; }
-.panel__task-fill { display: block; height: 100%; background: #36b8f5; max-width: 100%; transform-origin: left; transition: width .3s ease; }
+.panel__task-summary { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; min-width: 0; }
+.panel__task-badge {
+  flex: none; padding: 3px 8px;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  background: var(--task-color); color: #08050d;
+  font: 700 10px/13px var(--font-mono, monospace); letter-spacing: .06em; text-transform: uppercase;
+}
+.panel__task-label { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #d3c4d2; font: 600 13px/1.3 sans-serif; }
+.panel__task-percent { flex: none; color: var(--task-color); font: 700 13px/1 var(--font-mono, monospace); }
+.panel__task-track {
+  height: 10px; margin-inline: 2px; position: relative; overflow: hidden;
+  background: #1d152b; transform: skewX(-20deg);
+  mask: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0) 0 0 / calc((100% + 3px) / 12) 100%;
+}
+.panel__task-fill { display: block; height: 100%; background: var(--task-color); max-width: 100%; transform-origin: left; transition: width .3s ease; }
 .panel__task-progress[data-unknown="1"][data-active="1"] .panel__task-fill { width: 100% !important; animation: task-scan 2.4s ease-in-out infinite alternate; }
-.panel__task-progress[data-state="failed"] .panel__task-fill,
-.panel__task-progress[data-state="cancelled"] .panel__task-fill { background: #ff426f; }
-.panel__task-progress[data-state="completed"] .panel__task-fill { background: #36b8f5; }
+.panel__task-progress:is([data-state="failed"], [data-state="cancelled"], [data-state="interrupted"]) { --task-color: #ff1258; }
+.panel__task-progress[data-state="completed"] { --task-color: #20ff76; }
 @keyframes task-scan { from { transform: scaleX(.08); } to { transform: scaleX(.9); } }
 @media (prefers-reduced-motion: reduce) { .panel__task-progress .panel__task-fill { animation: none !important; } }
 @media (forced-colors: active) { .panel__task-track { background: Canvas; outline: 1px solid CanvasText; } .panel__task-fill { background: Highlight !important; } .panel__task-fill::after { border-color: Highlight; } }

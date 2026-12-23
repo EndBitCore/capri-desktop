@@ -42,7 +42,7 @@ function startWindowWatch({ overlay, onUpdate }) {
     onUpdate({
       fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering), ai: Array.isArray(last.ai) ? last.ai : [],
       pages: Array.isArray(last.pages) ? last.pages : [], dl: Boolean(last.dl),
-      game: last.game || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
+      game: last.game || null, foregroundApp: last.foregroundApp || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
       wins, allWins,
     });
   };

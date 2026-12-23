@@ -43,7 +43,7 @@ export class Listen {
     this.guide = guide;
     this.chat = chat;
     this.brain = brain;
-    this.mode = 'off'; // 'off' | 'chat' | 'wake' | 'live'
+    this.mode = 'off'; // 'off' | 'chat' | 'wake'
     this.configured = false;
     this.ready = false;
     this.ensuring = null;
@@ -57,7 +57,7 @@ export class Listen {
         this.panel.setMic(state !== 'off' && waiting ? 'wake' : state);
         if (state === 'listening' || state === 'off') this.speaker?.duck(false);
         if (state === 'off' && this.dictating) this.dictate(null); // the mic went (unplugged, the button): dictation ends
-        if (!this.dictating) this.panel.setPlaceholder(state === 'off' ? null : this.t.heard);
+        if (!this.dictating) this.panel.setPlaceholder(state === 'off' || waiting ? null : this.t.heard);
       },
       onLevel: (level) => {
         this.panel.setMicLevel(level);
@@ -78,9 +78,9 @@ export class Listen {
     this.hear.fastEndpoint = () => this.mode === 'wake' && !this.wakeChat && !this.wakePending && !this.dictating && !this.chat.open;
     this.hear.onError = (error) => { if (Date.now() - (this.lastHearError || 0) < 15000) return; this.lastHearError = Date.now(); this.say(`${this.brain.lang === 'ru' ? 'Ошибка распознавания речи' : 'Speech recognition failed'}: ${error}`); };
     this.hear.onUnexpectedStop = () => {
-      if (this.mode !== 'live' && this.mode !== 'wake') return;
+      if (this.mode !== 'wake') return;
       this.say(this.brain.lang === 'ru' ? 'Микрофон отключился. Пробую подключить его снова.' : 'Microphone disconnected. Trying to reconnect.');
-      setTimeout(() => { if ((this.mode === 'live' || this.mode === 'wake') && !this.hear.on) this.begin(false); }, 1000);
+      setTimeout(() => { if ((this.mode === 'wake') && !this.hear.on) this.begin(false); }, 1000);
     };
     // the PC's own sound: what's said goes to her memory of the last minutes (main.js), never to her chat
     this.pc = new Hear({ host, source: 'pc', onText: (text) => host.pcHeard(text), onState: () => {}, onLevel: () => {} });
@@ -91,7 +91,6 @@ export class Listen {
       // Echo cancellation keeps her voice out while the microphone remains available for interruption.
       onState: (talking) => {
         this.playbackState(talking);
-        this.voiceListening(talking);
         this.onTalking?.(talking);
       },
       onError: (why) => this.voiceFailed(why),
@@ -109,7 +108,7 @@ export class Listen {
       return sayAloud(text, feel, opts);
     };
     panel.onMic = () => this.dictate(this.dictating === 'chat' ? null : 'chat');
-    panel.onVoiceStop = () => this.dictating ? this.dictate(null) : this.hear.stop();
+    panel.onVoiceStop = () => this.dictating ? this.dictate(null) : this.cancelVoice();
     panel.onVoiceCancel = () => this.cancelVoice();
     this.dictating = null; // (v95) 'chat': what you say goes into her chat's line; 'pc': typed into the window in front
     host.onEarsProgress((p) => this.progress(p));
@@ -141,23 +140,6 @@ export class Listen {
     }
   }
 
-  async voiceListening(talking) {
-    clearTimeout(this.voiceMicTimer);
-    if (talking && this.mode === 'live' && !this.hear.on && !this.voiceMicPending) {
-      this.voiceMicPending = true;
-      try { this.voiceMic = await this.begin(false); }
-      finally { this.voiceMicPending = false; }
-    }
-    if (!this.speaker.playing && this.voiceMic && this.mode === 'off') {
-      const release = () => {
-        // Retain the whole interrupting phrase and its transcription first.
-        if (this.speaker.playing) return;
-        if (this.hear.gate.talking || this.hear.busy) { this.voiceMicTimer = setTimeout(release, 500); return; }
-        if (this.mode === 'off' && !this.chat.open) { this.hear.stop(); this.voiceMic = false; }
-      };
-      this.voiceMicTimer = setTimeout(release, 1500);
-    }
-  }
 
   // (v91) her brain reads her prompt ahead (llm.prewarm, cached): while you are still speaking, and again once she has
   // finished answering, so the next turn starts from a prompt her brain has already read. At most once every 2 s, and
@@ -189,15 +171,13 @@ export class Listen {
     const tune = { sens: cfg.earsSens, pause: cfg.earsPause, clean: cfg.earsClean !== false, micId: cfg.micId || '', gate: Number(cfg.micGate) || 0, barge: cfg.bargeIn || 'clear', boost: Number(cfg.micBoost) || 100, echo: cfg.micEcho == null ? cfg.earsClean !== false : cfg.micEcho !== false };
     if (this.hear.tune(tune)) {
       this.hear.stop();
-      if (this.mode === 'live' || this.mode === 'wake') this.begin(true);
+      if (this.mode === 'wake') this.begin(true);
     }
     this.pc.tune({ sens: cfg.earsSens, pause: cfg.earsPause });
     this.speaker.configure(cfg); // (v59) her voice on or off, its language
     this.setPc(false); // ("Hear my PC" is gone: it only ever caught other people's voices from calls)
-    // (v82) 'live': a conversation out loud, like a call — she listens all the time, no name needed, answers aloud
-    // as her answer is written, and you can talk over her to cut in
     this.wakeWords = cfg.listen === 'custom' ? (Array.isArray(cfg.wakeWords) ? cfg.wakeWords : []) : null;
-    const mode = cfg.listen === 'custom' ? 'wake' : ['wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off';
+    const mode = ['custom', 'wake'].includes(cfg.listen) ? 'wake' : 'off';
     // Listening mode and spoken replies are independent; voiceOn is authoritative.
     const wakeSignature = JSON.stringify(this.wakeWords);
     const changed = mode !== this.mode;
@@ -214,7 +194,7 @@ export class Listen {
     this.configured = true;
     if (!changed) return;
     if (mode === 'off') return this.hear.stop();
-    if (mode === 'wake' || mode === 'live') return this.begin(asked);
+    if (mode === 'wake') return this.begin(asked);
   }
 
   async setPc(on) {
@@ -268,11 +248,8 @@ export class Listen {
     this.awaitingVoiceReply = false;
     this.wakeReplyUntil = 0;
     if (this.mode === 'wake' && (this.wakeChat || this.wakePending)) this.cancelVoice();
-    if (this.dictating === 'chat') this.dictate(null);
-    if (this.mode === 'off' && this.voiceMic && !this.speaking) {
-      this.hear.stop();
-      this.voiceMic = false;
-    }
+    if (this.dictating === 'chat' || this.dictationOpening?.where === 'chat') this.dictate(null);
+
   }
 
   say(line) {
@@ -301,7 +278,7 @@ export class Listen {
       { id: 'get', label: t.get, primary: true }, { id: 'later', label: t.later },
     ]);
     if (choice !== 'get') {
-      if ((this.mode === 'wake' || this.mode === 'live') && !this.chat.open) this.panel.hide();
+      if ((this.mode === 'wake') && !this.chat.open) this.panel.hide();
       return false;
     }
     this.downloading = true;
@@ -374,18 +351,31 @@ export class Listen {
       finally { this.dictationStopping = false; }
       this.dictating = null;
       this.panel.setDictate(false);
+      if (was === 'chat') this.panel.setPlaceholder(null);
       this.host.dictating?.(false);
       if (was === 'mf') this.host.dictateMf?.({ on: false });
       // back as it was: her ears off unless a mode (or her open chat) keeps them on
-      if (this.mode === 'wake' || this.mode === 'live') this.begin(false);
+      if (this.mode === 'wake') this.begin(false);
       if (was === 'pc') this.panel.say({ kind: 'info', face: 'calm', line: ru ? 'Диктовка выключена.' : 'Dictation off.', hold: 1800 });
       return false;
     }
+    if (this.dictationOpening?.where === where) return false;
     if (this.dictating && this.dictating !== where) await this.dictate(null);
     if (where === 'chat' && !this.chat.open) await this.chat.start();
     const generation = this.dictationGeneration = (this.dictationGeneration || 0) + 1;
-    if (!(await this.begin(true))) { if (where === 'mf') this.host.dictateMf?.({ on: false, error: this.hear.error || 'mic' }); return false; }
-    if (generation !== this.dictationGeneration) { if (!this.dictating) this.hear.stop(); return false; }
+    const opening = this.dictationOpening = { where };
+    let started;
+    try { started = await this.begin(true); }
+    finally { if (this.dictationOpening === opening) this.dictationOpening = null; }
+    if (generation !== this.dictationGeneration) {
+      if (!this.dictating && !this.dictationOpening && this.mode !== 'wake') this.hear.stop();
+      return false;
+    }
+    if (!started) {
+      if (where === 'mf') this.host.dictateMf?.({ on: false, error: this.hear.error || 'mic' });
+      if (where === 'chat') this.panel.setPlaceholder(null);
+      return false;
+    }
     this.dictating = where;
     this.panel.setDictate(where === 'chat');
     this.host.dictating?.(true);
@@ -393,6 +383,8 @@ export class Listen {
     else if (where === 'pc') {
       this.panel.say({ kind: 'info', face: 'look', line: ru ? 'Диктовка: говори — пишу туда, где курсор. Ctrl+Alt+D — стоп.' : 'Dictation: talk and I type where your cursor is. Ctrl+Alt+D to stop.', hold: 3500 });
     } else {
+      // A stream already listening for the wake phrase does not emit another start event.
+      this.panel.setMic(this.hear.state === 'hearing' ? 'hearing' : 'listening');
       this.panel.setPlaceholder(ru ? 'Диктуй — я пишу сюда…' : 'Dictate, I’m writing here…');
     }
     return true;
@@ -420,6 +412,7 @@ export class Listen {
       if (this.chat.pendingAsk) this.chat.answerAsk(false);
       this.stopTalking();
       this.chat.stop({ silent: true });
+      await this.host.media?.('pause');
       return;
     }
     const rest = wakeRest(text, this.wakeWords);
@@ -450,7 +443,7 @@ export class Listen {
       this.wakeReplyUntil = 0;
       this.panel.setMic('wake');
     }
-    if (this.mode === 'live' || this.mode === 'chat') {
+    if (this.mode === 'chat') {
       // her own voice coming back through the microphone (speakers, no headset) is not you talking to her
       const said = (rest === null ? String(text) : rest).trim();
       if (said.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return; // a cough, a click
@@ -536,7 +529,7 @@ export class Listen {
     const piece = forVoice(all.slice(at, end)).text;
     this.spokenAt = done ? 0 : end;
     if (done) { this.lastFeel = ''; setTimeout(() => this.readAhead(), 300); } // (v91) the next turn's prompt, read ahead
-    if (piece) {
+    if (/[\p{L}\p{N}]/u.test(piece)) {
       this.replyAudio = true;
       this.speaker.say(piece, feel, { language: meta?.language });
     }

@@ -13,7 +13,7 @@ test('pronoun searches use the user topic and never promote an invented assistan
  assert.equal(searchQuery('найди её в интернете',[]),'');assert.equal(searchQuery('найди другую сталь',history),'другую сталь');
 });
 test('fallback for providers without tools respects context and exposes actual search errors',async()=>{
- const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');const start=source.indexOf('async function webBefore('),end=source.indexOf('\nlet summaryAbort',start);const calls=[];let fail=false;const config={load:()=>({webAlways:true,browserOnlySearch:true})};
+ const source=fs.readFileSync(require.resolve('../src/main/main'),'utf8');const start=source.indexOf('async function webBefore('),end=source.indexOf('\nlet prewarmAbort',start);const calls=[];let fail=false;const config={load:()=>({webAlways:true,browserOnlySearch:true})};
  const constants=['WEB_ASK','PC_ASK','PERSONAL','SMALL_TALK','NOW_ASK'].map(name=>source.split('\n').find(line=>line.startsWith('const '+name+' ='))).join('\n');
  const context=vm.createContext({llm:{toolsFor:()=>false},require:name=>require('../src/main/'+name.replace('./','')),config,thoughts:{add(){}},conversationOnly:require('../src/main/conversation').conversationOnly,web:{lookup:async query=>{calls.push(query);if(fail)throw Error('CAPTCHA');return {results:[{title:'Observed result',url:'https://example.test'}]};},brief:()=> 'Observed result',sources:()=>[]},setTimeout,clearTimeout});
  const helperStart=source.indexOf('function currentTopicFollowup('),helperEnd=source.indexOf('\nconst PC_ASK',helperStart);

@@ -44,7 +44,7 @@ test('old search settings are discarded and the quiet migration runs only once',
 test('dialogue styles migrate old saves and personality is retired', () => {
   const previous = { ...config.load() };
   const oldStyles = {
-    neutral: 'neutral', capri: 'capri', sweet: 'sweet', strict: 'strict', none: 'none',
+    neutral: 'neutral', capri: 'capri', sweet: 'sweet', strict: 'strict', sarcastic: 'sarcastic', none: 'sarcastic',
     calm: 'neutral', business: 'strict', caring: 'sweet', romantic: 'sweet', yandere: 'sweet',
     witty: 'capri', lively: 'capri', tsundere: 'capri', hypocrisy: 'capri',
   };
@@ -66,7 +66,7 @@ test('dialogue styles migrate old saves and personality is retired', () => {
     config.save({ dialogStyle: 'business', personality: 'caring' });
     assert.equal(config.load().dialogStyle, 'strict');
     assert.equal(Object.hasOwn(config.load(), 'personality'), false);
-    assert.deepEqual(settingRules().dialogStyle, ['capri', 'sweet', 'neutral', 'strict', 'none']);
+    assert.deepEqual(settingRules().dialogStyle, ['capri', 'sweet', 'neutral', 'strict', 'sarcastic']);
     for (const style of settingRules().dialogStyle) assert.equal(acceptsSetting('dialogStyle', style), true);
     for (const style of ['romantic', 'business', 'lively', 'calm', 'witty', 'caring', 'tsundere', 'yandere', 'hypocrisy']) assert.equal(acceptsSetting('dialogStyle', style), false, style);
     assert.equal(acceptsSetting('personality', 'capri'), false);

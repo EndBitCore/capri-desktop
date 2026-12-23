@@ -34,7 +34,6 @@ const DEFAULTS = {
   convertWheel: true,
   backpackAlwaysOnTop: true,
   ambientChatter: 'rare',
-  voiceBrief: true,
   quietDialogueV1: true,
   gameQuietV1: true,
   browserZoom: 80,
@@ -60,6 +59,7 @@ const DEFAULTS = {
   theme: DEFAULT_THEME, // 'capri' (default) or 'nightcity'
   uiThemeV1: true,
   fps: '60',
+  smoothWindowMotion: true,
   motion: 'full',    // her animations: 'auto' (like Windows' animation effects), 'full' or 'reduced'
   motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
   render: 'auto',   // how her window is drawn: 'auto', 'gl' (OpenGL) or 'software' (no graphics card), for PCs that show it black
@@ -77,11 +77,9 @@ const DEFAULTS = {
   voiceSample: null,   // Fish Audio reference clip and transcript (uploaded when generating speech)
   seeScreen: 'asked', // screen captures are only made for explicit requests ('off' or 'asked')
   visionModel: '',  // empty: automatic; otherwise the exact local model selected for images
-  listen: 'wake',     // her ears (hear.js): 'off', 'chat' (the mic button of her chat), 'wake' (always, "Hey Capri") or 'live' (v82: a conversation out loud, no name needed)
+  listen: 'wake',     // off | chat | wake | custom
   wakeWords: [], // custom wake names/phrases, used when listen === 'custom'
   liveMode: true,    // (v82) her answer comes to her chat and her voice in pieces, as it's written (v83: always, not a setting)
-  answerCheck: true, // (v82) a second pass reads over her answer (v83: only an answer after her tools ran; plain talk goes live)
-  talkCheck: false,  // optional extra model call; ordinary conversation streams immediately
   voiceBackend: 'cloud',
   fishVoiceChoice: 'preset',
   voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
@@ -116,7 +114,7 @@ const DEFAULTS = {
 let cache = null;
 
 const DIALOG_STYLES = {
-  capri: 'capri', sweet: 'sweet', neutral: 'neutral', strict: 'strict', none: 'none',
+  capri: 'capri', sweet: 'sweet', neutral: 'neutral', strict: 'strict', sarcastic: 'sarcastic', none: 'sarcastic',
   calm: 'neutral', business: 'strict', caring: 'sweet', romantic: 'sweet', yandere: 'sweet',
   witty: 'capri', lively: 'capri', tsundere: 'capri', hypocrisy: 'capri',
 };
@@ -166,18 +164,20 @@ function load(fresh = false) {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
     cache = { ...DEFAULTS, ...raw };
     if (cache.seeScreen !== 'off') cache.seeScreen = 'asked';
-    for (const key of ['assistant','claude','linked','commentary','commentEvery']) delete cache[key];
+    for (const key of ['assistant','claude','linked','commentary','commentEvery', 'voiceBrief', 'talkCheck', 'answerCheck']) delete cache[key];
     cache.dialogStyle = dialogStyle(raw);
+    if (cache.listen === 'live') cache.listen = 'chat';
     delete cache.personality;
     delete cache.searchProvider; delete cache.searchFallback; delete cache.searxngUrl;
     delete cache.deepMode; delete cache.deepProvider; delete cache.deepModel; delete cache.taskRoute;
     if (cache.ambientChatter === 'normal') cache.ambientChatter = 'rare';
     if (!raw.quietDialogueV1) {
-      Object.assign(cache, { ambientChatter: raw.ambientChatter === 'off' ? 'off' : 'rare', voiceBrief: true, replyLen: 'normal', brainSpeed: 'saver', fps: raw.fps || '60', quietDialogueV1: true });
+      Object.assign(cache, { ambientChatter: raw.ambientChatter === 'off' ? 'off' : 'rare', replyLen: 'normal', brainSpeed: 'saver', fps: raw.fps || '60', quietDialogueV1: true });
     }
     if (!raw.gameQuietV1) {
       Object.assign(cache, { ambientChatter: raw.ambientChatter === 'rare' ? 'rare' : 'off', commentary: 'off', brainSpeed: 'saver', gameQuietV1: true });
     }
+    if (cache.fps === 'anime') cache.fps = '20';
     cache = { ...cache, voiceBackend: 'cloud', fishVoiceChoice: raw.voiceSample ? 'custom' : (raw.fishVoiceChoice || 'preset') };
     delete cache.localVoiceChoice; delete cache.localVoiceSample; delete cache.voiceModesV2;
     if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}

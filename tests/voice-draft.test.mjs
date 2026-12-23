@@ -20,6 +20,25 @@ test('manual recording writes to the draft and never submits a model request',as
   await listener.heard('Это останется черновиком');
   assert.deepEqual(draft,['Это останется черновиком']);
 });
+test('the mic button can switch a running wake listener into dictation without reopening it', async () => {
+  const listener = Object.create(Listen.prototype);
+  const events = [];
+  Object.assign(listener, {
+    brain: { lang: 'ru' }, chat: { open: true }, mode: 'wake', dictating: null, host: {},
+    hear: { state: 'listening', finish: async () => events.push('finish') },
+    begin: async () => true,
+    panel: {
+      setMic: state => events.push(state),
+      setDictate: active => events.push(active),
+      setPlaceholder() {},
+    },
+  });
+  assert.equal(await listener.dictate('chat'), true);
+  assert.equal(listener.dictating, 'chat');
+  assert.deepEqual(events, [true, 'listening']);
+  await listener.dictate(null);
+  assert.deepEqual(events, [true, 'listening', 'finish', false]);
+});
 test('translated reply passes its language to speech', () => {
   const spoken = [];
   const listener = Object.create(Listen.prototype);

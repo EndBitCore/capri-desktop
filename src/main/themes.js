@@ -12,8 +12,8 @@ const THEMES = [
   {
     id: 'nightcity',
     label: { ru: 'Night City (Киберпанк)', en: 'Night City (Cyberpunk)' },
-    bg: '#110e18',
-    accent: '#ff5d55',
+    bg: '#0b141b',
+    accent: '#f2554e',
   },
 ];
 

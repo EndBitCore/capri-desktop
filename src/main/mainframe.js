@@ -15,7 +15,8 @@ let win = null;
 let pinned = false;
 let goto = null; // the page asked for by open(page): 'downloads' // on the Chat tab it doesn't go away when you click elsewhere
 let closeVersion=0;
-let capriOpening=false;
+let rendererReady = null;
+let closing = false;
 let currentPage = 'main';
 let workspaceRestore=null,expansion=null,commandBounds=null;
 
@@ -32,10 +33,11 @@ function register({ state, act }) {
       return { ok: false, error: err.message || String(err), state: state() };
     }
   });
-  ipcMain.handle('mf:expand-workspace',async event=>{
+  ipcMain.handle('mf:expand-workspace',async (event, requested)=>{
     if(event.sender!==win?.webContents)throw Error('Недоступно');
     if(expansion)return null;
     const current=win,from=current.getBounds(),expanded=!workspaceRestore;
+    if (typeof requested === 'boolean' && requested !== expanded) return null;
     const target=workspaceRestore || screen.getDisplayMatching(from).bounds;
     if(expanded)workspaceRestore=from;
     // Transparent Windows windows do not reliably support native fullscreen.
@@ -52,8 +54,9 @@ function register({ state, act }) {
     if (event.sender === win?.webContents && typeof page === 'string') currentPage = page;
   });
   ipcMain.on('mf:close', event => {
-    if (win && event.sender === win.webContents && win.isVisible()) win.hide();
+    if (win && event.sender === win.webContents && closing && win.isVisible()) win.hide();
   });
+  ipcMain.on('mf:closing', event => { if (event.sender === win?.webContents) closing = true; });
   ipcMain.on('mf:pin', (_e, on) => { pinned = Boolean(on); });
   function commandResize(event, open) {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) throw Error('Недоступно');
@@ -80,7 +83,7 @@ function register({ state, act }) {
     return { ...target, to: win.getBounds() };
   });
   ipcMain.on('mf:resize', (event, size) => {
-    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    if (!win || win.isDestroyed() || event.sender !== win.webContents || workspaceRestore || expansion) return;
     const bounds = win.getBounds();
     const area = screen.getDisplayMatching(bounds).workArea;
     const width = geometry.extent(Number(size?.width) || bounds.width, Math.min(680, area.width), area.x + area.width - bounds.x);
@@ -133,13 +136,26 @@ function open(page = null) {
       webPreferences: { preload: path.join(__dirname, '..', 'mainframe-preload.js'), autoplayPolicy: 'no-user-gesture-required', contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     win.setMenu(null);
+    win.on('will-move', event => { if (workspaceRestore) event.preventDefault(); });
+    win.on('will-resize', event => { if (workspaceRestore) event.preventDefault(); });
     let resizeSave;
     win.on('resize', () => { clearTimeout(resizeSave); resizeSave = setTimeout(() => { if (!win || win.isDestroyed() || win.isFullScreen() || commandBounds || workspaceRestore || expansion) return; const [width, height] = win.getSize(); config.save({ mainframeSize: { width, height } }); }, 350); });
-    showWhenReady(2500); // (v104) listening for its "ready" before it loads: a fast page used to say it before anyone heard
+    const loading = win;
+    const markReady = event => {
+      if (event.sender !== loading.webContents) return;
+      ipcMain.removeListener('mf:ready', markReady);
+      if (loading === win) {
+        rendererReady = loading;
+        // The fallback may have shown the window before the renderer was ready.
+        if (loading.isVisible()) loading.webContents.send('mf:visible', currentPage);
+      }
+    };
+    ipcMain.on('mf:ready', markReady);
+    showWhenReady(1500);
     win.loadURL('capri://app/src/renderer/mainframe.html');
     // like a menu: it goes when you click elsewhere
     // it stays open when you click elsewhere: ✕ or Esc close it
-    win.on('closed', () => { win = null; commandBounds=null; workspaceRestore=null; expansion=null; });
+    win.on('closed', () => { ipcMain.removeListener('mf:ready', markReady); rendererReady = null; win = null; commandBounds=null; workspaceRestore=null; expansion=null; });
     // hidden a while: closed for real (a hidden window still holds its 100+ MB); it opens again in a blink
     let unload = null;
     win.on('hide', () => { clearTimeout(unload); unload = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 3 * 60e3); });
@@ -148,9 +164,14 @@ function open(page = null) {
     // no flash of the whole window, or of the last time it was open, before its opening animation
     return;
   }
+  if (win.isVisible() && !win.isMinimized() && !closing) { win.focus(); return; }
+  if (rendererReady !== win) { showWhenReady(1500); return; }
   place();
+  closing = false;
   win.webContents.send('mf:opened');
-  showWhenReady(250);
+  win.show();
+  win.focus();
+  win.webContents.send('mf:visible', currentPage);
 }
 
 let readyWait = null;
@@ -158,7 +179,8 @@ function showWhenReady(fallback) {
   const current=win,ticket=closeVersion;
   clearTimeout(readyWait?.timer);
   if (readyWait) ipcMain.removeListener('mf:ready', readyWait.go);
-  const go = () => {
+  const go = event => {
+    if (event && (current.isDestroyed() || event.sender !== current.webContents)) return;
     clearTimeout(readyWait?.timer);
     ipcMain.removeListener('mf:ready', go);
     readyWait = null;
@@ -166,15 +188,15 @@ function showWhenReady(fallback) {
     place();
     const show = () => {
       if (current!==win || current.isDestroyed() || ticket!==closeVersion) return;
-      capriOpening=false;
+      closing = false;
       win.show();
       win.focus();
-      win.webContents.send('mf:visible');
+      win.webContents.send('mf:visible', currentPage);
     };
     show();
   };
   readyWait = { go, timer: setTimeout(go, fallback) };
-  ipcMain.once('mf:ready', go);
+  ipcMain.on('mf:ready', go);
 }
 
 function toggleStorage() {
@@ -184,7 +206,6 @@ function toggleStorage() {
       clearTimeout(readyWait.timer);
       ipcMain.removeListener('mf:ready', readyWait.go);
       readyWait = null;
-      capriOpening = false;
       if (!win.isVisible()) return;
     }
     if (win.isVisible() && !win.isMinimized()) { hide(); return; }
@@ -193,10 +214,18 @@ function toggleStorage() {
 }
 
 function openFromCapri() {
-  if (win && !win.isDestroyed() && win.isVisible()) { hide(); return; }
-  if (capriOpening) return;
-  capriOpening=true;
-  open();
+  if (readyWait) {
+    ++closeVersion;
+    clearTimeout(readyWait.timer);
+    ipcMain.removeListener('mf:ready', readyWait.go);
+    readyWait = null;
+    if (!win?.isVisible()) return;
+  }
+  if (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !closing) {
+    hide();
+    return;
+  }
+  open(currentPage);
 }
 
 /** A download's progress (any of them: { live } or { pull }), for her Settings' bar alone: no whole-page redraw. */
@@ -216,6 +245,7 @@ function changed() {
 // (v102) closed from elsewhere (her menu, a chat starting, quitting): it folds away with its animation first, as with ✕
 const hide = () => {
   if (!win || win.isDestroyed() || !win.isVisible()) return;
+  closing = true;
   win.webContents.send('mf:shut');
   const w = win, version=closeVersion;
   setTimeout(() => { if (w===win && version===closeVersion && !w.isDestroyed() && w.isVisible()) w.hide(); }, 2500);

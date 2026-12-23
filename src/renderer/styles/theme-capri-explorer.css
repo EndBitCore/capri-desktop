@@ -1,8 +1,16 @@
 /* ==========================================================================
-   Capri Theme — Explorer & Storage Treemap (explorer.html)
-   Unified 1:1 with Main Capri shell: violet cel-offset, 34px/14px bevels,
+   Explorer and storage treemap chrome shared by both themes.
+   34px/14px bevels,
    40x38 / 44x38 window controls, floating Settings-style sidebar & 16px+ icons.
    ========================================================================== */
+
+html[data-theme="nightcity"] .frame.explorer-frame {
+  background: var(--nc-screen) !important;
+}
+
+html[data-theme="nightcity"] .explorer-frame :is(.explorer-sidebar, .explorer-table th) {
+  border-color: var(--nc-red-line);
+}
 
 .cp-crt,
 .cp-noise,
@@ -18,12 +26,12 @@
   display: none;
 }
 
-html:not([data-theme="capri"]) .exp-nav-ico,
-html:not([data-theme="capri"]) .exp-cmd-ico {
+html:not([data-theme]) .exp-nav-ico,
+html:not([data-theme]) .exp-cmd-ico {
   display: none;
 }
 
-html[data-theme="capri"] .explorer-title-capri {
+html[data-theme] .explorer-title-capri {
   display: inline-flex;
   align-items: center;
 }
@@ -31,7 +39,7 @@ html[data-theme="capri"] .explorer-title-capri {
 /* --------------------------------------------------------------------------
    1. Unified Capri Window Shell & Violet Cel-Offset
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] {
+html[data-theme] {
   background: transparent !important;
   --app-win-poly: polygon(
     0 0,
@@ -44,7 +52,7 @@ html[data-theme="capri"] {
   );
 }
 
-html[data-theme="capri"] body {
+html[data-theme] body {
   margin: 0;
   padding: 0 0 6px 5px !important;
   background: transparent !important;
@@ -53,7 +61,7 @@ html[data-theme="capri"] body {
   overflow: hidden;
 }
 
-html[data-theme="capri"] .capri-window-offset {
+html[data-theme] .capri-window-offset {
   display: block;
   position: fixed;
   inset: 6px 5px 0 0;
@@ -63,13 +71,13 @@ html[data-theme="capri"] .capri-window-offset {
   z-index: 0;
 }
 
-html[data-theme="capri"] body:has(.frame.cp-pre) .capri-window-offset,
-html[data-theme="capri"] body:has(.frame.explorer-desync-running) .capri-window-offset,
-html[data-theme="capri"].is-maximized .capri-window-offset {
+html[data-theme] body:has(.frame.cp-pre) .capri-window-offset,
+html[data-theme] body:has(.frame.explorer-desync-running) .capri-window-offset,
+html[data-theme].is-maximized .capri-window-offset {
   visibility: hidden;
 }
 
-html[data-theme="capri"] .explorer-frame {
+html[data-theme] .explorer-frame {
   position: relative;
   z-index: 1;
   width: 100%;
@@ -81,24 +89,24 @@ html[data-theme="capri"] .explorer-frame {
   box-shadow: none !important;
 }
 
-html[data-theme="capri"] .explorer-frame::before,
-html[data-theme="capri"] .explorer-frame::after {
+html[data-theme] .explorer-frame::before,
+html[data-theme] .explorer-frame::after {
   display: none !important;
 }
 
-html[data-theme="capri"].is-maximized body {
+html[data-theme].is-maximized body {
   padding: 0 !important;
 }
 
-html[data-theme="capri"].is-maximized .explorer-frame {
+html[data-theme].is-maximized .explorer-frame {
   clip-path: none !important;
 }
 
-html[data-theme="capri"].is-maximized .explorer-titlebar {
+html[data-theme].is-maximized .explorer-titlebar {
   padding-right: var(--win-control-gap, 6px) !important;
 }
 
-html[data-theme="capri"].is-maximized .explorer-titlebar > div #explorer-close {
+html[data-theme].is-maximized .explorer-titlebar > div #explorer-close {
   width: 40px !important;
   min-width: 40px !important;
   padding: 0 !important;
@@ -106,30 +114,30 @@ html[data-theme="capri"].is-maximized .explorer-titlebar > div #explorer-close {
 }
 
 /* Invisible window resize handles */
-html[data-theme="capri"] .win-resize-edge {
+html[data-theme] .win-resize-edge {
   display: block;
   position: absolute;
   z-index: 20;
   -webkit-app-region: no-drag;
 }
 
-html[data-theme="capri"].is-maximized .win-resize-edge {
+html[data-theme].is-maximized .win-resize-edge {
   display: none !important;
 }
 
-html[data-theme="capri"] .win-resize-edge[data-resize="n"] { top: 0; left: 10px; right: 34px; height: 5px; cursor: ns-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="s"] { bottom: 0; left: 34px; right: 16px; height: 5px; cursor: ns-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="w"] { left: 0; top: 10px; bottom: 34px; width: 5px; cursor: ew-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="e"] { right: 0; top: 34px; bottom: 16px; width: 5px; cursor: ew-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="nw"] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="ne"] { top: 0; right: 0; width: 34px; height: 34px; cursor: nesw-resize; clip-path: polygon(0 0, 100% 0, 100% 100%, calc(100% - 7px) 100%, 0 7px); }
-html[data-theme="capri"] .win-resize-edge[data-resize="sw"] { bottom: 0; left: 0; width: 34px; height: 34px; cursor: nesw-resize; }
-html[data-theme="capri"] .win-resize-edge[data-resize="se"] { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+html[data-theme] .win-resize-edge[data-resize="n"] { top: 0; left: 10px; right: 34px; height: 5px; cursor: ns-resize; }
+html[data-theme] .win-resize-edge[data-resize="s"] { bottom: 0; left: 34px; right: 16px; height: 5px; cursor: ns-resize; }
+html[data-theme] .win-resize-edge[data-resize="w"] { left: 0; top: 10px; bottom: 34px; width: 5px; cursor: ew-resize; }
+html[data-theme] .win-resize-edge[data-resize="e"] { right: 0; top: 34px; bottom: 16px; width: 5px; cursor: ew-resize; }
+html[data-theme] .win-resize-edge[data-resize="nw"] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+html[data-theme] .win-resize-edge[data-resize="ne"] { top: 0; right: 0; width: 34px; height: 34px; cursor: nesw-resize; clip-path: polygon(0 0, 100% 0, 100% 100%, calc(100% - 7px) 100%, 0 7px); }
+html[data-theme] .win-resize-edge[data-resize="sw"] { bottom: 0; left: 0; width: 34px; height: 34px; cursor: nesw-resize; }
+html[data-theme] .win-resize-edge[data-resize="se"] { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
 
 /* --------------------------------------------------------------------------
    2. Titlebar (52px) & Window Controls Unified with Main Capri (40x38 / 44x38)
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-titlebar {
+html[data-theme] .explorer-titlebar {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -142,7 +150,7 @@ html[data-theme="capri"] .explorer-titlebar {
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar .explorer-title-capri {
+html[data-theme] .explorer-titlebar .explorer-title-capri {
   height: 50px;
   padding: 0 28px 0 20px;
   background:
@@ -153,7 +161,7 @@ html[data-theme="capri"] .explorer-titlebar .explorer-title-capri {
   clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
 }
 
-html[data-theme="capri"] .capri-win-brand {
+html[data-theme] .capri-win-brand {
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 700;
@@ -162,7 +170,7 @@ html[data-theme="capri"] .capri-win-brand {
   color: var(--c-void);
 }
 
-html[data-theme="capri"] .explorer-titlebar > div {
+html[data-theme] .explorer-titlebar > div {
   display: flex !important;
   align-items: center !important;
   align-self: center !important;
@@ -170,7 +178,7 @@ html[data-theme="capri"] .explorer-titlebar > div {
   gap: 8px !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar > div button {
+html[data-theme] .explorer-titlebar > div button {
   width: 40px !important;
   min-width: 40px !important;
   height: 38px !important;
@@ -187,16 +195,16 @@ html[data-theme="capri"] .explorer-titlebar > div button {
   transition: background-color 140ms ease, color 140ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar > div button:hover {
+html[data-theme] .explorer-titlebar > div button:hover {
   background: var(--c-slab-hi) !important;
   color: var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar > div button:active {
+html[data-theme] .explorer-titlebar > div button:active {
   transform: scale(0.96);
 }
 
-html[data-theme="capri"] .explorer-titlebar > div #explorer-close {
+html[data-theme] .explorer-titlebar > div #explorer-close {
   width: 40px !important;
   min-width: 40px !important;
   height: 38px !important;
@@ -206,12 +214,12 @@ html[data-theme="capri"] .explorer-titlebar > div #explorer-close {
   clip-path: var(--win-close-poly) !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar > div #explorer-close:hover {
+html[data-theme] .explorer-titlebar > div #explorer-close:hover {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-titlebar > div .cp-icon {
+html[data-theme] .explorer-titlebar > div .cp-icon {
   width: 16px !important;
   height: 16px !important;
   stroke-width: 2 !important;
@@ -220,7 +228,7 @@ html[data-theme="capri"] .explorer-titlebar > div .cp-icon {
 /* --------------------------------------------------------------------------
    3. Full-Scale 36px Navigation Bar & Straight-Left Inputs
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-nav {
+html[data-theme] .explorer-nav {
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
@@ -229,7 +237,7 @@ html[data-theme="capri"] .explorer-nav {
   border-bottom: 0 !important;
 }
 
-html[data-theme="capri"] .explorer-nav > button {
+html[data-theme] .explorer-nav > button {
   width: 38px !important;
   min-width: 38px !important;
   height: 36px !important;
@@ -246,28 +254,28 @@ html[data-theme="capri"] .explorer-nav > button {
   transition: background-color 150ms var(--ease-snap), color 150ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] .explorer-nav > button svg {
+html[data-theme] .explorer-nav > button svg {
   width: 18px;
   height: 18px;
 }
 
-html[data-theme="capri"] .explorer-nav > button:hover:not(:disabled) {
+html[data-theme] .explorer-nav > button:hover:not(:disabled) {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-nav > button:active:not(:disabled) {
+html[data-theme] .explorer-nav > button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-html[data-theme="capri"] .explorer-nav > button:disabled {
+html[data-theme] .explorer-nav > button:disabled {
   background: var(--c-ink) !important;
   color: var(--c-muted) !important;
   opacity: 0.45 !important;
 }
 
 /* Straight left edge prevents diagonal clipping of inset left accent stripe */
-html[data-theme="capri"] .explorer-nav input {
+html[data-theme] .explorer-nav input {
   height: 36px;
   background: var(--c-void) !important;
   border: 0 !important;
@@ -283,17 +291,17 @@ html[data-theme="capri"] .explorer-nav input {
   transition: background-color 150ms ease, box-shadow 150ms ease !important;
 }
 
-html[data-theme="capri"] .explorer-nav input::placeholder {
+html[data-theme] .explorer-nav input::placeholder {
   color: var(--c-muted) !important;
 }
 
-html[data-theme="capri"] .explorer-nav input:focus {
+html[data-theme] .explorer-nav input:focus {
   background: var(--c-slab-hi) !important;
   box-shadow: inset 4px 0 0 var(--c-green) !important;
   outline: none !important;
 }
 
-html[data-theme="capri"] .explorer-nav input[type="search"] {
+html[data-theme] .explorer-nav input[type="search"] {
   width: 240px !important;
   flex: none !important;
   min-width: 160px;
@@ -302,7 +310,7 @@ html[data-theme="capri"] .explorer-nav input[type="search"] {
 /* --------------------------------------------------------------------------
    4. Commands Bar (34px tall, crisp 16px icons, fits 1 row at 1240px)
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-commands {
+html[data-theme] .explorer-commands {
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;
@@ -314,7 +322,7 @@ html[data-theme="capri"] .explorer-commands {
   box-shadow: inset 0 -2px 0 var(--c-slab) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button {
+html[data-theme] .explorer-commands button {
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
@@ -335,7 +343,7 @@ html[data-theme="capri"] .explorer-commands button {
   transition: background-color 150ms var(--ease-snap), color 150ms ease, transform 120ms ease !important;
 }
 
-html[data-theme="capri"] .explorer-commands button .exp-cmd-ico {
+html[data-theme] .explorer-commands button .exp-cmd-ico {
   flex: none;
   width: 16px;
   height: 16px;
@@ -343,87 +351,87 @@ html[data-theme="capri"] .explorer-commands button .exp-cmd-ico {
   transition: color 140ms ease;
 }
 
-html[data-theme="capri"] .explorer-commands button:hover:not(:disabled) {
+html[data-theme] .explorer-commands button:hover:not(:disabled) {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button:hover:not(:disabled) .exp-cmd-ico {
+html[data-theme] .explorer-commands button:hover:not(:disabled) .exp-cmd-ico {
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button:active:not(:disabled) {
+html[data-theme] .explorer-commands button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-html[data-theme="capri"] .explorer-commands button:disabled {
+html[data-theme] .explorer-commands button:disabled {
   background: var(--c-slab) !important;
   color: #6E5D77 !important;
   opacity: 0.7 !important;
 }
 
-html[data-theme="capri"] .explorer-commands button:disabled .exp-cmd-ico {
+html[data-theme] .explorer-commands button:disabled .exp-cmd-ico {
   color: #6E5D77 !important;
 }
 
-html[data-theme="capri"] .explorer-commands button[aria-pressed="true"],
-html[data-theme="capri"] .explorer-commands button.active {
+html[data-theme] .explorer-commands button[aria-pressed="true"],
+html[data-theme] .explorer-commands button.active {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button[aria-pressed="true"] .exp-cmd-ico,
-html[data-theme="capri"] .explorer-commands button.active .exp-cmd-ico {
+html[data-theme] .explorer-commands button[aria-pressed="true"] .exp-cmd-ico,
+html[data-theme] .explorer-commands button.active .exp-cmd-ico {
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button[aria-pressed="true"]:hover:not(:disabled),
-html[data-theme="capri"] .explorer-commands button.active:hover:not(:disabled) {
+html[data-theme] .explorer-commands button[aria-pressed="true"]:hover:not(:disabled),
+html[data-theme] .explorer-commands button.active:hover:not(:disabled) {
   background: var(--c-green-hot) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button.danger {
+html[data-theme] .explorer-commands button.danger {
   background: var(--c-slab-hi) !important;
   color: var(--c-danger) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button.danger .exp-cmd-ico {
+html[data-theme] .explorer-commands button.danger .exp-cmd-ico {
   color: var(--c-danger) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button.danger:hover:not(:disabled) {
+html[data-theme] .explorer-commands button.danger:hover:not(:disabled) {
   background: var(--c-danger) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands button.danger:hover:not(:disabled) .exp-cmd-ico {
+html[data-theme] .explorer-commands button.danger:hover:not(:disabled) .exp-cmd-ico {
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-commands .explorer-cmd-right {
+html[data-theme] .explorer-commands .explorer-cmd-right {
   margin-left: auto;
 }
 
-html[data-theme="capri"] .explorer-commands .explorer-cmd-secondary {
+html[data-theme] .explorer-commands .explorer-cmd-secondary {
   display: none !important;
 }
 
-html[data-theme="capri"] .explorer-commands .explorer-cmd-secondary.explorer-cmd-archive:not(:disabled) {
+html[data-theme] .explorer-commands .explorer-cmd-secondary.explorer-cmd-archive:not(:disabled) {
   display: inline-flex !important;
 }
 
 /* --------------------------------------------------------------------------
    5. Floating Settings-Style Sidebar (224px, identical to Main Capri)
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-content {
+html[data-theme] .explorer-content {
   display: flex;
   flex: 1;
   min-height: 0;
   background: var(--c-ink);
 }
 
-html[data-theme="capri"] .explorer-sidebar {
+html[data-theme] .explorer-sidebar {
   width: 224px !important;
   flex-shrink: 0;
   align-self: flex-start;
@@ -440,22 +448,22 @@ html[data-theme="capri"] .explorer-sidebar {
   overflow-y: auto;
 }
 
-html[data-theme="capri"] .explorer-sidebar h3,
-html[data-theme="capri"] .explorer-sidebar-glyph,
-html[data-theme="capri"] .explorer-tree-open-btn {
+html[data-theme] .explorer-sidebar h3,
+html[data-theme] .explorer-sidebar-glyph,
+html[data-theme] .explorer-tree-open-btn {
   display: none !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar details {
+html[data-theme] .explorer-sidebar details {
   margin: 0 !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar summary::-webkit-details-marker {
+html[data-theme] .explorer-sidebar summary::-webkit-details-marker {
   display: none;
 }
 
-html[data-theme="capri"] .explorer-sidebar > button,
-html[data-theme="capri"] .explorer-sidebar summary {
+html[data-theme] .explorer-sidebar > button,
+html[data-theme] .explorer-sidebar summary {
   display: flex !important;
   align-items: center !important;
   gap: 11px !important;
@@ -480,7 +488,7 @@ html[data-theme="capri"] .explorer-sidebar summary {
   transition: background-color 140ms var(--ease-snap), color 140ms ease !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar .exp-nav-ico {
+html[data-theme] .explorer-sidebar .exp-nav-ico {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -491,7 +499,7 @@ html[data-theme="capri"] .explorer-sidebar .exp-nav-ico {
   transition: color 140ms ease;
 }
 
-html[data-theme="capri"] .explorer-sidebar .exp-nav-label {
+html[data-theme] .explorer-sidebar .exp-nav-label {
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -499,7 +507,7 @@ html[data-theme="capri"] .explorer-sidebar .exp-nav-label {
   white-space: nowrap;
 }
 
-html[data-theme="capri"] .explorer-sidebar summary::after {
+html[data-theme] .explorer-sidebar summary::after {
   content: '▸';
   margin-left: auto;
   flex: none;
@@ -508,35 +516,35 @@ html[data-theme="capri"] .explorer-sidebar summary::after {
   transition: transform 140ms var(--ease-snap), color 140ms ease;
 }
 
-html[data-theme="capri"] .explorer-sidebar details[open] > summary::after {
+html[data-theme] .explorer-sidebar details[open] > summary::after {
   content: '▾';
   color: var(--c-green);
 }
 
-html[data-theme="capri"] .explorer-sidebar > button:hover,
-html[data-theme="capri"] .explorer-sidebar summary:hover {
+html[data-theme] .explorer-sidebar > button:hover,
+html[data-theme] .explorer-sidebar summary:hover {
   background: var(--c-slab-hi) !important;
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar > button:hover .exp-nav-ico,
-html[data-theme="capri"] .explorer-sidebar summary:hover .exp-nav-ico {
+html[data-theme] .explorer-sidebar > button:hover .exp-nav-ico,
+html[data-theme] .explorer-sidebar summary:hover .exp-nav-ico {
   color: var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar .active {
+html[data-theme] .explorer-sidebar .active {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
   font-weight: 700 !important;
   box-shadow: none !important;
 }
 
-html[data-theme="capri"] .explorer-sidebar .active .exp-nav-ico,
-html[data-theme="capri"] .explorer-sidebar .active::after {
+html[data-theme] .explorer-sidebar .active .exp-nav-ico,
+html[data-theme] .explorer-sidebar .active::after {
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-tree-children {
+html[data-theme] .explorer-tree-children {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -549,26 +557,26 @@ html[data-theme="capri"] .explorer-tree-children {
 /* --------------------------------------------------------------------------
    6. File Table & Exact 18x18 Square Checkboxes
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-main {
+html[data-theme] .explorer-main {
   background: var(--c-ink) !important;
   padding: 12px 16px 0 14px;
   min-width: 0;
   min-height: 0;
 }
 
-html[data-theme="capri"] .explorer-list {
+html[data-theme] .explorer-list {
   background: var(--c-ink) !important;
   border: 0 !important;
 }
 
-html[data-theme="capri"] .explorer-table {
+html[data-theme] .explorer-table {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-ui) !important;
   font-size: 14px !important;
 }
 
-html[data-theme="capri"] .explorer-table th {
+html[data-theme] .explorer-table th {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -579,30 +587,30 @@ html[data-theme="capri"] .explorer-table th {
   box-shadow: inset 0 -2px 0 var(--c-pink) !important;
 }
 
-html[data-theme="capri"] .explorer-table th:first-child {
+html[data-theme] .explorer-table th:first-child {
   width: 42px !important;
   padding: 9px 8px !important;
   text-align: center !important;
   line-height: 0;
 }
 
-html[data-theme="capri"] .explorer-table th:nth-child(2) {
+html[data-theme] .explorer-table th:nth-child(2) {
   width: auto !important;
 }
 
-html[data-theme="capri"] .explorer-table th:nth-child(3) {
+html[data-theme] .explorer-table th:nth-child(3) {
   width: 150px !important;
 }
 
-html[data-theme="capri"] .explorer-table th:nth-child(4) {
+html[data-theme] .explorer-table th:nth-child(4) {
   width: 128px !important;
 }
 
-html[data-theme="capri"] .explorer-table th:nth-child(5) {
+html[data-theme] .explorer-table th:nth-child(5) {
   width: 105px !important;
 }
 
-html[data-theme="capri"] .explorer-table th button {
+html[data-theme] .explorer-table th button {
   width: 100%;
   padding: 10px 14px !important;
   border: 0 !important;
@@ -619,21 +627,21 @@ html[data-theme="capri"] .explorer-table th button {
   white-space: nowrap;
 }
 
-html[data-theme="capri"] .explorer-table th[aria-sort="ascending"] button,
-html[data-theme="capri"] .explorer-table th[aria-sort="descending"] button {
+html[data-theme] .explorer-table th[aria-sort="ascending"] button,
+html[data-theme] .explorer-table th[aria-sort="descending"] button {
   color: var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-table th:nth-child(5) button {
+html[data-theme] .explorer-table th:nth-child(5) button {
   text-align: right !important;
 }
 
-html[data-theme="capri"] .explorer-table th[aria-sort="none"] button::after {
+html[data-theme] .explorer-table th[aria-sort="none"] button::after {
   content: ' ↕';
   opacity: 0.75;
 }
 
-html[data-theme="capri"] .explorer-table td {
+html[data-theme] .explorer-table td {
   height: auto !important;
   padding: 9px 14px !important;
   border-bottom: 1px solid var(--c-slab) !important;
@@ -642,30 +650,30 @@ html[data-theme="capri"] .explorer-table td {
   transition: background-color 110ms ease;
 }
 
-html[data-theme="capri"] .explorer-table td:first-child {
+html[data-theme] .explorer-table td:first-child {
   width: 42px !important;
   padding: 9px 8px !important;
   text-align: center !important;
   line-height: 0;
 }
 
-html[data-theme="capri"] .explorer-table td:nth-child(3) {
+html[data-theme] .explorer-table td:nth-child(3) {
   color: var(--c-paper-2) !important;
 }
 
-html[data-theme="capri"] .explorer-table td:nth-child(4) {
+html[data-theme] .explorer-table td:nth-child(4) {
   color: var(--c-muted) !important;
   font-family: var(--font-mono) !important;
   font-size: 12px !important;
 }
 
-html[data-theme="capri"] .explorer-table td:nth-child(5) {
+html[data-theme] .explorer-table td:nth-child(5) {
   text-align: right !important;
   font-family: var(--font-mono) !important;
   font-size: 13px !important;
 }
 
-html[data-theme="capri"] .exp-file-cell {
+html[data-theme] .exp-file-cell {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -673,13 +681,13 @@ html[data-theme="capri"] .exp-file-cell {
   vertical-align: middle;
 }
 
-html[data-theme="capri"] .exp-file-label {
+html[data-theme] .exp-file-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-html[data-theme="capri"] .explorer-file-icon {
+html[data-theme] .explorer-file-icon {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
@@ -689,73 +697,73 @@ html[data-theme="capri"] .explorer-file-icon {
   color: var(--c-pink-hot) !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon[data-kind="drive"],
-html[data-theme="capri"] .explorer-file-icon[data-kind="app"] {
+html[data-theme] .explorer-file-icon[data-kind="drive"],
+html[data-theme] .explorer-file-icon[data-kind="app"] {
   color: var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon[data-kind="image"],
-html[data-theme="capri"] .explorer-file-icon[data-kind="video"],
-html[data-theme="capri"] .explorer-file-icon[data-kind="audio"] {
+html[data-theme] .explorer-file-icon[data-kind="image"],
+html[data-theme] .explorer-file-icon[data-kind="video"],
+html[data-theme] .explorer-file-icon[data-kind="audio"] {
   color: var(--c-green-hot) !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon[data-kind="archive"] {
+html[data-theme] .explorer-file-icon[data-kind="archive"] {
   color: #B79BFF !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon[data-kind="code"] {
+html[data-theme] .explorer-file-icon[data-kind="code"] {
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon[data-kind="doc"],
-html[data-theme="capri"] .explorer-file-icon[data-kind="file"] {
+html[data-theme] .explorer-file-icon[data-kind="doc"],
+html[data-theme] .explorer-file-icon[data-kind="file"] {
   color: var(--c-paper-2) !important;
 }
 
-html[data-theme="capri"] .explorer-file-icon svg {
+html[data-theme] .explorer-file-icon svg {
   display: block;
 }
 
-html[data-theme="capri"] .explorer-name {
+html[data-theme] .explorer-name {
   color: var(--c-paper) !important;
   font-weight: 600;
 }
 
-html[data-theme="capri"] .explorer-table tbody tr {
+html[data-theme] .explorer-table tbody tr {
   cursor: pointer;
 }
 
-html[data-theme="capri"] .explorer-table tbody tr:hover td {
+html[data-theme] .explorer-table tbody tr:hover td {
   background: var(--c-slab) !important;
 }
 
-html[data-theme="capri"] .explorer-table tbody tr.selected td {
+html[data-theme] .explorer-table tbody tr.selected td {
   background: #28183C !important;
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-table tbody tr.selected td:first-child {
+html[data-theme] .explorer-table tbody tr.selected td:first-child {
   box-shadow: inset 4px 0 0 var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-table tr.drop-target td {
+html[data-theme] .explorer-table tr.drop-target td {
   outline: 2px solid var(--c-green) !important;
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-table tr.drop-target .explorer-file-icon,
-html[data-theme="capri"] .explorer-table tr.drop-target .explorer-name {
+html[data-theme] .explorer-table tr.drop-target .explorer-file-icon,
+html[data-theme] .explorer-table tr.drop-target .explorer-name {
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-empty {
+html[data-theme] .explorer-empty {
   color: var(--c-muted) !important;
   font-size: 14px;
 }
 
-html[data-theme="capri"] .explorer-more {
+html[data-theme] .explorer-more {
   border: 0 !important;
   background: var(--c-slab-hi) !important;
   color: var(--c-paper) !important;
@@ -768,7 +776,7 @@ html[data-theme="capri"] .explorer-more {
 }
 
 /* Exact 18x18 square chamfered checkboxes */
-html[data-theme="capri"] .explorer-table input[type="checkbox"] {
+html[data-theme] .explorer-table input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box !important;
@@ -789,7 +797,7 @@ html[data-theme="capri"] .explorer-table input[type="checkbox"] {
   transition: background-color 140ms ease;
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]::before {
+html[data-theme] .explorer-table input[type="checkbox"]::before {
   content: '';
   position: absolute;
   inset: 2px;
@@ -798,23 +806,23 @@ html[data-theme="capri"] .explorer-table input[type="checkbox"]::before {
   transition: background-color 140ms ease;
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]:hover {
+html[data-theme] .explorer-table input[type="checkbox"]:hover {
   background: var(--c-pink) !important;
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]:hover::before {
+html[data-theme] .explorer-table input[type="checkbox"]:hover::before {
   background: var(--c-slab-hi);
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]:checked {
+html[data-theme] .explorer-table input[type="checkbox"]:checked {
   background: var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]:checked::before {
+html[data-theme] .explorer-table input[type="checkbox"]:checked::before {
   display: none;
 }
 
-html[data-theme="capri"] .explorer-table input[type="checkbox"]:checked::after {
+html[data-theme] .explorer-table input[type="checkbox"]:checked::after {
   content: '';
   position: absolute;
   inset: 4px;
@@ -825,7 +833,7 @@ html[data-theme="capri"] .explorer-table input[type="checkbox"]:checked::after {
 /* --------------------------------------------------------------------------
    7. Storage Treemap (134px, clean header with zero verbose hint)
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-map-pane {
+html[data-theme] .explorer-map-pane {
   height: 134px !important;
   min-height: 110px !important;
   max-height: 134px !important;
@@ -840,7 +848,7 @@ html[data-theme="capri"] .explorer-map-pane {
   gap: 6px;
 }
 
-html[data-theme="capri"] .explorer-map-header {
+html[data-theme] .explorer-map-header {
   display: flex !important;
   align-items: center;
   margin: 0 !important;
@@ -850,16 +858,16 @@ html[data-theme="capri"] .explorer-map-header {
   letter-spacing: 0.1em !important;
 }
 
-html[data-theme="capri"] .explorer-map-header > span:first-child {
+html[data-theme] .explorer-map-header > span:first-child {
   color: var(--c-pink-hot) !important;
 }
 
-html[data-theme="capri"] .explorer-map-header > span:last-child,
-html[data-theme="capri"] .explorer-map-legend {
+html[data-theme] .explorer-map-header > span:last-child,
+html[data-theme] .explorer-map-legend {
   display: none !important;
 }
 
-html[data-theme="capri"] .explorer-map {
+html[data-theme] .explorer-map {
   flex: 1;
   height: auto !important;
   min-height: 0 !important;
@@ -869,7 +877,7 @@ html[data-theme="capri"] .explorer-map {
   padding: 0 !important;
 }
 
-html[data-theme="capri"] .explorer-tile {
+html[data-theme] .explorer-tile {
   border: 2px solid var(--c-void) !important;
   border-radius: 0 !important;
   clip-path: none !important;
@@ -885,33 +893,33 @@ html[data-theme="capri"] .explorer-tile {
   letter-spacing: 0 !important;
 }
 
-html[data-theme="capri"] .explorer-tile:nth-child(4n+2) {
+html[data-theme] .explorer-tile:nth-child(4n+2) {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-tile:nth-child(4n+3) {
+html[data-theme] .explorer-tile:nth-child(4n+3) {
   background: var(--c-pink-deep) !important;
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-tile:nth-child(4n+4) {
+html[data-theme] .explorer-tile:nth-child(4n+4) {
   background: var(--c-slab-hi) !important;
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-tile strong,
-html[data-theme="capri"] .explorer-tile small {
+html[data-theme] .explorer-tile strong,
+html[data-theme] .explorer-tile small {
   font-size: 12.5px !important;
   line-height: 1.25 !important;
 }
 
-html[data-theme="capri"] .explorer-tile:hover:not(.selected) {
+html[data-theme] .explorer-tile:hover:not(.selected) {
   outline: none !important;
   filter: brightness(1.08);
 }
 
-html[data-theme="capri"] .explorer-tile.selected {
+html[data-theme] .explorer-tile.selected {
   outline: 2px solid var(--c-paper) !important;
   outline-offset: -4px !important;
   box-shadow: none !important;
@@ -920,7 +928,7 @@ html[data-theme="capri"] .explorer-tile.selected {
 /* --------------------------------------------------------------------------
    8. Status Bar (clears 34px BL bevel), Context Menu & Dialogs
    -------------------------------------------------------------------------- */
-html[data-theme="capri"] .explorer-status {
+html[data-theme] .explorer-status {
   height: auto !important;
   padding: 9px 22px 9px 40px !important;
   background: var(--c-void) !important;
@@ -932,9 +940,9 @@ html[data-theme="capri"] .explorer-status {
   line-height: 1.35 !important;
 }
 
-html[data-theme="capri"] .explorer-context,
-html[data-theme="capri"] .explorer-dialog,
-html[data-theme="capri"] .archive-dialog {
+html[data-theme] .explorer-context,
+html[data-theme] .explorer-dialog,
+html[data-theme] .archive-dialog {
   background: var(--c-ink) !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -943,13 +951,13 @@ html[data-theme="capri"] .archive-dialog {
   color: var(--c-paper) !important;
 }
 
-html[data-theme="capri"] .explorer-context {
+html[data-theme] .explorer-context {
   background: var(--c-slab) !important;
   padding: 7px !important;
   box-shadow: 4px 4px 0 var(--c-pink), 0 14px 28px #07050B !important;
 }
 
-html[data-theme="capri"] .explorer-context button {
+html[data-theme] .explorer-context button {
   padding: 7px 12px !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -963,14 +971,14 @@ html[data-theme="capri"] .explorer-context button {
   letter-spacing: 0.04em !important;
 }
 
-html[data-theme="capri"] .explorer-context button:hover,
-html[data-theme="capri"] .archive-entry:hover {
+html[data-theme] .explorer-context button:hover,
+html[data-theme] .archive-entry:hover {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-dialog input,
-html[data-theme="capri"] .archive-dialog > input {
+html[data-theme] .explorer-dialog input,
+html[data-theme] .archive-dialog > input {
   background: var(--c-slab) !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -980,14 +988,14 @@ html[data-theme="capri"] .archive-dialog > input {
   box-shadow: inset 4px 0 0 var(--c-pink) !important;
 }
 
-html[data-theme="capri"] .explorer-dialog input:focus,
-html[data-theme="capri"] .archive-dialog > input:focus {
+html[data-theme] .explorer-dialog input:focus,
+html[data-theme] .archive-dialog > input:focus {
   background: var(--c-slab-hi) !important;
   box-shadow: inset 4px 0 0 var(--c-green) !important;
 }
 
-html[data-theme="capri"] .explorer-dialog button,
-html[data-theme="capri"] .archive-toolbar button {
+html[data-theme] .explorer-dialog button,
+html[data-theme] .archive-toolbar button {
   border: 0 !important;
   border-radius: 0 !important;
   background: var(--c-slab-hi) !important;
@@ -1000,13 +1008,13 @@ html[data-theme="capri"] .archive-toolbar button {
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
 }
 
-html[data-theme="capri"] .explorer-dialog button[type="submit"] {
+html[data-theme] .explorer-dialog button[type="submit"] {
   background: var(--c-green) !important;
   color: var(--c-void) !important;
 }
 
-html[data-theme="capri"] .explorer-dialog button:hover,
-html[data-theme="capri"] .archive-toolbar button:hover {
+html[data-theme] .explorer-dialog button:hover,
+html[data-theme] .archive-toolbar button:hover {
   background: var(--c-pink) !important;
   color: var(--c-void) !important;
 }
@@ -1015,49 +1023,49 @@ html[data-theme="capri"] .archive-toolbar button:hover {
    9. Responsive Compact Widths
    -------------------------------------------------------------------------- */
 @media (max-width: 900px) {
-  html[data-theme="capri"] .explorer-titlebar strong span {
+  html[data-theme] .explorer-titlebar strong span {
     display: inline-flex !important;
   }
 
-  html[data-theme="capri"] .explorer-sidebar {
+  html[data-theme] .explorer-sidebar {
     width: 176px !important;
     margin-left: 10px !important;
     padding: 10px !important;
   }
 
-  html[data-theme="capri"] .explorer-main {
+  html[data-theme] .explorer-main {
     padding: 10px 12px 0 10px;
   }
 
-  html[data-theme="capri"] .explorer-table th:nth-child(3) {
+  html[data-theme] .explorer-table th:nth-child(3) {
     width: 130px !important;
   }
 
-  html[data-theme="capri"] .explorer-table th:nth-child(4) {
+  html[data-theme] .explorer-table th:nth-child(4) {
     width: 90px !important;
   }
 
-  html[data-theme="capri"] .explorer-table th:nth-child(5) {
+  html[data-theme] .explorer-table th:nth-child(5) {
     width: 96px !important;
   }
 
-  html[data-theme="capri"] .explorer-nav input[type="search"] {
+  html[data-theme] .explorer-nav input[type="search"] {
     width: 170px !important;
     min-width: 130px;
   }
 }
 
 @media (max-width: 800px) {
-  html[data-theme="capri"] .explorer-table th:nth-child(3),
-  html[data-theme="capri"] .explorer-table td:nth-child(3) {
+  html[data-theme] .explorer-table th:nth-child(3),
+  html[data-theme] .explorer-table td:nth-child(3) {
     display: none;
   }
 
-  html[data-theme="capri"] .explorer-table th:nth-child(4) {
+  html[data-theme] .explorer-table th:nth-child(4) {
     width: 80px !important;
   }
 
-  html[data-theme="capri"] .explorer-table th:nth-child(5) {
+  html[data-theme] .explorer-table th:nth-child(5) {
     width: 96px !important;
   }
 }

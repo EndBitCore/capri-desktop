@@ -78,19 +78,16 @@ test('a completed first sentence does not wait for a trailing space from the mod
   assert.deepEqual(spoken,['Привет.']);
 });
 
-test('memory compression waits until both reply generation and speaking are idle', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let calls = 0;
+test('saving a reply does not schedule another model call for memory', async () => {
   const chat = Object.create(Chat.prototype);
-  Object.assign(chat, { turn: 123, vc: { speaking: false }, keepLongMemory: async () => calls++ });
-  chat.scheduleLongMemory(); t.mock.timers.tick(8000);
-  assert.equal(calls, 0);
-  chat.turn = 0; chat.vc.speaking = true; t.mock.timers.tick(8000);
-  assert.equal(calls, 0);
-  chat.vc.speaking = false; t.mock.timers.tick(8000);
-  assert.equal(calls, 1);
+  const archives = [];
+  Object.assign(chat, { history: [], brain: { custom: {} }, host: {
+    chatRemember: async history => archives.push(history),
+    chatSummarize: () => assert.fail('memory must use the current answer'),
+  } });
+  await chat.remember({ role: 'assistant', content: 'Поняла.' });
+  assert.equal(archives[0][0].content, 'Поняла.');
 });
-
 
 test('initial audio starts at 160 ms while underrun recovery keeps a 280 ms buffer', () => {
   const speaker = new Speaker({ host: {} }); let started = 0;

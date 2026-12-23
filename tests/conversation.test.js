@@ -1,8 +1,38 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { conversationOnly } = require('../src/main/conversation');
+const { conversationOnly, hasReplyText } = require('../src/main/conversation');
 const { reviewAnswer } = require('../src/main/answer-review');
+
+test('fresh banter routes as chat and DeepSeek markup stays out of the public reply', () => {
+  const { publicReply, socialReset } = require('../src/main/conversation');
+  assert.equal(socialReset('Капри, пук!'), true);
+  assert.equal(conversationOnly('пук'), true);
+  assert.equal(socialReset('Продолжи поиск FunPay'), false);
+  assert.equal(publicReply('< | | DSML | | calls>hidden</ | | DSML | | calls> Привет!'), 'Привет!');
+  assert.equal(publicReply('Привет! <｜DSML｜function_calls>unfinished'), 'Привет!');
+  assert.equal(publicReply('О, интересно. <capri-memory>[{"text":"private"}]</capri-memory>'), 'О, интересно.');
+});
+
+test('calendar recall uses local dates, skips actions and detects internal reports', () => {
+  const { recallDay, isInternalReport } = require('../src/main/conversation');
+  const now = new Date(2026, 11, 22, 18);
+  const day = recallDay('помнишь о чем мы говорили 13 числа?', now);
+  assert.deepEqual(day.start, new Date(2026, 11, 13));
+  assert.deepEqual(day.end, new Date(2026, 11, 14));
+  assert.deepEqual(recallDay('О чём говорили 30 числа?', now).start, new Date(2026, 10, 30));
+  assert.deepEqual(recallDay('О чём говорили позавчера?', now).start, new Date(2026, 11, 20));
+  assert.equal(recallDay('Удали переписку 13 числа', now), null);
+  assert.equal(isInternalReport('Проверила лог через recall_conversation.'), true);
+  assert.equal(isInternalReport('Ответила пользователю честно.'), true);
+  assert.equal(isInternalReport('Мы говорили о картинках из Pinterest.'), false);
+});
+
+test('identity questions stay conversational and empty model metadata is not an answer', () => {
+  for (const question of ['Кто твой создатель?', 'Кто тебя создал?', 'Ты ИИ?']) assert.equal(conversationOnly(question), true);
+  for (const reply of ['', '...', '…', '[[feel: tease]] …', '<think>internal reasoning</think>']) assert.equal(hasReplyText(reply), false);
+  assert.equal(hasReplyText('[[feel: tease]] Кёко, конечно.'), true);
+});
 
 test('social messages do not need web search or PC tools', () => {
   for (const text of ['Привет, как дела?', 'приветик', 'приветики', 'Я тебя люблю', 'Капри, давай поговорим', 'Мне грустно сегодня', 'Как ты думаешь, что такое дружба?', 'I love you']) {

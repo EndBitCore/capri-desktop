@@ -3,6 +3,7 @@
 // rising in one after another, the ◄ value ► selectors with their pips, the bars filling, and the open/close.
 
 import { FxLayer } from './fx.js';
+import { fpsValue } from './frame-rate.mjs';
 import { enhanceDropdown, refreshOpenDropdown } from './dropdown.mjs';
 
 const store = {
@@ -21,10 +22,9 @@ export function setMotion(m) {
 }
 systemMotion.addEventListener?.('change', () => setMotion(motion));
 
-// Use the same drawing cadence as Capri, including her anime mode.
+// Use the same drawing cadence as Capri.
 let menuFps = 60;
 const actionLayers=new Set();
-export const fpsValue = value => value === 'anime' ? 24 : value === '30' ? 30 : 60;
 function quantize() {
   for (const animation of document.getAnimations()) {
     if(animation.id==='capri-window-expand')continue;

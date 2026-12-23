@@ -147,14 +147,12 @@ const said = (l) => `${l.day} ${l.time} ${l.kind === 'you' ? 'User' : 'You'}: ${
 
 /** What was said about `query` (its words) in the last `days` days, with what came right before and after. */
 function recall(query = '', days = 14) {
-  const archived = memory.recall(query, { limit: 20 });
-  if (archived.length) return archived;
-  const all = lines(Math.min(36500, Math.max(1, days)));
-  const words = String(query).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map((w) => w.slice(0, Math.max(3, w.length - 2))); // word stems: "договора" finds "договор"
-  if (!words.length) return all.slice(-30).map(said);
-  const keep = new Set();
-  all.forEach((l, i) => { if (words.some((w) => l.text.toLowerCase().includes(w))) for (let j = i - 1; j <= i + 1; j++) if (all[j]) keep.add(j); });
-  return [...keep].sort((a, b) => a - b).slice(-40).map((i) => said(all[i]));
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - Math.min(365, Math.max(0, (Number(days) || 14) - 1)));
+  if (String(query).trim()) return memory.recall(query, { limit: 4, since: +start }).slice(-8).map(line => line.slice(0, 360));
+  return memory.recordsBetween(+start, Date.now() + 1, { limit: 8 })
+    .map(message => `${message.role === 'user' ? 'User' : 'Capri'}: ${message.content.slice(0, 360)}`);
 }
 
 /** The last things said (today and yesterday), for her to pick up where you left off. */

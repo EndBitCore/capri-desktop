@@ -12,6 +12,34 @@ const { speechRole, imageRules } = await import('../src/renderer/js/role.js');
 function chatFor(custom = {}) {
   return Object.assign(Object.create(Chat.prototype), { brain: { lang: 'ru', custom }, history: [], apps: [], hands: true });
 }
+
+test('Capri identity survives chat, screen and review prompts without an unsolicited backend introduction', () => {
+  const chat = chatFor();
+  for (const prompt of [chat.persona(), chat.lookPersona(), roleInstructions({})]) {
+    assert.match(prompt, /you are Capri, the Project Capricorn composite construct/);
+    assert.match(prompt, /never infer that configuration from your pretrained self-description/);
+  }
+  assert.doesNotMatch(chat.persona(), /You are an AI companion playing the selected role/);
+  chat.brain.custom = { dialogStyle: 'none' };
+  assert.doesNotMatch(chat.persona(), /Identity in conversation: you are Capri/);
+});
+
+test('dialogue cycles cover every unique line without repeats at cycle boundaries', async () => {
+  const { pickLine } = await import('../src/renderer/js/util.js');
+  const lines = ['one', 'two', 'three', 'four'];
+  let last;
+  for (let cycle = 0; cycle < 12; cycle++) {
+    const batch = Array.from({ length: lines.length }, () => pickLine(lines));
+    assert.equal(new Set(batch).size, lines.length);
+    assert.notEqual(batch[0], last);
+    last = batch.at(-1);
+  }
+  lines.splice(0, lines.length, 'new');
+  assert.equal(pickLine(lines), 'new');
+  assert.equal(pickLine([]), undefined);
+  const duplicates = ['a', 'a', 'b'];
+  assert.deepEqual(new Set([pickLine(duplicates), pickLine(duplicates)]), new Set(['a', 'b']));
+});
 test('the saved conversation window still bounds model context without a visible memory control', () => {
   const chat = chatFor();
   const history = Array.from({ length: 121 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `Message ${i}` }));
@@ -46,16 +74,16 @@ test('custom roles and character changes reach chat, screen answers and review i
 test('listening and speech settings stay independent and microphone options reach the live controller', () => {
   const tunes = [];
   const listener = Object.assign(Object.create(Listen.prototype), {
-    mode: 'live', configured: true, hear: { tune: value => { tunes.push(value); return false; }, stop() {} },
+    mode: 'wake', configured: true, hear: { tune: value => { tunes.push(value); return false; }, stop() {} },
     pc: { tune() {} }, setPc() {}, speaker: { on: true, configure: cfg => { listener.speaker.on = Boolean(cfg.voiceOn); } },
   });
-  listener.configure({ listen: 'live', voiceOn: false, earsClean: true, micEcho: false, micBoost: 200, micGate: 25, earsPause: .6, earsSens: 'high', micId: 'chosen-device', bargeIn: 'off' });
+  listener.configure({ listen: 'wake', voiceOn: false, earsClean: true, micEcho: false, micBoost: 200, micGate: 25, earsPause: .6, earsSens: 'high', micId: 'chosen-device', bargeIn: 'off' });
   assert.equal(listener.speaker.on, false);
   assert.equal(tunes[0].echo, false); assert.equal(tunes[0].clean, true);
   assert.equal(tunes[0].boost, 200); assert.equal(tunes[0].gate, 25);
   assert.equal(tunes[0].pause, .6); assert.equal(tunes[0].sens, 'high');
   assert.equal(tunes[0].micId, 'chosen-device'); assert.equal(tunes[0].barge, 'off');
-  listener.configure({ listen: 'live', voiceOn: true, earsClean: false });
+  listener.configure({ listen: 'wake', voiceOn: true, earsClean: false });
   assert.equal(listener.speaker.on, true); assert.equal(tunes[1].echo, false);
 });
 

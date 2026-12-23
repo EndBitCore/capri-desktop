@@ -118,8 +118,28 @@ export function drawWindowCel(ctx, it, t) {
     draw('hit', frame, x,y,w,h);
   } else if (it.background) {
     ctx.globalAlpha *= .7;
-    draw('open', [1,2,3,2,1,0][frame], x,y,w,h);
-    draw('window_glitch', frame, x,y,w,h);
+    if (it.type === 'miniInterference') {
+      // Reuse each held cel while the bolt continues at the display frame rate.
+      // Bound the intermediate texture even for large or high-DPI windows.
+      const images = [sequences.open?.[[1,2,3,2,1,0][frame]], sequences.window_glitch?.[frame]];
+      const ready = images.map(image => Boolean(image?.naturalWidth));
+      const scale = Math.min(1, 960 / w, 540 / h);
+      const width = Math.max(1, Math.ceil(w * scale)), height = Math.max(1, Math.ceil(h * scale));
+      const surface = it.surface ||= document.createElement('canvas');
+      if (surface.width !== width || surface.height !== height || it.surfaceFrame !== frame ||
+          ready.some((value, i) => value !== it.surfaceReady?.[i])) {
+        surface.width = width;
+        surface.height = height;
+        const paint = surface.getContext('2d');
+        images.forEach((image, i) => { if (ready[i]) paint.drawImage(image, 0, 0, width, height); });
+        it.surfaceFrame = frame;
+        it.surfaceReady = ready;
+      }
+      ctx.drawImage(surface, x,y,w,h);
+    } else {
+      draw('open', [1,2,3,2,1,0][frame], x,y,w,h);
+      draw('window_glitch', frame, x,y,w,h);
+    }
   }
   ctx.restore();
 }

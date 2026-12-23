@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {PlaybackClock} from '../src/renderer/js/playback-clock.mjs';
 import {createRadioSpectrum} from '../src/renderer/js/radio-spectrum.mjs';
 import {settleDiscVelocity,isDiscCruising} from '../src/renderer/js/radio-disc.mjs';
+import {fpsValue} from '../src/renderer/js/frame-rate.mjs';
 
 test('a released disc flick coasts before settling to motor speed',()=>{
  const after100ms=settleDiscVelocity(180,0,.1);
@@ -26,9 +27,17 @@ test('RADIOPORT controls the actual source: play, volume, mute, seek, scratch an
  globalThis.matchMedia=()=>({matches:false});globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
  const source=fs.readFileSync(new URL('../src/renderer/js/mini-player.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- await new AsyncFunction('PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit',source)(PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done());
- callbacks.state({title:'Real song',artist:'Artist',sourceId:'tab-1',playing:true,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.8,duration:200,position:30});
+ await new AsyncFunction('PlaybackClock','AudioWaveform','createRadioDisc','createRadioSpectrum','configureWindowEffects','windowArrival','sharpExit','fpsValue','applyTheme',source)(PlaybackClock,class{stop(){}},()=>({state:{},setPlaying(value){this.state.playing=value;},draw(){},palette(){}}),()=>()=>{},()=>{},()=>{},(_frame,done)=>done(),fpsValue,()=>{});
+ const state={title:'Real song',artist:'Artist',sourceId:'tab-1',playing:true,hasMedia:true,canPlay:true,canSeek:true,previous:true,next:true,volume:.8,duration:200,position:30};
+ callbacks.state({...state});
  assert.equal(element('radio-title').textContent,'Real song');assert.equal(element('radio-bpm').textContent,'ON AIR');
+ let titleWrites=0;
+ Object.defineProperty(element('radio-title'),'textContent',{get:()=>state.title,set:()=>titleWrites++});
+ callbacks.state({...state,position:45});
+ assert.equal(titleWrites,0);
+ assert.equal(element('radio-pos').textContent,'0:45');
+ callbacks.state({...state,title:'Next song',position:45});
+ assert.equal(titleWrites,1);
  element('radio-play').onclick();assert.deepEqual(calls.at(-1),['toggle',undefined]);
  element('radio-vol').value='30';element('radio-vol').oninput();await new Promise(resolve=>setTimeout(resolve,110));assert.deepEqual(calls.at(-1),['volume',.3]);
  element('radio-mute-btn').onclick();await new Promise(resolve=>setTimeout(resolve,110));assert.deepEqual(calls.at(-1),['volume',0]);

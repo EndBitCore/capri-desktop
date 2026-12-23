@@ -186,7 +186,8 @@ function syncWatchers() {
   try { tabs = getCachedState().tabs || []; } catch { return; }
   const targets = new Set([currentRoot]);
   for (const tab of tabs) {
-    if (tab?.folder) targets.add(path.join(currentRoot, tab.folder));
+    if (tab.id === 'main') continue;
+    try { targets.add(store.directoryFor(tab)); } catch { /* Linked folder offline. */ }
   }
   for (const [dir, watcher] of watchers.entries()) {
     if (!targets.has(dir)) {
@@ -287,7 +288,7 @@ function open(tabId) {
   const persist = () => {
     if (win.isDestroyed()) return;
     const widgets = { ...(config.load().backpackWidgets || {}) };
-    widgets[win.chipTab] = win.getBounds();
+    widgets[win.chipTab] = win.chipVideoBounds?.bounds || win.getBounds();
     config.save({ backpackWidgets: widgets });
   };
   const saveLater = () => {
@@ -555,7 +556,8 @@ function register({ react, chat, updateConfig } = {}) {
         const items = files.length ? await transferOnDisk('add',{files, tabId:input.tabId, move:true}) : [];
         for (const {file, directory} of roots) {
           if (directory) {
-            const existing = loadFresh().tabs.find(group=>group.folder && path.relative(path.join(root(),group.folder),file)==='');
+            const existing = loadFresh().tabs.find(group =>
+              (group.folder || group.linkedPath) && path.relative(group.linkedPath || path.join(root(), group.folder), file) === '');
             tabs.push(existing || await transferOnDisk('importFolder',file));
           }
         }
@@ -575,7 +577,8 @@ function register({ react, chat, updateConfig } = {}) {
         for (const source of [...new Set(files)]) {
           if (typeof source !== 'string' || !path.isAbsolute(source)) throw Error('Нужен полный путь к файлу.');
           const item = state.items.find(entry=>path.relative(store.file(entry),source)==='');
-          const group = state.tabs.find(entry=>entry.folder && path.relative(path.join(root(),entry.folder),source)==='');
+          const group = state.tabs.find(entry =>
+            (entry.folder || entry.linkedPath) && path.relative(entry.linkedPath || path.join(root(), entry.folder), source) === '');
           if (item) managed.push(item.id);
           else if (group) existingTabs.push(group);
           else if (destination==='main' && fs.lstatSync(source).isDirectory()) {
@@ -634,7 +637,7 @@ function register({ react, chat, updateConfig } = {}) {
   });
   ipcMain.on('backpack:resize', (event, size) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win || win.isDestroyed() || !windows.has(win)) return;
+    if (!win || win.isDestroyed() || !windows.has(win) || win.chipVideoBounds) return;
     const bounds = win.getBounds();
     const area = screen.getDisplayMatching(bounds).workArea;
     const maxW = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, area.x + area.width - bounds.x));
@@ -660,6 +663,25 @@ function register({ react, chat, updateConfig } = {}) {
   ipcMain.handle('backpack:windowControl', (event, action) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if ((!windows.has(win) && win!==require('./mainframe').owner()) || win.isDestroyed()) return { ok: false };
+    if (action === 'video-expand' || action === 'video-restore') {
+      if (!windows.has(win)) return { ok: false };
+      if (action === 'video-expand' && !win.chipVideoBounds) {
+        const bounds = win.getBounds();
+        const area = screen.getDisplayMatching(bounds).bounds;
+        const maximum = win.getMaximumSize();
+        win.chipVideoBounds = { bounds, maximum, movable: win.isMovable() };
+        win.setMaximumSize(Math.max(maximum[0], area.width), Math.max(maximum[1], area.height));
+        win.setBounds(area);
+        win.setMovable(false);
+      } else if (action === 'video-restore' && win.chipVideoBounds) {
+        const { bounds, maximum, movable } = win.chipVideoBounds;
+        win.setMovable(movable);
+        win.setBounds(bounds);
+        win.setMaximumSize(...maximum);
+        win.chipVideoBounds = null;
+      }
+      return { ok: true };
+    }
     if (action === 'pin-top') {
       const pinned = !win.isAlwaysOnTop();
       win.setAlwaysOnTop(pinned, 'screen-saver');
@@ -674,11 +696,12 @@ function register({ react, chat, updateConfig } = {}) {
     if (!item) item = loadFresh().items.find(entry => entry.id === id);
     if (!item || !['media', 'file'].includes(item.kind)) return '';
     const file = store.file(item);
+    const isVideo = /\.(mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i.test(file);
     const stat = await fs.promises.stat(file).catch(() => null);
     const cacheKey = `${file}|${stat?.mtimeMs || 0}|${stat?.size || 0}`;
     if (previewCache.has(cacheKey)) return previewCache.get(cacheKey);
 
-    if (item.kind === 'file') {
+    if (item.kind === 'file' && !isVideo) {
       let iconFile = file;
       if (/\.lnk$/i.test(file)) {
         try {
@@ -706,7 +729,6 @@ function register({ react, chat, updateConfig } = {}) {
     let source = file;
     let decoded;
     const isAvif = /\.avif$/i.test(file);
-    const isVideo = /\.(mp4|webm|mov|mkv|avi|wmv|flv|m4v)$/i.test(file);
     if (isAvif) {
       decoded = nativeImage.createFromPath(file);
       if (decoded.isEmpty()) decoded = await avifThumbnail(file);
@@ -761,13 +783,15 @@ function register({ react, chat, updateConfig } = {}) {
       if (action === 'capture' || action === 'paste') await capture(false, input?.tabId, input?.move === true);
       else if (action === 'addShortcut') {
         const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
-          title: 'Добавить ссылку на файл', buttonLabel: 'Добавить ссылку', properties: ['openFile', 'multiSelections'],
+          title: 'Выберите папку для ссылки', buttonLabel: 'Подключить папку', properties: ['openDirectory'],
         });
         if (picked.canceled || !picked.filePaths.length) return { ok:true, canceled:true };
         if (nativeDragActive || transferActive || deleteActive) throw Error('Сначала завершите операцию с файлами.');
-        store.addShortcuts(picked.filePaths, input?.tabId, shell.writeShortcutLink);
+        const tab = store.linkFolder(picked.filePaths[0]);
         invalidateCache();
         changed();
+        syncWatchers();
+        return { ok: true, tab };
       }
       else if (action === 'undoDrag') {
         return undoRelease(input?.undoId);
@@ -776,7 +800,7 @@ function register({ react, chat, updateConfig } = {}) {
         return {ok:true,desktop:require('./window-pin').desktopAtCursor()};
       }
       else if (action === 'desktopFolder') {
-        const tab=loadFresh().tabs.find(t=>t.id===input?.id && t.folder);
+        const tab=loadFresh().tabs.find(t=>t.id===input?.id && (t.folder || t.linkedPath));
         if(!tab)throw Error('Папка не найдена');
         const {x,y,width,height}=input;
         if(![x,y,width,height].every(Number.isFinite))throw Error('Некорректный размер окна');
@@ -786,8 +810,8 @@ function register({ react, chat, updateConfig } = {}) {
       else if (action === 'folder') {
         const tabs = getCachedState().tabs;
         const group = tabs.find(tab => tab.id === input?.tabId) || tabs.find(tab=>tab.id==='main');
-        const directory = input?.all ? root() : path.join(root(), group.folder);
-        await fs.promises.mkdir(directory, { recursive: true });
+        const directory = input?.all ? root() : store.directoryFor(group);
+        if (input?.all || !group.linkedPath) await fs.promises.mkdir(directory, { recursive: true });
         const error = await shell.openPath(directory);
         if (error) throw Error(error);
       }
@@ -1096,7 +1120,7 @@ function finishDrag(result = {}) {
   let removed = false;
   try {
     if (effect === 'move' && result.confirmedMove && !pending.internalTarget) {
-      const remaining = pending.items.filter((item,index)=>fs.existsSync(pending.files[index]));
+      const remaining = pending.items.filter((item,index)=>!item.linkedPath && fs.existsSync(pending.files[index]));
       if (remaining.length) {
         const undoId = scheduleRelease(remaining,remaining.map(item=>store.file(item)));
         if (!pending.sender.isDestroyed()) pending.sender.send('backpack:undoReady',{undoId});
@@ -1141,7 +1165,8 @@ function inventoryVideo(id) {
   if (!item || item.directory || !/\.(?:mp4|webm|mov|mkv|avi|wmv|m4v)$/i.test(item.name)) return null;
   try {
     const target = fs.realpathSync(store.file(item));
-    const delta = path.relative(fs.realpathSync(root()),target);
+    const base = item.linkedPath ? store.directoryFor(item) : root();
+    const delta = path.relative(fs.realpathSync(base),target);
     if (!delta || delta === '..' || delta.startsWith('..'+path.sep) || path.isAbsolute(delta)) return null;
     return fs.statSync(target).isFile() ? target : null;
   } catch { return null; }

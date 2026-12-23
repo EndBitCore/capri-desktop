@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module'),{EventEmitter}=require('node:events');
-test('floating widgets remember position and explicit pinning and disappear after explicit close',async()=>{
+test('floating widgets remember position and pinning, and load the grid only for dragging',async t=>{
  const cfg={},instances=[],handlers=new Map(),app=new EventEmitter(),sender={};
  class Window extends EventEmitter{
   constructor(options){super();instances.push(this);this.options=options;this.pinned=options.alwaysOnTop;this.webContents={setWindowOpenHandler(){}};}
@@ -45,6 +45,7 @@ test('floating widgets remember position and explicit pinning and disappear afte
   toggleDesktopWidgets();
   assert.equal(widget.isVisible(),true);
   assert.deepEqual(widget.getBounds(),rect);
+  assert.equal(instances.length,1);
   widget.setBounds({...rect,x:725,y:113});widget.emit('will-move',{},widget.getBounds());
   const grid=instances.find(w=>w.clickThrough);
   assert.equal(grid.visible,true);assert.equal(grid.below,widget);
@@ -84,6 +85,16 @@ test('floating widgets remember position and explicit pinning and disappear afte
   assert.equal(folder.getBounds().height,42);
   preview({sender},'hide');
   assert.ok(folder.destroyed);
+  t.mock.timers.enable({apis:['setTimeout']});
+  widget.emit('will-move',{},widget.getBounds());
+  widget.emit('moved');
+  t.mock.timers.tick(15_000);
+  assert.equal(grid.destroyed,true);
+  widget.emit('will-move',{},widget.getBounds());
+  assert.equal(instances.at(-1).visible,true);
+  assert.notEqual(instances.at(-1),grid);
+  widget.emit('moved');
+  widget.setBounds(rect);
   handlers.get('widget:control')({sender:instances[0].webContents},'pin-top');
   app.emit('before-quit');instances[0].close();
   assert.deepEqual(cfg.desktopFloaters.note,{...rect,pinned:true});

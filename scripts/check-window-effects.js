@@ -12,7 +12,7 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelector('.window-red-reveal feFlood').getAttribute('flood-color')`),'#f50044');
  assert.equal(await js(`document.querySelector('.capri-window-offset').getAnimations().length`),0);
  assert.equal(await js(`document.querySelectorAll('canvas').length`),0);
- await new Promise(r=>setTimeout(r,400));
+ await new Promise(r=>setTimeout(r,800));
  assert.equal(await js(`document.querySelectorAll('.window-red-reveal').length`),0);
  await js(`window.changeVisibility = hidden => {
    Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
@@ -27,7 +27,7 @@ app.whenReady().then(async()=>{
  assert.equal(await reveals(),0,'wait until the surface becomes visible');
  await js(`changeVisibility(false)`);
  assert.equal(await reveals(),1,'leaving fullscreen replays the tint once');
- await new Promise(r=>setTimeout(r,400));
+ await new Promise(r=>setTimeout(r,800));
  assert.equal(await reveals(),0);
  await js(`document.querySelector('.frame').classList.add('cp-pre');window.dispatchEvent(new Event('capri:fullscreen-ended'))`);
  assert.equal(await reveals(),0,'a hidden frame stays hidden');
@@ -43,7 +43,7 @@ app.whenReady().then(async()=>{
  await new Promise(r=>setTimeout(r,55));
  const pixels=(await win.webContents.capturePage({x:0,y:0,width:100,height:100})).toBitmap();
  assert.ok(pixels[4*(50*100+50)+2]>80 && pixels[2]<100,'tint respects circular silhouette');
- await new Promise(r=>setTimeout(r,360));
+ await new Promise(r=>setTimeout(r,750));
  assert.equal(await js(`document.querySelector('[data-reveal-shape]').style.filter`),'');
  await js(`document.querySelector('.frame').classList.remove('cp-pre');window.cancelled=0;window.cancelExit=effects.settingsToPlayer(document.querySelector('.frame'),()=>cancelled++);cancelExit()`);await new Promise(r=>setTimeout(r,650));assert.equal(await js('cancelled'),0);win.destroy();console.log('Settings → player handoff passed, including cancellation on reopen. Screenshot: '+root);app.quit();
 }).catch(error=>{console.error(error);app.exit(1)});

@@ -3,6 +3,8 @@ import {AudioWaveform,loadScratchProcessor} from './audio-waveform.mjs';
 import {createRadioDisc} from './radio-disc.mjs';
 import {createRadioSpectrum} from './radio-spectrum.mjs';
 import {configureWindowEffects,windowArrival,sharpExit,playPinSound} from './window-effects.mjs';
+import {fpsValue} from './frame-rate.mjs';
+import {applyTheme} from './themes.mjs';
 
 const host=window.player,$=id=>document.getElementById(id),frame=document.querySelector('.frame');
 
@@ -11,7 +13,7 @@ if (typeof loadScratchProcessor === 'function') {
 }
 const disc=createRadioDisc(),timeline=new PlaybackClock();
 const waveform=new AudioWaveform($('radio-wave'),{drawSamples:createRadioSpectrum(disc.state),onStatus:message=>$('radio-wave').title=message});
-let media={},closing=false,raf=0,lastPaint=0,fps=60,reduced=false,previousVolume=1,coverUrl='',coverRetry=false;
+let media={},closing=false,raf=0,lastPaint=0,nextPaint=0,fps=60,reduced=false,previousVolume=1,coverUrl='',coverRetry=false;
 const pending=new Map(),sending=new Set(),optimistic=new Map(),lastSent=new Map(),dragging=new Set();
 const stamp=seconds=>Number.isFinite(seconds)?Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0'):'0:00';
 const report=message=>$('status').textContent=message;
@@ -37,7 +39,7 @@ async function send(name){
 function control(name,value){startPainting();optimistic.set(name,value);if(name==='seek')timeline.seek(value);pending.set(name,{value,target:{key:media.key,sourceId:media.sourceId,mediaId:media.mediaId}});void send(name);}
 function seek(value){if(media.canSeek&&timeline.duration)control('seek',Math.max(0,Math.min(timeline.duration,value)));}
 function position(){return optimistic.has('seek')?optimistic.get('seek'):timeline.position();}
-let surfaceHidden=false,progressTimer,ariaProgress='';
+let surfaceHidden=false,progressTimer,ariaProgress='',armAngle='';
 let heldTrack=null;
 let transport=null;
 function queueTransport(name,value,target){
@@ -69,12 +71,18 @@ function playRecord(velocity){
  else waveform.endSpin?.();
 }
 function paint(now){
- const dt=Math.min(.05,Math.max(0,(now-lastPaint)/1000));
- if(now-lastPaint>=1000/fps-1){lastPaint=now;
+ const step=1000/fps;
+ const dt=Math.min(step/1000+.05,Math.max(0,(now-lastPaint)/1000));
+ if(now>=nextPaint-1){lastPaint=now;
+  nextPaint=nextPaint && now-nextPaint<step ? nextPaint+step : now+step;
   const at=position(),percent=timeline.duration?at/timeline.duration*100:0;
   if(disc.state.vinyl){
     const progress=Math.max(0,Math.min(1,percent/100));
-    $('vinyl-tonearm').style.setProperty('--arm-angle',(15-20*progress).toFixed(2)+'deg');
+    const angle=(15-20*progress).toFixed(2)+'deg';
+    if(angle!==armAngle){
+      armAngle=angle;
+      $('vinyl-tonearm').style.setProperty('--arm-angle',angle);
+    }
   }
   const time=stamp(at),progress=percent.toFixed(2)+'%';
   if($('radio-pos').textContent!==time)$('radio-pos').textContent=time;
@@ -115,7 +123,7 @@ function paint(now){
  raf=requestAnimationFrame(paint);
 }
 function canPaint(){return !surfaceHidden&&!document.hidden&&(!island||expanded)&&!closing;}
-function startPainting(){clearTimeout(progressTimer);if(!canPaint())return;if(!raf){lastPaint=performance.now()-1000/fps;raf=requestAnimationFrame(paint);}}
+function startPainting(){clearTimeout(progressTimer);if(!canPaint())return;if(!raf){lastPaint=performance.now()-1000/fps;nextPaint=0;raf=requestAnimationFrame(paint);}}
 function syncVisuals(){
  waveform.paused=!media.playing||!canPaint();
  if(canPaint())startPainting();
@@ -140,7 +148,9 @@ sources.hidden = true;
 let vinylArtSlot=0,vinylArtwork='';
 const scratchAmount=delta=>delta/(disc.state.motor||200);
 for(const id of ['repeat','shuffle'])$('vinyl-'+id).onclick=()=>action(id);
-function render(state){
+const trackFields=['title','artist','playing','repeat','shuffle','hasMedia','external','app','canPlay','previous','next','canVolume','canSeek'];
+let trackUiDirty=true;
+function renderTrack(state){
  $('vinyl-track-text').textContent=[state.title,state.artist].filter(Boolean).join(' • ');
  $('radio-disc').classList.toggle('is-paused',!state.playing);
  for(const [id,title] of [['repeat','Повтор трека'],['shuffle','Перемешать']]){
@@ -153,6 +163,27 @@ function render(state){
  $('radio-menu-stop').textContent=island?'Остановить трек':'Остановить и закрыть';
  $('system-source').textContent=state.external?(state.app||'Windows').split('!')[0].split('.').slice(0,2).join(' '):'CAPRI';
  $('radio-win').classList.toggle('external',!!state.external);
+ $('radio-win').classList.toggle('is-playing',Boolean(state.playing));
+ $('now').textContent=state.title||'CAPRI';
+ $('radio-menu-browser').disabled=!state.hasMedia||state.external;
+ $('radio-title').textContent=state.title||'Ожидание музыки';$('radio-title').title=state.title||'';
+ $('radio-artist').textContent=state.artist||'';$('radio-bpm').textContent=state.playing?'ON AIR':'PAUSED';
+ if($('radio-play').dataset.playing!==String(state.playing)){
+ $('radio-play').dataset.playing=String(state.playing);
+ $('radio-play').innerHTML=state.playing?'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="7 5 20 12 7 19"/></svg>';
+ }
+ $('radio-play').setAttribute('aria-label',state.playing?'Пауза':'Воспроизвести');$('radio-play').disabled=!state.canPlay;
+ $('radio-prev').disabled=!state.previous;$('radio-next').disabled=!state.next;$('radio-vol').disabled=!state.hasMedia||state.canVolume===false;
+ $('radio-mute-btn').disabled=!state.hasMedia||state.canVolume===false;
+ $('radio-vol').title=state.external?'Громкость приложения':'Громкость проигрывателя';
+ $('radio-mute-btn').title=state.external?'Выключить или вернуть звук приложения':'Выключить или вернуть звук';
+ for(const id of ['radio-track','radio-disc'])$(id).setAttribute('aria-disabled',String(!state.canSeek));
+}
+function render(state){
+ if(trackUiDirty||trackFields.some(key=>state[key]!==media[key])){
+   renderTrack(state);
+   trackUiDirty=false;
+ }
  const sourceChanged=media.sourceId!==state.sourceId||media.key!==state.key;
  const changed=sourceChanged||media.mediaId!==state.mediaId||media.title!==state.title;
  if(changed){
@@ -177,22 +208,9 @@ function render(state){
  if(changed||performance.now()>=seekAckUntil&&!sending.has('seek')&&!pending.has('seek')&&!dragging.has('seek'))timeline.accept(state);
  waveform.paused=!state.playing||!canPaint();
  disc.setPlaying(Boolean(state.playing));
- $('radio-win').classList.toggle('is-playing',disc.state.playing);
- $('now').textContent=state.title||'CAPRI';
- $('radio-menu-browser').disabled=!state.hasMedia||state.external;
- $('radio-title').textContent=state.title||'Ожидание музыки';$('radio-title').title=state.title||'';
- $('radio-artist').textContent=state.artist||'';$('radio-bpm').textContent=state.playing?'ON AIR':'PAUSED';
- if($('radio-play').dataset.playing!==String(state.playing)){
- $('radio-play').dataset.playing=String(state.playing);
- $('radio-play').innerHTML=state.playing?'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="7 5 20 12 7 19"/></svg>';
- }
- $('radio-play').setAttribute('aria-label',state.playing?'Пауза':'Воспроизвести');$('radio-play').disabled=!state.canPlay;
- $('radio-prev').disabled=!state.previous;$('radio-next').disabled=!state.next;$('radio-vol').disabled=!state.hasMedia||state.canVolume===false;
- $('radio-mute-btn').disabled=!state.hasMedia||state.canVolume===false;
- $('radio-vol').title=state.external?'Громкость приложения':'Громкость проигрывателя';
- $('radio-mute-btn').title=state.external?'Выключить или вернуть звук приложения':'Выключить или вернуть звук';
- $('radio-pos').textContent=stamp(position());$('radio-dur').textContent=timeline.duration?stamp(timeline.duration):'—:—';
- for(const id of ['radio-track','radio-disc'])$(id).setAttribute('aria-disabled',String(!state.canSeek));
+ const time=stamp(position()),duration=timeline.duration?stamp(timeline.duration):'—:—';
+ if($('radio-pos').textContent!==time)$('radio-pos').textContent=time;
+ if($('radio-dur').textContent!==duration)$('radio-dur').textContent=duration;
  if(changed){
    disc.clearCover?.();
    coverUrl='';
@@ -441,6 +459,8 @@ $('run').onclick=()=>{
 $('minutes').onkeydown=e=>{if(e.key==='Enter')$('run').click();};
 for(const name of ['translate','settings','mute','volup','voldown'])$(name).onclick=()=>quick(name);
 async function configure(){const settings=await host.settings();
+ applyTheme(settings.theme);
+ trackUiDirty ||= island!==!!settings.island||!!disc.state.vinyl!==(settings.playerStyle==='vinyl');
  frame.dataset.playerStyle=settings.playerStyle||'classic';
  disc.stopRotation?.();
  disc.state.vinyl=settings.playerStyle==='vinyl';
@@ -455,6 +475,6 @@ async function configure(){const settings=await host.settings();
  expanded=island&&!!settings.expanded;
  frame.classList.toggle('expanded',expanded);
  syncVisuals();
- fps=settings.fps==='anime'?24:Math.max(15,Math.min(60,Number(settings.fps)||60));reduced=settings.motion==='reduced'||settings.motion!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;frame.classList.toggle('calm',reduced);configureWindowEffects(settings);}
+ const rate=fpsValue(settings.fps);if(fps!==rate){fps=rate;nextPaint=0;}reduced=settings.motion==='reduced'||settings.motion!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;frame.classList.toggle('calm',reduced);configureWindowEffects(settings);}
 document.addEventListener('visibilitychange',syncVisuals);
 await configure();host.onState(render);host.onError(report);host.onChanged(()=>configure().catch(console.error));host.onHidden?.(()=>{surfaceHidden=true;clearTimeout(collapseTimer);folding?.cancel();expanded=false;frame.classList.remove('expanded');stop();});host.onShut(close);host.onVisible(()=>{surfaceHidden=false;closing=false;frame.classList.remove('cp-pre','window-departing');windowArrival(frame,{sound:false});syncVisuals();});window.addEventListener('pagehide',stop);host.window('ready');

@@ -6,6 +6,7 @@
 // app, power, a PowerShell command) waits for your "yes", asked in her chat, by click or by voice.
 
 const os = require('node:os');
+const { pick: pickLine } = require('./control-lines');
 const { shell, clipboard, ClipboardItem, nativeImage, screen } = require('electron');
 const nativeKeys = require('./win-key-state');
 const apps = require('./apps');
@@ -1290,12 +1291,23 @@ async function act(name, args = {}, ctx = {}) {
 
 // Simple things that worked, said at once (llm.js skips asking her brain again for them): her line for each, in
 // your language. null when a round had anything else, or anything failed.
+const RU_WINDOW = {
+  left: ['Окно слева. Готово.', 'Поставила окно в левую половину.', 'Окно на месте, с левой стороны.'],
+  right: ['Окно справа. Готово.', 'Поставила окно в правую половину.', 'Окно на месте, с правой стороны.'],
+  minimize_all: ['Свернула окна. Стол свободен.', 'Рабочий стол открыт. Окна свернула.', 'Убрала окна с экрана.'],
+  restore_all: ['Вернула окна на экран.', 'Окна снова на месте.', 'Развернула то, что свернули.'],
+};
+const RU_OPEN = [
+  (name) => `Открываю «${name}».`,
+  (name) => `Отправила «${name}» на запуск.`,
+  (name) => `Команда на запуск «${name}» ушла.`,
+];
 const QUICK = {
   ru: {
     set_volume: (a, r) => (a.mute === true ? 'Звук выключен.' : a.mute === false ? 'Звук включён.' : `Громкость ${r.level ?? a.level}%.`),
     set_mic: (a) => (a.mute === false ? 'Микрофон включён.' : 'Микрофон выключен.'),
-    media_control: () => 'Готово.', play_music: (a, r) => r.search_opened ? `Открыла поиск Spotify: ${r.query || a.query}.` : `Открыла трек: ${r.playing || a.query}.`, open_app: (a, r) => `Открыла ${r.opened || a.name}.`,
-    open_website: () => 'Открыла.', web_search: (a) => `Ищу «${a.query}».`, window: () => 'Готово.', dark_mode: (a) => (a.dark ? 'Тёмная тема.' : 'Светлая тема.'),
+    media_control: () => 'Готово.', play_music: (a, r) => r.search_opened ? `Открыла поиск Spotify: ${r.query || a.query}.` : `Открыла трек: ${r.playing || a.query}.`, open_app: (a, r) => pickLine(RU_OPEN)(r.opened || a.name),
+    open_website: () => 'Открыла.', web_search: (a) => `Ищу «${a.query}».`, window: (a) => Object.hasOwn(RU_WINDOW, a.action) ? pickLine(RU_WINDOW[a.action]) : 'Готово.', dark_mode: (a) => (a.dark ? 'Тёмная тема.' : 'Светлая тема.'),
     open_settings: () => 'Открыла настройки.', open_installed_apps: () => 'Открыла «Установленные приложения».',
     install_app: (a, r) => (r.installed ? `Установила ${r.name}.` : `${r.name}: установка не подтвердилась.`),
     uninstall_app: (a, r) => (r.removed ? `Удалила ${r.name}.${r.closed?.length ? ` Пришлось закрыть: ${r.closed.join(', ')}.` : ''}` : `${r.name || a.name} не удалилась сама: открыла «Установленные приложения», там добей.`), screenshot: () => 'Скриншот сохранила.', type_text: () => 'Напечатала.', press_keys: () => 'Нажала.',

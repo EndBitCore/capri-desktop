@@ -186,7 +186,7 @@ host.onOpen(({ actions: next, origin, lang, theme, motion, volume = 0.6 }) => {
   actions = next;
   fileMode = false;
   russian = lang === 'ru';
-  applyTheme('capri');
+  applyTheme(theme);
   still = motion === 'reduced' || (motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   setMotion(motion);
   configureWindowEffects({ volume });

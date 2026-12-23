@@ -727,6 +727,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       window.addEventListener('resize',closeFolderPreview);
 
       const isVideo = file => /\.(?:mp4|webm|mov|mkv|avi|wmv|m4v)$/i.test(file.name);
+      const videoSource = id => 'capri://app/__inventory-media/' + encodeURIComponent(id);
       const isPhoto = file => file.kind === 'media' && !isVideo(file);
       const isEditable = file => !file.directory && /\.(?:txt|md|log|csv|json|ya?ml|ini|xml|toml)$/i.test(file.name);
       const isLink = file => !file.directory && (file.kind==='link' || ['URL','LNK'].includes(file.ext));
@@ -848,7 +849,10 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           sfx.tone(320,480,.09,.11,'sine');
         },
         navigate, importFiles:()=>run(()=>importPaths(false)),
-        addShortcut:()=>run(()=>action('addShortcut',{tabId:activeFolderId || controls.focus || 'main'})),
+        addShortcut:()=>run(async()=>{
+          const result = await action('addShortcut');
+          if (result.tab && activeFolderId && !desktopFolder) navigate(null);
+        }),
         create:async()=>{
           let number = 1;
           const names = new Set(folders.map(f=>f.name.toLowerCase()));
@@ -882,7 +886,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           <div class="vw-head widget-header" tabindex="0">
             <div class="widget-title-group">
               <div class="widget-grip" aria-hidden="true">${'<span></span>'.repeat(6)}</div>
-              <span class="widget-title" title="Двойной клик — переименовать">${escape(folder.name)}</span>
+              <span class="widget-title" title="${escape(folder.linkedPath || 'Двойной клик — переименовать')}">${folder.linkedPath ? '↗ ' : ''}${escape(folder.name)}</span>
               <span class="widget-count">${files.length}</span>
             </div>
             <div class="widget-actions">
@@ -893,9 +897,9 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           <div class="vw-files widget-body"></div><div class="vw-grip" title="Изменить размер"></div></div>`;
         const card = wrap.querySelector('.vw-head');
         card.querySelector('.widget-title').before(controls.colorPicker(folder.id));
-        if (desktopFolder || !chips.some(file=>file.folderId===folder.id)) {
+        if (desktopFolder || folder.linkedPath || !chips.some(file=>file.folderId===folder.id)) {
           const remove = document.createElement('button');
-          remove.title = desktopFolder?'Закрыть виджет':'Удалить пустой виджет';
+          remove.title = desktopFolder ? 'Закрыть виджет' : folder.linkedPath ? 'Убрать ссылку' : 'Удалить пустой виджет';
           remove.textContent = '×';
           remove.onclick = () => desktopFolder?controlWindow('close'):run(()=>action('deleteTab',{id:folder.id}));
           remove.className='w-icon-btn danger';
@@ -1047,7 +1051,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
                 previewTimer=setInterval(preview,1200);
                 return;
               }
-              if(!probing && !exported){
+              if(!folder.linkedPath && !probing && !exported){
                 probing=true;
                 host.action('folderTarget',{}).then(target=>{
                   if(!outside || folderDrag!==wrap || !target.ok || target.desktop)return;
@@ -1094,10 +1098,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         };
         if(desktopFolder)wireWidgetDrag(wrap,{},board,card);
         const handle=card.querySelector('.widget-grip');
-        handle.title='Перетащить папку в Проводник';
-        handle.draggable=true;
-        handle.onpointerdown=e=>e.stopPropagation();
-        handle.ondragstart=e=>{e.preventDefault();e.stopPropagation();host.drag({folderId:folder.id});};
+        if (!folder.linkedPath) {
+          handle.title='Перетащить папку в Проводник';
+          handle.draggable=true;
+          handle.onpointerdown=e=>e.stopPropagation();
+          handle.ondragstart=e=>{e.preventDefault();e.stopPropagation();host.drag({folderId:folder.id});};
+        }
         wrap.ondragover = event => {
           if (!allowVaultDrop(event)) return;
           wrap.classList.add('is-vault-drop-folder');
@@ -1178,12 +1184,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         ['Переместить в папку на диске…','folder-output',()=>selectedAction('moveToDirectory',id)],
         ['Удалить','trash-2',()=>selectedAction('delete',id)]
       ]);}
-      function folderMenu(e,id){menu(e,[...(desktopFolder?[
+      function folderMenu(e,id){const linked = folders.find(folder=>folder.id===id)?.linkedPath; menu(e,[...(desktopFolder?[
         ['Закрыть виджет','x',()=>controlWindow('close')]
       ]:[
         ['Открыть','folder-open',()=>navigate(id)],
         ['На рабочий стол','monitor',()=>action('desktopFolder',{id,x:e.screenX,y:e.screenY,width:400,height:300})]
-      ]),['Переименовать','pencil',()=>editItem(id,true)],['Показать в Проводнике','folder-open',()=>action('folder',{tabId:id})],['Удалить папку · файлы перейдут в основную','trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
+      ]),[linked?'Переименовать ссылку':'Переименовать','pencil',()=>editItem(id,true)],['Показать в Проводнике','folder-open',()=>action('folder',{tabId:id})],[linked?'Убрать ссылку':'Удалить папку · файлы перейдут в основную','trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
       function syncSelection() {
         const valid = new Set([...itemsLayer.querySelectorAll('[data-entry]')].map(card=>card.dataset.entry));
         for (const id of selection) if (!valid.has(id)) selection.delete(id);
@@ -1248,9 +1254,44 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
 
       const previewQueue=[];let previewWorkers=0;
       function enqueuePreview(el,id){previewQueue.push({el,id});pumpPreviews();}
+      function decodeVideoThumbnail(id) {
+        return new Promise(resolve => {
+          const video = document.createElement('video');
+          const finish = (url = '') => {
+            clearTimeout(timeout);
+            video.onloadeddata = video.onerror = null;
+            video.removeAttribute('src');
+            video.load();
+            resolve(url);
+          };
+          const timeout = setTimeout(finish, 5000);
+          video.preload = 'auto';
+          video.muted = true;
+          video.onloadeddata = () => {
+            const { videoWidth, videoHeight } = video;
+            if (!videoWidth || !videoHeight) { finish(); return; }
+            try {
+              const canvas = document.createElement('canvas');
+              const scale = Math.min(1, 320 / Math.max(videoWidth, videoHeight));
+              canvas.width = Math.max(1, Math.round(videoWidth * scale));
+              canvas.height = Math.max(1, Math.round(videoHeight * scale));
+              canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+              finish(canvas.toDataURL('image/jpeg', 0.85));
+            } catch { finish(); }
+          };
+          video.onerror = () => finish();
+          video.src = videoSource(id);
+        });
+      }
+      async function loadThumbnail(id) {
+        const url = await host.preview(id).catch(() => '');
+        if (url) return url;
+        const file = chips.find(item => item.id === id);
+        return file && isVideo(file) ? decodeVideoThumbnail(id) : '';
+      }
       async function pumpPreviews(){
         while(previewWorkers<2 && previewQueue.length){const {el,id}=previewQueue.shift();if(!el.isConnected)continue;previewWorkers++;
-          (async()=>{try{if(!previewCache.has(id)){if(previewCache.size>200)previewCache.delete(previewCache.keys().next().value);previewCache.set(id,host.preview(id).catch(()=>''));}let url=await previewCache.get(id);if(!url){const icon=await host.action('icon',{id});url=icon?.url;}if(el.isConnected && url?.startsWith('data:image/')){const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.src=url;el.replaceChildren(img);}}catch(error){if(el.isConnected)el.title=error.message;}finally{previewWorkers--;pumpPreviews();}})();
+          (async()=>{try{if(!previewCache.has(id)){if(previewCache.size>200)previewCache.delete(previewCache.keys().next().value);previewCache.set(id,loadThumbnail(id));}let url=await previewCache.get(id);if(!url){const icon=await host.action('icon',{id});url=icon?.url;}if(el.isConnected && url?.startsWith('data:image/')){const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.src=url;el.replaceChildren(img);}}catch(error){if(el.isConnected)el.title=error.message;}finally{previewWorkers--;pumpPreviews();}})();
         }
       }
       const mediaObserver=new IntersectionObserver(entries=>entries.forEach(({target,isIntersecting})=>{if(isIntersecting){mediaObserver.unobserve(target);enqueuePreview(target,target.dataset.preview);}}),{rootMargin:'100px'});
@@ -1310,7 +1351,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           player.onloadedmetadata=()=>dimensions({width:player.videoWidth,height:player.videoHeight});
           wireVideoControls(player);
           player.preload = 'metadata';
-          player.src = 'capri://app/__inventory-media/' + encodeURIComponent(id);
+          player.src = videoSource(id);
           box.append(player);
         } else if (!isPhoto(file)) {
           const info=document.createElement('div');
@@ -1335,6 +1376,37 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         video.removeAttribute('src');
         video.load();
       }
+      let videoFullscreenBusy = false;
+      let restoreVideoWindow = false;
+      async function setVideoFullscreen(enabled) {
+        const dialog = $('file-preview');
+        if (videoFullscreenBusy) return;
+        videoFullscreenBusy = true;
+        try {
+          if (embedded || !floating) {
+            const resizeWindow = async expand => {
+              if (embedded) return Boolean(await window.mf.expandWorkspace(expand));
+              const result = await host.windowControl(expand ? 'video-expand' : 'video-restore');
+              if (!result?.ok) throw Error('Размер окна не изменён');
+              return true;
+            };
+            if (enabled) restoreVideoWindow = await resizeWindow(true);
+            else if (restoreVideoWindow) { await resizeWindow(false); restoreVideoWindow = false; }
+            dialog.classList.toggle('cinema', enabled && dialog.open);
+            if (enabled && !dialog.open && restoreVideoWindow) {
+              await resizeWindow(false);
+              restoreVideoWindow = false;
+            }
+          } else if (enabled) {
+            await dialog.requestFullscreen();
+          } else if (document.fullscreenElement === dialog) {
+            await document.exitFullscreen();
+          }
+          $('media-expand').setAttribute('aria-pressed', String(dialog.matches('.cinema,:fullscreen')));
+        } catch { toast('Не удалось изменить полноэкранный режим'); }
+        finally { videoFullscreenBusy = false; }
+      }
+
       function wireVideoControls(player) {
         const play = $('media-play-btn'), seek = $('media-seek'), fill = $('media-progress-fill'), time = $('media-time');
         const mute = $('media-mute'), volume = $('media-volume'), expand = $('media-expand');
@@ -1354,33 +1426,16 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         };
         volume.oninput = () => {player.muted=false;player.volume=Number(volume.value)/100;sound();};
         function resizeVideo() {
-          const big = document.fullscreenElement===surface;
-          dialog.classList.toggle('cinema',big);
+          const big = dialog.matches('.cinema,:fullscreen');
+          expand.setAttribute('aria-pressed', String(big));
           expand.title = big ? 'Уменьшить видео' : 'Развернуть видео';
           expand.innerHTML = big ? '<i data-lucide="minimize"></i>' : '<i data-lucide="maximize"></i>';
           icons(expand);
         }
-        const surface = dialog.querySelector('.media-dialog');
-        const stage = $('preview-content');
-        let previous = stage.getBoundingClientRect();
-        surface.onfullscreenchange = () => {
-          resizeVideo();
-          const from = previous;
-          requestAnimationFrame(()=>{
-            const to = stage.getBoundingClientRect();
-            if(!to.width || !from.width || document.documentElement.dataset.motion==='reduced' ||
-              matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-            const scale=Math.min(from.width/to.width,from.height/to.height);
-            stage.animate([{scale:String(scale),opacity:.78},{scale:'1',opacity:1}],
-              {duration:300,easing:'cubic-bezier(.16,1,.3,1)'});
-          });
-        };
+        dialog.onfullscreenchange = resizeVideo;
         expand.onclick = async () => {
-          try {
-            previous=stage.getBoundingClientRect();
-            if(document.fullscreenElement===surface)await document.exitFullscreen();
-            else await surface.requestFullscreen();
-          } catch {toast('Не удалось развернуть видео');}
+          await setVideoFullscreen(!dialog.matches('.cinema,:fullscreen'));
+          resizeVideo();
         };
         sound();resizeVideo();
         const stamp = seconds => [Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
@@ -1405,10 +1460,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         for (const name of ['loadedmetadata','durationchange','timeupdate','seeked','play','pause']) player.addEventListener(name,update);
         update();
       }
-      $('preview-close').onclick=async()=>{
-        if(document.fullscreenElement)await document.exitFullscreen();
-        $('file-preview').close();
-      };
+      $('preview-close').onclick=()=> $('file-preview').close();
+      $('file-preview').addEventListener('cancel', event => {
+        if (!event.currentTarget.matches('.cinema,:fullscreen')) return;
+        event.preventDefault();
+        $('media-expand').click();
+      });
       $('file-preview').addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close();});
       $('file-preview').addEventListener('keydown',event=>{
         if(event.target.closest('textarea'))return;
@@ -1429,7 +1486,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         const button=$(event.key==='ArrowLeft'?'preview-prev':'preview-next');
         if(!button.hidden){event.preventDefault();button.click();}
       });
-      $('file-preview').addEventListener('close',()=>{previewVersion++;releasePreviewVideo();$('preview-content').replaceChildren();});
+      $('file-preview').addEventListener('close',()=>{
+        void setVideoFullscreen(false);
+        previewVersion++;
+        releasePreviewVideo();
+        $('preview-content').replaceChildren();
+      });
 
       function beginFileDrag(event,file,wrap) {
         const ids = wrap && selection.has(file.id) ? [...selection].filter(id=>!id.startsWith('folder:')) : [file.id];
@@ -1802,7 +1864,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           menu(e,[
             ['Вставить','clipboard',()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true})],
             ['Создать папку','folder-plus',()=>document.getElementById('create-folder').click()],
-            ['Создать ссылку','external-link',()=>document.getElementById('add-shortcut').click()],
+            ['Подключить папку','external-link',()=>document.getElementById('add-shortcut').click()],
             ['Перенести файлы с диска…','file-input',()=>importPaths(false)],
             ['Перенести папку с диска…','folder-input',()=>importPaths(true)],
             ['Переместить на диск…','folder-output',()=>action('moveToDirectory',{id:selectedFiles[0],ids:selectedFiles}),!selectedFiles.length],

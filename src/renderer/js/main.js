@@ -588,7 +588,7 @@ function mainframeState() {
       userName: cfg.userName || '',
     },
     hearing: {
-      listen: ['chat', 'wake', 'live'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
+      listen: ['chat', 'wake'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
       model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
@@ -813,7 +813,7 @@ async function mainframeAct(name, arg) {
         micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
         liveMode: 'bool', answerCheck: 'bool', winErrors: 'bool', // (v82) answers in pieces, the second check, Windows' errors
         commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
-        listen: ['off', 'chat', 'wake', 'live'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', hearPc: 'bool', micId: 'id',
+        listen: ['off', 'chat', 'wake'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', hearPc: 'bool', micId: 'id',
         voiceOn: 'bool', voiceBackend: ['cloud'], fishVoiceChoice: ['preset','custom'], voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
         voiceVol: 'loud', voiceGlitch: 'pct', voiceLayer: 'pct', // (v60) her voice's volume, lags and layer, 0…100
         voicePitch: [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8], // (v61) semitones
@@ -2115,11 +2115,10 @@ function registerIpc() {
   ipcMain.on('ears:cancel', () => downloads.cancel());
   // (v83) her mic came on: her ears (and, in a live talk, her brain) are loaded now, not when you've finished your
   // first sentence. While she listens all the time they stay loaded.
-  ears.keepWhile(() => ['wake', 'live'].includes(config.load().listen));
+  ears.keepWhile(() => ['wake'].includes(config.load().listen));
   ipcMain.on('ears:warm', () => {
     ears.warm().catch(() => {});
     const cfg = config.load();
-    if (cfg.listen === 'live' && llm.PROVIDERS[cfg.provider]?.kind === 'capri' && sibling.brain()) brain.ensure().catch(() => {});
   });
   ipcMain.handle('ears:hear', async (_e, pcm) => {
     try {

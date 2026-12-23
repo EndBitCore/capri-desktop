@@ -1,6 +1,28 @@
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
+// Dialogue uses every variant before reshuffling, including across callers.
+const lineBags = new WeakMap();
+export function pickLine(list) {
+  if (!list?.length) return undefined;
+  let state = lineBags.get(list);
+  if (!state || state.snapshot.length !== list.length || state.snapshot.some((line, i) => line !== list[i])) {
+    state = { snapshot: [...list], remaining: [], last: undefined };
+    lineBags.set(list, state);
+  }
+  if (!state.remaining.length) {
+    state.remaining = [...new Set(list)];
+    for (let i = state.remaining.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [state.remaining[i], state.remaining[j]] = [state.remaining[j], state.remaining[i]];
+    }
+    const end = state.remaining.length - 1;
+    if (end > 0 && state.remaining[end] === state.last) {
+      [state.remaining[0], state.remaining[end]] = [state.remaining[end], state.remaining[0]];
+    }
+  }
+  return (state.last = state.remaining.pop());
+}
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 

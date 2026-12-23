@@ -227,11 +227,24 @@ textarea:focus { outline: 1px solid var(--hot); }
 #voice-note { white-space: pre-line; } /* (v59) */
 .chat-heading { display: flex; align-items: center; gap: 11px; padding: 9px 2px 12px; border-bottom: 1px solid #82404b; }
 .memory-note { padding: 12px; margin-top: 10px; border: 1px solid #35555f; border-left: 2px solid #68dde1; background: #111e25; }
-.memory-note > b { color: #82edf0; font-size: 11px; letter-spacing: .12em; }
+.memory-note > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.memory-note > header b { color: #82edf0; font-size: 11px; letter-spacing: .12em; }
 .memory-note > p { white-space: pre-wrap; user-select: text; line-height: 1.5; margin: 7px 0; }
 .memory-note > small { color: #b38b96; }
 .memory-note .row { margin-top: 8px; }
 .memory-note button { padding: 4px 9px; font-size: 11px; }
+.memory-views, .memory-filters, .memory-note__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.memory-filters > input { flex: 1 1 220px; min-width: 0; }
+.memory-filters > select { max-width: 100%; }
+.memory-views button[aria-pressed="true"] { border-color: var(--c-pink, #68dde1); color: var(--c-pink-hot, #82edf0); }
+.memory-note p { overflow-wrap: anywhere; }
+.memory-note details, #memory-editor { padding-top: 8px; }
+.memory-note summary, #memory-editor summary { cursor: pointer; }
+.memory-note details small { display: block; margin-top: 8px; }
+#memory-editor[open] > :is(select, textarea, .row, .cp-sel) { margin-top: 8px; }
+#memory-editor textarea { width: 100%; }
+.chat-day-divider { align-self: stretch; margin: 12px 0 4px; padding-block: 4px; border-bottom: 1px solid currentColor; color: var(--c-muted, #b38b96); font-size: 11px; text-align: center; }
+#c-log [data-message-id]:is(:focus, [aria-current="location"]) { outline: 1px solid var(--c-pink, #82edf0); outline-offset: -1px; }
 .chat-heading > div { flex: 1; min-width: 0; }
 .chat-heading b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: #e7f6f6; letter-spacing: .025em; }
 .chat-heading small { display: block; margin-top: 3px; color: #b88e94; font-size: 10px; }

@@ -45,7 +45,7 @@ function position(origin) {
   // Fit the complete design on screen before opening so hovering does not move its center.
   layoutScale = Math.min(1, (innerWidth - 24) / 900, (innerHeight - 24) / 540);
   const half = 220 * layoutScale;
-  cx = Math.max(half + 12, Math.min(innerWidth - 658 * layoutScale - 12, origin.x));
+  cx = Math.max(half + 12, Math.min(innerWidth - 672 * layoutScale - 12, origin.x));
   cy = Math.max(half + 12, Math.min(innerHeight - 290 * layoutScale - 12, origin.y));
   document.documentElement.style.setProperty('--layout-scale', layoutScale);
   stage.style.left = `${cx}px`;
@@ -140,7 +140,7 @@ function refreshMode() {
   modeButton.textContent = fileMode
     ? (russian ? 'ДЕЙСТВИЯ ⇄ ФАЙЛЫ' : 'ACTIONS ⇄ FILES')
     : (russian ? 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ' : 'FILES ⇄ ACTIONS');
-  modeButton.title = fileMode ? (russian ? 'Tab — действия' : 'Tab — actions') : (russian ? 'Tab — файлы' : 'Tab — files');
+  modeButton.title = fileMode ? (russian ? 'Показать действия' : 'Show actions') : (russian ? 'Показать форматы файлов' : 'Show file formats');
   modeButton.setAttribute('aria-pressed', String(fileMode));
   count.textContent = fileMode ? (russian ? 'ФАЙЛЫ' : 'FILES') : 'CAPRI';
   idleHint = fileMode ? (russian ? 'ФОРМАТ' : 'FORMAT') : (russian ? 'БЫСТРЫЙ ПУСК' : 'QUICK LAUNCH');
@@ -259,38 +259,47 @@ async function select(id) {
 }
 
 const commandIcons = {
-  "text:fix": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.5 14 12 4.5 16.5 14M9 11h6\"/><path d=\"M4.5 19c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0 3-1.6 4.5 0\"/></svg>",
+  "text:improve": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.5 14 12 4.5 16.5 14M9 11h6\"/><path d=\"M4.5 19c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0 3-1.6 4.5 0\"/></svg>",
+  "text:natural": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 19 15 9M8 16c-3-5 1-10 11-11 0 9-3 14-10 12\"/></svg>",
   "text:layout": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><path d=\"M6.5 10h1M10.5 10h1M14.5 10h1M17.5 10h.5M7 14.5h10\"/></svg>",
   "text:business": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 5.5h16v11H9l-5 3.5z\"/><path d=\"M8.5 9.5h7M8.5 12.5h5\"/></svg>",
   "text:expand": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 17.5V20h2.5L18.6 7.9l-2.5-2.5L4 17.5Z\"/><path d=\"m14.8 6.7 2.5 2.5M4 4h6M4 8h4\"/></svg>",
   "text:short": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 7H7l3-3M7 17h10l-3 3\"/></svg>",
   "translate": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 5h12M9 3v2M5 5c1 6 4 9 9 11M13 5c-1 6-4 9-10 12M14 21l4-10 4 10M16 17h4\"/></svg>",
   "region": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6\"/></svg>",
-  "look": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>"
 };
 
 const commands = [
-  ['text:fix', 'Исправить', 'Орфография и стиль', 'A'],
+  ['text:improve', 'Улучшить текст', 'Ошибки и ясность', 'A'],
   ['translate', 'Перевести', '', '文'],
   ['text:business', 'По-деловому', 'Официальный тон', '▣'],
-  ['text:short', 'Кратко', 'Сжать до сути', '−'],
+  ['text:reply', 'Ответить', 'Ответ по контексту', '↩'],
+  ['text:rephrase', 'Перефразировать', 'Смысл в новых словах', '⇄'],
+  ['text:natural', 'Естественно', 'Живой язык', '≈'],
   ['text:expand', 'Больше', 'Развернуть текст', '+'],
   ['text:layout', 'Раскладка', 'Ghbdtn → Привет', '⇄'],
 ];
 const gaze = [
   ['region', 'Выделить область', 'Фрагмент экрана', '⌗'],
-  ['look', 'Весь экран', 'Взгляд Капри', '◉'],
+  ['snip-translate', 'Перевести область', 'Текст на экране', '文'],
 ];
 const langs = { en:'English', ru:'Русский', de:'Deutsch', fr:'Français', es:'Español', zh:'中文', ja:'日本語' };
 
-function setLanguageMenu(open) {
-  fan.querySelector('.lang-fan')?.classList.toggle('open', open);
+function setLanguageMenu(open, explicit = false) {
+  clearTimeout(languageHoverTimer);
+  clearTimeout(languageCloseTimer);
+  languageExplicit = open && explicit;
+  const panel = fan.querySelector('.lang-fan');
+  if (!panel) return;
+  panel.classList.toggle('open', open);
+  panel.inert = !open;
   const button = fan.querySelector('[data-key="translate"]');
   button?.classList.toggle('active', open);
   button?.setAttribute('aria-expanded', String(open));
 }
 
 function showFan(id) {
+  setLanguageMenu(false);
   const rows = id === 'translator' ? commands : id === 'snip' ? gaze : null;
   fan.hidden = !rows;
   if (rows) fan.classList.remove('cp-pre');
@@ -305,41 +314,69 @@ function showFan(id) {
   const sideX = left ? Math.max(12, cx - 435 * layoutScale) : cx + 194 * layoutScale;
   const sideY = isGaze ? cy + 154 * layoutScale : cy;
   fan.style.left = `${sideX}px`;
-  fan.style.top = `${Math.max(85 * layoutScale + 8, Math.min(innerHeight - 85 * layoutScale - 8, sideY))}px`;
+  const halfFan = (isGaze ? 85 : 230) * layoutScale + 8;
+  fan.style.top = `${Math.max(halfFan, Math.min(innerHeight - halfFan, sideY))}px`;
 
   const direction = left ? -1 : 1;
-  fan.innerHTML = `<div class="sub-fan"><div class="sub-fan-header">${hot.dataset.label} // КОМАНДЫ</div>${rows.map(([key,title,desc,icon], index) => {
+  fan.innerHTML = `<div class="sub-fan"><div class="sub-fan-header">${hot.dataset.label} // КОМАНДЫ</div><div class="fan-list">${rows.map(([key,title,desc,icon], index) => {
     const translation = key === 'translate';
     const description = translation ? 'Выбор языка' : desc;
-    return `<button type="button" class="sub-blade${translation ? ' has-sub' : ''}" data-key="${key}" ${translation ? 'aria-haspopup="true" aria-expanded="false"' : ''}>
+    return `<button type="button" class="sub-blade${translation ? ' has-sub' : ''}" data-key="${key}" ${translation ? 'aria-controls="wheel-languages" aria-expanded="false"' : ''}>
       ${isGaze ? `<span class="blade-right"><span class="blade-arrow">←</span><span class="blade-idx">${String(index + 1).padStart(2, '0')}</span></span><span class="blade-text"><span class="blade-title">${title}</span><span class="blade-desc">${description}</span></span><span class="blade-icon">${commandIcons[key] || icon}</span>` : `<span class="blade-left"><span class="blade-icon">${commandIcons[key] || icon}</span><span class="blade-text"><span class="blade-title">${title}</span><span class="blade-desc">${description}</span></span></span><span class="blade-right"><span class="blade-idx">${String(index + 1).padStart(2, '0')}</span><span class="blade-arrow">${translation ? '▸' : '→'}</span></span>`}
     </button>`;
-  }).join('')}</div>`;
+  }).join('')}</div></div>`;
   fan.querySelectorAll('.sub-blade').forEach((button, index) => {
-    const t = index / (rows.length - 1) * 2 - 1;
-    const arcX = isGaze ? index * 4 * direction : Math.round(((1 - t * t) * 32 - 36) * direction);
     button.style.setProperty('--row', index);
-    button.style.setProperty('--arc-x', `${arcX}px`);
-    button.style.setProperty('--arc-rot', `${t * (isGaze ? 0 : 4.5) * direction}deg`);
+    if (isGaze) button.style.setProperty('--arc-x', `${index * 4 * direction}px`);
+    else {
+      const offset = index / Math.max(1, rows.length - 1) * 2 - 1;
+      button.style.setProperty('--command-inset', `${Math.round(-18 * offset ** 2)}px`);
+    }
   });
   if (!isGaze) {
-    fan.insertAdjacentHTML('beforeend', `<div class="lang-fan"><div class="lang-fan-header">НА КАКОЙ ЯЗЫК</div>${Object.entries(langs).map(([code,name]) =>
-      `<button type="button" class="lang-chip" data-key="text:translate:${code}"><span class="lang-left"><span class="lang-code-box">${code.toUpperCase()}</span><span class="lang-name">${name}</span></span><span class="lang-arrow">→</span></button>`).join('')}</div>`);
+    fan.insertAdjacentHTML('beforeend', `<div id="wheel-languages" class="lang-fan" inert><div class="lang-fan-header">НА КАКОЙ ЯЗЫК</div><div class="fan-list">${Object.entries(langs).map(([code,name]) =>
+      `<button type="button" class="lang-chip" data-key="text:translate:${code}"><span class="lang-left"><span class="lang-code-box">${code.toUpperCase()}</span><span class="lang-name">${name}</span></span><span class="lang-arrow">→</span></button>`).join('')}</div></div>`);
     const languageButtons = [...fan.querySelectorAll('.lang-chip')];
     languageButtons.forEach((button, index) => {
       const t = index / (languageButtons.length - 1) * 2 - 1;
       button.style.setProperty('--lx', `${Math.round((1 - t * t) * 14 - 10)}px`);
     });
-    for (const button of fan.querySelectorAll('.sub-blade')) {
-      button.onmouseenter = () => setLanguageMenu(button.dataset.key === 'translate');
-      button.onfocus = () => setLanguageMenu(button.dataset.key === 'translate');
-    }
   }
   // Establish the starting transform before opening, so every row actually animates.
   const subFan = fan.querySelector('.sub-fan');
   void subFan.offsetWidth;
   subFan.classList.add('open');
 }
+
+let languageHoverTimer = 0, languageCloseTimer = 0, pressedFanKey = null;
+let languageExplicit = false;
+fan.addEventListener('pointermove', event => {
+  if (event.pointerType === 'touch' || event.buttons || languageExplicit) return;
+  const row = event.target.closest('[data-key]');
+  const panel = event.target.closest('.lang-fan');
+  clearTimeout(languageCloseTimer);
+  clearTimeout(languageHoverTimer);
+  if (panel || row?.dataset.key === 'translate') {
+    if (!panel && !fan.querySelector('.lang-fan.open')) {
+      languageHoverTimer = setTimeout(() => {
+        if (row.isConnected && row.matches(':hover')) setLanguageMenu(true);
+      }, 160);
+    }
+  } else if (fan.querySelector('.lang-fan.open')) {
+    languageCloseTimer = setTimeout(() => setLanguageMenu(false), 220);
+  }
+});
+fan.addEventListener('pointerleave', event => {
+  if (event.pointerType === 'touch' || languageExplicit) return;
+  clearTimeout(languageHoverTimer);
+  clearTimeout(languageCloseTimer);
+  languageCloseTimer = setTimeout(() => setLanguageMenu(false), 220);
+});
+fan.addEventListener('pointerdown', event => {
+  clearTimeout(languageHoverTimer);
+  pressedFanKey = event.target.closest('[data-key]')?.dataset.key || null;
+}, true);
+fan.addEventListener('pointercancel', () => { pressedFanKey = null; });
 
 function aim(x, y) {
   const angle = Math.atan2(x, -y) + Math.PI * 2;
@@ -355,7 +392,7 @@ document.addEventListener('pointermove', event => {
   if (pinned) return;
   // Preserve the active petal while the pointer crosses the transparent space into its commands.
   const onPetal = event.target.closest?.('.sector');
-  if (!onPetal && !fan.hidden && hot?.dataset.id === 'translator' && x >= 150 && Math.hypot(x, y) >= 180 && x <= 658 && Math.abs(y) <= 235) return;
+  if (!onPetal && !fan.hidden && hot?.dataset.id === 'translator' && x >= 150 && Math.hypot(x, y) >= 180 && x <= 672 && Math.abs(y) <= 250) return;
   if (!fan.hidden && hot?.dataset.id === 'snip' && fan.classList.contains('left') && x < -85 && x > -460 && y >= 45 && y <= 225) return;
   aim(event.clientX - cx, event.clientY - cy);
 });
@@ -365,18 +402,26 @@ function activate(id, keyboard = true) {
   if (id === 'translator' || id === 'snip') {
     highlight([...sectors.children].find(el => el.dataset.id === id));
     pinned = id;
-    fan.querySelector('button')?.focus();
+    if (keyboard) fan.querySelector('button')?.focus();
   } else if (id === 'translate') {
-    setLanguageMenu(true);
-    if (keyboard) fan.querySelector('.lang-chip')?.focus();
+    const open = !languageExplicit;
+    setLanguageMenu(open, true);
+    if (open && keyboard) fan.querySelector('.lang-chip')?.focus();
   } else if (id) {
+    if (id.startsWith('text:translate:') && !fan.querySelector('.lang-fan.open')) return;
     select(id === 'region' ? 'snip' : id);
   }
 }
 document.addEventListener('click', event => {
   if (exiting || event.button || modeButton.contains(event.target)) return;
   if (core.contains(event.target)) { close(); return; }
-  if (fan.contains(event.target)) return activate(event.target.closest('button')?.dataset.key, event.detail === 0);
+  if (fan.contains(event.target)) {
+    const key = event.target.closest('button')?.dataset.key;
+    const pressed = pressedFanKey;
+    pressedFanKey = null;
+    if (event.detail && key !== pressed) return;
+    return activate(key, event.detail === 0);
+  }
   if (event.isTrusted) {
     aim(event.clientX - cx, event.clientY - cy);
     if (!hot) { close(); return; }
@@ -385,13 +430,25 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape') close();
+  if(e.key==='Escape') {
+    if (fan.querySelector('.lang-fan.open') && !fan.hidden) {
+      setLanguageMenu(false);
+      fan.querySelector('[data-key="translate"]')?.focus();
+    } else close();
+    return;
+  }
   if(e.key==='Tab'){ return; }
   if(/^[1-6]$/.test(e.key)) activate(targets[+e.key-1]?.id);
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  if(!fan.hidden && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)){
     e.preventDefault();
-    const list=[...fan.querySelectorAll('.open button')];
-    list[(list.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
+    const panel = document.activeElement.closest('.lang-fan.open') || fan.querySelector('.sub-fan');
+    const buttons = [...panel.querySelectorAll('button')];
+    const current = buttons.indexOf(document.activeElement);
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+      : current < 0 ? (e.key === 'ArrowUp' ? buttons.length - 1 : 0)
+        : (current + step + buttons.length) % buttons.length;
+    buttons[next]?.focus({ preventScroll: true });
   }
 });
 let previous = false, stickActive = false, navHeld = false;

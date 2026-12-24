@@ -14,6 +14,25 @@ public static class CapriDrag {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder name, int capacity);
   [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public Rect Bounds, Work; public int Flags; }
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect rect);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+  static bool RustyDesktop(IntPtr h) {
+    if ((GetWindowLong(h, -20) & 0x88) != 0x80) return false;
+    Rect r;
+    var m = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+    if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 0), ref m)) return false;
+    if (Math.Abs(r.Left-m.Bounds.Left)>2 || Math.Abs(r.Top-m.Bounds.Top)>2 ||
+        Math.Abs(r.Right-m.Bounds.Right)>2 || Math.Abs(r.Bottom-m.Bounds.Bottom)>2) return false;
+    uint pid;
+    if (GetWindowThreadProcessId(h, out pid)==0) return false;
+    try { using (var process=Process.GetProcessById((int)pid))
+      return process.ProcessName.Equals("rustyfiles", StringComparison.OrdinalIgnoreCase);
+    } catch { return false; }
+  }
   static string ClassName(IntPtr h) {
     var name = new StringBuilder(128);
     GetClassName(h, name, name.Capacity);
@@ -21,7 +40,15 @@ public static class CapriDrag {
   }
   static bool IsDesktopBackground(P p) {
     var view = WindowFromPoint(p);
-    var root = ClassName(GetAncestor(view, 2));
+    var handle = GetAncestor(view, 2);
+    var root = ClassName(handle);
+    if (root == "GPUI::Window" && RustyDesktop(handle)) {
+      try {
+        var hit = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+        var type = hit.Current.ControlType;
+        return type == ControlType.Window || type == ControlType.Pane || type == ControlType.List || type == ControlType.Group;
+      } catch { return false; }
+    }
     if (root != "Progman" && root != "WorkerW") return false;
     var child = ClassName(view);
     if (child == "Progman" || child == "WorkerW" || child == "SHELLDLL_DefView") return true;
@@ -38,13 +65,14 @@ public static class CapriDrag {
       uint processId;
       if (root == IntPtr.Zero || GetWindowThreadProcessId(root, out processId) == 0 || processId == 0) return false;
       using (var process = Process.GetProcessById((int)processId))
-        if (!process.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!process.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase) &&
+            !process.ProcessName.Equals("rustyfiles", StringComparison.OrdinalIgnoreCase)) return false;
       var item = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
       for (var e = item; e != null; e = TreeWalker.ControlViewWalker.GetParent(e)) {
         var type = e.Current.ControlType;
         if (type != ControlType.ListItem && type != ControlType.DataItem) continue;
         if (String.IsNullOrWhiteSpace(e.Current.Name)) return false;
-        return Process.GetProcessById(e.Current.ProcessId).ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+        return e.Current.ProcessId == processId;
       }
     } catch { }
     return false;
@@ -63,11 +91,12 @@ public static class CapriDrag {
     var clock = Stopwatch.StartNew();
     long lastDesktopClick = -GetDoubleClickTime() - 1L;
     while (true) {
-      bool lb = (GetAsyncKeyState(1) & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
+      short left = GetAsyncKeyState(1);
+      bool lb = (left & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
       bool tab = (GetAsyncKeyState(0x09) & 0x8000) != 0, shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
       P p; GetCursorPos(out p);
       for (int i = 0; i < mouseKeys.Length; i++) {
-        short state = GetAsyncKeyState(mouseKeys[i]);
+        short state = i == 0 ? left : GetAsyncKeyState(mouseKeys[i]);
         bool held = (state & 0x8000) != 0;
         if (held && !mouseWasDown[i] || (state & 0x0001) != 0) {
           var modifiers = new StringBuilder();
@@ -76,6 +105,11 @@ public static class CapriDrag {
           if (shift) modifiers.Append("Shift+");
           if ((GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0) modifiers.Append("Super+");
           Console.Out.WriteLine("mouse " + mouseNames[i] + " " + (modifiers.Length > 0 ? modifiers.ToString(0, modifiers.Length - 1) : "-")); Console.Out.Flush();
+          if (i == 0 && !held && !down) {
+            Console.Out.WriteLine("click " + p.X + " " + p.Y); Console.Out.Flush();
+          } else if (i == 1 || i == 2) {
+            Console.Out.WriteLine("effect " + p.X + " " + p.Y); Console.Out.Flush();
+          }
         }
         mouseWasDown[i] = held;
       }
@@ -131,7 +165,7 @@ public static class CapriDrag {
 }
 [CapriDrag]::Run()`;
 
-function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {}, onSelection = () => {} }) {
+function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onClickEffect = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {}, onSelection = () => {} }) {
   if (process.platform !== 'win32') return { stop() {} };
   let child = null;
   let stopped = false;
@@ -152,10 +186,11 @@ function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClic
           onSelection({x:Number(selected[1]), y:Number(selected[2])}, selected[3] === undefined ? null : {x:Number(selected[3]), y:Number(selected[4])});
           continue;
         }
-        const m = /^(drag|up|flip|page|click|desktop)\s+(-?\d+)\s+(-?\d+)(?:\s+(space|ctrl))?$/.exec(line);
+        const m = /^(drag|up|flip|page|click|effect|desktop)\s+(-?\d+)\s+(-?\d+)(?:\s+(space|ctrl))?$/.exec(line);
         if (!m) continue;
         const pt = { x: Number(m[2]), y: Number(m[3]) };
         if (m[1] === 'click') onClick(pt);
+        else if (m[1] === 'effect') onClickEffect(pt);
         else if (m[1] === 'desktop') onDesktopDoubleClick(pt);
         else if (m[1] === 'drag') onDrag(pt, m[4]);
         else if (m[1] === 'flip') onFlip();

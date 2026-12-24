@@ -1,23 +1,7 @@
 Option Explicit
-Dim sh, fs, project, log, command, result, q
+Dim sh, fs, project, entry
 Set sh = CreateObject("WScript.Shell")
 Set fs = CreateObject("Scripting.FileSystemObject")
 project = fs.GetParentFolderName(fs.GetParentFolderName(WScript.ScriptFullName))
-sh.CurrentDirectory = project
-q = Chr(34)
-log = fs.BuildPath(fs.GetSpecialFolder(2), "capri-startup-" & fs.GetTempName & ".log")
-command = "cmd.exe /d /s /c " & q & q & project & "\Start Capri.cmd" & q & " --background --prepare-only > " & q & log & q & " 2>&1" & q
-result = sh.Run(command, 0, True)
-If result <> 0 Then
-  MsgBox "Capri could not start (exit " & result & "). Details: " & log, vbExclamation, "Capri"
-Else
-  On Error Resume Next
-  Dim runtime
-  runtime = project & "\node_modules\electron\dist\Capri.exe"
-  If Not fs.FileExists(runtime) Then runtime = project & "\node_modules\electron\dist\electron.exe"
-  sh.Run q & runtime & q & " " & q & project & q, 1, False
-  If Err.Number <> 0 Then
-    MsgBox "Capri could not start: " & Err.Description, vbExclamation, "Capri"
-  End If
-  If fs.FileExists(log) Then fs.DeleteFile log
-End If
+entry = fs.BuildPath(project, "Start Capri.vbs")
+sh.Run """" & WScript.FullName & """ """ & entry & """", 0, False

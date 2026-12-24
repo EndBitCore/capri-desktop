@@ -13,6 +13,7 @@ let fileMode = false;
 let sourceWindow = 0;
 let sourcePoint = null;
 let sourceSelection = null;
+let opening = 0;
 const actions = [
   { id: 'chat', label: 'ЧАТ', sub: 'CAPRI' },
   { id: 'translator', label: 'ПЕРЕВОДЧИК', sub: 'ИИ' },
@@ -37,11 +38,17 @@ function create() {
   win.on('closed', () => { win = null; ready = false; });
   win.loadURL('capri://app/src/renderer/wheel.html');
 }
-function show(point) {
+async function show(point) {
+  const ticket = ++opening;
+  const panel = win;
+  const target = await deps.sourceWindow?.();
+  if (ticket !== opening || panel !== win || !panel || panel.isDestroyed()) return;
+  const selection = deps.selection?.(target) || await deps.captureSelection?.(target);
+  if (ticket !== opening || panel !== win || panel.isDestroyed()) return;
   fileMode = false;
-  sourceWindow = deps.sourceWindow?.() || 0;
+  sourceWindow = target || 0;
   sourcePoint = { ...point };
-  sourceSelection = deps.selection?.(sourceWindow);
+  sourceSelection = selection;
   deps.onOpen?.();
   const area = screen.getDisplayNearestPoint(point).workArea;
   win.setBounds(area);
@@ -49,8 +56,7 @@ function show(point) {
   raise();
   win.webContents.send('wheel:open', {
     origin: { x: point.x - area.x, y: point.y - area.y },
-    actions: actions.map(action => action.id === 'snip' && deps.snipEnabled?.() === false
-      ? { ...action, id: 'look' } : action),
+    actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 });
 }
 function open(point = screen.getCursorScreenPoint()) {
@@ -61,7 +67,7 @@ function open(point = screen.getCursorScreenPoint()) {
   show(point);
 }
 function raise() { if (win?.isVisible() && !win.isDestroyed()) win.moveTop(); }
-function hide() { pending = null; if (win && !win.isDestroyed()) win.hide(); }
+function hide() { ++opening; pending = null; if (win && !win.isDestroyed()) win.hide(); }
 function requestClose() { if (!converting && win?.isVisible()) win.webContents.send('wheel:close'); }
 
 async function convertFromPicker(panel, format) {
@@ -111,9 +117,9 @@ function init(d) {
   ipcMain.on('wheel:file-mode', (event, enabled) => { if (event.sender === win?.webContents) fileMode = Boolean(enabled); });
   ipcMain.handle('wheel:run', (event, id) => {
     if (converting || event.sender !== win?.webContents || !win.isVisible()) return false;
-    const edit = /^text:(fix|business|short|expand|layout|translate:(?:en|ru|de|fr|es|zh|ja))$/.exec(id);
-    if (!edit && !['look', 'backpack'].includes(id) && !actions.some(a => a.id === id && id !== 'translator')) return false;
-    if (id === 'snip' && deps.snipEnabled?.() === false) return false;
+    const edit = /^text:(fix|improve|reply|rephrase|natural|business|short|expand|layout|translate:(?:en|ru|de|fr|es|zh|ja))$/.exec(id);
+    if (!edit && !['backpack', 'snip-translate'].includes(id) && !actions.some(a => a.id === id && id !== 'translator')) return false;
+    if (['snip', 'snip-translate'].includes(id) && deps.snipEnabled?.() === false) return false;
     hide();
     deps.run(id, sourceWindow, sourcePoint, sourceSelection);
     return true;

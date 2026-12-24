@@ -970,7 +970,9 @@ export class Panel {
     track.setAttribute('aria-valuetext', state.text);
     if (state.percent === null) track.removeAttribute('aria-valuenow');
     else track.setAttribute('aria-valuenow', String(state.percent));
-    el.querySelector('.panel__task-fill').style.width = `${state.percent ?? (state.active ? 30 : 0)}%`;
+    // Unknown plans have no measurable progress. Keep the track empty until a
+    // planned step reports completion; known percentages transition in CSS.
+    el.querySelector('.panel__task-fill').style.width = `${state.percent ?? 0}%`;
     this.place();
   }
 
@@ -1165,7 +1167,10 @@ export class Panel {
     const text = [msg.line, msg.quote, msg.reply, msg.summary].filter(Boolean).join(' ').trim();
     const words = text.split(/\s+/u).length;
     const readingTime = Math.min(6500, Math.max(2000, words * 240));
-    const hold = !text || msg.actions?.length || msg.report ? msg.hold : readingTime;
+    const lineHold = msg.ambient || msg.spoken
+      ? Math.max(msg.hold, Math.min(9000, Math.max(4200, readingTime + 1700)))
+      : readingTime;
+    const hold = !text || msg.actions?.length || msg.report ? msg.hold : lineHold;
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.hide(), hold);
   }

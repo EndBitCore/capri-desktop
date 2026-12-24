@@ -164,19 +164,20 @@ html[data-theme="capri"] body.native-settings .bar-brand {
   display: flex !important;
   align-items: center;
   gap: 12px;
-  background:
-    radial-gradient(circle 1px at 14% 26%, rgba(255, 255, 255, 0.72) 99%, transparent),
-    radial-gradient(circle 1.2px at 42% 18%, rgba(255, 255, 255, 0.55) 99%, transparent),
-    radial-gradient(circle 1px at 68% 72%, rgba(255, 255, 255, 0.65) 99%, transparent),
-    radial-gradient(circle 1.4px at 84% 34%, rgba(255, 255, 255, 0.8) 99%, transparent),
-    radial-gradient(circle 1px at 26% 78%, rgba(255, 255, 255, 0.5) 99%, transparent),
-    radial-gradient(circle 1.1px at 56% 52%, rgba(255, 255, 255, 0.45) 99%, transparent),
-    linear-gradient(135deg, var(--c-pink) 0%, #DF0E4B 100%) !important;
+  isolation: isolate;
+  background: linear-gradient(135deg, #ff285d 0%, #f50044 59%, #d50842 100%) !important;
   clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
 }
 
-/* Fine, offset grains like the tips of her mane. Fade them behind the lettering. */
-html[data-theme="capri"] body.native-settings .bar-brand::before,
+.bar-brand .brand-glitter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
 html[data-theme="capri"] .capri-home-stage__wedge::before {
   content: "";
   position: absolute;
@@ -201,6 +202,7 @@ html[data-theme="capri"] body.native-settings .bar-brand h1 {
 }
 
 html[data-theme="capri"] .capri-crown__logo {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -221,13 +223,17 @@ html[data-theme="capri"] .capri-crown__model {
   align-items: center;
   gap: 6px;
   width: fit-content;
-  max-width: 204px;
-  padding: 3px 10px;
+  max-width: 214px;
+  min-height: 20px;
+  box-sizing: border-box;
+  padding: 3px 9px;
+  border-left: 2px solid var(--c-green);
   background: var(--c-void);
   color: var(--c-green);
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
   overflow: hidden;

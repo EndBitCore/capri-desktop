@@ -36,11 +36,25 @@ test('failed resize releases the lock and restores interaction',async()=>{
  await toggle();await toggle();assert.equal(errors,2);assert.equal(after,2);assert.equal(classes.size,0);
 });
 
+test('native resize visits intermediate bounds and preserves the exact target', async () => {
+ const from = { x: -900, y: 60, width: 800, height: 500 };
+ const to = { x: -1280, y: 0, width: 1280, height: 720 };
+ const visited = [];
+ const win = { isDestroyed: () => false, setBounds: bounds => visited.push(bounds) };
+ await geometry.resizeWindow(win, from, to, 100);
+ assert.deepEqual(visited.at(-1), to);
+ assert.ok(visited.some(({width}) => width > from.width && width < to.width));
+ visited.length = 0;
+ await geometry.resizeWindow(win, to, from, 100);
+ assert.deepEqual(visited.at(-1), from);
+ assert.ok(visited.some(({width}) => width > from.width && width < to.width));
+});
+
 test('settings and browser expansion use full display bounds, restore position and never capture the page',async()=>{
  for(const kind of ['mainframe','browser-window']){
   const source=fs.readFileSync(new URL('../src/main/'+kind+'.js',import.meta.url),'utf8'),handlers=new Map(),initial={x:-1500,y:100,width:900,height:700},display={x:-1920,y:0,width:1920,height:1080};
   let bounds={...initial},resizes=0,captures=0;
-  const win={getBounds:()=>({...bounds}),setBounds:next=>{bounds={...next};resizes++;},webContents:{send(){},capturePage(){captures++;throw Error('Must not capture');}}};
+  const win={isDestroyed:()=>false,getBounds:()=>({...bounds}),setBounds:next=>{bounds={...next};resizes++;},webContents:{send(){},capturePage(){captures++;throw Error('Must not capture');}}};
   const prefix=kind==='mainframe'?'mf':'browser',start=source.indexOf(kind==='mainframe'?"  ipcMain.handle('mf:expand-workspace'":"  const guard=event=>"),end=source.indexOf(kind==='mainframe'?"  ipcMain.on('mf:page'":"  ipcMain.handle('browser:settings'",start);
   const context=vm.createContext({geometry,win,workspaceRestore:null,expansion:null,owner:()=>win,screen:{getDisplayMatching:()=>({bounds:display})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)}});
   vm.runInContext(source.slice(start,end),context);

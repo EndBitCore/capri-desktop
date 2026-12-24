@@ -216,13 +216,15 @@ const keyEvent = (vk, up) => {
 
 // back: the window that was in front gets the keyboard back afterwards (muting Discord from inside a game)
 const FGBACK = 'if (-not (\'Capri.FgBack\' -as [type])) { Add-Type -Namespace Capri -Name FgBack -MemberDefinition \'[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);\' }; $prev = [Capri.FgBack]::GetForegroundWindow(); ';
-async function pressKeys(combo, app, holdMs = 40, back = false) {
+async function pressKeys(combo, app, holdMs = 40, back = false, hwnd = 0) {
   const codes = keyCodes(combo);
   if (!codes) return { ok: false, error: `unknown keys "${combo}"` };
   const down = codes.map((c) => keyEvent(c, false)).join('; ');
   const up = [...codes].reverse().map((c) => keyEvent(c, true)).join('; ');
   const ret = back && app ? '; Start-Sleep -Milliseconds 150; [void][Capri.FgBack]::SetForegroundWindow($prev)' : '';
-  const out = await apps.powershell(`${back && app ? FGBACK : ''}${FRONT(app)}${KEYBD}${down}; Start-Sleep -Milliseconds ${Math.round(holdMs)}; ${up}${ret}; "ok"`, holdMs + 15000);
+  const check = hwnd ? `${FGW}if ([Capri.Fw]::GetForegroundWindow() -ne [IntPtr]${Number(hwnd)}) { "wrongwindow"; return }; ` : '';
+  const out = await apps.powershell(`${back && app ? FGBACK : ''}${FRONT(app)}${KEYBD}${check}${down}; Start-Sleep -Milliseconds ${Math.round(holdMs)}; ${up}${ret}; "ok"`, holdMs + 15000);
+  if (out.includes('wrongwindow')) return { ok: false, error: 'Исходное окно потеряло фокус.' };
   return out.includes('noapp') ? { ok: false, error: `no open window for "${app}"` } : { ok: true };
 }
 
@@ -255,17 +257,28 @@ async function clipSave() {
 // Ctrl+V with the keys' hardware scan codes and short gaps between them (sent all at once without them, some programs
 // — Telegram, games' chats, Word now and then — missed the V and nothing went in); the clipboard checked before the paste (it can be held by another app
 // for a moment); and given back only well after the program read it (put back too early, the old text went in).
-async function typeText(text, app, hwnd = 0, beforePaste) {
+async function withPasteClipboard(text, paste) {
   const restore = await clipSave();
-  let ok = false;
-  const flat = (t) => String(t ?? '').replace(/\r\n/g, '\n').replace(/[\uD800-\uDFFF]/g, '').trim();
-  for (let i = 0; i < 4 && !ok; i++) {
+  let staged = null;
+  const normalize = t => String(t ?? '').replace(/\r\n/g, '\n');
+  for (let i = 0; i < 4 && staged === null; i++) {
     clipWrite(text);
-    ok = flat(await clipRead()) === flat(text);
-    if (!ok) await new Promise((r) => setTimeout(r, 60));
+    const copied = await clipRead();
+    if (normalize(copied) === normalize(text)) staged = copied;
+    else await new Promise(resolve => setTimeout(resolve, 60));
   }
   try {
-    if (!ok) return { ok: false, error: 'Не удалось записать текст в буфер обмена. Повтори ввод.' };
+    if (staged === null) return { ok: false, error: 'Не удалось записать текст в буфер обмена. Повтори ввод.' };
+    return await paste();
+  } finally {
+    if (staged !== null) setTimeout(async () => {
+      if (await clipRead() === staged) restore();
+    }, 1500).unref?.();
+  }
+}
+
+async function typeText(text, app, hwnd = 0, beforePaste) {
+  return withPasteClipboard(text, async () => {
     await beforePaste?.();
     const gap = 'Start-Sleep -Milliseconds 25';
     const check = hwnd ? `${FGW}if ([Capri.Fw]::GetForegroundWindow() -ne [IntPtr]${hwnd}) { "wrongwindow"; return }; ` : '';
@@ -273,9 +286,7 @@ async function typeText(text, app, hwnd = 0, beforePaste) {
     if (out.includes('noapp')) return { ok: false, error: `no open window for "${app}"` };
     if (out.includes('wrongwindow')) return { ok: false, error: 'Исходное окно недоступно для вставки.' };
     return { ok: true };
-  } finally {
-    setTimeout(restore, 1500);
-  }
+  });
 }
 
 const FGW = 'if (-not (\'Capri.Fw\' -as [type])) { Add-Type -Namespace Capri -Name Fw -MemberDefinition \'[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool IsWindow(System.IntPtr h);\' }; ';
@@ -290,10 +301,10 @@ async function foreground() {
 /** Her text in place of the selection in the window in front (her text panel, "исправь ошибки"); with `hwnd`, that
  *  window is made the front one again first if something else took it meanwhile (the panel, her chat). */
 // (Ctrl, Alt, Shift and Win let go first: a hotkey still held turned the paste into Ctrl+Alt+V)
-async function pasteText(text, hwnd = 0, beforePaste) {
+async function pasteText(text, hwnd = 0, beforePaste, { restoreFocus = true } = {}) {
   await waitKeysUp();
   const h = Number(hwnd) || 0;
-  if (WIN && h) {
+  if (WIN && h && restoreFocus) {
     await apps.powershell(`${FGW}$h = [IntPtr]${h}; if ([Capri.Fw]::IsWindow($h) -and [Capri.Fw]::GetForegroundWindow() -ne $h) { ${KEYBD}[Capri.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Capri.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [void][Capri.Fw]::SetForegroundWindow($h); Start-Sleep -Milliseconds 200 }; "ok"`, 6000).catch(() => {});
   }
   return typeText(text, '', WIN ? h : 0, beforePaste);
@@ -312,7 +323,7 @@ for ($i = 0; $i -lt 40; $i++) { $down = $false; foreach ($v in 0x10, 0x11, 0x12,
 }
 
 async function copyShortcut(key, app, hwnd) {
-  if (app || !nativeKeys.isAvailable()) return pressKeys(`ctrl+${key}`, app);
+  if (app || !nativeKeys.isAvailable()) return pressKeys(`ctrl+${key}`, app, 40, false, hwnd);
   if (hwnd && nativeKeys.foregroundWindow() !== hwnd) return { ok: false, error: 'Исходное окно потеряло фокус.' };
   const [ctrl, copy] = keyCodes(`ctrl+${key}`);
   const [scan, extended = 0] = SCAN[copy];
@@ -329,20 +340,61 @@ async function copyShortcut(key, app, hwnd) {
   return { ok: true };
 }
 
-// Copy the selection and restore the clipboard afterwards.
+const selectionInput = `
+    if (-not ('Capri.SelectionInput' -as [type])) {
+      Add-Type -Namespace Capri -Name SelectionInput -MemberDefinition @'
+        [StructLayout(LayoutKind.Sequential)] public struct LastInput { public uint Size; public uint Time; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        public static long Stamp() {
+          var input = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
+          return GetLastInputInfo(ref input) ? (long)input.Time : -1;
+        }
+'@
+    }
+    `;
+
 // UI Automation returns physical screen coordinates, including negative monitor offsets.
-async function selectionBounds(point, capture = false) {
+async function selectionBounds(point, capture = false, { readText = false, replacement, copiedText } = {}) {
+  const replacing = Boolean(replacement);
+  const encoded = value => Buffer.from(String(value), 'utf16le').toString('base64');
+  const startReplace = replacing ? `
+    ${FGW}
+    ${selectionInput}
+    ${KEYBD}
+    $target = [IntPtr]${Number(replacement.hwnd)}
+    if ([Capri.Fw]::GetForegroundWindow() -ne $target) { return }
+    $inputStamp = [Capri.SelectionInput]::Stamp()
+    ${replacement.stamp != null ? `if ($inputStamp -ne ${Number(replacement.stamp)}) { return }` : ''}
+    $expectedText = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encoded(replacement.text)}'))
+    $expectedControl = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encoded(replacement.controlId)}'))
+  ` : '';
+  const performReplace = replacing ? `
+    if ($ranges.Count -ne 1 -or $info.editable -ne $true -or $info.controlId -cne $expectedControl) { return }
+    $actualText = $range.GetText(12001).Replace(([string][char]13 + [char]10), [string][char]10)
+    if (![string]::Equals($actualText, $expectedText, [StringComparison]::Ordinal)) { return }
+    $nowFocused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    if (!$nowFocused -or !$nowFocused.Current.IsEnabled -or ($nowFocused.GetRuntimeId() -join '.') -cne $expectedControl) { return }
+    if ([Capri.Fw]::GetForegroundWindow() -ne $target -or $inputStamp -lt 0 -or [Capri.SelectionInput]::Stamp() -ne $inputStamp) { return }
+    foreach ($key in 0x10,0x11,0x12,0x5B,0x5C,0x01) { if ([Capri.SelectionInput]::GetAsyncKeyState($key) -lt 0) { return } }
+    ${keyEvent(0x11, false)}; ${keyEvent(0x56, false)}; ${keyEvent(0x56, true)}; ${keyEvent(0x11, true)}
+    '{"replaced":true}'; return
+  ` : '';
   const fallback = point && [point.x, point.y].every(Number.isFinite)
     ? `try { $hit = [System.Windows.Automation.AutomationElement]::FromPoint(([System.Windows.Point]::new(${Math.round(point.x)}, ${Math.round(point.y)}))); if ($hit -and (!$focused -or $hit.Current.ProcessId -eq $focused.Current.ProcessId)) { $cases += $hit } } catch { }`
     : '';
   const result = await apps.powershell(`
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    ${startReplace}
     $info = @{ editable = $null; selected = $false; textContext = $false }
     $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
     $cases = @($focused)
     ${fallback}
     if ($focused) {
-      if ($focused.Current.IsPassword) { $info | ConvertTo-Json -Compress; return }
+      if ($focused.Current.IsPassword) { $info.password = $true; $info | ConvertTo-Json -Compress; return }
+      if (${readText || replacing ? '$true' : '$false'}) {
+        try { $info.controlId = $focused.GetRuntimeId() -join '.' } catch { }
+      }
       $value = $null
       if ($focused.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
         $info.editable = -not $value.Current.IsReadOnly
@@ -353,20 +405,37 @@ async function selectionBounds(point, capture = false) {
       $element = $candidate
       for ($depth=0; $element -and $depth -lt 8; $depth++) {
         try {
-          if ($element.Current.IsPassword) { break }
+          if ($element.Current.IsPassword) { $info.password = $true; $info | ConvertTo-Json -Compress; return }
           $type = $element.Current.ControlType
           if ($type -eq [System.Windows.Automation.ControlType]::Document -or $type -eq [System.Windows.Automation.ControlType]::Edit -or $type -eq [System.Windows.Automation.ControlType]::Text -or $type -eq [System.Windows.Automation.ControlType]::Hyperlink) { $info.textContext = $true }
           $pattern = $null
           if ($element.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
             $info.textContext = $true
             $ranges = $pattern.GetSelection()
+            if ($depth -eq 0 -and $type -eq [System.Windows.Automation.ControlType]::Edit -and $info.editable -eq $true) {
+              $info.editField = $true
+              ${copiedText ? `
+              # Chromium can report a collapsed caret despite a real selection. A unique
+              # matching range supplies geometry only after the text was copied.
+              if ($ranges.Count -eq 1 -and !$ranges[0].GetText(1)) {
+                $needle = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encoded(copiedText)}'))
+                $match = $pattern.DocumentRange.FindText($needle, $false, $false)
+                if ($match -and $match.Compare($pattern.DocumentRange.FindText($needle, $true, $false))) {
+                  $ranges = @($match)
+                }
+              }` : ''}
+            }
             foreach ($range in $ranges) {
               if ($range.CompareEndpoints([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End) -eq 0) { continue }
               $info.selected = $true
+              if (${readText ? '$true' : '$false'} -and $ranges.Count -eq 1) {
+                try { $info.text = $range.GetText(12001) } catch { }
+              }
               try {
                 $readonly = $range.GetAttributeValue([System.Windows.Automation.TextPattern]::IsReadOnlyAttribute)
                 if ($readonly -is [bool]) { $info.editable = -not $readonly }
               } catch { }
+              ${performReplace}
               try {
                 $rects = @($range.GetBoundingRectangles() | Where-Object { $_.Width -gt 0 -and $_.Height -gt 0 })
                 if ($rects.Count) {
@@ -407,9 +476,45 @@ async function selectionBounds(point, capture = false) {
         } catch { break }
       }
     }
+    if ($focused -and ${fallback ? '$true' : '$false'}) {
+      try {
+        $browserProcess = (Get-Process -Id $focused.Current.ProcessId -ErrorAction Stop).ProcessName
+        $info.browserContext = $browserProcess -match '^(chrome|msedge|firefox|brave|vivaldi|opera|browser|chromium|waterfox|zen|arc)$'
+      } catch { }
+    }
     $info | ConvertTo-Json -Compress`, 2600, { interactive: true });
   try { return JSON.parse(result.trim().split(/\r?\n/).at(-1)); }
   catch { return null; }
+}
+
+async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCopy }) {
+  if (!WIN || !hwnd || !controlId) return { ok: false };
+  await waitKeysUp();
+  let stamp;
+  if (verifyCopy) {
+    const field = await selectionBounds(undefined, false, { readText:true });
+    if (!field?.editField || field.password || field.controlId !== controlId || field.editable !== true) return {ok:false};
+    let input;
+    const copy = await grabSelection('', { hwnd, maxChars:12001, fallbackWait:0, onCopyStarted: () => {
+      input = apps.powershell(`${selectionInput} [Capri.SelectionInput]::Stamp()`, 2600, {interactive:true}).catch(() => '');
+    } });
+    const raw = (await input)?.trim();
+    if (!raw || !/^\d+$/.test(raw) || !copy.ok || copy.text.replace(/\r\n/g,'\n') !== sourceText.replace(/\r\n/g,'\n')) return {ok:false};
+    stamp = Number(raw);
+  }
+  return withPasteClipboard(text, async () => {
+    const status = await selectionBounds(undefined, false, {
+      copiedText: verifyCopy ? sourceText : undefined,
+      replacement: { hwnd, controlId, stamp, text: sourceText.replace(/\r\n/g, '\n') },
+    });
+    return { ok: status?.replaced === true };
+  });
+}
+
+async function probeSelection(hwnd) {
+  if (!nativeKeys.isAvailable() || nativeKeys.modifiersHeld() || nativeKeys.foregroundWindow() !== hwnd) return false;
+  const result = await grabSelection('', { hwnd, copyWait: 300, fallbackWait: 0, maxChars: 12001 });
+  return result.ok && result.text?.trim() ? result.text : false;
 }
 
 async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {
@@ -443,7 +548,7 @@ async function grabSelection(app = '', { held = false, copyWait = 1500, fallback
       if (!res.ok) return res;
       onCopyStarted?.();
       text = await landed(copyWait);
-      if (!text) {
+      if (!text && fallbackWait > 0) {
         const fallback = await copyShortcut('insert', app, hwnd);
         if (!fallback.ok) return fallback;
         text = await landed(fallbackWait);
@@ -1337,4 +1442,4 @@ function quickLine(ran, lang = 'en') {
   return `${flair}${lines.join(' ')}`;
 }
 
-module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, grabSelection, typeText, pasteText, foreground };
+module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, probeSelection, grabSelection, typeText, pasteText, replaceSelectedText, foreground };

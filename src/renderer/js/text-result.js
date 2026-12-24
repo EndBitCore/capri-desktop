@@ -9,15 +9,16 @@ const languages = document.getElementById('result-languages');
 const stats = document.getElementById('result-stats');
 const copy = document.getElementById('result-copy');
 let copyTimer;
-const labels = { translate:'Перевод', proofread:'Исправить', fix:'Исправить', formal:'По-деловому', short:'Кратко', expand:'Больше', layout:'Раскладка' };
+const labels = { translate:'Перевод', proofread:'Исправить', fix:'Исправить', improve:'Улучшить текст', reply:'Черновик ответа', rephrase:'Перефразировать', natural:'Естественно', formal:'По-деловому', short:'Кратко', expand:'Больше', layout:'Раскладка' };
 let closing = false;
 
-host.onShow(({ text, mode, lang, sourceLang, motion }) => {
+host.onShow(({ text, mode, lang, sourceLang, motion, error }) => {
   setMotion(motion);
   title.textContent = (labels[mode] || 'Результат').toUpperCase();
   languages.textContent = mode === 'translate' && lang ? `${(sourceLang || 'AUTO').toUpperCase()} → ${lang.toUpperCase()}` : '';
   const words = [...new Intl.Segmenter('ru', {granularity:'word'}).segment(text)].filter(item => item.isWordLike).length;
-  stats.textContent = `${words} СЛОВ · ${Array.from(text).length} СИМВ.`;
+  stats.textContent = error ? '' : `${words} СЛОВ · ${Array.from(text).length} СИМВ.`;
+  copy.hidden = Boolean(error);
   document.getElementById('result-text').textContent = text;
   status.textContent = '';
   panel.hidden = false;

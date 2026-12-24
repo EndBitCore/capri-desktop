@@ -6,6 +6,11 @@ const removed=new Set(['astra-24','astra-25','astra-41']);
 const presets=originals.filter((_,index)=>retained.has(index));
 const builtins=new Map(originals.map(graph=>[graph.id,graph]));
 
+function restorePresets(graphs) {
+  const present = new Set(graphs.map(graph => graph.id));
+  return [...graphs, ...presets.filter(graph => !present.has(graph.id))];
+}
+
 // Preserve enabled commands and user edits when upgrading an existing library.
 function compactLibrary(graphs){
  if(!graphs)return presets;
@@ -160,4 +165,4 @@ async function run(graph,input,actions){
  }
  return messages.join('\n')||'Команда выполнена.';
 }
-module.exports={validKeys,compactLibrary,allowedKeys,presets,windows:[...windows],validate,triggers,match,compileCommands,findCommand,run};
+module.exports={validKeys,compactLibrary,restorePresets,allowedKeys,presets,windows:[...windows],validate,triggers,match,compileCommands,findCommand,run};

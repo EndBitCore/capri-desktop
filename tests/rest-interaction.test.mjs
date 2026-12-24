@@ -4,6 +4,21 @@ import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
 const { Capri } = await import('../src/renderer/js/capri.js');
+const { FxLayer } = await import('../src/renderer/js/fx.js');
+
+test('dizzy stars stay visible near the screen edge and survive a landing on a ledge', () => {
+  const c = Object.assign(Object.create(Capri.prototype), { p: {}, rapidStars: { life: 3200 } });
+  c.setStance('sit', { perch: { id: 'editor', dx: 200 } });
+  assert.equal(c.rapidStars.life, 3200);
+  const stars = [];
+  const fx = Object.assign(Object.create(FxLayer.prototype), {
+    size: { w: 800, h: 600 }, ctx: { save() {}, restore() {} },
+    sparkle: (x, y, radius) => stars.push({ x, y, radius }),
+  });
+  fx.draw({ type: 'dizzy', born: 0, life: 3200, phase: 0, at: () => ({ x: 1, y: 1 }) }, .1, .016, 320);
+  assert.equal(stars.length, 3);
+  assert.ok(stars.every(({ x, y, radius }) => x >= radius && y >= radius && x + radius <= 800 && y + radius <= 600));
+});
 
 test('right press opens the menu once even when contextmenu arrives after a long hold',()=>{
  const previous=globalThis.window,events=new Map();let opened=0;
@@ -168,6 +183,29 @@ test('wandering can peek around clear windows from standing, sitting and lying a
   assert.equal(visits.length, 3);
 });
 
+test('a seated pose follows new window coordinates smoothly and ignores transient missing bounds', () => {
+  const c = resting();
+  const win = { id: 'editor', x: 250, y: 380, w: 500, h: 300 };
+  let falls = 0;
+  Object.assign(c, { perch: { id: win.id, dx: 250 }, view: { w: 1400, h: 900, floor: 860 }, fall: () => falls++ });
+  c.pos = c.seat(win, c.perch.dx);
+  c.setWindows({ wins: [win] }, 0);
+  const moved = { ...win, x: 370, y: 420 };
+  c.setWindows({ wins: [moved] }, 40);
+  const target = c.seat(moved, c.perch.dx);
+  assert.equal(c.pos.x, 500);
+  c.advanceSeat(56);
+  assert.ok(c.pos.x > 500 && c.pos.x < target.x);
+  assert.ok(c.restSpot().x < target.x);
+  for (let now = 72; now <= 240 && c.seatMotionAt != null; now += 16) c.advanceSeat(now);
+  assert.deepEqual(c.pos, target);
+  c.setWindows({ wins: [] }, 300);
+  c.setWindows({ wins: [moved] }, 364);
+  assert.equal(falls, 0);
+  c.setWindows({ wins: [] }, 400);
+  c.setWindows({ wins: [] }, 520);
+  assert.equal(falls, 1);
+});
 
  test('automatic home uses the taskbar only when its ledge exists',async()=>{
  const c=Object.create(Capri.prototype),calls=[];

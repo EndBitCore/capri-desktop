@@ -1093,7 +1093,7 @@ html[data-theme] body.native-settings main>.page.embedded-workspace:not([hidden]
 html[data-theme="capri"] .capri-crown__model {max-width:none;white-space:nowrap;overflow:visible}
 .workspace-overlays {display:contents}
 @media(prefers-reduced-motion:reduce){.embedded-workspace *{animation:none!important;transition:none!important}}
-html[data-theme="capri"] body.native-settings .capri-crown__model {font-size:9px!important;white-space:nowrap!important}
+html[data-theme="capri"] body.native-settings .capri-crown__model {font-size:10.5px!important;line-height:1.25!important;white-space:nowrap!important}
 html[data-theme="capri"] body.native-settings .embedded-workspace .w-head button {height:auto!important;min-height:0!important;padding:3px 6px!important;min-width:0!important;width:auto!important;font-size:12.5px!important;background:transparent!important;clip-path:none!important}
 html[data-theme="capri"] body.native-settings .embedded-workspace .timer-cell__step button {height:20px!important;min-height:20px!important;width:26px!important;min-width:0!important;padding:0!important;font-size:11px!important}
 html[data-theme="capri"] body.native-settings .embedded-workspace #vault-new-folder {background:var(--c-green)!important;color:var(--c-void)!important;font-size:11px!important}

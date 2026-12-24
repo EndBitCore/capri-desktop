@@ -1044,6 +1044,9 @@ meter::-webkit-meter-bar {background:#211735;border:0;border-radius:0}meter::-we
 .floating-widget .imported-notes-card>.w-head{display:none!important}
 .floating-widget .imported-notes-card>.widget-body{height:100%;margin:0;padding:0}
 .floating-widget #widgets-grid>.w-card{box-shadow:none;border:0}
-.floating-widget #capri-shell{animation:widget-arrive .42s cubic-bezier(.16,1,.3,1)}
-@keyframes widget-arrive{0%{opacity:0;transform:translateY(18px) scale(.92);filter:brightness(2)}45%{opacity:1;filter:brightness(1.35)}100%{transform:none;filter:none}}
-@media(prefers-reduced-motion:reduce){.floating-widget #capri-shell{animation:none}}
+.floating-widget {overflow:hidden;align-items:flex-start;justify-content:flex-start}
+.floating-widget #capri-shell{position:absolute;inset:0 auto auto 0;overflow:hidden}
+:is(.floating-widget,.standalone-desktop) #capri-shell{transition:none}
+:is(.floating-widget,.standalone-desktop) #capri-window.is-booting{animation:none}
+:is(.floating-widget,.standalone-desktop) #capri-shell.cp-pre{opacity:0;pointer-events:none}
+.floating-widget.workspace-transitioning #pane-desktop{overflow:hidden}

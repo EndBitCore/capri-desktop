@@ -47,9 +47,11 @@ contextBridge.exposeInMainWorld('mf', {
   onBackpackError: fn => ipcRenderer.on('backpack:error', (_event, message) => fn(message)),
   browserOpen: () => ipcRenderer.invoke('browser:open'),
   state: () => ipcRenderer.invoke('mf:state'),
-  widenCommands: open => ipcRenderer.invoke('mf:widen-commands', open),
+  widenCommands: (open, smooth) => ipcRenderer.invoke('mf:widen-commands', open, smooth),
   planCommands: open => ipcRenderer.invoke('mf:commands-plan', open),
-  expandWorkspace: expanded => ipcRenderer.invoke('mf:expand-workspace', expanded),
+  expandWorkspace: (expanded, smooth) => ipcRenderer.invoke('mf:expand-workspace', expanded, smooth),
+  onResizeFrame: callback => ipcRenderer.on('window:resize-frame', (_event, frame) =>
+    callback(frame, () => ipcRenderer.send('window:resize-frame-ready', frame.id))),
   planWorkspace: () => ipcRenderer.invoke('mf:workspace-plan'),
   browser: (action, input) => ipcRenderer.invoke('browser:action', action, input),
   vpn: (action, input) => ipcRenderer.invoke('vpn:action', action, input),

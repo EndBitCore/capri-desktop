@@ -1,5 +1,5 @@
 import {acceptVaultDrop,storeDrop} from './vault-drop.mjs';
-import {createWindowExpansion} from './window-expand.mjs';
+import {createWindowExpansion,syncResizeFrames} from './window-expand.mjs';
 import { inventoryControls } from './inventory-controls.mjs';
 import { mountInventoryView } from './inventory-view.mjs';
 import { fixTextLocally } from './textfix-local.mjs';
@@ -8,7 +8,7 @@ import {fitWidgetLayout} from './widget-layout.mjs';
 import {dockOffset,joinedCorners} from './widget-docking.mjs';
 import {createNotesController} from './notes-widget.mjs';
 import {renderTimerDials} from './timer-dials.mjs';
-import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-effects.mjs';
+import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} from './window-effects.mjs';
 
     (function () {
       'use strict';
@@ -19,15 +19,22 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       const floating=!embedded&&new URLSearchParams(location.search).get('widget');
       const desktopFolder = floating && floating.startsWith('folder-') ? floating.slice(7) : null;
       if (desktopFolder) document.body.classList.add('floating-folder');
+      const shell = document.getElementById('capri-shell');
+      const setWindowVisibility = (visible,motion) => {
+        document.documentElement.dataset.motion = motion || 'auto';
+        if(visible)windowArrival(shell,{sound:false});
+        else if(!shell.classList.contains('window-departing'))sharpExit(shell,()=>{},{sound:false});
+      };
       const controlWindow=action=>{
         if(!floating)return host.windowControl(action);
         if(action!=='close')return host.widgetControl(action);
-        const shell=$('capri-shell');
         if(!shell.classList.contains('window-departing'))
           sharpExit(shell,()=>host.widgetControl('close'),{sound:false});
       };
       if(floating){
+        syncResizeFrames(host);
         document.body.classList.add('floating-widget');
+        shell.classList.add('cp-pre');
         host.onWidgetCorners(corners=>document.body.dataset.joined=corners);
       }
       let disk = null;
@@ -178,11 +185,24 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       const expandFloating=floating && createWindowExpansion({
         frame:$('capri-shell'),
         plan:expanded=>host.widgetPlan(expanded),
-        commit:expanded=>host.widgetExpand(expanded),
+        commit:(expanded,smooth)=>host.widgetExpand(expanded,smooth),
         reduced:()=>document.documentElement.dataset.motion==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches,
-        duration:410
+        nativeResize:true
       });
-      let resizeQueue=Promise.resolve();
+      let resizing=false;
+      async function resizeFloating(expanded){
+        floatingExpanded=expanded;
+        if(resizing)return;
+        resizing=true;
+        try{
+          let requested;
+          do{
+            requested=floatingExpanded;
+            await expandFloating(requested);
+          }while(requested!==floatingExpanded);
+          if(!floatingExpanded&&pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}
+        }finally{resizing=false;}
+      }
       window.addEventListener('storage',e=>{
         if(e.key!=='capri.desktop.v1'||!e.newValue)return;
         const data=JSON.parse(e.newValue);
@@ -210,11 +230,15 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       function switchWidgetLayout(expanded){
         const next=expanded?'expanded':'normal';if(next===layoutMode)return;
         const pane=$('pane-desktop'),grid=$('widgets-grid');
+        const animate = document.documentElement.dataset.motion !== 'reduced' && !widgetExpansion;
+        const before = animate ? positions(grid,'.w-card') : null;
         if(dragWidgetId){document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true}));}
         layoutScroll[layoutMode]={x:pane.scrollLeft,y:pane.scrollTop};
         for(const w of widgets){const preferred=preferredWidget(w);w.layouts ||= {};if(Number.isFinite(preferred.x)&&Number.isFinite(preferred.y))w.layouts[layoutMode]={x:preferred.x,y:preferred.y};const target=w.layouts[next] || w.layouts[layoutMode];Object.assign(w,preferred);if(target){w.x=target.x;w.y=target.y;}}
         layoutMode=next;widgetExpansion=null;commitWidgetLayout();fitDesktop(grid);reflowExpandedWidgets(grid);save();
-        requestAnimationFrame(()=>{const target=layoutScroll[next]||{x:0,y:0};pane.scrollTo({left:target.x||0,top:target.y||0,behavior:'instant'});});
+        const target=layoutScroll[next]||{x:0,y:0};
+        pane.scrollTo({left:target.x||0,top:target.y||0,behavior:'instant'});
+        if(before)animatePositions(grid,'.w-card',before,160);
       }
       if(embedded)document.addEventListener('capri:workspace-layout',e=>switchWidgetLayout(!!e.detail?.expanded));
       $('pane-desktop')?.addEventListener('wheel',e=>{const pane=$('pane-desktop');if(e.shiftKey && Math.abs(e.deltaY)>Math.abs(e.deltaX) && pane.scrollWidth>pane.clientWidth){e.preventDefault();pane.scrollLeft+=e.deltaY;}},{passive:false});
@@ -244,7 +268,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       }
       /* Layout changes only positions and available width; card DOM stays intact. */
       let fitFrame=0;
-      const requestFit=()=>{if(floating||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(floating||activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget')||document.body.classList.contains('workspace-transitioning'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
+      const requestFit=()=>{if(floating||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(floating||activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
       new ResizeObserver(requestFit).observe($('pane-desktop'));
       document.addEventListener('capri:workspace-transition-end',requestFit);
       document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}requestFit();});
@@ -441,10 +465,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
             card.addEventListener('notes:resize',e=>{
               const {expanded,minimized}=e.detail;
               if(floating){
-                floatingExpanded=expanded;
-                resizeQueue=resizeQueue.then(()=>expandFloating(expanded)).then(()=>requestAnimationFrame(()=>{
-                  if(!floatingExpanded&&pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}
-                }));
+                resizeFloating(expanded);
                 return;
               }
               clearTimeout(finishTimer);
@@ -616,6 +637,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       }
 
       function layoutCards(source, target, preview = false, ids = vaultDrag?.ids) {
+        if(desktopFolder)return;
         const moving = new Map();
         if(source){
           moving.set(source,target);
@@ -656,7 +678,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       function placeCards() { layoutCards(); }
 
       new ResizeObserver(() => requestAnimationFrame(() => {
-        if (!board.clientWidth) return;
+        if (desktopFolder || !board.clientWidth) return;
         const metrics = getComputedStyle(inventoryPane);
         const gap = parseInt(metrics.getPropertyValue('--gap'),10) || 10;
         gridGap = gap;
@@ -958,10 +980,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
           if (document.documentElement.dataset.motion!=='reduced' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
             body.animate([{opacity:.35,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:190,easing:'ease-out'});
         };
-        fold.onclick = () => {
+        fold.onclick = async () => {
+          if(desktopFolder && resizing)return;
           prefs.fold=!prefs.fold;
-          if(desktopFolder)controlWindow(prefs.fold?'fold':'unfold');
+          if(desktopFolder && prefs.fold)await resizeFloating(false);
           update();
+          if(desktopFolder && !prefs.fold)await resizeFloating(true);
           sfx.tone(prefs.fold?430:320,prefs.fold?320:430,.085,.1,'sine');
         };
         grip.onpointerdown = e => {
@@ -1928,7 +1952,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
         $('btn-pin')?.classList.toggle('is-pinned',result.pinned);
         if(floating)playPinSound(result.pinned);
       }));
-      $('btn-close')?.addEventListener('click', () => floating?controlWindow('close'):host.minimize());
+      $('btn-close')?.addEventListener('click', () => floating?controlWindow('close'):host.close());
 
 
       document.addEventListener('keydown',event=>{
@@ -1958,7 +1982,13 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit} from './window-e
       renderWidgets();
       renderVault();
       if(desktopFolder)switchMode('vault');
-      if (!embedded) revealWhenVisible($('capri-shell'));
+      if (floating && host.onWidgetVisibility) {
+        host.onWidgetVisibility(setWindowVisibility);
+      } else if (!embedded && host.onVisibility) {
+        document.body.classList.add('standalone-desktop');
+        shell.classList.add('cp-pre');
+        host.onVisibility(setWindowVisibility);
+      } else if (!embedded) revealWhenVisible($('capri-shell'));
 
       setTimeout(() => $('capri-window').classList.remove('is-booting'), 400);
     })();

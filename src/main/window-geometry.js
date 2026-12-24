@@ -27,6 +27,61 @@ function transition(from,to,expanded) {
   result.transform='translate('+x+'px,'+y+'px) scale('+sx+','+sy+')';
   return result;
 }
+let resizeFrameId = 0;
+function waitForResizeFrame(win, {width, height}) {
+  const contents = win.webContents;
+  if (!contents?.ipc) return new Promise(resolve => setTimeout(resolve, 16));
+  const id = ++resizeFrameId;
+  return new Promise(resolve => {
+    function complete() {
+      clearTimeout(timeout);
+      contents.ipc.removeListener('window:resize-frame-ready', ready);
+      resolve();
+    }
+    function ready(event, frameId) {
+      if (event.senderFrame === contents.mainFrame && frameId === id) complete();
+    }
+    const timeout = setTimeout(complete, 50);
+    contents.ipc.on('window:resize-frame-ready', ready);
+    contents.send('window:resize-frame', {id, width, height});
+  });
+}
+
+// Let Chromium present each viewport before changing the native rectangle again.
+async function resizeWindow(win, from, to, duration, onStep) {
+  if (!duration) {
+    win.setBounds(to);
+    onStep?.(1);
+    return;
+  }
+  const keys = ['x', 'y', 'width', 'height'];
+  let previous = from;
+  let elapsed = 0;
+  let time = performance.now();
+  while (!win.isDestroyed()) {
+    const progress = Math.min(1, elapsed / duration);
+    // Start moving on the first frame and ease into the final bounds.
+    const eased = 1 - (1 - progress) ** 2;
+    const bounds = Object.fromEntries(keys.map(key =>
+      [key, Math.round(from[key] + (to[key] - from[key]) * eased)]));
+    const changed = keys.some(key => bounds[key] !== previous[key]);
+    if (changed) {
+      win.setBounds(bounds);
+      previous = bounds;
+    }
+    onStep?.(eased);
+    if (progress === 1) return;
+    if (changed) {
+      await waitForResizeFrame(win, win.getContentBounds?.() ?? bounds);
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 16));
+    }
+    const now = performance.now();
+    // A late frame should stretch the animation instead of skipping ahead.
+    elapsed += Math.min(20, now - time);
+    time = now;
+  }
+}
 // Cache only the previous snapshot's physical -> DIP conversions. An explicit
 // refresh (including display/DPI changes) must always read Electron's mapping.
 function windowProjector(toDip, wasm = core) {
@@ -62,4 +117,4 @@ function windowProjector(toDip, wasm = core) {
     return {wins, allWins};
   };
 }
-module.exports={browserBounds,extent,transition,windowProjector};
+module.exports={browserBounds,extent,transition,resizeWindow,windowProjector};

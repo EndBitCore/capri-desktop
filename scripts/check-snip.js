@@ -78,9 +78,12 @@ app.whenReady().then(async () => {
   assert.ok(size.width >= 290 && size.height >= 150);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('ai-output-text').textContent"), 'Область распознана');
   assert.equal(await win.webContents.executeJavaScript("document.querySelector('.ai-capri-badge') === null"), true);
-  assert.equal(await win.webContents.executeJavaScript("document.querySelector('.ai-panel-outline') === null && getComputedStyle(document.getElementById('ai-panel')).clipPath === 'none'"), true);
-  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('[data-snip-mode]').length"), 3);
-  assert.match(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('snip-frame')).animationName"), /snip-frame-pulse/);
+  assert.match(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('ai-panel')).clipPath"), /^polygon/);
+  assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('[data-snip-mode]').length"), 4);
+  assert.equal(await win.webContents.executeJavaScript(`(() => {
+    const frame = document.getElementById('snip-frame');
+    return frame.classList.contains('is-locked') && !getComputedStyle(frame).animationIterationCount.includes('infinite');
+  })()`), true);
   await win.webContents.executeJavaScript("document.getElementById('ai-copy-text').click()");
   await new Promise(resolve => setTimeout(resolve, 70));
   assert.equal(await clipboard.readText(), 'Область распознана');
@@ -142,6 +145,32 @@ app.whenReady().then(async () => {
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(full.isDestroyed(), true, 'Escape must close the overlay');
   resultWindow = true;
+  for (const initialMode of ['rect', 'translate']) {
+    const previousCaptures = captures;
+    await snip.open(display.bounds, initialMode);
+    const translate = BrowserWindow.getAllWindows()[0];
+    let shows = 0;
+    translate.on('show', () => shows++);
+    await translate.webContents.executeJavaScript(`(() => {
+      const button = document.querySelector('[data-snip-mode=translate]');
+      if (${initialMode === 'rect'}) button.click();
+      if (!button.classList.contains('is-active')) throw Error('Translation mode is inactive');
+    })()`);
+    assert.equal(captures, previousCaptures);
+    await translate.webContents.executeJavaScript(`(() => {
+      const el = document.getElementById('snip-overlay');
+      el.setPointerCapture = () => {}; el.releasePointerCapture = () => {};
+      for (const [type,x,y] of [['pointerdown',100,100],['pointermove',400,260],['pointerup',400,260]])
+        el.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:1,clientX:x,clientY:y}));
+    })()`);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.equal(captures, previousCaptures + 1);
+    assert.equal(action, 'translate');
+    assert.equal(shows, 1, 'show the translation once after taking the screenshot');
+    await translate.webContents.executeJavaScript("document.querySelector('[data-ai-action=translate]').click()");
+    assert.equal(captures, previousCaptures + 1);
+    translate.destroy();
+  }
   await snip.open(display.bounds);
   const result = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('snip.html'));
   await result.webContents.executeJavaScript("document.querySelector('[data-snip-mode=full]').click()");

@@ -224,15 +224,21 @@ function raisePinned() {
 function showWindow(win) {
   clearTimeout(closingWindows.get(win));
   closingWindows.delete(win);
-  win.setOpacity(1);
+  if (win.isMinimized()) win.restore();
   win.show();
   win.webContents.send('backpack:visibility', true, config.load().motion);
 }
 
 function hideWindow(win, minimize = false) {
-  if (win.isDestroyed() || !win.isVisible()) return;
-  if (minimize) win.minimize();
-  else win.hide();
+  if (win.isDestroyed() || !win.isVisible() || closingWindows.has(win)) return;
+  if (minimize) return win.minimize();
+  const motion = config.load().motion;
+  win.webContents.send('backpack:visibility', false, motion);
+  const timer = setTimeout(() => {
+    closingWindows.delete(win);
+    if (!win.isDestroyed()) win.hide();
+  }, motion === 'reduced' ? 0 : 335);
+  closingWindows.set(win, timer);
 }
 
 function open(tabId) {
@@ -258,7 +264,6 @@ function open(tabId) {
   };
   const existing = [...windows].reverse().find(win => !win.isDestroyed());
   if (existing) {
-    if (existing.isMinimized()) existing.restore();
     showWindow(existing);
     existing.focus();
     syncWatchers();
@@ -315,6 +320,7 @@ function open(tabId) {
     config.save({ backpackLastTab: win.chipTab });
   });
   win.on('closed', () => {
+    clearTimeout(closingWindows.get(win));
     clearTimeout(resizeTimer);
     windows.delete(win);
     syncWatchers();

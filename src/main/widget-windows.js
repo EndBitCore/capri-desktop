@@ -2,6 +2,7 @@
 const {BrowserWindow,ipcMain,app,screen}=require('electron');
 const path=require('node:path'),config=require('./config');
 const desktopOrder=require('./window-pin');
+const {resizeWindow}=require('./window-geometry');
 const {fitWidgetLayout}=require('../renderer/js/widget-layout.mjs');
 const {dockOffset,joinedCorners}=require('../renderer/js/widget-docking.mjs');
 const windows=new Map(),types=['timer','queue','note','tasks','sys'];
@@ -22,6 +23,17 @@ function updateCorners(){
 }
 const minimums={timer:[360,300],queue:[260,140],note:[260,160],tasks:[436,250],sys:[300,240]};
 let quitting=false, widgetsHidden=false;
+// A large app window can occlude only part of a desktop widget. Let Chromium
+// deliver frames during the transition, then return to idle throttling.
+function wakeFrames(win){
+ if(!win.webContents.setBackgroundThrottling)return;
+ clearTimeout(win.widgetIdleTimer);
+ win.webContents.setBackgroundThrottling(false);
+ win.widgetIdleTimer=setTimeout(()=>{
+   if(!win.isDestroyed())win.webContents.setBackgroundThrottling(true);
+ },850);
+ win.widgetIdleTimer.unref?.();
+}
 const GRID=8;
 const displayFor=rect=>screen.getDisplayNearestPoint({x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)});
 let guide=null,guideOwner=null,guideDisplay=null,guideTimer=null;
@@ -50,7 +62,7 @@ function previewDetach(type,rect){
  detachTimer=setTimeout(hideDetachGuide,3500);
 }
 let lastPreview='',latestPlacement;
-function makeRoom(win,target,area,originals=null){
+function makeRoom(win,target,area,originals=null,planOnly=false){
  const neighbours=[...windows.values()].filter(other=>other!==win&&!other.isDestroyed()&&!other.isAlwaysOnTop())
    .map(other=>({other,rect:originals?.get(other)||other.getBounds()}))
    .filter(({rect})=>rect.x>=area.x&&rect.y>=area.y&&rect.x+rect.width<=area.x+area.width&&rect.y+rect.height<=area.y+area.height);
@@ -61,11 +73,30 @@ function makeRoom(win,target,area,originals=null){
    const next=placed.get(other);
    if(next.y+next.height>area.height)continue;
    const to={...rect,x:next.x+area.x,y:next.y+area.y};
-   if(to.x!==rect.x||to.y!==rect.y)displaced.set(other,{from:rect,to});
+   if(to.x!==rect.x||to.y!==rect.y)displaced.set(other,{from:rect,to,last:rect});
+   if(planOnly)continue;
    const current=other.getBounds();
    if(current.x!==to.x||current.y!==to.y)other.setBounds(to);
  }
  return displaced;
+}
+
+function moveNeighbours(displaced, returning, progress){
+ for(const [other, movement] of displaced || []){
+   if(movement.interrupted || other.isDestroyed())continue;
+   const current=other.getBounds();
+   if(other.isAlwaysOnTop() || current.x!==movement.last.x || current.y!==movement.last.y){
+     movement.interrupted=true;
+     continue;
+   }
+   const {from,to}=movement;
+   const fraction=returning?1-progress:progress;
+   const x=Math.round(from.x+(to.x-from.x)*fraction);
+   const y=Math.round(from.y+(to.y-from.y)*fraction);
+   if(x===current.x && y===current.y)continue;
+   other.setBounds({...current,x,y});
+   movement.last=other.getBounds();
+ }
 }
 
 function hideGrid(){
@@ -166,7 +197,7 @@ function show(type,rect){
  const pinned=rect.pinned===true;
  const win=new BrowserWindow({x,y,width,height,minWidth:Math.min(minWidth,area.width),minHeight:Math.min(minHeight,area.height),show:false,frame:false,transparent:true,hasShadow:false,
    skipTaskbar:true,minimizable:false,resizable:true,alwaysOnTop:pinned,title:'Capri · '+type,
-   webPreferences:{preload:path.join(__dirname,'../backpack-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+   webPreferences:{preload:path.join(__dirname,'../backpack-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  windows.set(type,win);
  if(isFolder(type))win.folderHeight=rect.folderHeight||Math.max(180,height);
  if(pinned)win.setAlwaysOnTop(true,'screen-saver');
@@ -222,6 +253,7 @@ function show(type,rect){
  win.on('will-move',(_event,bounds)=>previewMove(bounds));
  win.on('moved',()=>{if(!pointer)finishMove();});
  win.widgetDrag=(phase,x,y)=>{
+   if(win.widgetResizing)return;
    if(phase==='start'){
      pointer={x,y,rect:win.getBounds()};
    }else if(pointer&&phase==='move'){
@@ -232,10 +264,20 @@ function show(type,rect){
      finishMove();
    }
  };
- win.once('ready-to-show',()=>{win.widgetReady=true;placeOnDesktop(win,true);save();});
+ win.once('ready-to-show',()=>{
+   win.widgetReady=true;
+   wakeFrames(win);
+   desktopOrder.makeToolWindow?.(win);
+   placeOnDesktop(win,true);
+   if(win.isVisible())win.webContents.send('widget:visibility',true,config.load().motion);
+   save();
+ });
  win.on('blur',()=>{if(pointer){pointer=null;finishMove();}if(guideOwner===win)hideGrid();placeOnDesktop(win,true);});
  win.on('close',()=>{clearTimeout(timer);if(win.widgetRemoved)remember(type,null);else save();});
  win.on('closed',()=>{
+   if(!quitting)moveNeighbours(win.widgetDisplaced,true,1);
+   clearTimeout(win.widgetIdleTimer);
+   clearTimeout(win.widgetHideTimer);
    if(guideOwner===win)hideGrid();
    windows.delete(type);
    if(!windows.size&&guide&&!guide.isDestroyed()){
@@ -255,15 +297,25 @@ function toggleDesktopWidgets(){
  hideGrid();
  for(const win of windows.values()){
    if(win.isDestroyed()||!win.widgetReady)continue;
-   if(widgetsHidden)win.hide();
-   else placeOnDesktop(win);
+   clearTimeout(win.widgetHideTimer);
+   wakeFrames(win);
+   const motion=config.load().motion;
+   if(widgetsHidden){
+     win.webContents.send('widget:visibility',false,motion);
+     win.widgetHideTimer=setTimeout(()=>{
+       if(widgetsHidden&&!win.isDestroyed())win.hide();
+     },motion==='reduced'?0:335);
+   }else{
+     placeOnDesktop(win);
+     win.webContents.send('widget:visibility',true,motion);
+   }
  }
  dockWidgets();
 }
 function dockWidgets(){
  if(quitting||widgetsHidden||guideOwner)return;
  const group=[...windows.values()].filter(w=>w.widgetReady&&!w.isDestroyed()&&!w.widgetRemoved&&!w.isAlwaysOnTop());
- if(group.length&&!group.some(w=>w.isFocused?.()))desktopOrder.dockWidgets?.(group);
+ if(group.length)desktopOrder.dockWidgets?.(group);
 }
 function placeOnDesktop(win,refresh=false){
  if(widgetsHidden||win.widgetRemoved||win.isDestroyed()||!win.widgetReady||quitting||guideOwner===win)return;
@@ -275,7 +327,9 @@ function placeOnDesktop(win,refresh=false){
  if(refresh)dockWidgets();
 }
 function register(){
- const visibility=setInterval(()=>{if(widgetsHidden||quitting||!windows.size)return;for(const win of windows.values())placeOnDesktop(win);dockWidgets();},180);
+ // A low frequency guard catches Windows restoring/minimizing desktop windows in
+ // shell transitions. Normal placement is event driven; this need not run at 5 Hz.
+ const visibility=setInterval(()=>{if(widgetsHidden||quitting||!windows.size)return;for(const win of windows.values())placeOnDesktop(win);dockWidgets();},1000);
  visibility.unref?.();
  app.on('before-quit',()=>{freeze();clearInterval(visibility);});
  ipcMain.on?.('widget:detachPreview',(event,phase,type,rect)=>{
@@ -295,15 +349,6 @@ function register(){
  ipcMain.handle('widget:control',(e,action)=>{
    const win=[...windows.values()].find(w=>w.webContents===e.sender);
    if(!win)return;
-   if(win.folderHeight && (action==='fold'||action==='unfold')){
-     const bounds=win.getBounds();
-     if(action==='fold'&&bounds.height>42)win.folderHeight=bounds.height;
-     const area=displayFor(bounds).workArea;
-     const height=action==='fold'?42:Math.min(area.height,win.folderHeight);
-     win.setBounds({...bounds,height,y:Math.min(bounds.y,area.y+area.height-height)});
-     win.widgetSave();
-     return {ok:true};
-   }
    if(action==='close'){win.widgetRemoved=true;win.close();return;}
    if(action==='pin-top'){
      const pinned=!win.isAlwaysOnTop();
@@ -313,12 +358,19 @@ function register(){
    }
    return {ok:true,pinned:win.isAlwaysOnTop()};
  });
- function widgetPlan(event,expanded){
+ function widgetPlan(event,expanded,prepare=false){
    const entry=[...windows].find(([,win])=>win.webContents===event.sender);
    if(!entry||typeof expanded!=='boolean')return;
    const [type,win]=entry;
-   if(!['tasks','note'].includes(type)||expanded===Boolean(win.widgetCompactBounds))return;
+   if(prepare)wakeFrames(win);
    const from=win.getBounds();
+   if(isFolder(type)){
+     const area=displayFor(from).workArea;
+     const height=expanded?Math.min(area.height,win.folderHeight):42;
+     if(height===from.height)return;
+     return {from,to:{...from,height,y:Math.min(from.y,area.y+area.height-height)},expanded};
+   }
+   if(!['tasks','note'].includes(type)||expanded===Boolean(win.widgetCompactBounds))return;
    if(!expanded)return {from,to:win.widgetCompactBounds,expanded};
    const area=displayFor(from).workArea;
    const width=Math.min(area.width,Math.max(from.width,type==='tasks'?880:920));
@@ -327,27 +379,43 @@ function register(){
    const y=Math.max(area.y,Math.min(from.y,area.y+area.height-height));
    return {from,to:{x,y,width,height},expanded};
  }
- ipcMain.handle('widget:plan',widgetPlan);
- ipcMain.handle('widget:expand',(event,expanded)=>{
+ ipcMain.handle('widget:plan',(event,expanded)=>widgetPlan(event,expanded,true));
+ ipcMain.handle('widget:expand',(event,expanded,smooth)=>{
    const plan=widgetPlan(event,expanded);
    if(!plan)return;
    const win=[...windows.values()].find(w=>w.webContents===event.sender);
+   if(win.widgetResizing)return;
+   const onStep=progress=>moveNeighbours(win.widgetDisplaced,!expanded,progress);
+   const resize = finish => {
+     if(smooth===true){
+       win.widgetResizing=true;
+       return resizeWindow(win,plan.from,plan.to,210,onStep).then(()=>{
+         if(!win.isDestroyed())return finish();
+       }).finally(()=>{win.widgetResizing=false;});
+     }
+     win.setBounds(plan.to);
+     onStep(1);
+     return finish();
+   };
+   if(win.folderHeight){
+     if(!expanded)win.folderHeight=plan.from.height;
+     return resize(()=>{
+       win.widgetSave();
+       return {...plan,to:win.getBounds()};
+     });
+   }
    if(expanded){
      win.widgetCompactBounds=plan.from;
-     if(!win.isAlwaysOnTop())win.widgetDisplaced=makeRoom(win,plan.to,displayFor(plan.from).workArea);
+     if(!win.isAlwaysOnTop())win.widgetDisplaced=makeRoom(win,plan.to,displayFor(plan.from).workArea,null,true);
    }
-   win.setBounds(plan.to);
-   if(!expanded){
-     for(const [other,{from,to}] of win.widgetDisplaced||[]){
-       if(other.isDestroyed())continue;
-       const current=other.getBounds();
-       if(current.x===to.x&&current.y===to.y)other.setBounds(from);
+   return resize(()=>{
+     if(!expanded){
+       win.widgetDisplaced=null;
+       win.widgetCompactBounds=null;
+       win.widgetSave();
      }
-     win.widgetDisplaced=null;
-     win.widgetCompactBounds=null;
-     win.widgetSave();
-   }
-   return {...plan,to:win.getBounds()};
+     return {...plan,to:win.getBounds()};
+   });
  });
  const saved=config.load().desktopFloaters||{};
  if(Object.hasOwn(saved,'stash'))remember('stash',null);

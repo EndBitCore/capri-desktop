@@ -1,3 +1,4 @@
+import { setBrandGlitter } from './brand-glitter.js';
 // Her Mainframe (mainframe.js in main), laid out like her native sibling's: the MAINFRAME page with her BRAIN,
 // what she WATCHes and CAPRI, and the Settings page (the pill at the top) with everything else.
 
@@ -12,54 +13,33 @@ import { fileGlyph } from './file-icons.js';
 import { MoodView, MOODS } from './mood-view.js';
 import { Speaker } from './tts.js';
 import { installWorkspaceGestures } from './workspace-controls.js';
-import { sharpExit,configureWindowEffects,windowArrival } from './window-effects.mjs';
+import { configureWindowEffects, sharpExit, windowArrival } from './window-effects.mjs';
 import { closeDropdown, refreshDropdown } from './dropdown.mjs';
 import { applyTheme, themeOptions } from './themes.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
 import {installMiddleWindowDrag,frameResize} from './middle-window-drag.mjs';
-import {createWindowExpansion} from './window-expand.mjs';
+import {createWindowExpansion,syncResizeFrames} from './window-expand.mjs';
 
 const mf = window.mf;
 installMiddleWindowDrag(mf);
 let workspaceFileCount=0;
 document.addEventListener('capri:file-count',e=>{if(workspaceFileCount===e.detail)return;workspaceFileCount=e.detail;if(s && $('crown-model-text'))$('crown-model-text').textContent=formatCrownModelLabel(s)+' · '+workspaceFileCount+' чип.';});
 document.addEventListener('capri:navigate',e=>setPage(e.detail));
+syncResizeFrames(mf);
 const workspaceExpansion=createWindowExpansion({
- frame:document.querySelector('.frame'),plan:()=>mf.planWorkspace(),commit:()=>mf.expandWorkspace(),reduced:()=>calm(),
+ frame:document.querySelector('.frame'),nativeResize:true,plan:()=>mf.planWorkspace(),commit:(_,smooth)=>mf.expandWorkspace(undefined,smooth),reduced:()=>calm(),
  before:()=>closeDropdown(),
  onLayout:result=>{document.body.classList.toggle('workspace-expanded',result.expanded);document.dispatchEvent(new CustomEvent('capri:workspace-layout',{detail:{expanded:result.expanded}}));},
  after:()=>scheduleTabLayout(),onError:error=>console.error('Fullscreen transition:',error)
 });
-// Measure in the editor's viewport so the outer window transform is not counted twice.
-function commandButtonRects(){
-  const editor=document.querySelector('.command-editor-frame')?.contentDocument;
-  const buttons=editor?.querySelectorAll('.stage-top-actions button,.sidebar-actions button')||[];
-  return new Map([...buttons].map(button=>[button,button.getBoundingClientRect()]));
-}
-let commandRects;
 const commandsExpansion = createWindowExpansion({
   frame: document.querySelector('.frame'),
-  duration: 285,
-  before:()=>{commandRects=calm()?null:commandButtonRects();},
-  onLayout:({expanded})=>{
-    if(!expanded||!commandRects?.size)return;
-    const before=commandRects;
-    requestAnimationFrame(()=>{
-      for(const [button,rect] of commandButtonRects()){
-        const old=before.get(button);
-        if(!old?.width||!rect.width)continue;
-        const x=old.left-rect.left,y=old.top-rect.top;
-        if(!x&&!y)continue;
-        button.animate([{translate:`${x}px ${y}px`},{translate:'0 0'}],
-          {duration:255,easing:'cubic-bezier(.16,1,.3,1)'});
-      }
-    });
-  },
+  nativeResize: true,
   plan: open => mf.planCommands(open),
-  commit: open => mf.widenCommands(open),
+  commit: (open, smooth) => mf.widenCommands(open, smooth),
   reduced: () => calm() || document.body.classList.contains('workspace-expanded'),
-  after: () => {commandRects=null;scheduleTabLayout();},
+  after: scheduleTabLayout,
 });
 let windowTransition = Promise.resolve();
 let workspaceTogglePending = false;
@@ -110,7 +90,7 @@ const T = {
     every: (s) => (s < 60 ? `${s} s` : `${s / 60} min`), everyMin: (m) => `${m} min`,
     senseNote: (t) => `Now: ${t}`, senseOff: 'She doesn’t look at your screen. Turn “Understand screen” on and she knows what “this” means.',
     senseCost: 'Each glance is a picture for her brain: local is free, a cloud key pays per picture.',
-    lookNow: 'Look now', everyLabel: 'Every', commentEvery: 'Comments every',
+    everyLabel: 'Every', commentEvery: 'Comments every',
     hide: 'Hide Capri', show: 'Show Capri', bring: 'Bring here', talk: 'Talk',
     name: 'Call me', save: 'Save', lang: 'Language', auto: 'Auto',
     pcControl: ['Act on my PC', 'apps, files, documents, typing, checking'], pcReact: ['React to my PC', 'battery, USB, a game, a busy processor'], fileReact: ['Notice files', 'a finished download, deleted files'], webAlways: ['Always search the internet', 'she looks things up before answering'], fullAccess: ['Fewer confirmations', 'routine edits, overwrites and closing apps; deletion, commands and screen control still ask'],
@@ -168,7 +148,7 @@ const T = {
     every: (s) => (s < 60 ? `${s} с` : `${s / 60} мин`), everyMin: (m) => `${m} мин`,
     senseNote: (t) => `Сейчас: ${t}`, senseOff: 'Она не смотрит на экран. Включите «Понимать экран», и она поймёт, что значит «это».',
     senseCost: 'Каждый взгляд — картинка для её мозга: локальный бесплатно, облачный ключ платит за каждую.',
-    lookNow: 'Посмотри сейчас', everyLabel: 'Каждые', commentEvery: 'Комментарии раз в',
+    everyLabel: 'Каждые', commentEvery: 'Комментарии раз в',
     hide: 'Скрыть Капри', show: 'Показать Капри', bring: 'Позвать сюда', talk: 'Говорить',
     name: 'Звать меня', save: 'Сохранить', lang: 'Язык', auto: 'Авто',
     pcControl: ['Управлять ПК', 'приложения, файлы, документы, печать, проверка'], pcReact: ['Реагировать на ПК', 'батарея, флешка, игра, нагрузка'], fileReact: ['Замечать файлы', 'скачался файл, удалили файлы'], webAlways: ['Всегда искать в интернете', 'сверяется с сетью перед ответом'], fullAccess: ['Меньше подтверждений', 'обычные правки, замена файлов и закрытие приложений; удаление, команды и экран — с подтверждением'],
@@ -209,26 +189,6 @@ try { page = 'main'; if (!['main', 'chat', 'settings', 'timers', 'notes', 'keys'
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
 const status = (text, kind = '') => { $('status').textContent = text || ''; $('status').className = `status ${kind}`; };
-
-let cancelArrival=null;
-function glitch() {
-  cancelArrival?.();
-  const frame = document.querySelector('.frame');
-  let cancelled = false;
-  let cancelEffect;
-  const play = () => {
-    if (cancelled || document.hidden) return;
-    document.removeEventListener('visibilitychange', play);
-    cancelEffect = windowArrival(frame);
-  };
-  cancelArrival = () => {
-    cancelled = true;
-    document.removeEventListener('visibilitychange', play);
-    cancelEffect?.();
-  };
-  if (document.hidden) document.addEventListener('visibilitychange', play);
-  else play();
-}
 
 async function act(name, arg) {
   const res = await mf.act(name, arg);
@@ -614,7 +574,7 @@ function renderWatch() {
   const selected=models.find(model=>model.name===chosen);
   const visionOptions=[['',ru?'Автоматически':'Automatic'],...models.map(model=>[model.name,`${model.name}${model.ready ? '' : (ru?' — нет mmproj':' — no mmproj')}`])];
   if (chosen && !selected) visionOptions.push([chosen,`${chosen}${ru?' — не найдена':' — not found'}`]);
-  $('watch').replaceChildren(see(), el('div', { className: 'row' }, el('button', { type: 'button', textContent: t.lookNow, onclick: () => act('look') })),
+  $('watch').replaceChildren(see(),
     field(ru ? 'Модель для зрения' : 'Vision model',choice(visionOptions,chosen,set('visionModel'))),
     el('p',{className:'hint',textContent: !chosen ? (ru?'Автоматически: используется выбранная модель чата, а при необходимости доступная локальная модель с mmproj.':'Automatic: use the chat model, or a local model with mmproj if needed.') : !selected ? (ru?'Выбранная модель не найдена в папке моделей.':'The selected model was not found in the models folder.') : selected.ready ? (ru?`Изображения обрабатывает ${chosen}. Для ответа может использоваться модель чата.`:`Images are processed by ${chosen}; the chat model may compose the reply.`) : (ru?`Для ${chosen} не найден совместимый файл mmproj. Выбор не переключится на другую модель автоматически.`:`No matching mmproj found for ${chosen}. Another model will not be selected automatically.`)}),
     switchLine(ru ? ['Взгляд', 'Выделение и разбор области экрана. Круговое меню или Ctrl+Shift+S.'] : ['Gaze', 'Select and analyze a screen region. Radial menu or Ctrl+Shift+S.'], s.more.snipEnabled !== false, set('snipEnabled')),
@@ -3443,6 +3403,9 @@ function render() {
   if (chatReadSpeaker?.playing && s.capri.muted) chatReadSpeaker.stop();
   document.documentElement.lang = s.lang;
   applyTheme(s.more?.theme);
+  const glitter = s.more?.glitterEnabled === false ? 0 : Math.min(2, Math.max(0, (s.more?.glitterAmount ?? 100) / 100));
+  const brand = document.querySelector('.bar-brand');
+  setBrandGlitter(brand, s.more?.theme === 'capri' ? glitter : 0);
   if (!settingsCategoryTouched) {
     settingsCategory = 'all';
     settingsCategoryTouched = true;
@@ -3477,19 +3440,14 @@ function render() {
 }
 
 
-let settingsClosing=false,settingsClosingVersion=0,cancelHandoff=null;
+let settingsClosing = false, cancelSettingsExit;
 function closeSettings() {
   if (settingsClosing || document.hidden) return;
-  cancelArrival?.();
-  cancelArrival = null;
   settingsClosing = true;
   mf.closing?.();
-  const version = ++settingsClosingVersion;
   closeDropdown();
   tabAnimation?.cancel();
-  cancelHandoff = sharpExit(document.querySelector('.frame'), () => {
-    if (version === settingsClosingVersion) mf.close();
-  }, {sound:false});
+  cancelSettingsExit = sharpExit(document.querySelector('.frame'), () => mf.close(), {sound:false});
 }
 function wire() {
   $('c-sidebar-toggle').replaceChildren(icon('menu'));
@@ -4236,14 +4194,10 @@ async function boot() {
   mics();
   navigator.mediaDevices?.addEventListener?.('devicechange', () => mics());
   onChatPage();
-  // (v102) opening: drawn while still folded away, then shown, then it opens on screen (no flash, no half-played animation)
   const shown = where => {
-    ++settingsClosingVersion;
-    cancelHandoff?.();
-    cancelHandoff = null;
     settingsClosing = false;
     if (typeof where === 'string') goTo(where);
-    glitch();
+    windowArrival(document.querySelector('.frame'));
     onChatPage();
   };
   if (mf.onVisible) {
@@ -4253,9 +4207,9 @@ async function boot() {
   mf.onShut?.(closeSettings);
   mf.onChanged(async () => { s = await mf.state(); render(); });
   mf.onOpened(() => {
-    ++settingsClosingVersion;cancelHandoff?.();cancelHandoff=null;settingsClosing=false;
-    cancelArrival?.();
-    document.querySelector('.frame').classList.add('cp-pre');
+    cancelSettingsExit?.();
+    cancelSettingsExit = null;
+    settingsClosing = false;
     mf.state().then(state => { s = state; render(); }).catch(console.error);
   });
   mf.onGoto?.((where) => goTo(where));

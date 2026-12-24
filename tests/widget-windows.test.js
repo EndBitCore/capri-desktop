@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),Module=requ
 test('floating widgets remember position and pinning, and load the grid only for dragging',async t=>{
  const cfg={},instances=[],handlers=new Map(),app=new EventEmitter(),sender={};
  class Window extends EventEmitter{
-  constructor(options){super();instances.push(this);this.options=options;this.pinned=options.alwaysOnTop;this.webContents={setWindowOpenHandler(){}};}
+  constructor(options){super();instances.push(this);this.options=options;this.pinned=options.alwaysOnTop;this.webContents={setWindowOpenHandler(){},send:(...args)=>this.emit('ipc',...args)};}
   setAlwaysOnTop(p){this.pinned=p;}isAlwaysOnTop(){return this.pinned;}
   getBounds(){const {x,y,width,height}=this.options;return {x,y,width,height};}
   setBounds(bounds){Object.assign(this.options,bounds);}
@@ -20,7 +20,7 @@ test('floating widgets remember position and pinning, and load the grid only for
  Module._load=function(name,...args){
   if(name==='electron')return electron;
   if(name==='./config')return {load:()=>cfg,save:patch=>Object.assign(cfg,patch)};
-  if(name==='./window-pin')return {desktopFocused:()=>true,belowWindow:(guide,widget)=>{guide.below=widget;}};
+  if(name==='./window-pin')return {desktopFocused:()=>true,makeToolWindow:win=>{win.toolWindow=true;},belowWindow:(guide,widget)=>{guide.below=widget;}};
   if(name==='./mainframe')return {workspaceOwner:()=>({webContents:sender})};
   return load.call(this,name,...args);
  };
@@ -32,6 +32,7 @@ test('floating widgets remember position and pinning, and load the grid only for
   assert.equal(detach({sender},'note',rect),true);
   assert.match(instances[0].url,/widget=note/);
   const widget=instances[0],expand=handlers.get('widget:expand');
+  assert.equal(widget.toolWindow,true);
   assert.equal(widget.options.minimizable,false);
   widget.minimized=true;widget.visible=false;widget.emit('minimize');
   await new Promise(resolve=>setImmediate(resolve));
@@ -40,7 +41,7 @@ test('floating widgets remember position and pinning, and load the grid only for
   const {toggleDesktopWidgets}=require('../src/main/widget-windows');
   toggleDesktopWidgets();
   widget.emit('blur');
-  await new Promise(resolve=>setTimeout(resolve,220));
+  await new Promise(resolve=>setTimeout(resolve,385));
   assert.equal(widget.isVisible(),false);
   toggleDesktopWidgets();
   assert.equal(widget.isVisible(),true);

@@ -536,7 +536,7 @@ export class Chip extends Small {
     const im = this.img[name]?.complete && this.img[name].naturalWidth ? this.img[name] : this.img.idle;
     if (!im?.complete || !im.naturalWidth) return;
     const bob = calm || this.dragging || this.morphing(now) ? 0 : [0, -1.5, -3, -1.5][Math.floor(frame / 6) % 4];
-    const shake = !this.dragging && (this.pointer || this.mode === 'alert') && !calm ? rand(-1, 1) : 0;
+    const shake = !this.dragging && this.mode === 'alert' && !calm ? rand(-1, 1) : 0;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     this.drawMiniImage(im, PAD.x + shake, PAD.y + bob, this.iw, this.ih, now);

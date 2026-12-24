@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'">
   <title>CAPRI // Взгляд</title>
+  <link rel="stylesheet" href="styles/theme-capri-tokens.css">
+  <link rel="stylesheet" href="styles/text-result.css">
   <link rel="stylesheet" href="styles/snip.css">
   <link rel="stylesheet" href="styles/window-controls.css">
 </head>
@@ -19,6 +21,7 @@
         <button type="button" class="snip-mode-btn is-active" data-snip-mode="rect">ОБЛАСТЬ</button>
         <button type="button" class="snip-mode-btn" data-snip-mode="window">ОКНО</button>
         <button type="button" class="snip-mode-btn" data-snip-mode="full">ЭКРАН</button>
+        <button type="button" class="snip-mode-btn" data-snip-mode="translate">ПЕРЕВОД ОБЛАСТИ</button>
         <button type="button" class="snip-mode-btn is-close" id="snip-cancel">ESC · ВЫХОД</button>
       </div>
       <div class="snip-frame" id="snip-frame" hidden>
@@ -32,13 +35,17 @@
         <div class="snip-hud"><span class="snip-hud__tag">ОБЛАСТЬ</span><span id="snip-hud-size">0 × 0</span></div>
       </div>
       <div class="ai-panel-wrap" id="ai-panel-wrap" hidden>
-        <aside class="ai-panel" id="ai-panel" data-state="thinking">
-          <header class="snip-result-titlebar"><strong>CAPRI · Поиск по изображению</strong><button type="button" id="result-close" aria-label="Закрыть">×</button></header>
-          <div class="ai-panel__inner">
+        <aside class="ai-panel result" id="ai-panel" data-state="thinking">
+          <div class="result-surface">
+          <header class="result-head snip-result-titlebar">
+            <div class="result-heading"><h1 id="ai-output-title">ОБЛАСТЬ</h1></div>
+            <div class="result-brand"><span>CAPRI</span><button type="button" id="result-close" class="result-close" title="Закрыть" aria-label="Закрыть">×</button></div>
+          </header>
+          <div class="ai-panel__inner result-content">
             <div class="ai-panel__lead" id="ai-panel-lead">Анализирую область…</div>
             <form class="ai-prompt-form" id="ai-prompt-form">
-              <div class="ai-prompt-input-wrap"><input type="text" id="ai-prompt-input" placeholder="Найти текст в результатах…" aria-label="Текст для поиска в результатах"></div>
-              <button type="submit" class="ai-send-btn" title="Найти в результатах" aria-label="Найти в результатах"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3 M4 11L12 3L20 11"/></svg></button>
+              <div class="ai-prompt-input-wrap"><input type="text" id="ai-prompt-input" placeholder="Спросить об области…" aria-label="Вопрос об области"></div>
+              <button type="submit" class="ai-send-btn" title="Задать вопрос" aria-label="Задать вопрос"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3 M4 11L12 3L20 11"/></svg></button>
             </form>
             <div class="ai-panel__actions">
               <button type="button" class="ai-chip is-active" data-ai-action="search"><span>Поиск</span></button>
@@ -48,13 +55,16 @@
               <button type="button" class="ai-chip" id="ai-clean" title="Сбросить выделение"><span>Очистить</span></button>
             </div>
             <div class="ai-drawer" id="ai-drawer">
-              <div class="ai-progress" id="ai-progress"><i></i></div>
               <div class="ai-output" id="ai-output" hidden>
-                <div class="ai-output__head"><span id="ai-output-title">АНАЛИЗ // ОБЛАСТЬ</span><button type="button" class="ai-chip is-green" id="ai-copy-text" disabled><span>Копировать текст</span></button></div>
-                <pre class="ai-output__text" id="ai-output-text"></pre>
+                <pre class="ai-output__text result-text" id="ai-output-text" tabindex="0"></pre>
                 <div id="ai-sources" class="ai-sources" hidden></div>
               </div>
             </div>
+          </div>
+          <footer class="result-footer">
+            <span class="result-stats" id="ai-output-stats"></span>
+            <button type="button" class="result-copy" id="ai-copy-text" disabled>Копировать</button>
+          </footer>
           </div>
         </aside>
       </div>

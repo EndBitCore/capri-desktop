@@ -18,6 +18,14 @@ app.whenReady().then(async () => {
   wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', run: id => { ran = id; } });
   wheel.open({x:400,y:350});
   const win = BrowserWindow.getAllWindows()[0];
+  const reopen = async () => {
+    await win.webContents.executeJavaScript(`(() => {
+      if (!window.waitForWheelOpen) wheel.onOpen(() => window.finishWheelOpen?.());
+      window.waitForWheelOpen = new Promise(resolve => { window.finishWheelOpen = resolve; });
+    })()`);
+    wheel.open();
+    await win.webContents.executeJavaScript('window.waitForWheelOpen');
+  };
   for (let i = 0; i < 30 && !win.isVisible(); i++) await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(win.isVisible(), true);
   assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 6);
@@ -33,11 +41,14 @@ app.whenReady().then(async () => {
     const r=document.querySelector('#disc').getBoundingClientRect();
     const x=r.left+r.width/2,y=r.top+r.height/2;
     const center=move(x,y), far=move(x+1200,y);
-    document.querySelector('[data-key=translate]').dispatchEvent(new MouseEvent('mouseenter'));
+    const translate=document.querySelector('[data-key=translate]');
+    translate.focus();
+    const openedOnFocus=Boolean(document.querySelector('.lang-fan.open'));
+    translate.click();
     const languages=document.querySelectorAll('.lang-fan.open button').length;
     const buttons=[...document.querySelectorAll('.sub-blade')];
-    const referenceLayout = buttons.length === 6 && buttons.every((button,index) => button.querySelector('.blade-idx').textContent === String(index+1).padStart(2,'0'))
-      && +parseInt(buttons[0].style.getPropertyValue('--arc-x')) < +parseInt(buttons[2].style.getPropertyValue('--arc-x'))
+    const referenceLayout = !openedOnFocus && buttons.length === 8 && buttons.every((button,index) => button.querySelector('.blade-idx').textContent === String(index+1).padStart(2,'0'))
+      && getComputedStyle(buttons[0].parentElement).flexDirection === 'column'
       && getComputedStyle(document.getElementById('fan')).backgroundColor === 'rgba(0, 0, 0, 0)'
       && !document.querySelector('.lang-chip.selected') && !document.querySelector('.petal-arrow, .petal-outer-notch') && document.querySelectorAll('.sub-blade .blade-icon svg').length === 6
       && [...document.querySelectorAll('.lang-code-box')].map(box => box.textContent).join(',') === 'EN,RU,DE,FR,ES,ZH,JA'
@@ -46,17 +57,29 @@ app.whenReady().then(async () => {
     const mirrored = [...document.querySelectorAll('.sub-blade')].every(button => button.firstElementChild.querySelector('.blade-arrow')?.textContent === '←' && button.lastElementChild.classList.contains('blade-icon'));
     return [center,far,languages,gaze,document.querySelectorAll('.sub-blade').length,document.querySelectorAll('.petal-title').length,referenceLayout,mirrored];
   })()`),['','translator',7,'snip',2,6,true,true]);
+  if (process.argv.includes('--area-translation')) {
+    await win.webContents.executeJavaScript(`(() => {
+      document.querySelector('.sector[data-id="snip"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      document.querySelector('[data-key="snip-translate"]').click();
+    })()`);
+    for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(ran,'snip-translate');
+    assert.equal(win.isVisible(),false);
+    win.destroy(); app.quit();
+    console.log('Wheel area translation passed.');
+    return;
+  }
   await new Promise(resolve => setTimeout(resolve, 175));
   require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel.png'), (await win.webContents.capturePage({x:0,y:100,width:1020,height:580})).toPNG());
   await win.webContents.executeJavaScript(`(() => {
     const r=document.querySelector('#disc').getBoundingClientRect();
     document.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*1.05,clientY:r.top+r.height/2}));
-    document.querySelector('[data-key=translate]').dispatchEvent(new MouseEvent('mouseenter'));
+    document.querySelector('[data-key=translate]').click();
   })()`);
   await new Promise(resolve => setTimeout(resolve, 450));
   require('node:fs').writeFileSync(path.join(require('node:os').tmpdir(), 'capri-quick-wheel-translator.png'), (await win.webContents.capturePage({x:0,y:0,width:1100,height:700})).toPNG());
   assert.equal(await win.webContents.executeJavaScript(`(() => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    document.getElementById('wheel-mode').click();
     return [...document.querySelectorAll('.sector')].map(sector => sector.dataset.id).join(',');
   })()`), 'png,webp,jpg,pdf,avif,zip');
   assert.equal(await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').points.numberOfItems"), 6);
@@ -87,19 +110,19 @@ app.whenReady().then(async () => {
   assert.equal(win.isVisible(), false);
 
   theme = 'nightcity';
-  wheel.open();
+  await reopen();
   assert.equal(await win.webContents.executeJavaScript("document.documentElement.dataset.theme"), 'nightcity');
   assert.equal(await win.webContents.executeJavaScript("wheel.run('settings')"), true);
   assert.equal(ran, 'settings');
   assert.equal(win.isVisible(), false);
-  wheel.open();
+  await reopen();
   assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('.sector').length"), 6);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('wheel-mode').textContent"), 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ');
   assert.equal(await win.webContents.executeJavaScript("wheel.run('backpack')"), true);
   assert.equal(ran, 'backpack');
   assert.equal(win.isVisible(), false);
-  for (const [sector, key, expected] of [['snip','region','snip'],['snip','look','look'],['translator','text:translate:de','text:translate:de']]) {
-    wheel.open();
+  for (const [sector, key, expected] of [['snip','region','snip'],['snip','snip-translate','snip-translate'],['translator','text:translate:de','text:translate:de']]) {
+    await reopen();
     await win.webContents.executeJavaScript(`(() => {
       document.querySelector('.sector[data-id="${sector}"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}));
       if ('${sector}'==='translator') document.querySelector('[data-key="translate"]').click();
@@ -109,7 +132,7 @@ app.whenReady().then(async () => {
     assert.equal(ran,expected);
     assert.equal(win.isVisible(),false);
   }
-  wheel.open();
+  await reopen();
   await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
   assert.equal(win.isVisible(),false,'clicking the center closes the wheel after the shared animation');

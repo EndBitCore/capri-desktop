@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const { Panel } = await import('../src/renderer/js/panel.js');
 
+test('spontaneous phrases stay readable after decoding', t => {
+  const timer = t.mock.method(globalThis, 'setTimeout', () => 0);
+  for (const flags of [{ ambient: true }, { spoken: true }]) {
+    Panel.prototype.scheduleLineHide.call({ current: { line: 'Привет!', hold: 2000, ...flags } });
+    assert.equal(timer.mock.calls.at(-1).arguments[1], 4200);
+  }
+  Panel.prototype.scheduleLineHide.call({ current: { line: 'Привет!', hold: 8500, ambient: true } });
+  assert.equal(timer.mock.calls.at(-1).arguments[1], 8500);
+});
+
 function makePanel() {
   const classes = new Set();
   const classList = {

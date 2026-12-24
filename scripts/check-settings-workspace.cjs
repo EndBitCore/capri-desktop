@@ -121,6 +121,46 @@ app.whenReady().then(async()=>{
  win.webContents.on('console-message',event=>{if(event.level==='error'||event.level===3)errors.push(event.message);});
  const wait=ms=>new Promise(r=>setTimeout(r,ms)),js=async code=>{try{return await win.webContents.executeJavaScript(code);}catch(e){console.error('expression failed:',code);throw e;}};
  await wait(1800);
+ if (process.argv.includes('--window-transitions')) {
+   const original = win.getBounds();
+   const opacity = () => js("getComputedStyle(document.querySelector('.frame')).opacity");
+   assert.equal(await opacity(), '1');
+   for (const expanded of [true, false]) {
+     const widths = [];
+     let paintedFrames = 0;
+     const countFrame = () => { paintedFrames++; };
+     win.webContents.ipc.on('window:resize-frame-ready', countFrame);
+     let sampleOpacity;
+     const trackResize = () => {
+       widths.push(win.getBounds().width);
+       sampleOpacity ??= js("getComputedStyle(document.querySelector('.frame')).opacity");
+     };
+     win.on('resize', trackResize);
+     await js("new Promise(resolve=>{document.addEventListener('capri:workspace-transition-end',resolve,{once:true});document.dispatchEvent(new KeyboardEvent('keydown',{key:'F11',bubbles:true,cancelable:true}));})");
+
+     win.removeListener('resize', trackResize);
+     win.webContents.ipc.removeListener('window:resize-frame-ready', countFrame);
+     assert.ok(new Set(widths).size >= 3, 'native window passes through intermediate widths');
+     assert.ok(paintedFrames >= 5, 'renderer confirms intermediate viewport frames');
+     assert.equal(await sampleOpacity, '1');
+     assert.equal(await opacity(), '1');
+     assert.equal(await js("document.body.classList.contains('workspace-expanded')"), expanded);
+   }
+   assert.deepEqual(win.getBounds(), original);
+   mf.hide();
+   await wait(80);
+   assert.ok(await js("document.querySelector('.window-red-reveal')"));
+   await wait(340);
+   assert.equal(win.isVisible(), false);
+   mf.open('settings');
+   await wait(125);
+   assert.ok(await js("document.querySelector('.window-red-reveal')"));
+   assert.equal(win.isVisible(), true);
+   assert.equal(await opacity(), '1');
+   assert.deepEqual(win.getBounds(), original);
+   console.log('Settings window passed resize opacity, restore and cached reopen checks.');
+   return app.exit(0);
+ }
  console.log('boot',await js(`({chip:typeof chip,desktop:typeof capriDesktop,tabs:document.getElementById('tabs').textContent})`));
  assert.ok(await js(`document.querySelector('[data-page="main"] .w-card')`));
  assert.ok(await js(`document.getElementById('crown-model-text').textContent.includes('deepseek-flash')`));

@@ -1,15 +1,17 @@
 const host = window.snip;
 const $ = id => document.getElementById(id);
 const desktop = $('desktop'), overlay = $('snip-overlay'), frame = $('snip-frame');
-const panel = $('ai-panel-wrap'), lead = $('ai-panel-lead'), progress = $('ai-progress');
+const panel = $('ai-panel-wrap'), lead = $('ai-panel-lead');
 const output = $('ai-output'), outputText = $('ai-output-text'), outputTitle = $('ai-output-title');
 const guideX = $('snip-guide-x'), guideY = $('snip-guide-y');
 const windowHover = $('snip-window-hover');
 let rect = null, drag = null, request = 0, volume = 0.7, audio = null, toastTimer = 0, lastText = '';
 let mode = 'rect', windows = [], workArea = null, hoveredWindow = null;
+let regionAction = 'search';
 let detached = false;
 let cancelResultAnimation = null;
 let pendingAnalysis = null;
+let displayedTranslation = null;
 let openingResult = false;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -74,6 +76,7 @@ function reset() {
   host.cancelAnalysis();
   request++;
   pendingAnalysis = null;
+  displayedTranslation = null;
   rect = drag = null; lastText = '';
   frame.hidden = panel.hidden = output.hidden = true;
   windowHover.hidden = true; hoveredWindow = null;
@@ -84,9 +87,10 @@ function reset() {
 }
 
 function setMode(next) {
-  mode = next;
+  regionAction = next === 'translate' ? 'translate' : 'search';
+  mode = next === 'translate' ? 'rect' : next;
   reset();
-  document.querySelectorAll('[data-snip-mode]').forEach(button => button.classList.toggle('is-active', button.dataset.snipMode === mode));
+  document.querySelectorAll('[data-snip-mode]').forEach(button => button.classList.toggle('is-active', button.dataset.snipMode === next));
   overlay.classList.toggle('is-window-mode', mode === 'window');
   $('snip-frame').querySelector('.snip-hud__tag').textContent = mode === 'full' ? 'ВЕСЬ ЭКРАН' : mode === 'window' ? 'ОКНО' : 'ОБЛАСТЬ';
   if (mode === 'window' && !windows.length) toast('Не удалось найти окна для выделения');
@@ -106,13 +110,19 @@ function hoverWindow(p) {
 async function analyze(action = 'search', question = '') {
   if (!rect) return;
   if (pendingAnalysis?.action === action && pendingAnalysis.question === question) return;
+  const region = `${rect.x},${rect.y},${rect.w},${rect.h}`;
+  if (action === 'translate' && displayedTranslation === region) return;
+  displayedTranslation = null;
   pendingAnalysis = { action, question };
   const id = ++request;
   frame.classList.add('is-analyzing');
   $('ai-panel').dataset.state = 'thinking';
-  lead.textContent = action === 'search' ? 'Анализирую изображение…' : 'Перевожу текст…';
+  lead.textContent = action === 'search' ? 'Ищу изображение…' : action === 'translate' ? 'Перевожу текст…' : 'Разбираю область…';
+  outputTitle.textContent = action === 'search' ? 'ПОИСК ПО ИЗОБРАЖЕНИЮ' : action === 'translate' ? 'ПЕРЕВОД' : 'АНАЛИЗ ОБЛАСТИ';
   if (!question) $('ai-sources').hidden = true;
-  progress.hidden = false; output.hidden = true; lastText = '';
+  output.hidden = true; lastText = '';
+  $('ai-output-stats').textContent = '';
+  $('ai-copy-text').disabled = true;
   document.querySelectorAll('[data-ai-action]').forEach(button => button.classList.toggle('is-active', button.dataset.aiAction === action));
   positionPanel(); tone(540, 0.08, 'sine', 0.035);
   let result;
@@ -124,11 +134,11 @@ async function analyze(action = 'search', question = '') {
   panel.hidden = false;
   panel.classList.add('is-visible');
   frame.classList.remove('is-analyzing');
-  progress.hidden = true; output.hidden = false;
+  output.hidden = false;
   $('ai-panel').dataset.state = result.ok ? 'done' : 'error';
   lead.textContent = result.ok ? 'Готово' : action === 'search' ? 'Поиск по изображению не удался.' : 'Не удалось разобрать область.';
-  outputTitle.textContent = action === 'search' ? 'ПОИСК ПО ИЗОБРАЖЕНИЮ' : 'ПЕРЕВОД';
   lastText = result.ok ? String(result.text || '').trim() : '';
+  if (action === 'translate' && result.ok) displayedTranslation = region;
   if (action === 'search') lastText = lastText.replace(/\\?\*\\?\*/g, '').replace(/^Поиск подтверждает(?: наличие)?\s*/i, '');
   if (action === 'explain') lastText = lastText.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '');
   outputText.hidden = false;
@@ -174,8 +184,9 @@ async function analyze(action = 'search', question = '') {
   }
   sources.hidden = !sources.childElementCount;
   $('ai-copy-text').disabled = !lastText;
+  $('ai-output-stats').textContent = lastText ? `${lastText.trim().split(/\s+/).length} СЛОВ · ${[...lastText].length} СИМВ.` : '';
   positionPanel(); tone(result.ok ? 980 : 280, 0.09);
-  if (!detached && result.ok) await host.detach({ ...rect });
+  if (!detached && result.ok) await host.detach(panel.scrollHeight + 20);
 
 }
 
@@ -184,15 +195,16 @@ function lock() {
   overlay.classList.add('is-locked'); frame.classList.add('is-locked');
   panel.hidden = true;
   tone(880, 0.07);
-  analyze();
+  analyze(regionAction);
 }
 
-host.onInit(({ motion, volume: savedVolume, windows: availableWindows, workArea: area }) => {
+host.onInit(({ motion, volume: savedVolume, windows: availableWindows, workArea: area, initialMode }) => {
   document.documentElement.dataset.theme = 'capri';
   windows = Array.isArray(availableWindows) ? availableWindows : [];
   workArea = area || null;
   volume = Math.max(0, Math.min(1, Number(savedVolume) || 0));
   document.documentElement.dataset.motion = motion === 'reduced' ? 'reduced' : 'full';
+  if (initialMode === 'translate') setMode('translate');
 });
 
 host.onDetached(() => {
@@ -200,6 +212,7 @@ host.onDetached(() => {
   document.body.classList.add('snip-result-mode');
   panel.style.left = panel.style.top = '';
   panel.hidden = false;
+  panel.classList.add('is-visible');
   $('ai-panel').classList.add('cp-pre');
   $('ai-clean').querySelector('span').textContent = 'Новая область';
 });
@@ -247,6 +260,7 @@ overlay.addEventListener('pointerdown', event => {
     draw({ x: p.x, y: p.y, w: 1, h: 1 });
   }
   request++; lastText = ''; pendingAnalysis = null;
+  displayedTranslation = null;
   host.cancelAnalysis();
   panel.classList.remove('is-visible'); panel.hidden = true;
   frame.classList.remove('is-locked', 'is-analyzing'); overlay.classList.remove('is-locked');
@@ -286,9 +300,7 @@ overlay.addEventListener('pointerup', event => {
 });
 overlay.addEventListener('pointercancel', () => {
   if (!drag) return;
-  drag = null;
-  overlay.classList.remove('is-dragging', 'is-resizing');
-  lock();
+  reset();
 });
 overlay.addEventListener('pointerleave', () => { windowHover.hidden = true; hoveredWindow = null; });
 
@@ -305,7 +317,7 @@ document.querySelectorAll('[data-ai-action]').forEach(button => button.addEventL
 $('ai-prompt-form').addEventListener('submit', event => {
   event.preventDefault();
   const question = $('ai-prompt-input').value.trim();
-  if (question) analyze('search', question);
+  if (question) analyze('ask', question);
 });
 $('ai-copy-text').addEventListener('click', async () => {
   try {

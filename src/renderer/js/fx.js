@@ -2373,6 +2373,8 @@ export class FxLayer {
       }
       case 'dizzy': {
         const c = it.at();
+        const centreX = clamp(c.x, 70, Math.max(70, this.size.w - 70));
+        const centreY = clamp(c.y - 46, 32, Math.max(32, this.size.h - 32));
         const step = Math.floor((now - it.born) / (FRAME_MS * 2)); // on twos
         const left = it.life - (now - it.born);
         const fade = left < 300 ? Math.ceil((left / 300) * 3) / 3 : 1;
@@ -2381,7 +2383,7 @@ export class FxLayer {
         for (let i = 0; i < 3; i++) {
           const a = it.phase + step * 0.62 + (i * Math.PI * 2) / 3;
           // a ring above her head, tilted toward you: the near side lower and bigger
-          const x = c.x + Math.cos(a) * 58, y = c.y - 46 + Math.sin(a) * 18;
+          const x = centreX + Math.cos(a) * 58, y = centreY + Math.sin(a) * 18;
           const size = ((step + i) % 2 ? 8 : 12) * (Math.sin(a) > 0 ? 1.15 : 0.8);
           this.sparkle(Math.round(x), Math.round(y), size, i === 1 ? COLORS.paper : COLORS.green, i === 1 ? null : COLORS.ink);
         }

@@ -41,10 +41,17 @@ const POOL = 2;
 const hosts = []; // { child, busy, buffer, waiting: { id, resolve, reject, timer } }
 const queue = [];
 let nextId = 1;
+let failedStarts = 0;
+let retryAfter = 0;
+let stopping = false;
+
+function rejectQueued(error) {
+  for (const job of queue.splice(0)) job.reject(error);
+}
 
 function startHost() {
   const child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(HOST, 'utf16le').toString('base64')], { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
-  const host = { child, busy: false, buffer: '', waiting: null };
+  const host = { child, busy: false, buffer: '', waiting: null, replied: false };
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => {
     host.buffer += d;
@@ -56,6 +63,8 @@ function startHost() {
       const m = /^@@capri (\d+) ([01])(?: (\S*))?$/.exec(line);
       if (!m || !host.waiting || Number(m[1]) !== host.waiting.id) continue;
       const w = host.waiting;
+      host.replied = true;
+      failedStarts = 0;
       host.waiting = null;
       host.busy = false;
       clearTimeout(w.timer);
@@ -66,22 +75,29 @@ function startHost() {
   });
   child.stderr.on('data', () => {}); // errors of a script: not ours to show
   child.stdin.on('error', () => {});
-  child.on('exit', () => {
+  const ended = (error) => {
     const i = hosts.indexOf(host);
-    if (i >= 0) hosts.splice(i, 1);
+    if (i < 0) return;
+    hosts.splice(i, 1);
     if (host.waiting) {
       clearTimeout(host.waiting.timer);
-      host.waiting.reject(Object.assign(new Error('the PowerShell session ended (exit?)'), { output: '' }));
+      host.waiting.reject(error);
       host.waiting = null;
     }
+    if (!stopping && !host.replied && ++failedStarts >= POOL) {
+      retryAfter = Date.now() + 15000;
+      rejectQueued(error);
+    }
     pump();
-  });
-  child.on('error', () => {});
+  };
+  child.once('exit', () => ended(Object.assign(new Error('the PowerShell session ended (exit?)'), { output: '' })));
+  child.once('error', ended);
   hosts.push(host);
   return host;
 }
 
 function pump() {
+  if (stopping || Date.now() < retryAfter) return;
   while (queue.length) {
     let host = hosts.find((h) => !h.busy && h.child.exitCode === null);
     if (!host && hosts.length < POOL) host = startHost();
@@ -103,6 +119,7 @@ function pump() {
  *  merge: errors in the output too, and a failing exit code rejects (for commands the user sees). */
 function powershell(script, timeout = 15000, { merge = false, interactive = false } = {}) {
   if (process.platform !== 'win32') return Promise.reject(new Error('only on Windows'));
+  if (stopping || Date.now() < retryAfter) return Promise.reject(new Error('the PowerShell session is unavailable'));
   return new Promise((resolve, reject) => {
     const job={ id: nextId++, script, timeout, merge, resolve, reject, interactive };
     const index=interactive?queue.findIndex(item=>!item.interactive):-1;
@@ -113,6 +130,8 @@ function powershell(script, timeout = 15000, { merge = false, interactive = fals
 
 /** Her PowerShells closed (she's quitting). */
 function stopPowershell() {
+  stopping = true;
+  rejectQueued(new Error('the PowerShell session ended'));
   for (const h of [...hosts]) { try { h.child.kill(); } catch { /* gone */ } }
 }
 

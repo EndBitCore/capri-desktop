@@ -10,13 +10,14 @@ let timer = null;
 let expiry = null;
 let version = 0;
 let busy = false;
-let probeInFlight = null;
+let inspection = null;
+let clipboardProbe = null;
 const SIZE = 32;
 
 function init(options) {
   deps = options;
   ipcMain.on('selection-translate:run', async event => {
-    if (!active || busy || event.sender !== window?.webContents) return;
+    if (!active || busy || event.sender !== window?.webContents || !window.isVisible() || !deps.enabled()) return;
     const rect = window.getBounds();
     const source = { ...active, effectOrigin: {x:rect.x+rect.width/2,y:rect.y+rect.height/2} };
     active = source;
@@ -103,54 +104,64 @@ async function inspect(point, start, ticket) {
   if (!deps?.enabled() || busy || version !== ticket) return;
   const sourceWindow = await deps.foreground();
   if (!sourceWindow || deps.isOwnWindow(sourceWindow) || version !== ticket) return;
-  const info = await deps.selectionBounds(point);
+  const info = await deps.selectionBounds(point, false, { readText: true });
   if (version !== ticket || !deps.enabled()) return;
   if (String(await deps.foreground()) !== String(sourceWindow) || version !== ticket) return;
+  if (info?.password) return;
+  let selectedText = info?.text;
   if (!info?.selected) {
-    // Chromium and some other providers do not expose a TextPattern selection.
-    // Only probe the clipboard after an explicit selection gesture in a text control.
-    if (!info?.textContext || !deps.probeSelection) return;
-    await waitForProbe();
-    if (version !== ticket || !deps.enabled()) return;
+    // Chromium can omit the selected range. Confirm the copy locally before showing the button.
+    const dragged = start && Math.abs(start.x - point.x) + Math.abs(start.y - point.y) > 5;
+    if (!dragged || !info?.browserContext || !deps.probeSelection) return;
     const probe = Promise.resolve().then(() => deps.probeSelection(sourceWindow));
-    probeInFlight = probe;
+    clipboardProbe = probe;
     let found;
-    try { found = await probe; } finally { if (probeInFlight === probe) probeInFlight = null; }
+    try { found = await probe; }
+    finally { clipboardProbe = null; }
     if (!found || version !== ticket || !deps.enabled()) return;
-    if (String(await deps.foreground()) !== String(sourceWindow)) return;
+    if (typeof found === 'string') selectedText = found;
   }
   const fallback = start ? { x:Math.max(point.x,start.x), y:Math.min(point.y,start.y) } : point;
   const rect = position(info || {}, fallback);
   const anchor = Number.isFinite(info?.right) && Number.isFinite(info?.y)
     ? screen.screenToDipPoint({ x: info.right, y: info.y }) : screen.screenToDipPoint(fallback);
-  await ready();
-  if (version !== ticket || !deps.enabled() || !window || window.isDestroyed()) return;
   if (String(await deps.foreground()) !== String(sourceWindow) || version !== ticket) return;
   const selectionBottom = Number.isFinite(info?.bottom) && Number.isFinite(info?.right)
     ? screen.screenToDipPoint({ x: info.right, y: info.bottom }).y : anchor.y;
-  active = { sourceWindow, selectionAnchor: anchor, selectionBottom };
+  const source = { sourceWindow, selectionAnchor: anchor, selectionBottom, selectedText };
+  active = source;
+  expiry = setTimeout(dismiss, 18000);
+  expiry.unref?.();
+  await ready();
+  if (active !== source || version !== ticket || !deps.enabled() || !window || window.isDestroyed()) return;
+  if (String(await deps.foreground()) !== String(sourceWindow) || active !== source) return;
   window.setBounds(rect);
   window.webContents.send('selection-translate:busy', false);
   window.showInactive();
   window.moveTop();
-  expiry = setTimeout(dismiss, 18000);
-  expiry.unref?.();
 }
 
 function selection(point, start) {
   if (!deps?.enabled() || busy || contains(point)) return;
   dismiss();
   const ticket = version;
-  timer = setTimeout(() => inspect(point, start, ticket).catch(() => {}), 125);
+  timer = setTimeout(async () => {
+    while (inspection) await inspection;
+    if (version !== ticket) return;
+    const current = inspect(point, start, ticket).catch(() => {});
+    inspection = current;
+    await current;
+    if (inspection === current) inspection = null;
+  }, 125);
   timer.unref?.();
 }
 
-function waitForProbe() { return probeInFlight?.catch(() => {}) || Promise.resolve(); }
 
 function stop() {
   dismiss();
   if (window && !window.isDestroyed()) window.close();
 }
 
-module.exports = { init, selection, pointerDown, foregroundChanged, dismiss, stop, position, waitForProbe,
+module.exports = { init, selection, pointerDown, foregroundChanged, dismiss, stop, position,
+  waitForProbe: () => clipboardProbe?.catch(() => {}),
   current: sourceWindow => active && String(active.sourceWindow) === String(sourceWindow) ? { ...active } : null };

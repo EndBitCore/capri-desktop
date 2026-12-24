@@ -39,7 +39,7 @@
         </div>
 
         <div class="stage-top-actions">
-          <button class="capri-btn" id="runGraph">▶ Пуск</button><button class="flat-icon-btn" id="importBtn" title="Импорт JSON">
+          <button class="flat-icon-btn" id="importBtn" title="Импорт JSON">
             <i data-lucide="download" style="width:14px;height:14px;"></i>
           </button>
           <button class="flat-icon-btn" id="exportBtn" title="Экспорт JSON">
@@ -47,6 +47,9 @@
           </button>
           <button class="capri-btn capri-btn-danger" id="deleteCmdBtn" title="Удалить команду" style="padding:7px 10px;">
             <i data-lucide="trash-2" style="width:13px;height:13px;"></i>
+          </button>
+          <button class="flat-icon-btn" id="restoreCommandsBtn" title="Восстановить удалённые встроенные команды" aria-label="Восстановить встроенные команды">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4v7h7M3 11a9 9 0 1 1 2 7"/></svg>
           </button>
 
         </div>
@@ -90,6 +93,7 @@
             <i data-lucide="plus" style="width:13px;height:13px;"></i>
             <span>Узлы</span>
           </button>
+          <button class="capri-btn" id="runGraph">▶ Пуск</button>
           <button class="capri-btn" id="aiBuilderBtn" title="Собрать с ИИ">
             <i data-lucide="sparkles" style="width:13px;height:13px;"></i>
             <span>ИИ-сборка</span>

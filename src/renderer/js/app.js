@@ -104,8 +104,13 @@ function releaseSplash(fx) {
 const INTRO_DELAY_MS = 1200; // (v56) was 3000: too long
 
 async function boot() {
+  let liveCfg;
   const [config, image, intro] = await Promise.all([
-    host.getConfig(),
+    host.getConfig().then(settings => {
+      liveCfg = settings;
+      installClickEffect(host, () => liveCfg.clickEffect !== false, reducedMotion);
+      return settings;
+    }),
     loadCel('stand'),
     // her splash: its 22 drawings (assets/capri/splash, 3840x2880 since v55), compressed; decoded as it plays
     splashReel(),
@@ -446,15 +451,15 @@ async function boot() {
   chat.vc = vc;
   const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
   // Prepared notices may be spoken without entering the conversation archive.
-  let liveCfg = config;
-  installClickEffect(host, () => liveCfg.clickEffect !== false, reducedMotion);
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
-    let display = msg;
+    const spoken = Boolean(msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false &&
+      !msg.chat && !msg.aside && !msg.guide && !['chat', 'remind'].includes(msg.kind));
+    let display = spoken ? { ...msg, spoken: true } : msg;
     // While folded away, ambient lines get a compact dialogue beside the biochip.
     if (capri.stowed && msg?.line && !msg.chat && !msg.aside && !msg.actions?.length && !msg.guide && msg.kind !== 'remind' && !chat.open) {
       chat.chipAnchor?.();
-      display = { ...msg, mini: true };
+      display = { ...display, mini: true };
     }
     const shown = sayShown(display);
     if (shown && msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
@@ -979,6 +984,9 @@ async function boot() {
         setTimeout(() => fx.strike(to.x,to.y,{reach:42,count:3,life:170,width:1}),170);
         break;
       }
+      case 'textEditNotice':
+        panel.say({ kind: 'info', line: cmd.line, hold: 3500 });
+        break;
       case 'textReplaced':
         if (!reducedMotion.matches) glitchSelection(cmd.bounds);
         break;

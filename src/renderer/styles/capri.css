@@ -1191,12 +1191,10 @@ html[data-motion='full'] .panel.is-chat.is-mini { animation: mini-in 167ms steps
   background: #1d152b; transform: skewX(-20deg);
   mask: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0) 0 0 / calc((100% + 3px) / 12) 100%;
 }
-.panel__task-fill { display: block; height: 100%; background: var(--task-color); max-width: 100%; transform-origin: left; transition: width .3s ease; }
-.panel__task-progress[data-unknown="1"][data-active="1"] .panel__task-fill { width: 100% !important; animation: task-scan 2.4s ease-in-out infinite alternate; }
+.panel__task-fill { display: block; height: 100%; background: var(--task-color); max-width: 100%; transform-origin: left; transition: width .45s cubic-bezier(.2,.7,.2,1); }
 .panel__task-progress:is([data-state="failed"], [data-state="cancelled"], [data-state="interrupted"]) { --task-color: #ff1258; }
 .panel__task-progress[data-state="completed"] { --task-color: #20ff76; }
-@keyframes task-scan { from { transform: scaleX(.08); } to { transform: scaleX(.9); } }
-@media (prefers-reduced-motion: reduce) { .panel__task-progress .panel__task-fill { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .panel__task-progress .panel__task-fill { transition: none !important; } }
 @media (forced-colors: active) { .panel__task-track { background: Canvas; outline: 1px solid CanvasText; } .panel__task-fill { background: Highlight !important; } .panel__task-fill::after { border-color: Highlight; } }
 
 .panel__thinking>summary{cursor:pointer;user-select:none}.panel__thinking pre.panel__thinking-text{display:block;-webkit-line-clamp:unset;max-height:190px;overflow:auto;white-space:pre-wrap;font:11px/1.45 var(--cp-font, sans-serif);margin:8px 0}

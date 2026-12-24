@@ -16,7 +16,7 @@ let detached = false;
 let openingLink = null;
 let pendingCapture = null;
 
-async function captureSelection() {
+async function captureSelection(restore = true) {
   if (detached) return shot;
   const current = win, target = display;
   if (pendingCapture?.window === current) return pendingCapture.result;
@@ -31,19 +31,20 @@ async function captureSelection() {
       return await deps.capture(target);
     } finally {
       if (pendingCapture?.window === current) pendingCapture = null;
-      if (visible && current === win && !current.isDestroyed() && !closing) current.show();
+      if (visible && restore && current === win && !current.isDestroyed() && !closing) current.show();
     }
   });
   pendingCapture = { window: current, result };
   return result;
 }
 
-async function detach() {
+async function detach(requestedHeight) {
   if (detached || !win || win.isDestroyed()) return;
   detached = true;
   const current = win, area = display.workArea;
-  const width = Math.min(560, area.width - 24), height = Math.min(740, area.height - 24);
-  current.hide();
+  const width = Math.min(576, area.width - 24);
+  const height = Math.min(Math.max(290, Number(requestedHeight) || 420), 560, area.height - 24);
+  if (current.isVisible()) current.hide();
   current.setMovable(true);
   current.setResizable(true);
   current.setAlwaysOnTop(false);
@@ -71,7 +72,7 @@ function init(options) {
   ipcMain.on('snip:close', event => { if (own(event)) win.close(); });
   ipcMain.on('snip:closed-ready', event => { if (own(event) && closing) win.destroy(); });
   ipcMain.on('snip:cancel-analysis', event => { if (own(event)) analysis?.abort(); });
-  ipcMain.handle('snip:detach', (event, rect) => { if (own(event) && deps.resultWindow !== false) return detach(rect); });
+  ipcMain.handle('snip:detach', (event, height) => { if (own(event) && deps.resultWindow !== false) return detach(height); });
   ipcMain.on('snip:restart', event => {
     if (!own(event)) return;
     const point = screen.getCursorScreenPoint(), current = win;
@@ -124,15 +125,25 @@ function init(options) {
   });
   ipcMain.handle('snip:analyze', async (event, { rect, action, question } = {}) => {
     if (!own(event) || !['search', 'translate', 'explain', 'ask'].includes(action)) return { ok: false, error: 'Недопустимое действие.' };
+    const key = JSON.stringify([action, rect?.x, rect?.y, rect?.w, rect?.h, question]);
+    if (analysis?.key === key) return { ok: false, error: 'Действие уже выполняется.' };
     analysis?.abort();
     const controller = analysis = new AbortController();
+    controller.key = key;
+    const hideForResult = action === 'translate' && !detached && deps.resultWindow !== false;
     let hiddenForSearch = false;
     try {
-      const target = display, snapshot = await captureSelection();
+      const target = display, snapshot = await captureSelection(!hideForResult);
       if (!own(event) || controller.signal.aborted) return { ok: false, error: 'Отменено.' };
       const image = crop(rect, snapshot, target);
       if (!image) return { ok: false, error: 'Выделите область побольше.' };
       const currentSelection = detached && selection ? selection : {};
+      if (hideForResult) {
+        shot = snapshot;
+        selection = currentSelection;
+        await detach(310);
+        controller.signal.throwIfAborted();
+      }
       // Capture first. Lens may take seconds to upload, and the overlay is topmost.
       if (action === 'search') {
         win.hide();
@@ -153,7 +164,7 @@ function init(options) {
     finally {
       if (analysis === controller) {
         analysis = null;
-        if (hiddenForSearch && own(event) && !closing && !controller.signal.aborted) {
+        if ((hiddenForSearch || hideForResult && !detached) && own(event) && !closing && !controller.signal.aborted) {
           win.show();
           win.focus();
         }
@@ -162,10 +173,10 @@ function init(options) {
   });
 }
 
-async function launch(point) {
+async function launch(point, initialMode) {
   if (deps.enabled?.() === false) return;
   if (win && !win.isDestroyed()) {
-    if (pendingCapture?.window === win) return;
+    if (pendingCapture?.window === win || analysis && !win.isVisible()) return;
     if (!detached && !closing && win.isVisible()) { win.focus(); return; }
     win.destroy();
   }
@@ -199,7 +210,7 @@ async function launch(point) {
     win.on('closed', () => { clearTimeout(closeTimer); closing = false; analysis?.abort(); win = null; shot = null; selection = null; display = null; });
     await win.loadURL('capri://app/src/renderer/snip.html');
     win.webContents.send('snip:init', {
-      motion: deps.motion(), volume: deps.volume(), windows, workArea });
+      motion: deps.motion(), volume: deps.volume(), windows, workArea, initialMode });
     await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     if (deps.enabled?.() === false) { close(); return; }
     win.show();
@@ -214,9 +225,9 @@ async function launch(point) {
   }
 }
 
-function open(point = screen.getCursorScreenPoint()) {
+function open(point = screen.getCursorScreenPoint(), initialMode = 'rect') {
   if (opening) return opening;
-  opening = launch(point).finally(() => { opening = null; });
+  opening = launch(point, initialMode).finally(() => { opening = null; });
   return opening;
 }
 

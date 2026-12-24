@@ -21,7 +21,12 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
 });`);
 const realSpawn = cp.spawn;
 let spawned = 0;
-cp.spawn = (cmd, args, opts) => { spawned++; return realSpawn(process.execPath, [fake], opts); };
+let failAtStartup = false;
+cp.spawn = (cmd, args, opts) => {
+  spawned++;
+  assert.equal(opts.windowsHide, true);
+  return realSpawn(process.execPath, failAtStartup ? ['-e', 'process.exit(1)'] : [fake], opts);
+};
 Object.defineProperty(process, 'platform', { value: 'win32' });
 const apps = require('../src/main/apps');
 
@@ -52,6 +57,24 @@ test('an error rejects; a stuck script is killed and the next one still runs', a
   await assert.rejects(apps.powershell('BYE'), /ended/);
   assert.match(await apps.powershell('again'), /^ran:again:/);
   apps.stopPowershell();
+});
+
+test('a broken PowerShell startup cannot launch a process per queued command', async () => {
+  delete require.cache[require.resolve('../src/main/apps')];
+  const isolated = require('../src/main/apps');
+  const before = spawned;
+  failAtStartup = true;
+  try {
+    const jobs = Array.from({ length: 30 }, () => isolated.powershell('test'));
+    const results = await Promise.allSettled(jobs);
+    assert.ok(results.every(result => result.status === 'rejected'));
+    assert.ok(spawned - before <= 3);
+    await assert.rejects(isolated.powershell('during cooldown'), /unavailable/);
+    assert.ok(spawned - before <= 3);
+  } finally {
+    isolated.stopPowershell();
+    failAtStartup = false;
+  }
 });
 
 test('every bit of Windows code is compiled once: each Add-Type checks first (the PowerShell stays open)', () => {

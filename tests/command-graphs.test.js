@@ -54,3 +54,13 @@ test('reload replaces the index, disabled and unconnected triggers stay inactive
   assert.equal(findCommand([{...g,editor:undefined}],'тест').graph.id,g.id);
   for(const type of ['hotkey','schedule'])assert.equal(findCommand([graph(type,'тест')],'тест'),null);
 });
+
+test('restore returns deleted presets once and preserves custom commands and edited presets', () => {
+  const { restorePresets, presets } = require('../src/main/command-graphs');
+  const custom = { id: 'mine', name: 'Моя команда' };
+  const edited = {...presets[0], name:'Изменено', enabled:true};
+  const restored = restorePresets([custom,edited]);
+  assert.deepEqual(restored,[custom,edited,...presets.slice(1)]);
+  assert.deepEqual(restorePresets(restored),restored);
+  assert.deepEqual(restorePresets([]),presets);
+});

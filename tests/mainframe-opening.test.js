@@ -13,11 +13,12 @@ test('settings wait for the renderer on first open and reopen immediately while 
   let window;
   const ipcMain = new EventEmitter();
   class BrowserWindow extends EventEmitter {
-    constructor() {
+    constructor(bounds) {
       super();
       window = this;
       this.webContents = { send: (...args) => sent.push(args) };
       this.visible = false;
+      this.bounds = bounds;
     }
     setMenu() {}
     loadURL() {}
@@ -31,12 +32,14 @@ test('settings wait for the renderer on first open and reopen immediately while 
     BrowserWindow, ipcMain, path: require('node:path'), __dirname, W: 980, H: 720,
     win: null, goto: null, currentPage: 'main', rendererReady: null, closeVersion: 0, closing: false,
     hide() { window.visible = false; context.closing = true; },
-    place() {}, clearTimeout(timer) { timers.delete(timer); },
+    initialBounds: () => ({x:40,y:60,width:980,height:720}),
+    clearTimeout(timer) { timers.delete(timer); },
     setTimeout(callback) { timers.add(callback); return callback; },
   };
   vm.createContext(context);
   vm.runInContext(opening + '\nopenFromCapri();', context);
   assert.equal(window.visible, false);
+  assert.equal(window.bounds.width, 980);
   assert.equal(timers.size, 1);
   ipcMain.emit('mf:ready', { sender: window.webContents });
   assert.equal(window.visible, true);

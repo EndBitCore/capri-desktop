@@ -297,8 +297,33 @@ app.whenReady().then(async()=>{
    assert.equal(state.more.clickEffect, enabled);
    assert.equal(await js(toggle + '.checked'), enabled);
   }
+  if (state.more.theme === 'capri') {
+   const brand = await js(`(() => {
+    const header = document.querySelector('.bar-brand');
+    const label = document.querySelector('#crown-model-text');
+    const accent = getComputedStyle(header, '::after');
+    return { clip: getComputedStyle(header).clipPath, accent: accent.content, label: label.textContent.trim() };
+   })()`);
+   assert.match(brand.clip, /^polygon/);
+   assert.equal(brand.accent, 'none');
+   assert.ok(brand.label);
+   const count = "(() => { const c = document.querySelector('.brand-glitter'); return c ? c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter((v,i)=>i%4===3 && v).length : 0 })()";
+   const density = "document.querySelector('[data-key=glitterAmount]')";
+   const before = await js(count);
+   await js(density + ".value=200; " + density + ".dispatchEvent(new Event('change'))");
+   await wait(150);
+   assert.ok(await js(count) > before);
+   const sparkles = "[...document.querySelectorAll('#m-look .switch')].find(row => row.querySelector('b').textContent === 'Блёстки Капри').querySelector('input')";
+   await js(sparkles + '.click()');
+   await wait(150);
+   assert.equal(await js(count), 0);
+   await js(sparkles + '.click()');
+   await wait(150);
+   assert.ok(await js(count) > 0);
+   await capture(win, 'capri-settings-brand.png');
+  }
   win.destroy();
-  console.log('Click effect toggled off and back on in Appearance.');
+  console.log('Click effect toggled off and back on in Appearance. Profile: ' + temp);
   app.quit();
   return;
  }

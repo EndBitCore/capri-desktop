@@ -1,7 +1,7 @@
 const button = document.getElementById('translate');
 button.onclick = () => {
   button.classList.add('pressed');
-  setTimeout(() => window.selectionTranslate.run(), 90);
+  window.selectionTranslate.run();
 };
 window.selectionTranslate.onBusy(busy => {
   button.disabled = Boolean(busy);

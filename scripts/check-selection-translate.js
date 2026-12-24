@@ -16,6 +16,55 @@ protocol.registerSchemesAsPrivileged([{ scheme:'capri', privileges:{standard:tru
 app.whenReady().then(async () => {
   const project = path.resolve(__dirname, '..');
   protocol.handle('capri', request => net.fetch(pathToFileURL(path.join(project, decodeURIComponent(new URL(request.url).pathname))).href));
+  if (process.argv.includes('--edit-field')) {
+    app.setAccessibilitySupportEnabled(true);
+    const fixture = new BrowserWindow({width:500,height:240,show:true});
+    const pctools = require('../src/main/pctools');
+    const textfix = require('../src/main/textfix');
+    const source = 'ghbdtn';
+    await fixture.loadURL('data:text/html,<input value="ghbdtn">');
+    // Scope UI Automation to the fixture even when another app owns foreground focus.
+    const hwnd = Number(fixture.getNativeWindowHandle().readBigUInt64LE());
+    const apps = require('../src/main/apps');
+    const run = apps.powershell;
+    apps.powershell = (script, ...args) => run(script.replace(
+      '$focused = [System.Windows.Automation.AutomationElement]::FocusedElement',
+      `$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]${hwnd})
+       $edit = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+       $focused = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)`), ...args);
+    await fixture.webContents.executeJavaScript("document.querySelector('input').focus();document.querySelector('input').setSelectionRange(1,1)");
+    await wait(450);
+    const selection = await pctools.selectionBounds(undefined, false, {readText:true,copiedText:source});
+    assert.ok(selection?.text === source);
+    assert.equal(selection.editable, true);
+    assert.ok(selection.controlId);
+    await fixture.webContents.executeJavaScript("document.querySelector('input').select()");
+    await wait(150);
+    let effect;
+    textfix.init({
+      thoughts:{add(){}}, onReplace: bounds => { effect = bounds; },
+      pctools: {
+        foreground: async () => hwnd, selectionBounds: pctools.selectionBounds,
+        grabSelection: async () => ({ok:true,text:await fixture.webContents.executeJavaScript(
+          "document.activeElement.value.slice(document.activeElement.selectionStart, document.activeElement.selectionEnd)")}),
+        async replaceSelectedText(text, target) {
+          assert.equal(target.hwnd, hwnd);
+          assert.equal(target.controlId,selection.controlId);
+          assert.equal(target.sourceText,source);
+          await fixture.webContents.insertText(text);
+          return {ok:true};
+        },
+      },
+    });
+    const result = await textfix.direct({mode:'layout',sourceWindow:hwnd,presentation:'editor'});
+    assert.equal(result.changed, true, result.error);
+    assert.equal(await fixture.webContents.executeJavaScript("document.querySelector('input').value"), 'привет');
+    assert.ok(effect?.width > 0);
+    require('../src/main/apps').stopPowershell();
+    fixture.close();
+    console.log('Windows selection, layout replacement via insertText and effect bounds passed.');
+    return app.exit(0);
+  }
   if (process.argv.includes('--uia')) {
     const fixture = new BrowserWindow({width:500,height:300,x:150,y:150,show:true});
     await fixture.loadURL('data:text/html,<html><body><p id="article">This is a selected article sentence.</p></body></html>');

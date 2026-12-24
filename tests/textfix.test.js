@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 
-function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, showResult, copyResult, onReplace, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
+function fixture({ grabSelection, selectionBounds, chat, warm, replaceSelectedText, showResult, copyResult, onReplace, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
   const electron = { screen: { screenToDipPoint: point => point, getDisplayNearestPoint: () => ({scaleFactor:1}) } };
   const load = Module._load;
   delete require.cache[require.resolve('../src/main/textfix')];
@@ -17,7 +17,9 @@ function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, showRe
   textfix.init({
     config: { load: () => ({ provider: 'test', ...(config || {}) }) }, pickModel: () => 'editor', llmConfig: () => ({}),
     llm: { chat: chat || (async () => 'Исправлено.'), warm }, thoughts: { add() {} },
-    showResult, copyResult, onReplace, lang: () => lang, pctools: { foreground: async () => 42, grabSelection, selectionBounds, pasteText },
+    showResult, copyResult, onReplace, lang: () => lang, pctools: { foreground: async () => 42, grabSelection, replaceSelectedText,
+      selectionBounds: async () => ({controlId:'field', ...await selectionBounds?.()}),
+    },
   });
   return textfix;
 }
@@ -25,15 +27,16 @@ function fixture({ grabSelection, selectionBounds, chat, warm, pasteText, showRe
 test('wheel translates the selection into the requested language and pastes into the source', async () => {
   const calls = [];
   const service = fixture({
+    selectionBounds: async () => ({editable:true}),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async (_,cfg,request) => {
       assert.match(request.messages[0].content,/into German/);
       return 'Guten Tag';
     },
-    pasteText: async (...args) => { calls.push(args); return {ok:true}; }
+    replaceSelectedText: async (...args) => { calls.push(args); return {ok:true}; }
   });
   assert.equal((await service.direct({mode:'translate',lang:'de'})).changed,true);
-  assert.deepEqual(calls,[['Guten Tag',42]]);
+  assert.deepEqual(calls,[['Guten Tag',{hwnd:42,controlId:'field',sourceText:'Добрый день'}]]);
 });
 
 test('fix normalizes punctuation, spacing, dashes and case without the model', async () => {
@@ -51,7 +54,7 @@ test('model rewrites remove wrappers and long dashes', async () => {
   const updates = [];
   const { transform } = fixture({ chat: async (_provider, _cfg, { messages }, onDelta) => {
     assert.match(messages[0].content, /Rewrite the text so it reads clearer/);
-    assert.match(messages[0].content, /Prefer commas, full stops or a small rewrite over long dashes/);
+    assert.match(messages[0].content, /Preserve literal code, markup, URLs and formulas/);
     assert.equal(messages[1].content, source);
     onDelta('<<<\n' + corrected);
     onDelta('\n>>>');
@@ -140,15 +143,16 @@ test('translate auto sends Russian to English, honors explicit English, and reje
 test('wheel fix uses model proofreading rather than only local punctuation', async () => {
   const pasted = [];
   const service = fixture({
+    selectionBounds: async () => ({editable:true}),
     grabSelection: async () => ({ ok:true, text:'Я не успеваю сделат задачу.' }),
     chat: async (_,cfg,request) => {
       assert.match(request.messages[0].content, /Correct actual spelling, grammar/);
       return 'Я не успеваю сделать задачу.';
     },
-    pasteText: async (...args) => { pasted.push(args); return {ok:true}; }
+    replaceSelectedText: async (...args) => { pasted.push(args); return {ok:true}; }
   });
   assert.equal((await service.direct({mode:'fix'})).changed,true);
-  assert.deepEqual(pasted,[['Я не успеваю сделать задачу.',42]]);
+  assert.deepEqual(pasted,[['Я не успеваю сделать задачу.',{hwnd:42,controlId:'field',sourceText:'Я не успеваю сделат задачу.'}]]);
 });
 
 test('translation into Japanese retries Latin output instead of pasting it', async () => {
@@ -165,7 +169,7 @@ test('read-only selection shows a translation beside the article without sending
     selectionBounds: async () => ({ editable:false, x:100, y:120, bottom:142, width:200 }),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
-    pasteText: async () => assert.fail('Read-only article must not receive Paste'),
+    replaceSelectedText: async () => assert.fail('Read-only article must not receive Paste'),
     showResult: async result => { shown.push(result); },
   });
   const result = await service.direct({mode:'translate',lang:'en'});
@@ -182,7 +186,7 @@ test('editable selection still receives translated text and an unknown selection
     selectionBounds: async () => ({editable}),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
-    pasteText: async () => { pasted++; return {ok:true}; },
+    replaceSelectedText: async () => { pasted++; return {ok:true}; },
     showResult: async () => { shown++; },
   });
   assert.equal((await service.direct({mode:'translate',lang:'en'})).changed,true);
@@ -200,7 +204,7 @@ test('selection icon displays a result even for an editable field, while wheel c
     selectionBounds: async () => ({ editable }),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
-    pasteText: async () => assert.fail('Only explicit editable wheel actions may paste'),
+    replaceSelectedText: async () => assert.fail('Only explicit editable wheel actions may paste'),
     showResult: async () => { shown++; },
     copyResult: async text => { copied.push(text); },
   });
@@ -217,7 +221,7 @@ test('missing geometry never paints a glitch at the wheel cursor', async () => {
     selectionBounds: async () => ({ editable:true }),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
-    pasteText: async () => ({ok:true}),
+    replaceSelectedText: async () => ({ok:true}),
     onReplace: bounds => effects.push(bounds),
   });
   assert.equal((await service.direct({mode:'translate',lang:'en',selectionAnchor:{x:140,y:90}})).changed,true);
@@ -231,13 +235,55 @@ test('translation uses saved selection geometry instead of the wheel cursor', as
     selectionBounds: async () => ({ editable:true }),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
-    pasteText: async (text, hwnd, beforePaste) => {
-      await beforePaste();
-      assert.deepEqual(effects, [geometry]);
-      return {ok:true};
-    },
+    replaceSelectedText: async () => ({ok:true}),
     onReplace: bounds => effects.push(bounds),
   });
   await service.direct({ mode:'translate', lang:'en', selectionAnchor:{x:700,y:500}, selectionGeometry:geometry });
   assert.deepEqual(effects,[geometry]);
+});
+
+test('reply replaces only the verified selection with the original effect and never opens a popup', async () => {
+  const effects = [], calls = [];
+  const service = fixture({
+    selectionBounds: async () => ({editable:true, text:'Как дела?', x:12, y:30, bottom:52, width:90}),
+    chat: async () => 'Всё хорошо!',
+    replaceSelectedText: async (...args) => { calls.push(args); return {ok:true}; },
+    onReplace: bounds => effects.push(bounds),
+    showResult: async () => assert.fail('unexpected window'),
+  });
+  assert.equal((await service.direct({mode:'reply', presentation:'editor'})).changed,true);
+  assert.deepEqual(calls,[['Всё хорошо!', {hwnd:42,controlId:'field',sourceText:'Как дела?'}]]);
+  assert.equal(effects.length,1);
+  assert.equal(effects[0].x,12);
+});
+
+test('unchanged and read-only edits stay out of the translation window', async () => {
+  const copies = [];
+  let result = 'Привет!';
+  const service = fixture({
+    selectionBounds: async () => ({editable:false, text:'Привет!'}),
+    chat: async () => result,
+    copyResult: text => copies.push(text),
+    showResult: async () => assert.fail('unexpected window'),
+  });
+  assert.equal((await service.direct({mode:'improve',presentation:'editor'})).changed,false);
+  assert.deepEqual(copies,[]);
+  result = 'Здравствуйте!';
+  assert.equal((await service.direct({mode:'improve',presentation:'editor'})).copied,true);
+  assert.deepEqual(copies,[result]);
+});
+
+test('a copied selection requires revalidation and a rejected paste leaves the clipboard and effect alone', async () => {
+  const events = [];
+  const service = fixture({
+    selectionBounds: async () => ({editable:true, editField:true, x:10, y:30, bottom:50, width:90}),
+    grabSelection: async () => ({ok:true, text:'Как дела?'}),
+    chat: async () => 'Хорошо!',
+    replaceSelectedText: async (_, target) => { events.push(target); return {ok:false}; },
+    showResult: () => events.push('popup'),
+    copyResult: () => events.push('clipboard'),
+    onReplace: () => events.push('effect'),
+  });
+  assert.equal((await service.direct({mode:'reply'})).error,'selection-changed');
+  assert.deepEqual(events,[{hwnd:42,controlId:'field',sourceText:'Как дела?',verifyCopy:true}]);
 });

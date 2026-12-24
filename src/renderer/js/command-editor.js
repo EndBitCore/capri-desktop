@@ -1072,6 +1072,29 @@
       );
     };
 
+    document.getElementById('restoreCommandsBtn').onclick = () => {
+      openModal('Восстановить встроенные команды?',
+        '<p>Вернутся все удалённые встроенные команды. Ваши команды и изменения сохранятся.</p>', [
+          { label: 'Отмена', onClick: closeModal },
+          { label: 'Восстановить', cls: 'capri-btn-mint', onClick: () => {
+            closeModal();
+            pending = pending.then(async () => {
+              const result = await api.act('commandGraphRestore');
+              if (!result.ok) return showToast(result.error);
+              const ids = new Set(state.commands.map(cmd => cmd.id));
+              const restored = api.graphs().filter(graph => !ids.has(graph.id)).map(fromGraph);
+              if (!restored.length) return showToast('Все встроенные команды уже на месте');
+              state.commands.push(...restored);
+              state.collapsedGroups.main = false;
+              state.searchQuery = '';
+              document.getElementById('searchInput').value = '';
+              selectCommand(restored[0].id);
+              showToast('Восстановлено команд: ' + restored.length);
+            }).catch(error => showToast(error.message));
+          } }
+        ]);
+    };
+
     document.getElementById('deleteCmdBtn').onclick = () => {
       const cmd = getActiveCommand();
       if (!cmd) return;
@@ -1087,8 +1110,11 @@
               pending=pending.then(()=>api.act('commandGraphDelete',cmd.id));
               state.commands = state.commands.filter(c => c.id !== cmd.id);
               state.selectedCommandId = state.commands[0]?.id || null;
+              state.selectedNodeId = null;
+              closeInspector();
+              resetHistoryForCommand();
+              document.getElementById('cmdTitleInput').value = getActiveCommand()?.name || '';
               closeModal();
-              saveState();
               renderSidebar();
               renderCanvas();
               showToast('Команда удалена');
@@ -1218,4 +1244,3 @@
     renderSidebar();
     renderCanvas();
     if (window.lucide) lucide.createIcons();
-  

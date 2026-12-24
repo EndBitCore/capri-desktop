@@ -1,9 +1,16 @@
 // Twenty 100px cels supplied by the user. Never takes mouse input.
 export function installClickEffect(host, enabled, reduced) {
   const image = new Image();
+  const pending = [];
+  let ready = false;
   image.src = new URL('../../../assets/capri/cursor-click.webp', import.meta.url).href;
-  host.onCommand(cmd => {
-    if (cmd.name !== 'cursorClick' || !enabled() || !image.naturalWidth) return;
+  image.addEventListener('load', () => {
+    ready = true;
+    for (const cmd of pending.splice(0)) show(cmd);
+  }, { once: true });
+  image.addEventListener('error', () => { pending.length = 0; }, { once: true });
+  const show = cmd => {
+    if (!enabled() || !image.naturalWidth) return;
     if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 100;
@@ -40,5 +47,16 @@ export function installClickEffect(host, enabled, reduced) {
     requestAnimationFrame(draw);
     // Cleanup even if Chromium throttles animation while the desktop is locked.
     setTimeout(() => canvas.remove(), duration + 200);
+  };
+  host.onCommand(cmd => {
+    if ((cmd.name !== 'cursorClick' && cmd.name !== 'cursorEffect') || !enabled()) return;
+    if (!ready && !image.complete) {
+      // The desktop watcher can report clicks as soon as the overlay starts.
+      // Keep a short burst until the sprite is decoded instead of dropping it.
+      if (pending.length >= 12) pending.shift();
+      pending.push(cmd);
+      return;
+    }
+    show(cmd);
   });
 }

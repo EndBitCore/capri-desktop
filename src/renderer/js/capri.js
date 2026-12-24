@@ -262,7 +262,10 @@ export class Capri {
     if (this.stance === 'peek' && !this.busy) this.alignPeek();
     if (this.stance === 'sit' && this.perch) {
       const win = this.perchWin(this.perch.id);
-      if (win) this.pos.y = this.seat(win, this.perch.dx).y;
+      if (win) {
+        this.pos.y = this.seat(win, this.perch.dx).y;
+        this.seatMotionAt = null;
+      }
     }
     this.sprite.resize(scale);
     this.place();
@@ -339,7 +342,7 @@ export class Capri {
     this.view = { w, h, floor };
     if (this.stance === 'peek' && !this.busy) this.alignPeek();
     if (this.stance === 'sit' && this.perch?.id === 'taskbar' && !this.busy) {
-      this.pos = this.seat(this.ledge(), clamp(this.perch.dx, 50, w - 60));
+      this.trackSeat(this.seat(this.ledge(), clamp(this.perch.dx, 50, w - 60)), performance.now());
     }
     if (this.stance === 'stand') {
       this.pos.x = clamp(this.pos.x, 60, w - 60);
@@ -432,7 +435,7 @@ export class Capri {
       const w = this.peekWindow;
       if (x >= w.x && x <= w.x+w.w && y >= w.y && y <= w.y+w.h) return false;
     }
-    if (this.perch?.id === 'taskbar' && y > this.view.floor) return false; // the taskbar under her legs stays clickable
+    if (this.perch?.id === 'taskbar' && y > this.view.floor) return false;
     if (y > (this.lyingOn() ?? Infinity)) return false; // lying on a window: what's cut off under her is the window's
     const at = this.spritePoint(x, y);
     let sx = at.x;
@@ -526,7 +529,7 @@ export class Capri {
 
   // ---------- windows ----------
 
-  setWindows(data) {
+  setWindows(data, now = performance.now()) {
     this.windows = data;
     if (this.stance === 'peek' && !this.busy) {
       this.alignPeek();
@@ -534,7 +537,7 @@ export class Capri {
       return;
     }
     if (this.crossing) return; // (v84) her window is crossing to another screen with her: she handles the list from there herself
-    if (this.stance !== 'sit' || this.busy || this.dragging) { this.air = null; return; }
+    if (this.stance !== 'sit' || !this.perch || this.busy || this.dragging) { this.air = null; return; }
     if (this.lostTaskbar()) { this.goHome(); return; }
     const win = this.perchWin(this.perch.id);
     const dx = win ? clamp(this.perch.dx, 50, win.w - 60) : 0;
@@ -544,7 +547,8 @@ export class Capri {
       const out = to ? (to.x < 0 || to.x > this.view.w) : null;
       // gone from this screen's list at once (flung over): where she was last, a little past the edge she was nearest
       const last = this.lastSeat;
-      const flung = !win && last && (last.x < 120 || last.x > this.view.w - 120) && performance.now() - last.t < 1500;
+      const flung = !win && last && (last.x < 120 || last.x > this.view.w - 120) &&
+        now - last.t < 1500 && this.seatLostAt != null && now - this.seatLostAt >= 120;
       if (out || flung) {
         const at = out ? to : { x: last.x < 120 ? -40 : this.view.w + 40, y: last.y };
         this.followLedge(at);
@@ -552,11 +556,14 @@ export class Capri {
       }
     }
     if (!win || !this.canSit(win) || this.covered(win, win.x + dx)) {
+      this.seatMotionAt = null;
+      this.seatLostAt ??= now;
+      if (!reducedMotion.matches && now - this.seatLostAt < 120) return;
       this.air = null;
       this.fall(); // the ledge is gone (closed, minimized, maximized or covered)
       return;
     }
-    const now = performance.now();
+    this.seatLostAt = null;
     if (this.perch.id !== 'taskbar') this.lastSeat = { x: to.x, y: to.y, t: now };
     // (v57) how fast the ledge goes up or down (px/ms, smoothed): tossed up, she flies up off it
     const prev = this.ledgeAt;
@@ -571,16 +578,40 @@ export class Capri {
       if (this.air) {
         // in the air over it: the ledge coming up under her pushes her up with it
         if (to.y < this.air.y) { this.air.y = to.y; this.air.vy = Math.min(this.air.vy, this.ledgeV); }
-      } else if (this.ledgeV < -0.45 && to.y < this.pos.y) {
+      } else if (this.ledgeV < -1.25 && to.y < this.pos.y) {
+        this.seatMotionAt = null;
         this.air = { y: to.y, vy: this.ledgeV, t: now, peak: to.y }; // carried up fast: she keeps going when it stops
       }
     }
     if (this.air) return; // in the air: she moves on her own drawings (flyOffLedge), over where the window is
-    if (to.x !== this.pos.x || to.y !== this.pos.y) {
-      this.pos = to; // ride along with the window
-      this.riding = now;
-      if (this.smoothWindowMotion !== false || !this.frameMs) this.place();
+    this.trackSeat(to, now);
+  }
+
+  trackSeat(to, now) {
+    this.seatAt = to;
+    if (to.x === this.pos.x && to.y === this.pos.y) {
+      this.seatMotionAt = null;
+      return;
     }
+    if (reducedMotion.matches || this.smoothWindowMotion === false) {
+      this.pos = to;
+      this.seatMotionAt = null;
+      if (this.smoothWindowMotion !== false || !this.frameMs) this.place();
+      return;
+    }
+    this.seatMotionAt ??= now;
+  }
+
+  advanceSeat(now) {
+    const to = this.seatAt;
+    const dt = clamp(now - this.seatMotionAt, 0, 50);
+    const mix = 1 - Math.exp(-dt / 30);
+    const x = this.pos.x + (to.x - this.pos.x) * mix;
+    const y = this.pos.y + (to.y - this.pos.y) * mix;
+    const settled = Math.hypot(to.x - x, to.y - y) < .5;
+    this.pos = settled ? { ...to } : { x, y };
+    this.seatMotionAt = settled ? null : now;
+    this.riding = now;
   }
 
   // (v57) Her flight off a window tossed up under her, every drawing: up as fast as it threw her, slowing, and back
@@ -737,7 +768,7 @@ export class Capri {
 
   interval() {
     if (!this.frameMs) return ON_ONES;
-    const interactive = this.dragging || this.stance === 'held' || this.stance === 'fly' ||
+    const interactive = this.dragging || this.seatMotionAt != null || this.stance === 'held' || this.stance === 'fly' ||
       this.air || (this.stance === 'sit' && this.perch && this.perch.id !== 'taskbar');
     return interactive && this.smoothWindowMotion !== false ? 1000 / 60 : this.frameMs;
   }
@@ -757,6 +788,10 @@ export class Capri {
     const advance = !ms || now >= (this.nextMotion ?? 0) - 1;
     if (advance) this.nextMotion = this.nextMotion && now-this.nextMotion < ms ? this.nextMotion+ms : now+ms;
     if (advance && this.air) this.flyOffLedge(now);
+    if (advance && this.stance === 'sit' && !this.busy && !this.dragging) {
+      if (this.seatLostAt != null && now - this.seatLostAt >= 120) this.setWindows(this.windows, now);
+      if (this.seatMotionAt != null && !this.air) this.advanceSeat(now);
+    }
     const moving = this.recovery || this.braking || this.stance === 'fall' || this.stance === 'fly' || this.stance === 'held';
     if (moving && advance) this.behave(now);
     if (now < (this.nextCelAt || 0) - 1 && this.celStep === step) {
@@ -1363,7 +1398,10 @@ export class Capri {
     let x = this.pos.x;
     const win = this.perch ? this.perchWin(this.perch.id) : null;
     if(win?.id==='radio')return {x:win.x+win.w/2,y:win.y+Math.round(115*this.restK())};
-    if (win && win.id !== 'taskbar') x = win.w < w + 8 ? win.x + win.w / 2 : clamp(x, win.x + w / 2 + 4, win.x + win.w - w / 2 - 4);
+    if (win && win.id !== 'taskbar') {
+      const left = this.seatMotionAt != null ? win.x + this.pos.x - this.seatAt.x : win.x;
+      x = win.w < w + 8 ? left + win.w / 2 : clamp(x, left + w / 2 + 4, left + win.w - w / 2 - 4);
+    }
     return { x: clamp(x, w / 2 + 4, this.view.w - w / 2 - 4), y: this.pos.y - (SPRITE.feet.y - SPRITE.hip) * s - 2 };
   }
 
@@ -1536,8 +1574,9 @@ export class Capri {
     this.braking = null;
     this.idleSince = this.armBridge = null;
     if (stance !== 'sit') this.air = null;
+    this.seatMotionAt = this.seatLostAt = this.ledgeAt = this.lastSeat = null;
     this.recovery = null;
-    if (this.rapidStars && !['stand', 'fly', 'fall'].includes(stance)) {
+    if (this.rapidStars && !['stand', 'sit', 'fly', 'fall'].includes(stance)) {
       this.rapidStars.life = 0;
       this.rapidStars = null;
     }

@@ -104,6 +104,9 @@ const watch = require('./watch');
 let repairUntil = 0; // a repair job goes on over the next messages ("ну что?", "давай дальше") for a while
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const loginStartup = require('./login-startup').createLoginStartup(app, {
+  platform: process.platform, defaultApp: process.defaultApp, executable: process.execPath, root: ROOT,
+});
 
 app.on('browser-window-created', (_event, current) => {
   current.setIcon(path.join(ROOT, 'assets', 'icons', 'capri.ico'));
@@ -624,20 +627,25 @@ function rearmOverlay() {
   console.log('[capri] click-through restored');
 }
 
-// Let Windows maintain topmost order and only raise Capri if Explorer's
-// taskbar actually moved above the overlay.
+// Repair the actual window order when another application's topmost surface covers Capri.
 function keepUp(taskbarCovering = false) {
   if (quitting() || farewelling || snip.active()) return;
   if (!overlay || overlay.isDestroyed() || config.load().screenHidden) return;
   const missing = overlay.isMinimized() || !overlay.isVisible();
   const unpinned = !overlay.isAlwaysOnTop();
+  const covered = !taskbarCovering && !missing && !unpinned &&
+    require('./window-z-order').behindAnotherApp(overlay);
   if (missing) overlay.showInactive();
   if (unpinned) overlay.setAlwaysOnTop(true, 'screen-saver');
-  if (taskbarCovering || missing || unpinned) backpack.raisePinned();
-  if (taskbarCovering || missing || unpinned) { overlay.moveTop(); wheel.raise(); }
+  if (taskbarCovering || missing || unpinned || covered) backpack.raisePinned();
+  if (taskbarCovering || missing || unpinned || covered) { overlay.moveTop(); wheel.raise(); }
 }
 function stayOnTop() {
   if (!overlay) return;
+  // Video and browser surfaces can change their order without a focus event.
+  const orderWatch = setInterval(() => keepUp(), 1000);
+  orderWatch.unref?.();
+  overlay.once('closed', () => clearInterval(orderWatch));
   // Win+D and "minimize all" (Win+M) hide or minimize it: shown again right away
   const back = () => setTimeout(() => { if (overlay && !overlay.isDestroyed() && !quitting()) keepUp(); }, 60);
   overlay.on('minimize', back);
@@ -933,7 +941,7 @@ function mainframeState() {
       replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
       uncensoredModel: localModels.some((m) => m.provider === 'ollama' && m.model.toLowerCase().startsWith('r4c3r/gemma-3-4b-it-heretic')),
       lang: cfg.lang || 'auto', langs: LANGS.map((id) => ({ id, name: TRAY[id].name, english: LANG_EN[id] || TRAY[id].name })),
-      startup: app.getLoginItemSettings(loginItemOptions()).openAtLogin,
+      startup: loginStartup.enabled(),
       screens: displays().length,
       userName: cfg.userName || '',
     },
@@ -1321,6 +1329,7 @@ async function mainframeAct(name, arg) {
       config.save({commandPickedFiles:[...allowed]});
       return {file};
     }
+    case 'commandGraphRestore': return saveCommandGraphs(require('./command-graphs').restorePresets(commandGraphs()));
     case 'commandGraphDelete': return saveCommandGraphs(commandGraphs().filter(g=>g.id!==arg));
     case 'commandGraphSave': {
       const graph=require('./command-graphs').validate(arg);
@@ -1441,9 +1450,8 @@ async function mainframeAct(name, arg) {
       config.save({ render: arg });
       app.relaunch();
       return app.exit(0);
-    case 'startup': app.setLoginItemSettings({ ...loginItemOptions(), openAtLogin: Boolean(arg) }); return null;
+    case 'startup': loginStartup.set(Boolean(arg)); return null;
     case 'forget': return forgetChats();
-    case 'look': mainframe.hide(); return sendCommand('look');
     default: throw new Error(`unknown: ${name}`);
   }
 }
@@ -1778,20 +1786,14 @@ function rebuildTray() {
     {
       label: t.startup,
       type: 'checkbox',
-      checked: app.getLoginItemSettings(loginItemOptions()).openAtLogin,
-      click: (item) => app.setLoginItemSettings({ ...loginItemOptions(), openAtLogin: item.checked }),
+      checked: loginStartup.enabled(),
+      click: (item) => loginStartup.set(item.checked),
     },
     { type: 'separator' },
     { label: t.quit, click: () => quitWithFarewell() },
   ]);
   tray.setContextMenu(menu);
   trayMenu = menu;
-}
-
-// Run from a clone (`npm start`), electron.exe alone would open the default Electron app at login:
-// it needs the project folder as argument.
-function loginItemOptions() {
-  return app.isPackaged ? {} : { path: process.execPath, args: [ROOT] };
 }
 
 // The model she talks with: the one picked in her menu if it's still installed, else the first one
@@ -3260,10 +3262,16 @@ function registerIpc() {
         : /(?:с\s+русск|\bfrom\s+Russian\b)/iu.test(youSaid) ? 'ru' : null;
       if (readAsk && cfg.seeScreen === 'off') throw Error('Просмотр экрана выключен. Включите его в настройках «Экран».');
       if (translateAsk && !readAsk && !given.length) {
+        await selectionTranslate.waitForProbe();
         await focusUserWindow();
-        const selected = await pctools.grabSelection('', { held: false });
-        if (!selected?.ok || !selected.text?.trim()) throw Error('Выделите текст для перевода или попросите «переведи текст на экране».');
-        const original = selected.text.trim().slice(0, 12000);
+        const hwnd = await pctools.foreground();
+        const info = hwnd && !isOwnHwnd(hwnd) ? await pctools.selectionBounds(undefined, false, { readText: true }).catch(() => null) : null;
+        const source = hwnd && !isOwnHwnd(hwnd) && !info?.password && hwnd === await pctools.foreground()
+          ? info?.text?.trim() || (await pctools.grabSelection('', { held: true, hwnd, maxChars: 12001 })).text?.trim()
+          : null;
+        if (!source) throw Error('Выделите текст для перевода или попросите «переведи текст на экране».');
+        if (source.length > 12000) throw Error('Выделите фрагмент до 12 000 символов.');
+        const original = source;
         const targetLang = textfix.translationTarget(cfg.translateTo, original, resolveLang(cfg.lang), youSaid);
         const targetName = textfix.TRANSLATION_LANGUAGES[targetLang];
         const translated = translationOnly(await chatWithFallback(cfg, [
@@ -3574,8 +3582,25 @@ function registerIpc() {
     volume: () => config.load().muted ? 0 : (Number.isInteger(config.load().sfxVol) ? config.load().sfxVol / 100 : Number(config.load().volume ?? 0.7)),
   });
   wheel.init({
-    sourceWindow: () => lastUserWindow,
+    sourceWindow: async () => {
+      const foreground = await pctools.foreground().catch(() => 0);
+      return foreground && !isOwnHwnd(foreground) ? foreground : lastUserWindow;
+    },
     selection: sourceWindow => selectionTranslate.current(sourceWindow),
+    captureSelection: async sourceWindow => {
+      if (!sourceWindow || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      let deadline;
+      try {
+        const info = await Promise.race([
+          pctools.selectionBounds(undefined, false, { readText: true }).catch(() => null),
+          new Promise(resolve => { deadline = setTimeout(resolve, 220, null); }),
+        ]);
+        if (!info?.selected || info.password || !info.text?.trim() || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+        return { selectedText: info.text };
+      } finally {
+        clearTimeout(deadline);
+      }
+    },
     onOpen: () => selectionTranslate.dismiss(),
     snipEnabled: () => config.load().snipEnabled !== false,
     lang: () => resolveLang(config.load().lang),
@@ -3586,21 +3611,40 @@ function registerIpc() {
       return cfg.muted ? 0 : (Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : Number(cfg.volume ?? 0.7));
     },
     run: (id, sourceWindow, selectionAnchor, sourceSelection) => {
-      if (id === 'look') return sendCommand('look');
       if (id.startsWith('text:')) {
         const [, mode, lang] = id.split(':');
-        return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: 'clipboard' }).then(result => {
-          if (!result.ok) console.warn('[wheel] text:', result.error);
-        });
+        return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: mode === 'translate' ? 'popup' : 'editor' }).then(result => {
+          if (result.copied) sendCommand('textEditNotice', { line: 'Текст нельзя заменить. Результат скопирован.' });
+          if (result.ok || result.error === 'stopped') return;
+          console.warn('[wheel] text:', result.error);
+          const messages = {
+            nothing: 'Выделите текст в исходном окне и снова выберите команду.',
+            'source-focus': 'Не удалось вернуться в исходное окно. Выделите текст и откройте колесо снова.',
+            'too-long': 'Выделите фрагмент до 12 000 символов.',
+            busy: 'Капри ещё обрабатывает предыдущий текст.',
+            nobrain: 'Выберите модель для обработки текста в настройках Capri.',
+            'language-drift': 'Модель вернула текст на другом языке. Исходный текст сохранён.',
+            'changed-details': 'Модель изменила числа или ссылки. Исходный текст сохранён.',
+          };
+          if (mode !== 'translate') {
+            return sendCommand('textEditNotice', { line: messages[result.error] || 'Не удалось заменить текст. Выделите его заново.' });
+          }
+          return require('./text-result').show({
+            mode, anchor: sourceSelection?.selectionAnchor || selectionAnchor,
+            text: messages[result.error] || 'Не удалось обработать выделенный текст.',
+            error: true, motion: config.load().motion || 'auto',
+          });
+        }).catch(error => console.warn('[wheel] text result:', error.message));
       }
       if (id === 'snip') return snip.open(screen.getCursorScreenPoint());
+      if (id === 'snip-translate') return snip.open(screen.getCursorScreenPoint(), 'translate');
       if (id === 'dictate') return sendCommand('dictate');
       if (id === 'settings') return mainframe.open('settings');
       if (id === 'browser') return require('./browser-routing').open('https://duckduckgo.com/');
       return shortcutAction(id);
     },
   });
-  textfix.init({ beforeCapture: () => selectionTranslate.waitForProbe(), copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isOwnHwnd, copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   require('./text-result').configure({ arrivalEffect: async (from, to) => {
     sendCommand('selectionTranslateArrival', { from, to });
     await new Promise(resolve => setTimeout(resolve, 220));
@@ -3610,10 +3654,7 @@ function registerIpc() {
     foreground: pctools.foreground,
     isOwnWindow: isOwnHwnd,
     selectionBounds: pctools.selectionBounds,
-    probeSelection: async hwnd => {
-      const result = await pctools.grabSelection('', { hwnd, held: false, copyWait: 350, fallbackWait: 250, maxChars: 256 });
-      return Boolean(result.ok && result.text?.trim());
-    },
+    probeSelection: pctools.probeSelection,
     translate: source => textfix.direct({ ...source, mode: 'translate', presentation: 'popup' }),
   });
   // "исправь выделенный текст", "переведи выделенное и вставь" — said or typed to her: the same panel, that job
@@ -4308,6 +4349,8 @@ function main() {
   if (process.platform === 'win32') app.setAppUserModelId('capri.desktop');
 
   app.whenReady().then(async () => {
+    try { loginStartup.repair(); }
+    catch (error) { console.warn('[capri] startup registration:', error.message); }
     if (config.load().visible === false) config.save({ visible: true, screenHidden: true }); // migrate the old hide flag
     // the spellchecker "fix what I selected" asks (preload.js host.spell): Russian and English, when this PC has them
     try {
@@ -4389,13 +4432,17 @@ function main() {
     registerShortcuts();
     require('./window-pin').register(app);
     // Keep the cursor and desktop-double-click watcher; quick actions use their own shortcut.
-    dragWatch = desktopWatch.watchDrags({ onSelection: (pt, start) => selectionTranslate.selection(pt, start), onClick: (pt) => {
-      selectionTranslate.pointerDown(pt);
+    const showCursorClick = (name, pt) => {
       if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return;
       const point = screen.screenToDipPoint(pt);
       const bounds = overlay.getBounds();
-      sendCommand('cursorClick', { x: point.x - bounds.x, y: point.y - bounds.y });
-    }, onDesktopDoubleClick: () => {
+      if (point.x < bounds.x || point.y < bounds.y || point.x >= bounds.x + bounds.width || point.y >= bounds.y + bounds.height) return;
+      sendCommand(name, { x: point.x - bounds.x, y: point.y - bounds.y });
+    };
+    dragWatch = desktopWatch.watchDrags({ onSelection: (pt, start) => selectionTranslate.selection(pt, start), onClick: (pt) => {
+      selectionTranslate.pointerDown(pt);
+      showCursorClick('cursorClick', pt);
+    }, onClickEffect: pt => showCursorClick('cursorEffect', pt), onDesktopDoubleClick: () => {
       require('./widget-windows').toggleDesktopWidgets();
     }, onMouseBinding: runMouseBinding, onDrag: () => {}, onUp: () => {} });
     // The first time she runs with this fix: whatever a short-lived earlier version of this build put in a `models`

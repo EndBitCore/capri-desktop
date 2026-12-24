@@ -49,7 +49,7 @@ async function show(result) {
     },
   });
   panel = window;
-  currentText = result.text;
+  currentText = result.error ? '' : result.text;
   window.setMenu(null);
   window.setAlwaysOnTop(true, 'screen-saver', 1);
   window.on('closed', () => {
@@ -64,7 +64,7 @@ async function show(result) {
       if (panel !== window || window.isDestroyed()) return;
     }
     window.showInactive();
-    window.webContents.send('text-result:show', { text: result.text, mode: result.mode, lang: result.lang, sourceLang: result.sourceLang, motion: result.motion });
+    window.webContents.send('text-result:show', { text: result.text, mode: result.mode, lang: result.lang, sourceLang: result.sourceLang, motion: result.motion, error: result.error });
     window.moveTop();
   } catch (error) {
     if (!window.isDestroyed()) window.close();

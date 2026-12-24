@@ -33,7 +33,7 @@ function register({ state, act }) {
       return { ok: false, error: err.message || String(err), state: state() };
     }
   });
-  ipcMain.handle('mf:expand-workspace',async (event, requested)=>{
+  ipcMain.handle('mf:expand-workspace',async (event, requested, smooth)=>{
     if(event.sender!==win?.webContents)throw Error('Недоступно');
     if(expansion)return null;
     const current=win,from=current.getBounds(),expanded=!workspaceRestore;
@@ -41,9 +41,12 @@ function register({ state, act }) {
     const target=workspaceRestore || screen.getDisplayMatching(from).bounds;
     if(expanded)workspaceRestore=from;
     // Transparent Windows windows do not reliably support native fullscreen.
-    // Apply the full display bounds once; animate only the compositor in the renderer.
     expansion=true;
-    try{current.setBounds(target);return geometry.transition(from,current.getBounds(),expanded);}
+    try {
+      if(smooth===true) await geometry.resizeWindow(current,from,target,220);
+      else current.setBounds(target);
+      if(!current.isDestroyed())return geometry.transition(from,current.getBounds(),expanded);
+    }
     finally{expansion=null;if(!expanded)workspaceRestore=null;}
   });
   ipcMain.handle('mf:workspace-plan',event=>{
@@ -70,13 +73,22 @@ function register({ state, act }) {
     return { from, to: { ...from, x, width }, expanded: true };
   }
   ipcMain.handle('mf:commands-plan', commandResize);
-  ipcMain.handle('mf:widen-commands', (event, open) => {
+  ipcMain.handle('mf:widen-commands', (event, open, smooth) => {
     const target = commandResize(event, open);
     if (!target) return null;
     if (workspaceRestore) {
       workspaceRestore = target.to;
       commandBounds = null;
       return null;
+    }
+    if(smooth===true){
+      const current=win;
+      expansion=true;
+      return geometry.resizeWindow(current,target.from,target.to,210).then(()=>{
+        if(current.isDestroyed())return null;
+        commandBounds = open ? target.from : null;
+        return {...target,to:current.getBounds()};
+      }).finally(()=>{expansion=null;});
     }
     win.setBounds(target.to);
     commandBounds = open ? target.from : null;
@@ -105,16 +117,14 @@ function register({ state, act }) {
 }
 
 // in the middle of the screen the cursor is on
-function place() {
-  const at = screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(at).workArea;
+function initialBounds() {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const { width, height } = sizeIn(area);
-  // in the middle of the screen the pointer is on
-  const x = Math.round(area.x + (area.width - width) / 2);
-  const y = Math.round(area.y + (area.height - height) / 2);
-  win.setResizable(true);
-  if(!workspaceRestore)win.setBounds({ x, y, width, height });
-  win.setResizable(true);
+  return {
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    width, height,
+  };
 }
 
 const sizeIn = (area) => {
@@ -131,7 +141,7 @@ function open(page = null) {
   if (win && !win.isDestroyed() && page) win.webContents.send('mf:goto', page);
   if (!win || win.isDestroyed()) {
     win = new BrowserWindow({
-      width: W, height: H, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
+      ...initialBounds(), show: false, frame: false, transparent: true, backgroundColor: '#00000000',
       resizable: true, minWidth: 680, minHeight: 540, skipTaskbar: true, alwaysOnTop: false, title: 'Project Capri',
       webPreferences: { preload: path.join(__dirname, '..', 'mainframe-preload.js'), autoplayPolicy: 'no-user-gesture-required', contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
@@ -166,7 +176,6 @@ function open(page = null) {
   }
   if (win.isVisible() && !win.isMinimized() && !closing) { win.focus(); return; }
   if (rendererReady !== win) { showWhenReady(1500); return; }
-  place();
   closing = false;
   win.webContents.send('mf:opened');
   win.show();
@@ -185,15 +194,10 @@ function showWhenReady(fallback) {
     ipcMain.removeListener('mf:ready', go);
     readyWait = null;
     if (current!==win || current.isDestroyed() || ticket!==closeVersion) return;
-    place();
-    const show = () => {
-      if (current!==win || current.isDestroyed() || ticket!==closeVersion) return;
-      closing = false;
-      win.show();
-      win.focus();
-      win.webContents.send('mf:visible', currentPage);
-    };
-    show();
+    closing = false;
+    current.show();
+    current.focus();
+    current.webContents.send('mf:visible', currentPage);
   };
   readyWait = { go, timer: setTimeout(go, fallback) };
   ipcMain.on('mf:ready', go);

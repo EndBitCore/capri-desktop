@@ -209,7 +209,7 @@ function tidy(text, partial = false, original = '', preserveTypography = false) 
 }
 
 let directAbort = null;
-async function direct({ mode = 'fix', request = '', lang, sourceWindow, selectedText, selectionAnchor, selectionBottom, selectionGeometry, effectOrigin, presentation = 'auto' } = {}) {
+async function direct({ mode = 'fix', request = '', lang, sourceWindow, selectedText, sourceControlId, selectionAnchor, selectionBottom, selectionGeometry, effectOrigin, presentation = 'auto' } = {}) {
   // Wheel labels map onto the editor's existing rewrite modes.
   mode = ({ fix: 'proofread', business: 'formal' })[mode] || mode;
   // Edits replace the selection first. Only translation may use the result window.
@@ -234,15 +234,16 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
     const canRead = !useSnapshot && sourceFocused && !deps.isOwnWindow?.(target);
     const initial = canRead ? await deps.pctools.selectionBounds?.(undefined, false, { readText: true }).catch(() => null) : null;
     if (initial?.password) return { ok: false, error: 'nothing' };
-    const isStillFocused = async () => String(await deps.pctools.foreground?.()) === String(target);
+    const isStillFocused = async () => String(await Promise.resolve(deps.pctools.foreground?.()).catch(() => 0)) === String(target);
     const focused = canRead && await isStillFocused();
-    const got = focused && !initial?.text?.trim()
+    const snapshot = sourceWindow && selectedText?.trim() ? selectedText : null;
+    const sameControl = !sourceControlId || sourceControlId === initial?.controlId;
+    const got = focused && sameControl && !initial?.text?.trim() && (!snapshot || initial?.editable === true)
       ? await deps.pctools.grabSelection('', { held: true, hwnd: target, maxChars: 12001 }).catch(() => null)
       : null;
     const capturedText = initial?.text?.trim() ? initial.text : got?.text;
     const liveText = focused && await isStillFocused() ? capturedText : null;
-    const snapshot = sourceWindow && selectedText?.trim() ? selectedText : null;
-    const text = liveText?.trim() ? liveText : snapshot;
+    const text = snapshot ?? (liveText?.trim() ? liveText : null);
     if (abort.signal.aborted) return { ok: false, error: 'stopped' };
     if (!text?.trim()) return { ok: false, error: focused ? 'nothing' : 'source-focus' };
     if (text.length > 12000) return { ok:false, error:'too-long' };
@@ -265,7 +266,7 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
     const animate = deps.onReplace && deps.motion?.() !== 'reduced';
     const sameText = (a, b) => a?.replace(/\r\n/g, '\n') === b?.replace(/\r\n/g, '\n');
     const replacing = presentation !== 'popup' && sameText(liveText, text) && initial?.editable === true
-      && Boolean(initial.controlId) && out !== text;
+      && Boolean(initial.controlId) && sameControl && out !== text;
     const verifyCopy = got?.ok && initial?.editField;
     const refreshed = replacing && await isStillFocused()
       ? await deps.pctools.selectionBounds(undefined, Boolean(animate), { readText: true, copiedText: verifyCopy ? text : undefined }).catch(() => null)
@@ -296,7 +297,9 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
     const showResult = async () => {
       if (presentation !== 'popup') {
         if (!deps.copyResult) return { ok:false, error:'readonly', text:out };
-        await deps.copyResult(out);
+        try {
+          if (await deps.copyResult(out) === false) return { ok:false, error:'clipboard', text:out };
+        } catch { return { ok:false, error:'clipboard', text:out }; }
         deps.thoughts.add('result', 'результат скопирован');
         return { ok:true, changed:false, copied:true, text:out };
       }
@@ -309,13 +312,13 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
     if (presentation === 'popup') return await showResult();
     if (out === text) return { ok: true, changed: false, text: out };
     if (!replacing) return await showResult();
-    if (!await isStillFocused()) return {ok:false, error:'source-focus'};
+    if (!await isStillFocused()) return await showResult();
     const r = await deps.pctools.replaceSelectedText(out, { hwnd: target, controlId: initial.controlId, sourceText: text, ...(verifyCopy && { verifyCopy:true }) })
       .catch(error => ({ ok:false, error:error.message }));
-    if (!r.ok && mode === 'translate') return await showResult();
-    if (r.ok) showTextEffect();
-    deps.thoughts.add(r.ok ? 'result' : 'error', r.ok ? 'текст заменён' : `не вставилось: ${r.error}`);
-    return r.ok ? { ok: true, changed: true, text: out } : { ok: false, error: r.error || 'selection-changed' };
+    if (!r.ok) return await showResult();
+    showTextEffect();
+    deps.thoughts.add('result', 'текст заменён');
+    return { ok: true, changed: true, text: out };
   } catch (err) {
     if (abort.signal.aborted) return { ok: false, error: 'stopped' };
     return { ok: false, error: ['nobrain', 'language-drift', 'changed-details'].includes(err.code) ? err.code : err.message };

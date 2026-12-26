@@ -129,7 +129,7 @@ async function inspect(point, start, ticket) {
   if (String(await deps.foreground()) !== String(sourceWindow) || version !== ticket) return;
   const selectionBottom = Number.isFinite(info?.bottom) && Number.isFinite(info?.right)
     ? screen.screenToDipPoint({ x: info.right, y: info.bottom }).y : anchor.y;
-  const source = { sourceWindow, selectionAnchor: anchor, selectionBottom, selectedText };
+  const source = { sourceWindow, selectionAnchor: anchor, selectionBottom, selectedText, sourceControlId: info?.controlId };
   active = source;
   expiry = setTimeout(dismiss, 18000);
   expiry.unref?.();

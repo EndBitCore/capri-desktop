@@ -416,7 +416,8 @@ async function dispatchLaunch({ kind, id } = {}) {
     if (!known) throw new Error('not found');
     // Windows Terminal isn't on every PC: PowerShell then
     const wt = id === 'wt.exe' && !fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'wt.exe'));
-    if (/^https?:/.test(id)) await require('./browser-routing').open(id);
+    if (known[2] === 'browser') await require('./browser-routing').launch();
+    else if (/^https?:/.test(id)) await require('./browser-routing').open(id);
     else await startSystem(wt ? known[3] : id);
     return undefined;
   }

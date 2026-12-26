@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 const { setImmediate: nextTurn } = require('node:timers/promises');
 
-function fixture({ grabSelection, selectionBounds, chat, warm, replaceSelectedText, showResult, copyResult, onReplace, config, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
+function fixture({ grabSelection, selectionBounds, chat, warm, replaceSelectedText, showResult, copyResult, onReplace, config, foreground = async () => 42, lang = 'ru', area = { x: 0, y: 0, width: 800, height: 600 } } = {}) {
   const electron = { screen: { screenToDipPoint: point => point, getDisplayNearestPoint: () => ({scaleFactor:1}) } };
   const load = Module._load;
   delete require.cache[require.resolve('../src/main/textfix')];
@@ -17,7 +17,7 @@ function fixture({ grabSelection, selectionBounds, chat, warm, replaceSelectedTe
   textfix.init({
     config: { load: () => ({ provider: 'test', ...(config || {}) }) }, pickModel: () => 'editor', llmConfig: () => ({}),
     llm: { chat: chat || (async () => 'Исправлено.'), warm }, thoughts: { add() {} },
-    showResult, copyResult, onReplace, lang: () => lang, pctools: { foreground: async () => 42, grabSelection, replaceSelectedText,
+    showResult, copyResult, onReplace, lang: () => lang, pctools: { foreground, grabSelection, replaceSelectedText,
       selectionBounds: async () => ({controlId:'field', ...await selectionBounds?.()}),
     },
   });
@@ -273,7 +273,7 @@ test('unchanged and read-only edits stay out of the translation window', async (
   assert.deepEqual(copies,[result]);
 });
 
-test('a copied selection requires revalidation and a rejected paste leaves the clipboard and effect alone', async () => {
+test('a copied selection requires revalidation and a rejected paste copies the result without the replacement effect', async () => {
   const events = [];
   const service = fixture({
     selectionBounds: async () => ({editable:true, editField:true, x:10, y:30, bottom:50, width:90}),
@@ -284,6 +284,41 @@ test('a copied selection requires revalidation and a rejected paste leaves the c
     copyResult: () => events.push('clipboard'),
     onReplace: () => events.push('effect'),
   });
-  assert.equal((await service.direct({mode:'reply'})).error,'selection-changed');
-  assert.deepEqual(events,[{hwnd:42,controlId:'field',sourceText:'Как дела?',verifyCopy:true}]);
+  assert.equal((await service.direct({mode:'reply'})).copied,true);
+  assert.deepEqual(events,[{hwnd:42,controlId:'field',sourceText:'Как дела?',verifyCopy:true},'clipboard']);
+});
+
+test('wheel uses the text captured before taking focus and never overwrites a different selection or field', async () => {
+  for (const [controlId, text] of [['field', 'Другой вопрос?'], ['another-field', 'Как дела?']]) {
+    const copies = [];
+    const service = fixture({
+      selectionBounds: async () => ({ editable:true, controlId, text }),
+      chat: async (_, __, { messages }) => {
+        assert.match(messages.at(-1).content, /Как дела\?/);
+        assert.doesNotMatch(messages.at(-1).content, /Другой вопрос/);
+        return 'Хорошо!';
+      },
+      copyResult: async text => { copies.push(text); },
+      replaceSelectedText: async () => assert.fail('would overwrite the wrong selection'),
+    });
+    const result = await service.direct({mode:'reply',sourceWindow:42,sourceControlId:'field',selectedText:'Как дела?'});
+    assert.equal(result.copied,true);
+    assert.deepEqual(copies,['Хорошо!']);
+  }
+});
+
+test('losing focus during editing copies the result, and a denied clipboard write reports failure', async () => {
+  for (const copied of [true, false]) {
+    let active = 42;
+    const service = fixture({
+      foreground: async () => active,
+      selectionBounds: async () => ({editable:true,text:'Как дела?'}),
+      chat: async () => { active = 43; return 'Хорошо!'; },
+      copyResult: async () => copied,
+      replaceSelectedText: async () => assert.fail('source is no longer focused'),
+    });
+    assert.deepEqual(await service.direct({mode:'reply',sourceWindow:42}), copied
+      ? {ok:true,changed:false,copied:true,text:'Хорошо!'}
+      : {ok:false,error:'clipboard',text:'Хорошо!'});
+  }
 });

@@ -1829,7 +1829,6 @@ export class Capri {
           this.fx.burst(x, y, { count: 8, power: 0.35, spread: 16 });
           this.fx.ring(x, y, { size: 0.22 });
           this.voice.play('bolt');
-          this.zapAt.onHit?.(); // a page of another AI: it closes right on the bolt (zapShut)
         }
         break;
       case 'grin':
@@ -1885,9 +1884,9 @@ export class Capri {
         }, ON_TWOS);
         break;
       }
-      case 'hiss': // jealous: sparks crawling over her, and a hiss
+      case 'hiss': // sparks crawling over her, and a hiss
         this.fx.crackle(() => this.head(), { life: 520, radius: 90 * s + 20, count: 3 });
-        this.voice.play('jealous');
+        this.voice.play('possess');
         break;
       default:
         break;
@@ -2261,7 +2260,7 @@ export class Capri {
 
   // Like in the show, she gets into things: she dives into the window she sits on and takes it
   // over (fx.possess: its frame crackles, it glitches, it looks at you with her eyes), then comes
-  // out of another window, or further along this one if there's no other. Jealous (`angry`), it
+  // out of another window, or further along this one if there's no other. When angry, it
   // glares at you, with `say` written across it.
   async possess({ say = '', angry = false } = {}) {
     if (!this.canPossess()) return false;
@@ -2279,7 +2278,7 @@ export class Capri {
     const covers = () => this.coversOf(id);
     const taken = this.fx.possess(rect, { covers, entry, look: () => this.mouse, say, angry });
     await sleep(300);
-    this.voice.play(angry ? 'jealous' : 'possess');
+    this.voice.play('possess');
     await sleep(say ? clamp(1600 + say.length * 60, 3000, 6500) : 2600); // a line written across it: time to read it (and time to see the window bug out)
     taken.leave();
     await sleep(260);
@@ -3480,75 +3479,6 @@ export class Capri {
     await this.arrive(to);
     await this.settle();
     return true;
-  }
-
-  // ---------- jealous ----------
-
-  // You're on another AI: she goes and sits on its window and glares at you, then takes it over
-  // for a moment, `say` written across it. When it fills the screen (nothing to sit on), she stands
-  // in front of it instead and gets into it with a bolt. False if she couldn't.
-  async jealous(win, { say = '', takeOver = true } = {}) {
-    if (!this.takeoverRect(win?.id)) return false;
-    if (this.busy || this.stowed || this.dormant || this.hidden || this.dragging || SPUN.has(this.stance) || this.stance === 'fall') return false;
-    const take = takeOver && this.possessWindows && !reducedMotion.matches;
-    if (this.canSit(win) && win.id !== 'taskbar' && !this.covered(win, win.x + win.w * 0.5)) {
-      if (!(this.stance === 'sit' && this.perch?.id === win.id)) {
-        await this.sitOn({ win, dx: clamp(win.w * 0.5, 60, Math.max(60, win.w - 190)) });
-      }
-      if (this.stance !== 'sit' || this.perch?.id !== win.id) return false;
-      await this.perform('glare', this.mouse && this.mouse.x < this.pos.x ? -1 : 1);
-      if (take) await this.possess({ say, angry: true });
-      return true;
-    }
-    if (this.stance !== 'stand' || Math.abs(this.pos.y - this.floor) > 8) await this.teleport(this.spot('stage'));
-    if (this.busy || this.stance !== 'stand') return false;
-    await this.perform('glare', this.towardCenter());
-    if (!take) return true;
-    // Enter the window from the current standing pose.
-    this.busy = true;
-    this.onTeleport?.('start');
-    const from = { ...this.pos };
-    const into = { x: clamp(win.x + win.w / 2, 40, this.view.w - 40), y: clamp(win.y + win.h * 0.46, 40, this.view.floor - 40) };
-    this.zapAt = null;
-    await this.enterPossessedWindow(into);
-    const rect = () => this.takeoverRect(win.id);
-    const taken = this.fx.possess(rect, { covers: () => this.coversOf(win.id), entry: win.w / 2, look: () => this.mouse, say, angry: true });
-    await sleep(300);
-    this.voice.play('jealous');
-    await sleep(say ? clamp(1400 + say.length * 60, 2600, 6500) : 1600); // long enough to read what she says
-    taken.leave();
-    await sleep(260);
-    await this.arrive(from, { fromHead: into, trail: true });
-    await this.settle();
-    return true;
-  }
-
-  // One of their pages in `win`, once she's there (jealous): her arm shoots out at it, red lightning
-  // into the page, and it tears apart as `onHit` closes it, right on the bolt. Resolves to what
-  // onHit said ('' once closed), or 'cut' if something took her over before.
-  async zapShut(win, onHit) {
-    // well into the page, on the side away from her (sitting on it, she's above its middle)
-    const dir = this.pos.x > win.x + win.w / 2 ? -1 : 1;
-    const at = {
-      x: clamp(win.x + win.w * (dir > 0 ? 0.72 : 0.28), 40, this.view.w - 40),
-      y: clamp(win.y + Math.min(win.h * 0.5, 320), 40, this.view.floor - 40),
-    };
-    if (this.hidden || this.stowed || this.dormant || reducedMotion.matches) return onHit();
-    const side = this.armToward(dir);
-    const reach = () => {
-      const sh = this.limb(side).shoulder;
-      return clamp(Math.atan2(sh.y - at.y, Math.abs(at.x - sh.x)) + (side === 'L' ? 0.65 : 1.37), -0.3, 2.45);
-    };
-    const zap = { ...at, side, dir, hit: null };
-    zap.onHit = () => {
-      this.fx.slices(win.x, win.y, win.w, Math.min(win.h, 420), { count: 10, life: 260 });
-      this.fx.crackle(at, { life: 800, radius: 70, count: 4 });
-      zap.hit = onHit();
-    };
-    this.zapAt = zap;
-    await this.perform('zap', dir, { reach });
-    if (this.zapAt === zap) this.zapAt = null;
-    return zap.hit ?? 'cut';
   }
 
   // Let go of her: onto a ledge if her hips are right at one, otherwise she falls.

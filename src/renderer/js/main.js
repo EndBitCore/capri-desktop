@@ -58,10 +58,6 @@ const winerrors = require('./winerrors');
 const { desktopSpace } = require('./desktop-space');
 const { FarewellScreens } = require('./farewell-screens');
 const setup = require('./setup');
-const fishvoice = require('./fishvoice'); // (v59) her voice: Fish Audio
-const voiceEngine = require('./voice-engine');
-const voiceSamples = require('./voice-sample');
-let lastVoiceError = ''; // (v59) why her voice failed last (shown in her Mainframe), '' once it works
 const apps = require('./apps');
 const system = require('./system');
 const launch = require('./launch');
@@ -566,7 +562,7 @@ function mainframeState() {
     brain: cfg.provider === 'capri' ? (brain.running() ? ({ cpu: 'cpu', hybrid: 'hybrid' }[brain.where()] || 'on') : 'off') : '',
     capri: {
       visible: cfg.visible !== false, wander: Boolean(cfg.wander), possess: Boolean(cfg.possess), pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess),
-      jealous: cfg.jealous !== false, muted: Boolean(cfg.muted),
+      muted: Boolean(cfg.muted),
     },
     missing: downloads.missingEssentials(),
     downloading: autoDl,
@@ -577,7 +573,7 @@ function mainframeState() {
     more: {
       scale: cfg.scale, theme: cfg.theme === 'nightcity' ? 'nightcity' : 'capri', motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, answerCheck: cfg.answerCheck !== false, winErrors: cfg.winErrors !== false, voiceFast: true,
-      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact !== false, webAlways: cfg.webAlways === true,
+      follow: cfg.follow !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact !== false, webAlways: cfg.webAlways === true,
       assistant: cfg.claude ? activeAssistant().id : '', replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', adultMode: cfg.adultMode === true,
       uncensoredModel: localModels.some((m) => m.provider === 'ollama' && m.model.toLowerCase().startsWith('r4c3r/gemma-3-4b-it-heretic')),
       assistants: Object.entries(ASSISTANTS).map(([id, a]) => ({ id, name: a.name })),
@@ -592,23 +588,12 @@ function mainframeState() {
       model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
-      gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false, barge: ['off', 'clear', 'any'].includes(cfg.bargeIn) ? cfg.bargeIn : 'clear',
+      gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false,
       pcLast: pcHeard.length ? pcHeard[pcHeard.length - 1].text : '',
     },
     watch: {
       see: ['off', 'asked', 'always'].includes(cfg.seeScreen) ? cfg.seeScreen : 'asked', hands: cfg.pcControl !== false,
       commentary: ['games', 'always'].includes(cfg.commentary) ? cfg.commentary : 'off', commentEvery: [20, 45, 90, 180].includes(cfg.commentEvery) ? cfg.commentEvery : 45,
-    },
-    // (v59) her voice (Fish Audio): on or off, which language, the model, a voice per language, whether the key is in
-    voice: {
-      backend: 'fish', choice: cfg.fishVoiceChoice || 'preset',
-      sample: cfg.voiceSample ? { name: cfg.voiceSample.name, text: cfg.voiceSample.text || '', seconds: cfg.voiceSample.seconds } : null,
-      on: Boolean(cfg.voiceOn), lang: ['auto', 'ru', 'en'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto',
-      model: fishvoice.MODELS.includes(cfg.voiceModel) ? cfg.voiceModel : 's2.1-pro',
-      ru: cfg.voiceRu || '', en: cfg.voiceEn || '', hasKey: Boolean(cfg.voiceKeys?.fish), err: lastVoiceError,
-      vol: Number.isInteger(cfg.voiceVol) ? cfg.voiceVol : 85, sfx: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol : Math.round((Number(cfg.volume) || 0.7) * 100), glitch: Number.isInteger(cfg.voiceGlitch) ? cfg.voiceGlitch : 25,
-      layer: Number.isInteger(cfg.voiceLayer) ? cfg.voiceLayer : 30,
-      pitch: Number.isInteger(cfg.voicePitch) ? cfg.voicePitch : 0, speed: Number.isInteger(cfg.voiceSpeed) ? cfg.voiceSpeed : 100,
     },
   };
 }
@@ -672,34 +657,6 @@ async function mainframeAct(name, arg) {
     }
     case 'setupChat': mainframe.hide(); return sendCommand('setupChat');
     case 'key': mainframe.hide(); return sendCommand('setupKey');
-    // (v59) her voice: the Fish Audio key (kept sealed; empty forgets it), and a line said to try it
-    case 'fishKey': {
-      const key = String(arg || '').trim();
-      if (key.length > 300) throw new Error('key too long');
-      const keys = { ...(config.load().voiceKeys || {}) };
-      if (key) keys.fish = setup.sealKey(key); else delete keys.fish;
-      updateConfig({ voiceKeys: keys });
-      return null;
-    }
-    case 'voiceSampleImport': {
-      let source = typeof arg === 'string' ? arg : '';
-      if (!source) {
-        const picked = await dialog.showOpenDialog({ title: 'Образец голоса', properties: ['openFile'], filters: [{ name: 'Аудио', extensions: ['mp3', 'wav', 'm4a', 'flac', 'ogg'] }] });
-        if (picked.canceled || !picked.filePaths[0]) return null;
-        source = picked.filePaths[0];
-      }
-      const sample = await voiceSamples.importSample(source, pcm => ears.hear(resolveLang(config.load().lang), pcm));
-      updateConfig({ voiceSample: sample, fishVoiceChoice: 'custom' }); return null;
-    }
-    case 'voiceSampleText': {
-      if (typeof arg !== 'string' || arg.length > 3000) throw Error('Текст образца — до 3000 символов.');
-      const sample = config.load().voiceSample;
-      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() }, fishVoiceChoice: 'custom' });
-      return null;
-    }
-    case 'voiceSampleClear': return updateConfig({ voiceSample: null, fishVoiceChoice: 'preset' });
-    case 'voiceTest': return sendCommand('voiceTest');
-    case 'fishPage': return shell.openExternal('https://fish.audio/');
     // the AI tab: a service with its key (or address), tried before it's kept; where to get a key; a key forgotten
     case 'aiUse': {
       const res = await useProvider(arg || {});
@@ -782,7 +739,7 @@ async function mainframeAct(name, arg) {
     case 'toggle': {
       const { key, on } = arg || {};
       if (key === 'visible') return toggleVisible(Boolean(on));
-      return ['wander', 'possess', 'pcControl', 'fullAccess', 'jealous', 'muted'].includes(key) && updateConfig({ [key]: Boolean(on) });
+      return ['wander', 'possess', 'pcControl', 'fullAccess', 'muted'].includes(key) && updateConfig({ [key]: Boolean(on) });
     }
     case 'bring': mainframe.hide(); return sendCommand('teleport');
     case 'chat': mainframe.hide(); return sendCommand('chat');
@@ -806,18 +763,14 @@ async function mainframeAct(name, arg) {
       const { key, value } = arg || {};
       const allowed = {
         scale: [0.45, 0.6, 0.8], theme: ['capri', 'nightcity'], motion: ['auto', 'full', 'reduced'], rest: ['corner', 'taskbar'],
-        lang: ['auto', ...LANGS], follow: 'bool', closePages: 'bool', pcReact: 'bool', fileReact: 'bool', webAlways: 'bool',
+        lang: ['auto', ...LANGS], follow: 'bool', pcReact: 'bool', fileReact: 'bool', webAlways: 'bool',
         seeScreen: ['off', 'asked', 'always'], stowedTalk: ['talk', 'quiet'], userName: 'text', replyLen: ['short', 'normal', 'long'], chatMemory: MEMORY_STEPS, chatIdle: [30, 60, 120, 300, 0], role: 'long', character: 'long',
         brainDevice: ['auto', 'gpu', 'hybrid', 'cpu'], brainSpeed: ['fast', 'saver'], voiceFast: 'bool', // (v83) speed
-        micGate: 'pct', bargeIn: ['off', 'clear', 'any'],
+        micGate: 'pct',
         micBoost: Array.from({ length: 15 }, (_, i) => 50 + i * 25), micEcho: 'bool', sfxVol: 'pct', // (v89) mic boost 50…400 %, echo cancellation, her sounds' volume // (v83) her mic's threshold, and when your voice cuts her off
         liveMode: 'bool', answerCheck: 'bool', winErrors: 'bool', // (v82) answers in pieces, the second check, Windows' errors
         commentary: ['off', 'games', 'always'], commentEvery: [20, 45, 90, 180], // (v82) she watches the screen and comments
         listen: ['off', 'chat', 'wake'], earsSens: ['low', 'normal', 'high'], earsPause: [0.5, 0.6, 0.7, 0.9, 1.3], earsClean: 'bool', hearPc: 'bool', micId: 'id',
-        voiceOn: 'bool', voiceBackend: ['cloud'], fishVoiceChoice: ['preset','custom'], voiceLang: ['auto', 'ru', 'en'], voiceModel: fishvoice.MODELS, voiceRu: 'id', voiceEn: 'id',
-        voiceVol: 'loud', voiceGlitch: 'pct', voiceLayer: 'pct', // (v60) her voice's volume, lags and layer, 0…100
-        voicePitch: [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8], // (v61) semitones
-        voiceSpeed: Array.from({ length: 31 }, (_, i) => 50 + i * 5), // (v61) 50…200 %
       }[key];
       const fits = allowed === 'pct' ? Number.isInteger(value) && value >= 0 && value <= 100 : allowed === 'loud' ? Number.isInteger(value) && value >= 0 && value <= 150 : allowed === 'long' ? typeof value === 'string' && value.length <= 4000 : allowed === 'bool' ? typeof value === 'boolean' : allowed === 'text' ? typeof value === 'string' && value.length <= 40 : allowed === 'id' ? typeof value === 'string' && value.length <= 300 : Array.isArray(allowed) && allowed.includes(value);
       if (!fits) throw new Error(`can't set ${key}`);
@@ -953,11 +906,6 @@ function rebuildTray() {
       submenu: [
         { label: t.wander, type: 'checkbox', checked: cfg.wander, click: (item) => updateConfig({ wander: item.checked }) },
         { label: t.possess, type: 'checkbox', checked: cfg.possess, click: (item) => updateConfig({ possess: item.checked }) },
-        { label: t.jealous, type: 'checkbox', checked: cfg.jealous !== false, click: (item) => updateConfig({ jealous: item.checked }) },
-        {
-      label: t.closePages, type: 'checkbox', checked: cfg.closePages !== false, enabled: cfg.jealous !== false,
-      click: (item) => updateConfig({ closePages: item.checked }),
-    },
         { type: 'separator' },
         {
       label: t.rest,
@@ -1797,45 +1745,6 @@ function registerIpc() {
   ipcMain.handle('claude:found', () => fs.existsSync(path.dirname(activeHooks().status().file))); // Claude Code keeps its settings there
   ipcMain.on('claude:help', () => shell.openExternal(activeAssistant().help));
   ipcMain.handle('windows:get', () => lastWindows);
-  // (v61) her line said aloud by Fish Audio, streamed: 'voice:chunk' { sid, pcm } as it comes, then 'voice:end'
-  // { sid, error? }. 'voice:cancel' sid stops it (you said something new).
-  const voiceStreams = new Map();
-  ipcMain.on('voice:stream', async (e, { sid, text, feel, lang, speed } = {}) => {
-    const cfg = config.load();
-    const key = setup.openKeys(cfg.voiceKeys || {}).fish;
-    const l = lang === 'ru' ? 'ru' : 'en';
-    const ctl = new AbortController();
-    voiceStreams.set(sid, ctl);
-    const to = e.sender;
-    let error = '';
-    try {
-      await voiceEngine.stream({ cfg, text, feel, lang: l, key, speed: Number(speed) || 1, signal: ctl.signal },
-        (pcm) => { if (!to.isDestroyed()) to.send('voice:chunk', { sid, pcm }); });
-      if (lastVoiceError) { lastVoiceError = ''; mainframe.changed(); }
-    } catch (err) {
-      error = err.message;
-      if (error !== 'cancelled' && !ctl.signal.aborted) { lastVoiceError = error; mainframe.changed(); }
-    }
-    voiceStreams.delete(sid);
-    if (!to.isDestroyed()) to.send('voice:end', { sid, error: ctl.signal.aborted ? 'cancelled' : error });
-  });
-  ipcMain.on('voice:cancel', (_e, sid) => { voiceStreams.get(sid)?.abort(); voiceStreams.delete(sid); });
-  // (v59) her line said aloud by Fish Audio: { audio: Uint8Array (mp3) } or { error }
-  ipcMain.handle('voice:say', async (_e, { text, feel, lang } = {}) => {
-    const cfg = config.load();
-    const key = setup.openKeys(cfg.voiceKeys || {}).fish;
-    const l = lang === 'ru' ? 'ru' : 'en';
-    try {
-      const audio = await voiceEngine.speak({ cfg, text, feel, lang: l, key });
-      if (lastVoiceError) { lastVoiceError = ''; mainframe.changed(); }
-      return { audio: new Uint8Array(audio) };
-    } catch (err) {
-      lastVoiceError = err.message;
-      mainframe.changed();
-      return { error: err.message };
-    }
-  });
-  ipcMain.handle('windows:closePage', (_e, { id, key }) => windowWatch?.close(id, key) ?? 'gone');
   // talking to her (chat.js): is Ollama there, with a model to talk with
   ipcMain.handle('chat:status', async () => {
     const cfg = config.load(true); // keys may have been edited by hand

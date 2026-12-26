@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
-const { BrowserWindow, clipboard, ipcMain, screen } = require('electron');
+const { BrowserWindow, ipcMain, screen } = require('electron');
+const { writeClipboardText } = require('./pctools');
 
 let panel = null;
 let currentText = '';
@@ -12,8 +13,7 @@ function register() {
   registered = true;
   ipcMain.handle('text-result:copy', event => {
     if (!panel || event.sender !== panel.webContents) return false;
-    clipboard.writeText(currentText);
-    return true;
+    return writeClipboardText(currentText);
   });
   ipcMain.on('text-result:close', event => {
     if (panel && event.sender === panel.webContents) panel.close();

@@ -36,20 +36,20 @@ test('manual mood controls expression even when the model omits or contradicts i
   assert.equal(replyFeeling('', { ...angry, preview: false }), 'angry');
 });
 
-test('streamed voice and face use the same mood, and forced replies do not feed automatic memory', async () => {
+test('streamed text and face use the same mood, and forced replies do not feed automatic memory', async () => {
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
   globalThis.window = globalThis;
   const { Chat } = await import('../src/renderer/js/chat.js');
   const chat = Object.create(Chat.prototype);
-  const heard = [], faces = [], remembered = [];
+  const faces = [], remembered = [];
   Object.assign(chat, {
     turn: 123, answer: '', replyMood: angry, brain: { lang: 'ru' },
     host: { mood: (...args) => remembered.push(args) },
     panel: { setFace: face => faces.push(face), stream() {} },
-    vc: { voiceOn: true, said: (_text, _done, meta) => heard.push(meta.feel) }, live() {}, voice: { play() {} },
+    live() {}, voice: { play() {} },
   });
   chat.onDelta(123, '[[feel: joy]] Сейчас злюсь.');
-  assert.deepEqual(heard, ['angry']);
+  assert.equal(chat.displayFeeling, 'angry');
   assert.deepEqual(faces, ['many']);
   assert.deepEqual(remembered, []);
   chat.replyMood = { ...angry, preview: false };

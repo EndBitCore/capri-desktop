@@ -17,7 +17,7 @@ import { Mission } from './mission.js';
 import { Chat, setSentenceCap } from './chat.js';
 import { Setup } from './setup.js';
 import { Custom } from './custom.js';
-import { Bond, Jealousy } from './bond.js';
+import { Bond } from './bond.js';
 import { Reminders, clock } from './reminders.js';
 import { Look } from './look.js';
 import { Listen } from './listen.js';
@@ -40,7 +40,7 @@ const AWAY_MS = 15 * 60 * 1000; // the pointer still this long: you were away fr
 const SNOOZE_MS = 10 * 60 * 1000;
 
 // what you made her, from the config (custom.js)
-// (v89) her sounds (blips, lightning, steps): Settings › Voice › Sounds, 0…100 %
+// (v89) her sounds (blips, lightning, steps): Settings › Look › Sounds, 0…100 %
 const sounds = (cfg) => ({ ...cfg, volume: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : cfg.volume });
 const CAPS = { short: 2, normal: 0, long: 0 };
 const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
@@ -153,6 +153,8 @@ async function boot() {
     labels: linesFor(config.lang),
   });
   panel.setWebSearch(config.chatWeb !== false, (on) => host.setConfig({ chatWeb: on }), config.lang === 'ru' ? 'ru' : 'en');
+  window.addEventListener('offline', () => panel.setSearchAvailability(panel.searchUnavailable));
+  window.addEventListener('online', () => panel.setSearchAvailability(false));
   panel.setEffort(config.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), config.lang === 'ru' ? 'ru' : 'en');
 
   const capri = new Capri({
@@ -389,7 +391,6 @@ async function boot() {
     }
   };
   capri.onMode = (mode, prev) => chip.setMode(mode, prev);
-  panel.onChar = (kind) => voice.play('blip', { mood: kind });
   panel.onTalk = on => {
     capri.speaking = on;
     if (on && !capri.restFig) capri.perform('talk');
@@ -416,8 +417,8 @@ async function boot() {
   };
   // (v57) her visor in the corner talks while she says something (her panel's line coming in, her voice), and frowns
   // while she's cross with you
-  chip.talking = () => Boolean(chat.vc?.speaking || (panel.visible && performance.now() - (panel.lastTalk || 0) < 260));
-  chip.cross = () => { try { return chat.emotionalMood?.preview ? chat.emotionalMood.dominant === 'angry' : chat.emotionalMood?.dominant === 'angry' || ['angry', 'sulk', 'jealous'].includes(bond.feeling); } catch { return false; } };
+  chip.talking = () => Boolean((panel.visible && performance.now() - (panel.lastTalk || 0) < 260));
+  chip.cross = () => { try { return chat.emotionalMood?.preview ? chat.emotionalMood.dominant === 'angry' : chat.emotionalMood?.dominant === 'angry' || ['angry', 'sulk'].includes(bond.feeling); } catch { return false; } };
   chat.chipAnchor = () => { // (v55) the mini chat by her biochip: her panel shows there (put away, it's held back)
     panel.setAnchor(chipAnchor(), capri.view);
     if (panel.suspended) panel.resume();
@@ -449,29 +450,21 @@ async function boot() {
   // her hearing (listen.js): the microphone in her chat, "Hey Capri", and the PC's own sound
   const vc = new Listen({ host, panel, guide, chat, brain });
   chat.vc = vc;
-  const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk || vc.speaking);
-  // Prepared notices may be spoken without entering the conversation archive.
+  const keepChatOpen = () => chat.open && (chat.turn || chat.pendingAsk);
+  // Keep compact notices when Capri is folded away.
   const sayShown = panel.say.bind(panel);
   panel.say = (msg) => {
-    const spoken = Boolean(msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false &&
-      !msg.chat && !msg.aside && !msg.guide && !['chat', 'remind'].includes(msg.kind));
-    let display = spoken ? { ...msg, spoken: true } : msg;
-    // While folded away, ambient lines get a compact dialogue beside the biochip.
+    let display = msg;
     if (capri.stowed && msg?.line && !msg.chat && !msg.aside && !msg.actions?.length && !msg.guide && msg.kind !== 'remind' && !chat.open) {
       chat.chipAnchor?.();
       display = { ...display, mini: true };
     }
-    const shown = sayShown(display);
-    if (shown && msg?.line && msg.speak !== false && liveCfg.speakBuiltInPhrases !== false && !msg.chat && !msg.aside && !['chat', 'remind'].includes(msg.kind)) {
-      try { chat.scripted(msg.line, msg.face || '', { windowTransition: msg.windowTransition }); } catch { /* the bubble still appears */ }
-    }
-    return shown;
+    return sayShown(display);
   };
-  vc.onTalking = on => panel.setSpeaking('voice', on);
   vc.configure(config);
   // (v83) Settings › Behaviour › "When folded away (Ctrl+Alt+C)": she talks as usual, or keeps quiet
   let stowedTalk = config.stowedTalk || 'talk';
-  vc.hushed = () => capri.stowed && stowedTalk === 'quiet';
+  vc.quietWhenStowed = () => capri.stowed && stowedTalk === 'quiet';
   chat.onSetup = (status) => setup.chat(status);
   chat.onBetterModel = () => setup.better();
   setup.onReady = () => chat.start();
@@ -481,15 +474,11 @@ async function boot() {
   brain.custom = mine(config);
   chat.configure(config);
 
-  // How close she is to you (bond.js), her jealousy of your other AIs, the reminders she keeps.
+  // How close she is to you (bond.js), the reminders she keeps.
   const bond = new Bond({ host, data: config.bond });
   brain.bond = bond;
   chat.bond = bond;
   capri.fondness = bond.stage;
-  const jealousy = new Jealousy({ capri, panel, brain, bond, chat, guide, host });
-  jealousy.enabled = config.jealous !== false;
-  jealousy.closePages = config.closePages !== false;
-  chat.jealousy = jealousy;
   const reminders = new Reminders({ host, list: config.reminders || [] });
   chat.reminders = reminders;
   chat.onMessage = () => bond.add('chat', 2);
@@ -506,15 +495,13 @@ async function boot() {
   pc.gameChatter = () => wantsOut && (!capri.stowed || stowedTalk !== 'quiet');
 
   // Clicking her: what's going on, or she offers to talk. Sulking, she turns her back on you.
-  // About to close one of your other AIs' pages, she leaves it.
   capri.onClick = () => {
-    if (jealousy.spare()) return;
     if (panel.suspended && !capri.busy && !capri.stowed) {
       panel.resume();
       if (panel.visible) return;
     }
     if (panel.visible) { if (!keepChatOpen()) panel.hide(); }
-    else if (!jealousy.onClick()) {
+    else {
       brain.status();
       bond.add('click', 1);
     }
@@ -532,7 +519,7 @@ async function boot() {
   // two minutes she protests, but the next click or grab still works.
   const throws = [];
   const reactQuietly = (message) => {
-    if (chat.open || vc.speaking || panel.visible || panel.suspended) return;
+    if (chat.open || panel.visible || panel.suspended) return;
     // A direct reaction to a gesture is independent of unsolicited chatter.
     panel.say(message);
   };
@@ -576,7 +563,6 @@ async function boot() {
     if (feel && bond.feeling !== 'angry') bond.feel(feel);
     reactQuietly({ kind: 'info', face, line, hold: 2000 });
   };
-  bond.onCalm = () => jealousy.forgive();
   capri.onHeld = (phase) => {
     const t = brain.t.thrown;
     const lines = phase === 'dizzy' ? t.upside : t.held;
@@ -620,7 +606,7 @@ async function boot() {
   setInterval(() => {
     const available = !capri.busy && !capri.act && !capri.dragging && !capri.dormant && !capri.hidden
       && !['alert', 'work', 'sleep'].includes(capri.mode) && !chat.open && !chat.turn
-      && !guide.running && !panel.visible && !vc.speaking && !brain.busySessions.length
+      && !guide.running && !panel.visible && !brain.busySessions.length
       && (!capri.stowed || stowedTalk !== 'quiet');
     if (!available) return;
     const hour = new Date().getHours();
@@ -688,7 +674,6 @@ async function boot() {
     };
     const actions = [{ id: 'done', label: t.done, primary: true }, { id: 'snooze', label: t.snooze }];
     voice.play('remind');
-    if (liveCfg.speakReminders !== false && liveCfg.voiceOn) vc.comment(line);
     for (let i = 0; chat.open && chat.turn && i < 60; i++) await wait(500); // her answer first
     if (chat.open && chat.interject(line, actions, onAction, { speak: false })) {
       // read in the chat: closed (or talked over) without a button, it counts as seen
@@ -721,7 +706,7 @@ async function boot() {
     reminders.snooze(r.id, 60 * 1000);
   });
   // what's in here, for --dev scripts (debug route `eval`)
-  window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, jealousy, reminders, look, pc, setup, vc, host, screens: () => screens };
+  window.dev = { capri, brain, panel, chat, guide, fx, voice, bond, reminders, look, pc, setup, vc, host, screens: () => screens };
 
   const launched = new Map();
   const updateWindows = (data) => {
@@ -746,7 +731,6 @@ async function boot() {
       if (data.fg===rect.id) record.frontAt=now;
     }
     capri.setWindows(data);
-    jealousy.onWindows(data);
     pc.onWindows(data);
   };
   host.onWindows(updateWindows);
@@ -875,8 +859,6 @@ async function boot() {
     panel.setEffort(cfg.chatEffort || 'basic', (value) => host.setConfig({ chatEffort: value }), cfg.lang);
     stowedTalk = cfg.stowedTalk || 'talk';
     voice.configure(sounds(cfg));
-    jealousy.enabled = cfg.jealous !== false;
-    jealousy.closePages = cfg.closePages !== false;
     followOn = cfg.follow !== false;
     look.configure(cfg);
     vc.configure(cfg);
@@ -911,6 +893,9 @@ async function boot() {
   host.onCommand(async (cmd) => {
     const t = brain.t;
     switch (cmd.name) {
+      case 'searchAvailability':
+        panel.setSearchAvailability(cmd.unavailable);
+        break;
       case 'windowOpen':
         if (!reducedMotion.matches && !capri.gameActive) {
           const rect=capri.windows.wins.find(w=>w.id===cmd.id);
@@ -934,7 +919,7 @@ async function boot() {
         }
         break;
       }
-      case 'agentTaskStarted': vc.stopTalking(); break;
+      case 'agentTaskStarted': vc.resetFollowup(); break;
       case 'lookFx': // she looks at your screen with your message (main.js, eyes): her eyes and the scanline on it
         if (!capri.hidden && !capri.stowed) look.effect();
         break;
@@ -1038,14 +1023,6 @@ async function boot() {
         if (chat.open) chat.close();
         chat.history = await host.chatMemory().catch(() => []);
         break;
-      case 'commandVoice':
-        vc.speaker.say(String(cmd.text || ''), 'calm');
-        break;
-      case 'voiceTest': { // (v59) her Mainframe › Voice › Try: a line said aloud, even with her voice off
-        const ru = (cfg0().voiceLang === 'ru') || (cfg0().voiceLang !== 'en' && brain.lang === 'ru');
-        vc.speaker.say(ru ? 'Привет! Это мой голос. Ну как тебе, а?' : 'Hi! This is my voice. So, what do you think?', 'joy', { force: true });
-        break;
-      }
       case 'chat': // "Talk to her" in her menu
         chat.start();
         break;

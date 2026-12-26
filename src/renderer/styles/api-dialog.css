@@ -1,0 +1,58 @@
+/* Keep the key and both actions on one baseline in either theme. */
+#api-key-modal .api-modal__card {
+  box-sizing: border-box;
+  width: min(500px, 100%);
+  min-width: 0;
+  padding: clamp(16px, 4vw, 26px);
+  max-height: calc(100vh - 36px);
+}
+#api-key-modal header { align-items: center; padding-bottom: 16px; margin: 0 0 18px; }
+#api-key-modal h2 { margin: 4px 0 0; line-height: 1.15; }
+#api-key-modal .api-modal__card label:not([hidden]) { margin: 16px 0 7px; gap: 7px; font-size: 14px; }
+#api-key-modal .api-modal__key {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px auto;
+  align-items: stretch;
+  background: var(--c-slab-hi, #211d28);
+  border: 1px solid #9487ac66;
+}
+#api-key-modal .api-modal__key:focus-within { border-color: var(--c-pink, #ff5769); }
+#api-key-modal #api-key-input, #api-key-modal .api-modal__key button {
+  box-sizing: border-box;
+  height: 44px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  clip-path: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#api-key-modal #api-key-input { padding: 0 12px !important; font-size: 14px; }
+#api-key-modal #api-key-input::placeholder { color: #b6aeca; opacity: 1; }
+#api-key-modal .api-modal__key button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 10px !important;
+  color: #e5def5 !important;
+}
+#api-key-modal #api-paste { border-left: 1px solid #9487ac66 !important; padding-inline: 14px !important; }
+#api-key-modal .api-modal__key button:hover { background: #ffffff12 !important; }
+#api-key-modal .api-modal__key button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+#api-key-modal #api-provider-row { min-width: 0; }
+#api-key-modal #api-provider-row select {
+  height: 44px;
+  appearance: auto !important;
+  text-align: left !important;
+  text-align-last: left;
+  clip-path: none !important;
+}
+#api-key-modal #api-hint { margin: 7px 0 0; font-size: 13px; line-height: 1.4; color: #beb6cf; }
+#api-key-modal .api-modal__actions { margin: 20px 0 0; }
+#api-key-modal #api-key-connect { width: 100%; height: 42px; justify-content: center; }
+#api-key-modal #api-key-connect:disabled { opacity: .55; cursor: default; }
+#api-key-modal #api-modal-status { margin: 12px 0 0; overflow-wrap: anywhere; }
+#api-key-modal #api-modal-status:empty { display: none; }
+@media (max-width: 420px) {
+  #api-key-modal #api-modal-title { font-size: 17px !important; letter-spacing: .04em; }
+  #api-paste svg { display: none; }
+  #api-key-modal #api-paste { padding-inline: 8px !important; }
+}

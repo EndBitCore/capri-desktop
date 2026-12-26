@@ -58,7 +58,7 @@
       id: 'voice',
       icon: 'voice',
       num: '02',
-      label: 'Голос и слух',
+      label: 'Слух',
       sections: [
         {
           title: 'Микрофон и распознавание (Parakeet v3)',
@@ -66,22 +66,11 @@
             { id: 'listenMode', type: 'stepper', label: 'Режим микрофона', hint: 'В чате — по кнопке; «Эй, Капри» — по имени; Живой разговор — всегда.', options: ['Выкл', 'В чате', '«Эй, Капри»', 'Живой разговор'] },
             { id: 'micThreshold', type: 'slider', label: 'Порог микрофона', hint: 'Всё ниже черты игнорируется; 0 = автоподстройка под комнату.', min: 0, max: 100, step: 1, decimals: 0, unit: '%', liveMeter: true },
             { id: 'micBoost', type: 'slider', label: 'Усиление микрофона', hint: 'Для тихих микрофонов; при хрипе уменьшите.', min: 50, max: 400, step: 25, decimals: 0, unit: '%' },
-            { id: 'bargeIn', type: 'stepper', label: 'Перебивание голосом', hint: 'Когда ваш голос останавливает её речь.', options: ['Чёткая фраза', 'Любой звук', 'Никогда'] },
             { id: 'cleanMic', type: 'switch', label: 'Чистить микрофон', hint: 'Подавление эха и фонового шума Windows.' },
             { id: 'hearPc', type: 'switch', label: 'Слышать звук ПК', hint: 'Запоминает отдельные реплики из видео и звонков.' }
           ]
         },
-        {
-          title: 'Озвучка и эффекты голоса (Fish Audio)',
-          items: [
-            { id: 'voiceOn', type: 'switch', label: 'Озвучивать ответы', hint: 'Ответы Капри звучат вслух с учётом её эмоции.' },
-            { id: 'voiceModel', type: 'stepper', label: 'Модель голоса', hint: 'Модель синтеза Fish Audio.', options: ['S2.1 Pro', 'S2.1 Free', 'S2 Pro'] },
-            { id: 'voicePreset', type: 'stepper', label: 'Характер звучания', hint: 'Пресет обработки голоса конструкта.', options: ['Чистый', 'Конструкт', 'Сломанный', 'Призрак в сети'] },
-            { id: 'voiceVol', type: 'slider', label: 'Громкость голоса', hint: 'Громкость синтезированной речи.', min: 0, max: 150, step: 5, decimals: 0, unit: '%' },
-            { id: 'sfxVol', type: 'slider', label: 'Громкость эффектов Капри', hint: 'Шаги, молнии и системные сигналы.', min: 0, max: 100, step: 5, decimals: 0, unit: '%' },
-            { id: 'voiceSmooth', type: 'switch', label: 'Плавная речь', hint: 'Отключает заикания и цифровую эхо-дорожку.' }
-          ]
-        }
+
       ]
     },
     {
@@ -122,8 +111,8 @@
             { id: 'capriSize', type: 'stepper', label: 'Размер Капри', hint: 'Масштаб персонажа на рабочем столе.', options: ['Маленькая', 'Средняя', 'Большая'] },
             { id: 'fps', type: 'stepper', label: 'Частота кадров', hint: 'Анимация спрайта и переходов интерфейса.', options: ['60 кадров', '30 кадров', 'Аниме (12/24)'] },
             { id: 'motionMode', type: 'stepper', label: 'Анимации окна', hint: 'Переходы, каскад и эффекты.', options: ['Полные', 'Минимум'] },
+            { id: 'sfxVol', type: 'slider', label: 'Громкость эффектов Капри', hint: 'Шаги, молнии и системные сигналы.', min: 0, max: 100, step: 5, decimals: 0, unit: '%' },
             { id: 'uiSfx', type: 'switch', label: 'Звуки интерфейса', hint: 'Тактильные щелчки и сигналы этого окна.' },
-            { id: 'speakBuiltInPhrases', type: 'switch', label: 'Озвучивать встроенные фразы', hint: 'Короткие встроенные реплики Капри.' },
             { id: 'restPlace', type: 'stepper', label: 'Где отдыхает', hint: 'Позиция Капри в режиме покоя.', options: ['В углу', 'На панели задач'] }
           ]
         },
@@ -132,7 +121,6 @@
           items: [
             { id: 'wander', type: 'switch', label: 'Гулять по экрану', hint: 'Свободно перемещается и присаживается на края окон.' },
             { id: 'possess', type: 'switch', label: 'Озорство', hint: 'Может проникать в обычные окна (полноэкранные игры не трогает).' },
-            { id: 'jealous', type: 'switch', label: 'Ревновать к другим ИИ', hint: 'Реагирует на открытые вкладки с другими нейросетями.' },
             { id: 'follow', type: 'switch', label: 'Ходить за мной', hint: 'Переходит на активный монитор.' },
             { id: 'browserMiniPlayer', type: 'switch', label: 'Музыкальный мини-плеер', hint: 'Показывает RADIOPORT при закрытии настроек со звуком в браузере.' },
             { id: 'convertWheel', type: 'switch', label: 'Колесо конвертера', hint: 'Быстрое колесо форматов при перетаскивании файлов.' }
@@ -183,15 +171,9 @@
     listenMode: 'В чате',
     micThreshold: 18,
     micBoost: 100,
-    bargeIn: 'Чёткая фраза',
     cleanMic: true,
     hearPc: false,
-    voiceOn: true,
-    voiceModel: 'S2.1 Pro',
-    voicePreset: 'Конструкт',
-    voiceVol: 85,
     sfxVol: 70,
-    voiceSmooth: true,
     seeScreen: 'Когда указывают',
     screenComments: 'В играх',
     commentEvery: '45 сек',
@@ -204,11 +186,9 @@
     fps: '60 кадров',
     motionMode: 'Полные',
     uiSfx: true,
-    speakBuiltInPhrases: true,
     restPlace: 'В углу',
     wander: true,
     possess: false,
-    jealous: false,
     follow: true,
     browserMiniPlayer: true,
     convertWheel: true,
@@ -222,7 +202,6 @@
     adultMode: false,
     dvdMode: false,
     uyuMode: false,
-    speakReminders: true,
     dialogStyle: 'Нейтральный'
   };
 

@@ -162,6 +162,18 @@ test('clipboard tools', async () => {
   assert.ok(docs.resolve('Загрузки/x.zip').endsWith(path.join('Downloads', 'x.zip')));
 });
 
+test('clipboard writes wait for Electron and retry a temporarily locked clipboard', async (t) => {
+  let attempts = 0;
+  t.mock.method(fakeElectron.clipboard, 'writeText', async value => {
+    if (++attempts === 1) throw Error('Clipboard busy');
+    await new Promise(resolve => setImmediate(resolve));
+    clip = value;
+  });
+  assert.equal(await pc.writeClipboardText('Исправленный текст'), true);
+  assert.equal(attempts, 2);
+  assert.equal(clip, 'Исправленный текст');
+});
+
 test('click_on reads where her eyes say something is, in any of the usual shapes', () => {
   assert.deepEqual(pc.readPoint('{"x": 640, "y": 360}', 1280, 720), { x: 640, y: 360 });
   assert.deepEqual(pc.readPoint('The button is at (100, 200).', 1280, 720), { x: 100, y: 200 });

@@ -505,7 +505,7 @@ export class FxLayer {
 
   // She takes over a window: (v65) it turns into a red screen full of interference, as in the show (possession()).
   // rect() gives the window now (null once it's gone), covers() the windows in front of it (nothing is drawn over
-  // those). `angry` (jealous): a harsher red, more noise; `say`: a line typed across it, on a band of her own.
+  // those). `angry`: a harsher red, more noise; `say`: a line typed across it, on a band of her own.
   // Handle: leave() switches it off (down to a line) and ends it. (look and entry: kept for the callers, unused now.)
   possess(rect, { covers = () => [], entry = 0, look = () => null, angry = false, say = '' } = {}) {
     const extra = Array.from({ length: 7 }, (_, i) => {
@@ -1449,7 +1449,7 @@ export class FxLayer {
     if (it.say && !fading && frame >= 4) this.sayBand(it.say, r.x + r.w / 2, r.y + r.h * 0.8, Math.max(0, age - 4 * FRAME_MS), Math.min(r.w * 0.9, 640));
   }
 
-  // Her brows coming down over two eyes (at cx ± 1.6 R, height ey): jealous. Thick slanted strokes,
+  // Her brows coming down over two eyes (at cx ± 1.6 R, height ey): angry. Thick slanted strokes,
   // the inner ends lowest, cutting into the tops of the eyes.
   brows(cx, ey, R, open) {
     const { ctx } = this;

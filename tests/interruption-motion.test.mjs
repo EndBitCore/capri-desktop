@@ -5,32 +5,11 @@ globalThis.document = { documentElement: { dataset: { theme: 'default' } } };
 globalThis.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 8);
 const { Hear, stopRequest } = await import('../src/renderer/js/hear.js');
 const { Listen } = await import('../src/renderer/js/listen.js');
-const { Speaker } = await import('../src/renderer/js/tts.js');
 const { Capri } = await import('../src/renderer/js/capri.js');
 const { Player } = await import('../src/renderer/js/acting.js');
 test('stop phrases in Russian and English bypass the model; ordinary requests do not', () => {
   for (const text of ['стоп', 'стой!', 'Капри, стоп.', 'Эй Капри, стой', 'stop please', 'пожалуйста, стоп']) assert.ok(stopRequest(text), text);
   for (const text of ['где остановка', 'стоп кадр сделай', 'не стой здесь', 'nonstop music']) assert.ok(!stopRequest(text), text);
-});
-test('candidate microphone speech ducks playback without discarding the answer', () => {
-  // (v83) "Cut in: any sound of speech": the start of your voice cuts hers at once, while she talks
-  let stops = 0;
-  const host = { onEarsProgress() {}, onVoiceChunk() {}, onVoiceEnd() {}, voiceCancel() {} };
-  const panel = { setMic() {}, setPlaceholder() {}, setMicLevel() {} };
-  const chat = { turn: 1, stop() { stops++; this.turn = 0; } };
-  const listen = new Listen({ host, panel, chat, brain: { lang: 'ru' } });
-  let ducked = false;
-  listen.speaker.duck = on => { ducked = on; };
-  listen.speaker.busy = true;
-  listen.hear.gate.calibrating = 0;
-  listen.hear.tune({ barge: 'any' });
-  listen.hear.talking(true);
-  const input = new Float32Array(2048).fill(0.1);
-  listen.hear.frame(input, 16000); listen.hear.frame(input, 16000);
-  assert.equal(stops, 0); assert.equal(listen.speaker.playing, true); assert.equal(ducked, true);
-  assert.equal(listen.hear.chunks.length, 2);
-  assert.equal(listen.hear.holds, 0);
-  assert.notEqual(listen.interrupted, true);
 });
 test('(v83) "a clear phrase" cuts her off only after half a second of a voice well over the line; "never" hears nothing while she talks', () => {
   let cuts = 0;
@@ -65,18 +44,8 @@ test('spoken stop does not send a new model request', async () => {
   const listen = Object.create(Listen.prototype);
   listen.host = { media: async action => events.push(action) };
   listen.chat = { stop: () => events.push('stop'), send: () => events.push('model') };
-  listen.speaker = { fadeStop: () => events.push('voice') };
   await listen.heard('Капри, стой!');
-  assert.deepEqual(events, ['voice', 'stop', 'pause']);
-});
-test('stopped speech cannot resume from late audio chunks or queued sentences; echo is muted', () => {
-  const speaker = new Speaker({ host: { voiceCancel() {} } });
-  let stopped = 0;
-  speaker.sources.add({ stop: () => stopped++ }); speaker.queue.push({ text: 'queued' }); speaker.busy = true;
-  speaker.master = { gain: { value: 1 } };
-  speaker.stop(); speaker.chunk('old', new Uint8Array([0, 0]));
-  assert.equal(stopped, 1); assert.equal(speaker.queue.length, 0); assert.equal(speaker.sources.size, 0);
-  assert.equal(speaker.master.gain.value, 0); assert.equal(speaker.busy, false);
+  assert.deepEqual(events, ['stop', 'pause']);
 });
 test('PC playback never triggers the microphone barge-in callback', () => {
   let count = 0;
@@ -168,17 +137,6 @@ test('a held crossing masks the old pose and keeps the grip under the destinatio
 
 const { Chat } = await import('../src/renderer/js/chat.js');
 
-test('closing chat stops speech even after text generation has finished', () => {
-  const events = [];
-  const chat = Object.create(Chat.prototype);
-  Object.assign(chat, { open: true, turn: 0, capri: {},
-    panel: { setMini() {} }, host: { focusOverlay() {} },
-    vc: { stopTalking: () => events.push('stop'), chatClosed: () => events.push('closed') } });
-  chat.close();
-  assert.deepEqual(events, ['stop', 'closed']);
-  assert.equal(chat.capri.chatPinned, undefined);
-  assert.equal(chat.open, false);
-});
 
 test('closing an active answer aborts generation and tools and saves partial text', () => {
   const events = [];
@@ -187,9 +145,9 @@ test('closing an active answer aborts generation and tools and saves partial tex
     panel: { setMini() {}, stream() {}, setFace() {}, setChatBusy() {} },
     remember: row => events.push(row.content), live() {},
     host: { chatStop: id => events.push(id), stopAll: () => events.push('tools'), focusOverlay() {} },
-    vc: { stopTalking: () => events.push('voice'), chatClosed() {} } });
+    vc: { resetFollowup: () => events.push('reset'), chatClosed() {} } });
   chat.close();
-  assert.deepEqual(events, ['voice', 42, 'tools', 'Привет']);
+  assert.deepEqual(events, ['reset', 42, 'tools', 'Привет']);
   assert.equal(chat.turn, 0);
 });
 
@@ -242,29 +200,7 @@ test('chat uses the current anchor and recalculates its normal layout', () => {
 });
 
 
-test('noise recovery restores voice and recognized speech interrupts completed playback', async () => {
-  const events = [];
-  const host = { onEarsProgress() {}, onVoiceChunk() {}, onVoiceEnd() {} };
-  const panel = { setMic() {}, setPlaceholder() {}, setMicLevel() {} };
-  const chat = { open: true, turn: 0, stop: () => events.push('stop'), send: text => events.push(text) };
-  const listen = new Listen({ host, panel, chat, brain: { lang: 'ru' } });
-  listen.mode = 'chat'; listen.speaker.busy = true;
-  listen.speaker.duck = on => events.push(on ? 'duck' : 'restore');
-  listen.speaker.fadeStop = () => events.push('fade');
-  listen.hear.onSpeechStart(); listen.hear.onState('listening');
-  assert.deepEqual(events, ['duck', 'restore']);
-  assert.equal(chat.turn, 0);
-  await listen.heard('Давай лучше другой вариант');
-  assert.deepEqual(events.slice(2), ['fade', 'stop', 'Давай лучше другой вариант']);
-});
 
-test('duck gain ramps independently of configured voice volume', () => {
-  const speaker = new Speaker({ host: {} }); const ramps = [];
-  speaker.ctx = { currentTime: 10 };
-  speaker.duckBus = { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (value, time) => ramps.push([value, time]) } };
-  speaker.duck(true); speaker.duck(false);
-  assert.deepEqual(ramps, [[0.18, 10.08], [1, 10.16]]);
-});
 
 test('rest pickup keeps its pivot under the pointer on both sides, including near the floor', () => {
   const c = Object.assign(Object.create(Capri.prototype), {

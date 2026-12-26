@@ -10,7 +10,6 @@ const styles = ['capri', 'sweet', 'neutral', 'strict', 'sarcastic', 'none'];
 const chatFor = custom => Object.assign(Object.create(Chat.prototype), {
   brain: { lang: 'ru', custom }, history: [], apps: [], hands: true,
   bond: { persona: () => 'OLD_BOND_CHARACTER', moodLine: () => 'OLD_BOND_MOOD' },
-  jealousy: { context: () => 'OLD_JEALOUSY' },
 });
 
 test('conversation profiles include sarcasm and retain internal legacy support; Capri is the default', () => {
@@ -34,7 +33,7 @@ test('none ignores saved roleplay without deleting the saved custom text or fact
   const custom = { dialogStyle: 'none', role: 'OLD_FICTIONAL_IDENTITY', character: 'OLD_CUSTOM_CHARACTER', persona: 'OLD_USER_PERSONA', userName: 'Ира' };
   const chat = chatFor(custom);
   for (const prompt of [chat.persona(), chat.lookPersona(), roleInstructions(custom), chat.dynamicLines(true).join('\n')]) {
-    assert.doesNotMatch(prompt, /OLD_FICTIONAL_IDENTITY|OLD_CUSTOM_CHARACTER|OLD_USER_PERSONA|OLD_BOND_CHARACTER|OLD_BOND_MOOD|OLD_JEALOUSY|Play Capri/);
+    assert.doesNotMatch(prompt, /OLD_FICTIONAL_IDENTITY|OLD_CUSTOM_CHARACTER|OLD_USER_PERSONA|OLD_BOND_CHARACTER|OLD_BOND_MOOD|Play Capri/);
   }
   assert.match(chat.persona(), /Ира/);
   assert.equal(custom.character, 'OLD_CUSTOM_CHARACTER');
@@ -49,7 +48,7 @@ test('restrained profiles do not inherit relationship or mood roleplay; expressi
     assert.equal(expressiveStyle(chat.brain.custom), ['capri', 'sweet', 'sarcastic'].includes(dialogStyle));
     for (const prompt of [chat.lookPersona(), chat.dynamicLines(true).join('\n')]) {
       if (expressiveStyle(chat.brain.custom)) assert.match(prompt, /OLD_BOND_CHARACTER/);
-      else assert.doesNotMatch(prompt, /OLD_BOND_CHARACTER|OLD_BOND_MOOD|OLD_JEALOUSY/);
+      else assert.doesNotMatch(prompt, /OLD_BOND_CHARACTER|OLD_BOND_MOOD/);
     }
   }
 });

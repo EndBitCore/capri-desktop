@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ambientAllowed, rememberAmbient } from '../src/renderer/js/ambient-policy.mjs';
 
-test('rare ambient lines wait five minutes between background remarks', () => {
+test('rare ambient lines wait ten minutes between background remarks', () => {
   const msg = { kind: 'info', line: 'A line', ambient: true };
-  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 300_000 }), true);
-  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 299_999, lastAt: 1 }), false);
+  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 600_001, lastAt: 1 }), true);
+  assert.equal(ambientAllowed(msg, { mode: 'rare', now: 600_000, lastAt: 1 }), false);
   assert.equal(ambientAllowed(msg, { mode: 'rare', now: 30_000 }), true);
   assert.equal(ambientAllowed(msg, { mode: 'rare', now: 29_999 }), false);
 });

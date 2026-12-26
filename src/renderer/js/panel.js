@@ -86,7 +86,6 @@ export class Panel {
     this.decodeTimer = null;
     this.anchor = { x: 0, y: 0, side: 1 };
     this.view = { w: innerWidth, h: innerHeight };
-    this.onChar = null;    // (mood) => void, for the voice blips
     this.onTalk = null;    // (talking: boolean) => void
     this.suspended = false;
     this.tickerAction = null;
@@ -248,7 +247,20 @@ export class Panel {
     if (!this.chatWeb) return;
     this.onWebSearch = onChange;
     this.chatWeb.setAttribute('aria-pressed', String(Boolean(on)));
-    this.chatWeb.title = lang === 'ru' ? `Автопоиск перед ответом ${on ? 'включён' : 'выключен'}. Поиск по явному запросу остаётся доступен.` : `Automatic search ${on ? 'on' : 'off'}. Explicit search requests remain available.`;
+    this.webSearchLang = lang;
+    this.webSearchHint = lang === 'ru' ? `Автопоиск перед ответом ${on ? 'включён' : 'выключен'}. Поиск по явному запросу остаётся доступен.` : `Automatic search ${on ? 'on' : 'off'}. Explicit search requests remain available.`;
+    this.setSearchAvailability(this.searchUnavailable);
+  }
+
+  setSearchAvailability(unavailable) {
+    if (!this.chatWeb) return;
+    this.searchUnavailable = Boolean(unavailable);
+    const offline = navigator.onLine === false;
+    this.chatWeb.classList.toggle('is-unavailable', offline || this.searchUnavailable);
+    const ru = this.webSearchLang === 'ru';
+    this.chatWeb.title = offline ? (ru ? 'Нет подключения к интернету' : 'No internet connection')
+      : this.searchUnavailable ? (ru ? 'Сервис поиска недоступен. Проверьте сеть или VPN.' : 'Search is unavailable. Check your connection or VPN.')
+      : this.webSearchHint;
     this.chatWeb.setAttribute('aria-label', this.chatWeb.title);
   }
 
@@ -272,7 +284,6 @@ export class Panel {
     if (on) this.speakers.add(source); else this.speakers.delete(source);
     this.el.classList.toggle('is-speaking', this.speakers.size > 0);
     if (wasSpeaking !== (this.speakers.size > 0)) this.onTalk?.(!wasSpeaking);
-    if (source === 'voice' && this.current?.chat) this.updateSendButton();
   }
 
   setSources(sources = []) {
@@ -337,15 +348,24 @@ export class Panel {
     return (this.line?.innerText || this.line?.textContent || '').trim();
   }
 
-  copy(text) {
+  async copy(text) {
     if (!text) return;
-    Promise.resolve(window.host.copyText?.(text)).catch(() => navigator.clipboard?.writeText(text).catch(() => {}));
+    let copied = false;
+    try { copied = Boolean(await window.host.copyText?.(text)); } catch {}
+    if (!copied && navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch {}
+    }
     const ru = (document.documentElement.lang || 'ru').startsWith('ru');
-    const was = this.state.textContent;
+    const was = this.state.classList.contains('is-copied') ? this.copyBaseState : this.state.textContent;
+    this.copyBaseState = was;
     clearTimeout(this.copiedTimer);
-    this.state.textContent = ru ? '· скопировано' : '· copied';
+    const status = copied ? (ru ? '· скопировано' : '· copied') : (ru ? '· не скопировано' : '· copy failed');
+    this.state.textContent = status;
     this.state.classList.add('is-copied');
-    this.copiedTimer = setTimeout(() => { this.state.classList.remove('is-copied'); if (this.state.textContent.endsWith(ru ? 'скопировано' : 'copied')) this.state.textContent = was; }, 1300);
+    this.copiedTimer = setTimeout(() => {
+      this.state.classList.remove('is-copied');
+      if (this.state.textContent === status) this.state.textContent = was;
+    }, 1300);
     // the keyboard was taken only for this copy: given back to your window
     if (this.keysForCopy && !this.current?.chat) { this.keysForCopy = false; window.host.focusOverlay?.(false); }
   }
@@ -986,7 +1006,7 @@ export class Panel {
   }
 
   updateSendButton() {
-    const busy = Boolean(this.chatBusy || this.speakers?.has('voice'));
+    const busy = Boolean(this.chatBusy);
     const stop = Boolean(busy && this.current?.onStop);
     this.chatSend.disabled = busy && !stop;
     this.chatSend.dataset.stop = stop ? '1' : '0';
@@ -1147,8 +1167,7 @@ export class Panel {
         tail += chars[i] === ' ' ? ' ' : NOISE[Math.floor(Math.random() * NOISE.length)];
       }
       this.line.textContent = head + tail;
-      if (chars[done - 1] && chars[done - 1] !== ' ') this.onChar?.(kind);
-      else if (chars[done - 1] === ' ') this.beat();
+      if (chars[done - 1] === ' ') this.beat();
       this.lastTalk = performance.now(); // (v57) she's saying something (her visor in the corner talks)
       if (done >= chars.length) {
         clearInterval(this.decodeTimer);

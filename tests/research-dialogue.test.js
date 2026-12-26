@@ -23,7 +23,21 @@ test('fallback for providers without tools respects context and exposes actual s
  const phone=[{role:'user',content:'Какая сейчас самая свежая версия iPhone?'},{role:'assistant',content:'Я посмотрю.'},{role:'user',content:'И какая же?'}];
  await run(null,phone.at(-1).content,signal,phone);assert.equal(calls.at(-1),'Какая сейчас самая свежая версия iPhone');
  fail=true;const error=await run(null,'найди абрамцеву сталь',signal,[]);assert.match(error.text,/CAPTCHA/);assert.doesNotMatch(error.text,/выполнение задачи/);
+ assert.equal(error.searchUnavailable,true);
+ assert.deepEqual(Array.from(error.sources),[]);
  context.llm.toolsFor=()=>true;const before=calls.length;await run(null,'найди её в интернете',signal,history);assert.equal(calls.length,before,'A tool-capable model must interpret the dialogue before any search');
+ fail=false;
+ const recovered=await run(null,'Привет. Расскажи про Глэдос.',signal,[]);
+ assert.equal(recovered.text,'Observed result');
+ assert.equal(recovered.searchUnavailable,false);
+ assert.equal(calls.at(-1),'Глэдос');
+ await run(null,'кто такой ивангай',signal,[]);
+ assert.equal(calls.at(-1),'ивангай');
+ const namedLookups=calls.length;
+ await run(null,'Привет. Расскажи про себя.',signal,[]);
+ config.load=()=>({chatWeb:false});
+ await run(null,'Привет. Расскажи про Глэдос.',signal,[]);
+ assert.equal(calls.length,namedLookups);
 });
 
 test('clarification waits for a button choice before searching; cancel never searches',async()=>{

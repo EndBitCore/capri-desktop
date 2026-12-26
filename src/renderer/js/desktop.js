@@ -91,7 +91,6 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         });
       }
       let soundOn = true;
-      let voiceOn = true;
 
       const sfx = {
         ctx: null, comp: null,
@@ -175,7 +174,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         timers=Array.isArray(saved.timers)?saved.timers:[];
         noteText=typeof saved.noteText==='string'?saved.noteText:'';
         tasks=Array.isArray(saved.tasks)?saved.tasks:[];
-        soundOn=saved.soundOn!==false;voiceOn=saved.voiceOn!==false;
+        soundOn=saved.soundOn!==false;
       }
       if(floating){
         widgets=DEFAULT_WIDGETS.filter(w=>w.type===floating).map(w=>({...w,x:0,y:0}));
@@ -223,7 +222,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           }
           return;
         }
-        const savedWidgets=widgets.map(preferredWidget);for(const w of savedWidgets)if(Number.isFinite(w.x)&&Number.isFinite(w.y)){w.layouts ||= {};w.layouts[layoutMode]={x:w.x,y:w.y};}localStorage.setItem('capri.desktop.v1',JSON.stringify({widgets:savedWidgets,timers,noteText,tasks,soundOn,voiceOn,layoutScroll}));} catch {}}
+        const savedWidgets=widgets.map(preferredWidget);for(const w of savedWidgets)if(Number.isFinite(w.x)&&Number.isFinite(w.y)){w.layouts ||= {};w.layouts[layoutMode]={x:w.x,y:w.y};}localStorage.setItem('capri.desktop.v1',JSON.stringify({widgets:savedWidgets,timers,noteText,tasks,soundOn,layoutScroll}));} catch {}}
       window.addEventListener('beforeunload',()=>{const pane=$('pane-desktop');if(pane)layoutScroll[layoutMode]={x:pane.scrollLeft,y:pane.scrollTop};save();});
       let dragWidgetId = null,pendingWidgetRender=false;
       document.addEventListener('notes:collapsed',()=>{if(pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}});

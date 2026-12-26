@@ -1,5 +1,4 @@
 import { attachmentContext } from './attachment-context.mjs';
-import { voiceTag, spokenReply, explicitReadAloud } from './reply-presentation.mjs';
 import { memoryCapture } from './memory-capture.mjs';
 import { youtubeHome } from './site-target.mjs';
 // Talking to her: you type in her panel, and a model (setup.js picks which) answers as her, in
@@ -14,7 +13,7 @@ import { pickLine as pick, fmt } from './util.js';
 import { parseReminder, parseWhen, clock } from './reminders.js';
 import { findAppKey } from './appkeys.js';
 import { wrongLayout } from './layout.js';
-import { feelOf, faceOf, isInterjection, forVoice } from './speech.js';
+import { feelOf, faceOf, isInterjection } from './speech.js';
 import { moodNote, replyFeeling, inferEmotion } from './mood-behavior.js';
 import { stopRequest } from './hear.js';
 
@@ -428,8 +427,7 @@ const BROWSER = /chrome|edge|firefox|opera|brave|vivaldi|duckduckgo|browser/i;
 const TINY = /[:-](0\.5b|1b|1\.5b|135m|270m|360m)\b/i;
 // her face when she greets you in a mood (bond.js)
 // (v62) her face on a line written beforehand, as a feeling for her voice
-const FACE_FEEL = { grin: 'joy', laugh: 'laugh', smug: 'tease', look: 'curious', wide: 'surprise', calm: 'calm', aside: 'shy', many: 'angry' };
-const MOOD_FACE = { angry: 'many', sulk: 'aside', dizzy: 'wide', thrown: 'wide', jealous: 'look', fun: 'laugh', happy: 'laugh', forgiven: 'smug' };
+const MOOD_FACE = { angry: 'many', sulk: 'aside', dizzy: 'wide', thrown: 'wide', fun: 'laugh', happy: 'laugh', forgiven: 'smug' };
 
 export class Chat {
   constructor({ capri, panel, voice, host, brain }) {
@@ -450,7 +448,6 @@ export class Chat {
     this.onBetterModel = null; // () => void: a bigger model than the tiny one she's on (setup.js)
     this.reminders = null; // the reminders she keeps (reminders.js, from app.js)
     this.bond = null;      // how close she is to you (bond.js)
-    this.jealousy = null;  // and how she takes your other AIs
     this.onMessage = null; // () => void: you said something to her
     this.vc = null;        // her ears and voice (voicechat.js): what you say aloud comes in, her answers go out
     this.waitingWhen = null; // a reminder you asked for without saying when: { text, until }
@@ -696,7 +693,7 @@ export class Chat {
     this.silence = setInterval(() => {
       if (!this.open) return clearInterval(this.silence);
       // still going on: an answer coming, a question of hers, something typed, her voice still talking
-      if (this.turn || this.pendingAsk || this.panel.chatInput.value || this.vc?.downloading || this.vc?.speaking) return touch();
+      if (this.turn || this.pendingAsk || this.panel.chatInput.value) return touch();
       // you're in her window: the pointer on it, her file search or file cards open — it doesn't close on you
       if (this.panel.inUse?.()) return touch();
       const idle = (this.brain.custom?.chatIdle ?? CHAT_IDLE_MS / 1000) * 1000;
@@ -713,7 +710,7 @@ export class Chat {
   stop({ silent = false } = {}) {
     this.host.localAgentStop?.();
     const id = this.turn;
-    this.vc?.stopTalking();
+    this.vc?.resetFollowup();
     if (!id) return;
     this.turn = 0;
     this.host.chatStop(id);
@@ -790,14 +787,13 @@ export class Chat {
         this.panel.stream(line,{done:true});
         this.live(line,{done:true});
         this.panel.setChatBusy(false);
-        if(voice)this.vc?.said(line,true);
+        if (voice) this.vc?.answerDisplayed(line);
         return;
       }
     }
     const alias=!explain&&this.localCommands?.aliases?.find(row=>row.on&&(!row.voiceOnly||voice)&&row.phrase.toLowerCase()===text.trim().toLowerCase());
     if(alias)text=alias.command;
     this.spoken = Boolean(voice);
-    this.briefVoice = !explicitReadAloud(text);
     this.keepFullReply = /перев[её]д|перевод|прочитай|прочти|зачитай|код|программ|скрипт|translate|read aloud|\bcode\b|script/iu.test(text); // (v83) said aloud to her: answered the quick way (main.js)
     // typed on the wrong keyboard layout ("ghbdtn rfr ltkf"): read as meant ("привет как дела")
     const turned = inputLayout(text);
@@ -1003,7 +999,7 @@ export class Chat {
       this.panel.setChatBusy(false);
       return;
     }
-    const answer = clean(res.text, this.brain.lang, this.keepFullReply) || clean(voiceTag(res.text), this.brain.lang, this.keepFullReply);
+    const answer = clean(res.text, this.brain.lang, this.keepFullReply);
     if (!answer || /^[\s.?!…—–,]+$/u.test(answer)) {
       const line = this.brain.lang === 'ru' ? 'Так, мысль потерялась. Повтори вопрос?' : 'Lost that thought. Ask me again?';
       this.panel.stream(line, { done: true });
@@ -1020,19 +1016,13 @@ export class Chat {
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word
     this.panel.stream(answer, { done: true });
-    // her feeling (her [[feel: …]] tag): her face now, and how her voice will say it (speech.js forVoice)
+    // Her feeling controls her facial expression.
     if (res.mood) this.replyMood = res.mood;
     const taggedFeeling = feelOf(res.text);
     const inferredFeeling = taggedFeeling || inferredReplyFeeling(answer);
     this.feel = replyFeeling(inferredFeeling, this.replyMood);
     this.recordFeeling(inferredFeeling, id);
-    // (v82) what came in live isn't always what she ends on (a tool round, a retry): what she already said aloud
-    // isn't said twice, and she carries on from where the final answer picks it up
-    const question = /[?？][»”"\s]*$/u.test(answer);
-    const spoken = this.briefVoice ? spokenReply(res.text, answer) : answer;
-    if (this.briefVoice) this.vc?.settle?.(spokenReply('', clean(this.answer, this.brain.lang, this.keepFullReply)), spoken);
-    else if (this.answer) this.vc?.settle?.(clean(this.answer, this.brain.lang, this.keepFullReply), answer);
-    this.vc?.said(spoken, true, { ...forVoice(spoken, res.text), feel: this.feel, language: res.translationLang, question });
+    this.vc?.answerDisplayed(answer);
     this.panel.setFace(mood(answer, this.feel));
     this.panel.setChatBusy(false);
     if (!analysisOnly && !this.agent) this.after(res.text, answer, asked, early, text);
@@ -1056,6 +1046,7 @@ export class Chat {
     this.panel.stream(ru ? `Беру выделенное, ${what}…` : `Taking your selection, ${what}…`);
     this.zap?.();
     const r = await this.host.textFixNow({ mode, request }).catch((err) => ({ ok: false, error: err.message }));
+    if (r.ok && r.copied) return say(ru ? 'Результат в буфере обмена. Вставь его туда, куда нужно.' : 'The result is on the clipboard, ready to paste.');
     if (r.ok && !r.changed) return say(mode === 'fix' ? (ru ? 'Ошибок не нашла — текст чистый.' : 'No mistakes — it’s clean.') : (ru ? 'Тут нечего менять.' : 'Nothing to change there.'), 'smug');
     if (r.ok) {
       const done = { fix: ru ? 'Исправила и вставила на место.' : 'Fixed and put back.', better: ru ? 'Переписала понятнее, уже на месте.' : 'Rewrote it clearer — it’s in.', short: ru ? 'Сократила, уже на месте.' : 'Cut it down — it’s in.', polite: ru ? 'Сделала вежливее, уже на месте.' : 'Made it politer — it’s in.', translate: ru ? 'Перевела и вставила.' : 'Translated and put in.', layout: ru ? 'Раскладку поправила.' : 'Layout fixed.' }[mode];
@@ -1087,7 +1078,6 @@ export class Chat {
     this.panel.stream(line, { done: true });
     this.panel.setFace(ok ? 'laugh' : 'aside');
     this.live(line, { done: true });
-    this.speak(line, ok ? 'laugh' : 'aside');
     this.panel.setChatBusy(false);
   }
 
@@ -1139,7 +1129,6 @@ export class Chat {
     if (this.turn !== id) return;
     this.seen = { text: answer, at: Date.now() };
     say(answer, mood(answer));
-    this.speak(answer, mood(answer));
   }
 
   // One thing to do, said plainly: what asked() read off it, else null (her brain takes it: a question,
@@ -1237,7 +1226,6 @@ export class Chat {
     this.lastAt = Date.now();
     this.panel.stream(line, { done: true });
     const feeling = replyFeeling('', this.replyMood);
-    if (asked.kind === 'open' || asked.kind === 'read' || asked.kind === 'pc' && asked.what === 'info' || done.question || done.confirm || done.offer || done.speak) this.vc?.said(line, true, { feel: feeling });
     this.panel.setFace(faceOf(feeling) || done.face || 'smug');
     this.panel.setChatBusy(false);
     // the buttons it may come with (a power, a reminder, files, a program to run): as after any answer
@@ -1954,8 +1942,7 @@ export class Chat {
       this.host.chatLive?.({text:[clean(this.answer),question].filter(Boolean).join('\n'),ask:{id,options,allowText}});
       this.panel.setFace('look');this.panel.stream([clean(this.answer),question].filter(Boolean).join('\n'));
       this.panel.setActions([...options.map((label,i)=>({id:String(i),label,primary:i===0})),{id:'cancel',label:a.no}],choice=>this.answerAsk(options[Number(choice)]||null));
-      if (this.spoken && typeof this.vc?.sayQuestion === 'function') this.vc.sayQuestion(text);
-      else this.voice.play('alert');
+      this.voice.play('alert');
       return;
     }
     const shown = kind === 'power' ? (POWER_WORDS[lang] || POWER_WORDS.en)[text] || text : text;
@@ -2015,28 +2002,7 @@ export class Chat {
     this.panel.setFace('look');
     this.panel.stream(line, { done: true });
     this.panel.setActions(actions, onAction);
-    if (speak) this.speak(line, 'look');
     return true;
-  }
-
-  // Prepared ambient lines are spoken without becoming conversation history.
-  scripted(line, face = '', { windowTransition = false } = {}) {
-    const text = clean(String(line || '')).trim();
-    if (!text || text.length < 2 || !this.vc?.voiceOn || this.turn || this.vc.speaking || this.vc.hushed?.()) return;
-    const now = Date.now();
-    const key = text.replace(/\s+/g, ' ').toLocaleLowerCase();
-    const recent = (this.scriptedHistory || []).filter(entry => now - entry.at < 30 * 60000);
-    if (!windowTransition && (this.lastScripted && now - this.lastScripted.at < 30000 || recent.some(entry => entry.key === key))) return;
-    this.scriptedHistory = [...recent, { key, at: now }].slice(-64);
-    this.lastScripted = { text, at: now };
-    this.speak(text, face);
-  }
-
-  // (v62) said aloud in her voice (when it's on), unless she's in the middle of answering you
-  speak(text, face = '') {
-    if (!this.vc?.voiceOn || this.turn) return;
-    const v = forVoice(text);
-    if (v.text) this.vc.speaker.say(v.text, replyFeeling(FACE_FEEL[face] || '', this.emotionalMood));
   }
 
   // What the user made her (custom.js): their name, how they want her, what to remember.
@@ -2063,16 +2029,9 @@ export class Chat {
     this.recordFeeling(emotion, id);
     const feeling = replyFeeling(emotion, this.replyMood);
     if (feeling && feeling !== this.displayFeeling) { this.displayFeeling = feeling; this.panel.setFace(faceOf(feeling)); }
-    const layoutGuess = inputLayout(this.answer);
     const shown = clean(this.answer, this.brain.lang, this.keepFullReply);
     this.panel.stream(shown);
     this.live(shown);
-    // (v60) her voice on: said sentence by sentence as they come in, not after the whole answer (much sooner)
-    if (this.vc?.voiceOn && /[\p{L}\p{N}]/u.test(shown) && !(layoutGuess && layoutGuess.to === this.brain.lang)) {
-      if (!this.briefVoice) this.vc.said(shown, false, { raw: this.answer, feel: feeling });
-      else if (shown) this.vc.said(spokenReply('', shown), false, { feel: feeling });
-    }
-    else this.voice.play('blip'); // her blips as the words come in
   }
 
   // Her language, in it, for right by the message (above).
@@ -2155,7 +2114,6 @@ export class Chat {
   dynamicLines(withMood = false) {
     return [
       expressiveStyle(this.brain.custom) ? this.bond?.persona() : '',
-      expressiveStyle(this.brain.custom) ? this.jealousy?.context() : '',
 
       withMood && expressiveStyle(this.brain.custom) ? this.bond?.moodLine() : '',
     ].filter(Boolean);

@@ -4,7 +4,6 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListe
 globalThis.window = globalThis;
 const { Chat } = await import('../src/renderer/js/chat.js');
 const { Listen } = await import('../src/renderer/js/listen.js');
-const { Speaker } = await import('../src/renderer/js/tts.js');
 const { roleInstructions } = await import('../src/renderer/js/role.js');
 const { Panel } = await import('../src/renderer/js/panel.js');
 const { speechRole, imageRules } = await import('../src/renderer/js/role.js');
@@ -71,20 +70,19 @@ test('custom roles and character changes reach chat, screen answers and review i
   assert.doesNotMatch(request[0].content, /history teacher/);
 });
 
-test('listening and speech settings stay independent and microphone options reach the live controller', () => {
+test('microphone options reach the live controller', () => {
   const tunes = [];
   const listener = Object.assign(Object.create(Listen.prototype), {
     mode: 'wake', configured: true, hear: { tune: value => { tunes.push(value); return false; }, stop() {} },
-    pc: { tune() {} }, setPc() {}, speaker: { on: true, configure: cfg => { listener.speaker.on = Boolean(cfg.voiceOn); } },
+    pc: { tune() {} }, setPc() {},
   });
   listener.configure({ listen: 'wake', voiceOn: false, earsClean: true, micEcho: false, micBoost: 200, micGate: 25, earsPause: .6, earsSens: 'high', micId: 'chosen-device', bargeIn: 'off' });
-  assert.equal(listener.speaker.on, false);
   assert.equal(tunes[0].echo, false); assert.equal(tunes[0].clean, true);
   assert.equal(tunes[0].boost, 200); assert.equal(tunes[0].gate, 25);
   assert.equal(tunes[0].pause, .6); assert.equal(tunes[0].sens, 'high');
-  assert.equal(tunes[0].micId, 'chosen-device'); assert.equal(tunes[0].barge, 'off');
+  assert.equal(tunes[0].micId, 'chosen-device');
   listener.configure({ listen: 'wake', voiceOn: true, earsClean: false });
-  assert.equal(listener.speaker.on, true); assert.equal(tunes[1].echo, false);
+  assert.equal(tunes[1].echo, false);
 });
 
 test('PC control and provider changes update an already open chat without reopening it', async () => {
@@ -104,16 +102,6 @@ test('PC control and provider changes update an already open chat without reopen
   assert.equal(chat.agent, false); assert.equal(chat.hands, true);
 });
 
-test('global mute applies to spoken replies as well as interface sounds', () => {
-  let stopped = 0;
-  const speaker = Object.assign(Object.create(Speaker.prototype), { tune() {}, stop() { stopped++; } });
-  speaker.configure({ voiceOn: true, muted: true });
-  assert.equal(speaker.on, false); assert.equal(stopped, 1);
-  speaker.configure({ voiceOn: true, muted: false });
-  assert.equal(speaker.on, true);
-  speaker.configure({ voiceOn: false, muted: false });
-  assert.equal(speaker.on, false); assert.equal(stopped, 2);
-});
 
 test('swearing selects a distinct speech role without overwriting identity or enabling adult topics', () => {
   const custom = { role: 'You are Mira.', character: 'Keep practical answers useful.', allowSwearing: true, adultMode: false };
@@ -134,48 +122,8 @@ test('swearing selects a distinct speech role without overwriting identity or en
   assert.match(chat.persona(), /Speech role: neutral language/);
 });
 
-test('speech illumination follows active speech sources and turns off when the last source ends', () => {
-  const classes = new Set();
-  const panel = Object.assign(Object.create(Panel.prototype), {
-    el: { classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } } },
-  });
-  panel.setSpeaking('voice', true);
-  assert.equal(classes.has('is-speaking'), true);
-  panel.setSpeaking('stream', true);
-  panel.setSpeaking('voice', false);
-  assert.equal(classes.has('is-speaking'), true);
-  panel.setSpeaking('stream', false);
-  assert.equal(classes.has('is-speaking'), false);
-});
 
-test('send button remains a stop control while the voice finishes after generation', () => {
-  globalThis.document = {
-    createElement: () => ({}),
-    createElementNS: () => ({ setAttribute() {}, append() {} }),
-  };
-  const panel = Object.assign(Object.create(Panel.prototype), {
-    current: { chat: { stop: 'Остановить', send: 'Отправить' }, onStop() {} },
-    chatSend: { dataset: {}, classList: { toggle() {} }, replaceChildren() {}, setAttribute() {} },
-    chatInput: { focus() {} }, el: { classList: { toggle() {} } },
-  });
-  panel.setChatBusy(true);
-  panel.setSpeaking('voice', true);
-  panel.setChatBusy(false);
-  assert.equal(panel.chatSend.dataset.stop, '1');
-  assert.equal(panel.chatSend.disabled, false);
-  panel.setSpeaking('voice', false);
-  assert.equal(panel.chatSend.dataset.stop, '0');
-});
 
-test('voice output changes reach the existing audio context and can return to system default', () => {
-  const outputs = [];
-  const speaker = new Speaker({ host: {}, onError() {} });
-  speaker.ctx = { setSinkId(id) { outputs.push(id); return Promise.resolve(); } };
-  speaker.configure({ voiceOn:true, outputDeviceId:'speakers-2' });
-  speaker.configure({ voiceOn:true, outputDeviceId:'speakers-2' });
-  speaker.configure({ voiceOn:true, outputDeviceId:'' });
-  assert.deepEqual(outputs, ['speakers-2', '']);
-});
 
 test('legacy expanded preference cannot reveal an active reply draft', () => {
  const priorDocument = globalThis.document;

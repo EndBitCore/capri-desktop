@@ -51,13 +51,6 @@ contextBridge.exposeInMainWorld('host', {
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   openMenu: () => ipcRenderer.send('menu:open'),
   windowsNow: () => ipcRenderer.invoke('windows:get'),
-  voiceSay: (text, feel, lang) => ipcRenderer.invoke('voice:say', { text, feel, lang }), // (v59) her voice: Fish Audio
-  // (v61) her voice streamed: a line asked for, its pieces of sound as they come, its end; or stopped
-  voiceStream: (sid, text, feel, lang, speed = 1) => ipcRenderer.send('voice:stream', { sid, text, feel, lang, speed }),
-  voiceCancel: (sid) => ipcRenderer.send('voice:cancel', sid),
-  onVoiceChunk: on('voice:chunk'),
-  onVoiceEnd: on('voice:end'),
-  closePage: (id, key) => ipcRenderer.invoke('windows:closePage', { id, key }),
   copyImage: (rect) => ipcRenderer.invoke('panel:copy', rect),
   dictateType: (text) => ipcRenderer.invoke('dictate:type', String(text || '')), // (v95) a dictated phrase, typed where your cursor is
   dictating: (on) => ipcRenderer.send('dictate:state', Boolean(on)),

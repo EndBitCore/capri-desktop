@@ -24,6 +24,17 @@ function needsAttributionLookup(text) {
 }
 module.exports.needsAttributionLookup = needsAttributionLookup;
 
+function namedSubjectLookup(text) {
+  const request = requestText(text).replace(/^(?:привет|приветик|здравствуй(?:те)?|hi|hello)[!.,\s]+/iu, '');
+  const match = /^(кто\s+так(?:ой|ая|ие|ое)|расскажи(?:\s+мне)?\s+(?:про|о|об)|who\s+is|tell\s+me\s+about)\s+(.+?)\s*[.!?]*$/iu.exec(request);
+  if (!match) return '';
+  const subject = match[2].replace(/^[«"“]+|[»"”]+$/g, '').trim();
+  if (!/^[\p{L}\p{N}]+(?:[ .'-][\p{L}\p{N}]+){0,3}$/u.test(subject)) return '';
+  if (/^(?:ты|я|мы|вы|он|она|они|это|него|не[её]|себя|меня|тебя|нас|капри|capri|you|me|us|him|her|it|that)$/iu.test(subject)) return '';
+  return /^\p{Lu}/u.test(subject) || (/^(?:кто|who)/iu.test(match[1]) && !subject.includes(' ')) ? subject : '';
+}
+module.exports.namedSubjectLookup = namedSubjectLookup;
+
 const plain = message => (typeof message?.content === 'string' ? message.content : Array.isArray(message?.content) ? message.content.filter(p=>p.type==='text').map(p=>p.text).join(' ') : '').split('\n\n(Note for you')[0].replace(/\s*\[\[[^\]]*\]\]/g,'').trim();
 // Only the immediately preceding unanswered clarification can bind a fragment
 // to an older request. An unrelated topic or a completed task breaks that link.

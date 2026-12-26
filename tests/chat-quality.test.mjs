@@ -40,25 +40,25 @@ test('automatic layout correction never rewrites Cyrillic, mixed text or intenti
   assert.deepEqual(inputLayout('ghbdtn rfr ltkf'), { text: 'привет как дела', to: 'ru' });
 });
 
-test('fresh screen answers are spoken once and cancelled answers stay silent', async () => {
+test('fresh screen answers are displayed once and cancelled answers stay hidden', async () => {
   const chat = Object.create(Chat.prototype);
-  const spoken = [];
+  const displayed = [];
   Object.assign(chat, {
     turn: 7, brain: { lang: 'ru', custom: {}, t: { look: {} } }, look: { asked: true, effect() {} },
-    panel: { stream() {}, setFace() {}, setChatBusy() {} },
+    panel: { stream: text => displayed.push(text), setFace() {}, setChatBusy() {} },
     host: { lookSnap: async () => ({ ok: true, id: 'fresh' }), lookSay: async request => {
       assert.equal(request.id, 'fresh');
       assert.deepEqual(request.history, []);
       return { ok: true, text: 'На экране открыт документ.' };
     } },
-    remember() {}, lookPersona: () => '', languageNote: () => '', speak: text => spoken.push(text),
+    remember() {}, lookPersona: () => '', languageNote: () => '',
   });
   await chat.sendLook('Что на экране?', 7);
-  assert.deepEqual(spoken, ['На экране открыт документ.']);
+  assert.deepEqual(displayed, ['На экране открыт документ.']);
   chat.turn = 8;
   chat.host.lookSay = async () => { chat.turn = 9; return { ok: true, text: 'Старый ответ.' }; };
   await chat.sendLook('Что на экране?', 8);
-  assert.equal(spoken.length, 1);
+  assert.equal(displayed.length, 1);
 });
 
 test('normal Russian words and pronouns survive display cleanup', () => {

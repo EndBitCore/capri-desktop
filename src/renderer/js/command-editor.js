@@ -23,8 +23,7 @@
         items: [
           { type: 'llm_prompt', title: 'Спросить ИИ', icon: 'sparkles', defaultData: { prompt: 'Суммаризируй: {{input}}' } },
           { type: 'llm_classify', title: 'Классификатор', icon: 'git-branch', defaultData: { labels: 'код, текст, ссылка' } },
-          { type: 'llm_json', title: 'Извлечь JSON', icon: 'braces', defaultData: { schema: '{ "action": "string" }' } },
-          { type: 'tts', title: 'Озвучить (TTS)', icon: 'volume-2', defaultData: { text: '{{output}}' } }
+          { type: 'llm_json', title: 'Извлечь JSON', icon: 'braces', defaultData: { schema: '{ "action": "string" }' } }
         ]
       },
       {
@@ -80,7 +79,7 @@
 
     const api=parent.capriCommands;
     const escapeHTML=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-    const fields={media:['media','action'],read:['clipboard','mode'],prompt:['llm_prompt','prompt'],classify:['llm_classify','labels'],json:['llm_json','schema'],tts:['tts','text'],site:['open_url','url'],windows:['run_app','path'],if:['condition','expr'],message:['notify','text'],wait:['delay','ms'],keys:['keys','key'],clipboard:['clear','value'],lock:['lock','value'],unsupported:['unsupported','value']};
+    const fields={media:['media','action'],read:['clipboard','mode'],prompt:['llm_prompt','prompt'],classify:['llm_classify','labels'],json:['llm_json','schema'],site:['open_url','url'],windows:['run_app','path'],if:['condition','expr'],message:['notify','text'],wait:['delay','ms'],keys:['keys','key'],clipboard:['clear','value'],lock:['lock','value'],unsupported:['unsupported','value']};
     function fromGraph(graph){
       if(graph.editor)return structuredClone(graph.editor);
       const nodes=[{id:'start',type:graph.voiceOnly?'voice':'text_cmd',x:52,y:30,data:{[graph.voiceOnly?'phrase':'trigger']:graph.phrases.join(' | ')}}];
@@ -90,7 +89,7 @@
       }
       link('start',graph.nodes[0]?.id);
       graph.nodes.forEach((node,i)=>{
-        const [type,key]=fields[node.kind];
+        const [type,key]=fields[node.kind]||fields.unsupported;
         nodes.push({id:node.id,type,x:52+(node.x||0),y:155+i*125+(node.y||0),data:{[key]:node.value}});
         link(node.id,node.next,node.kind==='if'?'out-true':'out');
         link(node.id,node.otherwise,'out-false');

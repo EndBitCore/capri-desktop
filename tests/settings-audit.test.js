@@ -106,8 +106,8 @@ test('all settings accepted by the UI backend survive saving and a fresh load', 
   }
   assert.equal(acceptsSetting('micBoost', 400), true);
   assert.equal(acceptsSetting('micBoost', 401), false);
-  assert.equal(acceptsSetting('voiceVol', 150), true);
-  assert.equal(acceptsSetting('voiceVol', 151), false);
+  assert.equal(acceptsSetting('voiceVol', 150), false);
+  assert.equal(acceptsSetting('voiceOn', true), false);
   assert.equal(acceptsSetting('role', 'x'.repeat(4001)), false);
 });
 

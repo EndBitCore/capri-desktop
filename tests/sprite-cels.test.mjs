@@ -63,16 +63,14 @@ test('thinking, dialogue and reactions respect the physical stance', () => {
   assert.equal(pose(), 'stand');
 });
 
-test('voice, streamed answers and typing do not stop each other', () => {
+test('streamed answers and typing do not stop each other', () => {
   const changes = [];
   const panel = Object.assign(Object.create(Panel.prototype), {
     el: { classList: { toggle() {} } }, onTalk: on => changes.push(on),
   });
   panel.setSpeaking('type', true);
-  panel.setSpeaking('voice', true);
-  panel.setSpeaking('type', false);
   panel.setSpeaking('stream', true);
-  panel.setSpeaking('voice', false);
+  panel.setSpeaking('type', false);
   assert.deepEqual(changes, [true]);
   panel.setSpeaking('stream', false);
   assert.deepEqual(changes, [true, false]);

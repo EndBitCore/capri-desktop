@@ -2,6 +2,20 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createMoodState } = require('../src/main/mood-state');
+test('configured onset, recovery and reaction cooldown affect real interactions', () => {
+  const mood = createMoodState();
+  mood.configure('neutral', { moodSmoothness: 100, moodRecovery: 1, moodCooldown: 60 });
+  mood.add('joy', 'event', 100000);
+  const early = mood.snapshot(100000).mix.find(part => part.kind === 'joy').weight;
+  const later = mood.snapshot(110000).mix.find(part => part.kind === 'joy').weight;
+  assert.ok(later > early);
+  assert.equal(mood.interaction(110000).behavior.react, true);
+  assert.equal(mood.interaction(120000).behavior.react, false);
+  assert.equal(mood.interaction(180000).behavior.react, true);
+  assert.equal(mood.snapshot(1000000).dominant, 'calm');
+  mood.configure('neutral', { moodIntensity: 0 });
+  assert.equal(mood.interaction(1000000).behavior.react, false);
+});
 test('one hold can fill a mixed mood without issuing repeated updates', () => {
   const mood = createMoodState();
   mood.test('calm');
@@ -25,9 +39,9 @@ test('recent emotions blend and fade to calm after restart', () => {
 test('event aliases work, invalid states are ignored and repeated updates are bounded', () => {
   const mood = createMoodState();
   assert.equal(mood.add('unknown'), null);
-  mood.add('jealous', 'event', 10000);
-  assert.equal(mood.snapshot(10000).dominant, 'angry');
-  assert.equal(mood.add('jealous', 'event', 10001), null);
+  mood.add('dizzy', 'event', 10000);
+  assert.equal(mood.snapshot(10000).dominant, 'sad');
+  assert.equal(mood.add('dizzy', 'event', 10001), null);
   let saved;
   for (let i = 0; i < 30; i++) saved = mood.add(i % 2 ? 'joy' : 'sad', 'dialogue', 20000 + i * 5000);
   assert.equal(saved.length, 12);

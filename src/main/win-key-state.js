@@ -19,6 +19,7 @@ function init() {
       getAsyncKeyState: user32.func('int16 __stdcall GetAsyncKeyState(int32 vKey)'),
       getSystemMetrics: user32.func('int32 __stdcall GetSystemMetrics(int32 nIndex)'),
       getForegroundWindow: user32.func('uintptr_t __stdcall GetForegroundWindow()'),
+      getClipboardSequenceNumber: user32.func('uint32 __stdcall GetClipboardSequenceNumber()'),
       keybdEvent: user32.func('void __stdcall keybd_event(uint8 vk, uint8 scan, uint32 flags, uintptr_t extra)'),
     };
     return api;
@@ -43,6 +44,10 @@ function isAvailable() {
 
 function foregroundWindow() {
   return Number(init()?.getForegroundWindow() || 0);
+}
+
+function clipboardSequence() {
+  return init()?.getClipboardSequenceNumber() ?? null;
 }
 
 function modifiersHeld() {
@@ -74,4 +79,4 @@ function readDragModifiers() {
   };
 }
 
-module.exports = { isAvailable, foregroundWindow, modifiersHeld, sendKey, clearLatch, readDragModifiers };
+module.exports = { isAvailable, foregroundWindow, clipboardSequence, modifiersHeld, sendKey, clearLatch, readDragModifiers };

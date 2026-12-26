@@ -14,7 +14,7 @@ const state = {
   lang: 'ru', version: '0.9.33', provider: 'capri', platform: 'win32', customUrl: '',
   providers: [{ id: 'capri', label: 'Capri', local: true }], model: 'Local model', models: ['Local model'],
   local: [], brain: 'off', missing: [], downloading: null,
-  capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false, jealous: false },
+  capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false },
   device: { pick: 'auto', now: '', own: true, speed: 'fast' }, dl: { items: [] }, reminders: [], notes: [],
   more: { motion: 'full', chatEffort: 'basic', theme: 'nightcity', scale: .6, fps: '60', rest: 'corner',
     replyLen: 'normal', chatMemory: 20, memorySteps: [10,20,40], chatIdle: 60, lang: 'ru',

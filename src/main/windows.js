@@ -2,13 +2,6 @@
 
 // Feeds the overlay with the position of the other windows (Windows only), so Capri can
 // sit on them. A small PowerShell helper does the Win32 calls; we turn its physical pixels
-// into the overlay's coordinates. It also says when the window in front is another AI (ChatGPT,
-// Gemini…: `ai`, the names it matched; `pages`, the ones whose own page it is in a browser; `dl`,
-// a page to download one of them), for her jealousy, and never passes on a title; which game
-// is in front, if one (`game`, its folder in Steam's library or another launcher's); and the USB
-// sticks plugged in (`usb`, drive letters), and the last device plugged in or out (`plug`).
-// close() has it close one of those pages, jealous.
-
 const path = require('node:path');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
@@ -19,15 +12,13 @@ const { windowProjector } = require('./window-geometry');
 const SCRIPT = path.join(__dirname, 'windows.ps1').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
 function startWindowWatch({ overlay, onUpdate }) {
-  if (process.platform !== 'win32') return { stop() {}, refresh() {}, close: async () => 'windows' };
+  if (process.platform !== 'win32') return { stop() {}, refresh() {} };
 
   let child = null;
   let stopped = false;
   let restarts = 0;
   let last = null; // the helper's last snapshot: it only speaks when something changes
   let health = null, nextSample = 0;
-  let asks = 0;
-  const asked = new Map(); // what we asked the helper, waiting for its answer: number -> resolve
 
   const handle = overlay.getNativeWindowHandle();
   const self = handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0));
@@ -40,16 +31,10 @@ function startWindowWatch({ overlay, onUpdate }) {
     const bounds = overlay.getBounds();
     const { wins, allWins } = project(last.wins, bounds, refresh);
     onUpdate({
-      fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering), ai: Array.isArray(last.ai) ? last.ai : [],
-      pages: Array.isArray(last.pages) ? last.pages : [], dl: Boolean(last.dl),
+      fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering),
       game: last.game || null, foregroundApp: last.foregroundApp || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
       wins, allWins,
     });
-  };
-
-  const answer = (n, why) => {
-    asked.get(n)?.(why);
-    asked.delete(n);
   };
 
   const start = () => {
@@ -69,7 +54,6 @@ function startWindowWatch({ overlay, onUpdate }) {
         health = { gpu: msg.gpu, temp: msg.temp, internet: msg.internet, at: Date.now() };
         return;
       }
-      if ('closed' in msg) return answer(msg.closed, String(msg.why ?? 'error'));
       last = msg;
       send();
     });
@@ -77,7 +61,6 @@ function startWindowWatch({ overlay, onUpdate }) {
     child.stderr.on('data', (d) => console.error('[capri] window watch:', String(d).trim()));
     child.on('exit', () => {
       child = null;
-      for (const n of [...asked.keys()]) answer(n, 'gone');
       if (!stopped && restarts++ < 3) setTimeout(start, 3000);
     });
   };
@@ -97,17 +80,6 @@ function startWindowWatch({ overlay, onUpdate }) {
         child.stdin.write('health\n');
       }
       return health && now-health.at < 24000 ? health : null;
-    },
-    // Close the page of AI `key` (a tab, Ctrl+W) in window `id`, if it's still that page and in
-    // front: '' once done, else why not ('front', 'browser', 'page', 'keys', 'gone', 'late').
-    close(id, key) {
-      if (!child) return Promise.resolve('gone');
-      const n = ++asks;
-      return new Promise((resolve) => {
-        asked.set(n, resolve);
-        child.stdin.write(`close ${Math.trunc(Number(id)) || 0} ${String(key).replace(/\W/g, '')} ${n}\n`);
-        setTimeout(() => answer(n, 'late'), 3000);
-      });
     },
   };
 }

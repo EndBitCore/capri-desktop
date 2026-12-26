@@ -33,7 +33,7 @@ function compactLibrary(graphs){
 }
 const allowedKeys=new Set(originals.flatMap(g=>g.nodes.filter(n=>n.kind==='keys').map(n=>n.value)));
 const windows=new Set(originals.flatMap(g=>g.nodes.filter(n=>n.kind==='windows').map(n=>n.value)));
-const kinds=new Set(['media','read','prompt','classify','json','tts','windows','site','keys','message','wait','if','lock','clipboard','unsupported']);
+const kinds=new Set(['media','read','prompt','classify','json','windows','site','keys','message','wait','if','lock','clipboard','unsupported']);
 function validKeys(value){
  if(typeof value!=='string')return false;
  const parts=value.split('+');
@@ -143,7 +143,7 @@ async function run(graph,input,actions){
        if(value==='write')actions.write(output);
        else output=clip=actions.read();
        break;
-     case 'tts': actions.speak(value);break;
+     case 'tts': messages.push(value);break;
      case 'prompt': case 'classify': case 'json':
        output=await actions.ask(node.kind,value,output);
        if(!next)messages.push(output);

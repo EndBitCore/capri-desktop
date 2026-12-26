@@ -75,9 +75,8 @@ export class Commentary {
     if (this.blind) return 'мозг без зрения';
     if (this.chat.open || this.chat.turn) return 'разговор с тобой';
     if (this.guide?.running) return 'идёт обучение';
-    if (this.vc?.speaking) return 'говорю вслух';
     if (this.capri.mode === 'alert' || this.capri.dormant) return 'не до того';
-    if (this.capri.stowed && this.vc?.hushed?.()) return 'свёрнута и молчит'; // (v83) folded away, set to keep quiet
+    if (this.capri.stowed && this.vc?.quietWhenStowed?.()) return 'свёрнута и молчит'; // (v83) folded away, set to keep quiet
     if (this.panel.visible && !this.mine) return 'на экране её реплика'; // something else of hers is on screen
     return '';
   }

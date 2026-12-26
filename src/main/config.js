@@ -6,6 +6,7 @@ const { app } = require('electron');
 const { DEFAULT_THEME, resolveTheme } = require('./themes');
 
 const DEFAULTS = {
+  moodIntensity: 50, moodSmoothness: 40, moodMemory: 10, moodContext: 80, moodCooldown: 60, moodRecovery: 3,
   llmMaxTokens: 0, // 0 keeps the automatic response budget
   llmReasoning: 'low',
   llmThinkingDisplay: 'collapsed',
@@ -64,35 +65,22 @@ const DEFAULTS = {
   motionAsked: false, // she asked once, Windows' animations being off, whether to move anyway
   render: 'auto',   // how her window is drawn: 'auto', 'gl' (OpenGL) or 'software' (no graphics card), for PCs that show it black
   follow: true,      // with several screens, she follows the pointer to the one you're on
-  jealous: false,     // she gets jealous when she sees you on another AI (bond.js)
-  closePages: true,  // jealous, she closes their pages in your browser, and pages to download them
   reminders: [],     // the reminders she keeps: [{ id, at, text, made }] (reminders.js)
   bond: null,        // how close she is to you: { xp, first, last, days, streak, caps } (bond.js)
   pcReact: true,     // she reacts to your PC: the processor at full tilt, the battery, the network, a USB stick, a game (pc.js)
   browserMiniPlayer: false, playerStyle: 'vinyl', playerPinned: true, miniPlayerView: 'normal', islandPosition: 'center',
   fileReact: false, // file notifications are opt-in
   webAlways: false,  // search on request or for current facts; ordinary conversation stays in the chat
-  speakReminders: true, // announce reminders aloud when voice replies are enabled
-  speakBuiltInPhrases: true, // speak Capri's built-in phrases
-  voiceSample: null,   // Fish Audio reference clip and transcript (uploaded when generating speech)
   seeScreen: 'asked', // screen captures are only made for explicit requests ('off' or 'asked')
   visionModel: '',  // empty: automatic; otherwise the exact local model selected for images
   listen: 'wake',     // off | chat | wake | custom
   wakeWords: [], // custom wake names/phrases, used when listen === 'custom'
-  liveMode: true,    // (v82) her answer comes to her chat and her voice in pieces, as it's written (v83: always, not a setting)
-  voiceBackend: 'cloud',
-  fishVoiceChoice: 'preset',
-  voiceSmooth: true, // bypass deliberate stutters and the duplicate echo track
   winErrors: true,   // (v82) she reacts to Windows' own reports of trouble: a crash, a hang, a blue screen (winerrors.js)
-  outputDeviceId: '', // empty follows the system output
   micId: '',         // the microphone (empty: Windows' default)
   earsSens: 'normal', // how quiet a voice she still catches: 'low', 'normal', 'high'
   earsPause: 0.7,    // seconds of quiet that end a sentence (v83: 0.7, was 0.9 — she answers sooner)
-  micReplyDelay: 0, // seconds after spoken playback before accepting a new phrase
   micGate: 0,        // (v83) her mic's threshold, 0…100 on the level meter's scale; 0: she learns the room by herself
-  bargeIn: 'clear',  // (v83) your voice cuts her off: 'any' sound of speech, 'clear' (a clear phrase, not noise or her echo), 'off'
   stowedTalk: 'talk', // (v83) folded into her biochip (Ctrl+Alt+C): 'talk' as usual, or 'quiet' (no voice, no remarks)
-  voiceFast: true,   // (v83) kept for old settings files; plain talk always goes live now
   brainSpeed: 'saver', // low-priority batches and no active CPU polling by default
   earsClean: true,   // Windows' echo cancelling, noise suppression and auto gain on the mic
   hearPc: false,     // she also listens to the PC's own sound (videos, calls) and remembers what was said   // …every this many seconds (5, 10, 20, 30, 60 or 120)
@@ -158,10 +146,38 @@ function ensureBindings() {
   return bindingsFile(settings);
 }
 
+// Remove retired speech-output settings from old profiles on the next load.
+function stripSpeechSettings(settings) {
+  const keys = ['voiceOn', 'voiceBackend', 'voiceLang', 'voiceModel', 'voiceRu', 'voiceEn',
+    'voiceVol', 'voiceGlitch', 'voiceLayer', 'voicePitch', 'voiceSpeed', 'voiceSmooth',
+    'voiceFast', 'voiceKeys', 'voiceSample', 'voiceBrief', 'voiceModesV2',
+    'localVoiceChoice', 'localVoiceSample', 'fishVoiceChoice', 'speakBuiltInPhrases',
+    'speakReminders', 'micReplyDelay', 'bargeIn', 'outputDeviceId'];
+  let changed = false;
+  for (const key of keys) {
+    if (Object.hasOwn(settings, key)) {
+      delete settings[key];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function stripJealousySettings(settings) {
+  const removed = Object.hasOwn(settings, 'jealous') || Object.hasOwn(settings, 'closePages');
+  delete settings.jealous;
+  delete settings.closePages;
+  return removed;
+}
+
 function load(fresh = false) {
   if (cache && !fresh) return cache;
+  let removedSpeechSettings = false;
+  let removedJealousySettings = false;
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    removedSpeechSettings = stripSpeechSettings(raw);
+    removedJealousySettings = stripJealousySettings(raw);
     cache = { ...DEFAULTS, ...raw };
     if (cache.seeScreen !== 'off') cache.seeScreen = 'asked';
     for (const key of ['assistant','claude','linked','commentary','commentEvery', 'voiceBrief', 'talkCheck', 'answerCheck']) delete cache[key];
@@ -178,7 +194,6 @@ function load(fresh = false) {
       Object.assign(cache, { ambientChatter: raw.ambientChatter === 'rare' ? 'rare' : 'off', commentary: 'off', brainSpeed: 'saver', gameQuietV1: true });
     }
     if (cache.fps === 'anime') cache.fps = '20';
-    cache = { ...cache, voiceBackend: 'cloud', fishVoiceChoice: raw.voiceSample ? 'custom' : (raw.fishVoiceChoice || 'preset') };
     delete cache.localVoiceChoice; delete cache.localVoiceSample; delete cache.voiceModesV2;
     if(!cache.autoRestMigrated){cache.rest='auto';cache.autoRestMigrated=true;}
     const bindings = readBindings(cache);
@@ -208,12 +223,17 @@ function load(fresh = false) {
   } catch {
     cache = { ...DEFAULTS };
   }
+  if (removedSpeechSettings || removedJealousySettings) {
+    try { save({}); } catch (error) { console.error('[capri] could not remove old speech settings:', error.message); }
+  }
   return cache;
 }
 
 function save(patch) {
   const previous = load();
   cache = { ...previous, ...patch };
+  stripSpeechSettings(cache);
+  stripJealousySettings(cache);
   cache.dialogStyle = dialogStyle(cache);
   delete cache.personality;
   try {

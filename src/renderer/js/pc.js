@@ -293,7 +293,7 @@ export class Pc {
     }
     const appLines = foregroundApp && this.t.appEntry?.[foregroundApp];
     if (appLines?.length && fg && !this.windowEntries.has(fg) && this.gameChatter()
-        && this.quiet && !this.chat.turn && !this.chat.vc?.speaking) {
+        && this.quiet && !this.chat.turn) {
       this.windowEntries.set(fg, now);
       this.say(pick(appLines), 'look', 5000, '', { ambient: false, windowTransition: true });
     }
@@ -404,7 +404,7 @@ export class Pc {
       const announced = this.windowEntries.has(g.id);
       g.started = this.windowEntries.get(g.id) ?? g.since;
       if (g.id) this.windowEntries.set(g.id, g.started);
-      if (!announced && this.gameChatter() && !this.chat.turn && !this.chat.vc?.speaking) {
+      if (!announced && this.gameChatter() && !this.chat.turn) {
         const line = references?.length && Math.random() < GAME_REFERENCE_CHANCE ? pick(references) : pick(intro);
         if (line || !this.capri.stowed) {
           this.say(line || fmt(pick(this.t.game), { game: g.name }), 'smug', 5000, '', { ambient: false, windowTransition: true });

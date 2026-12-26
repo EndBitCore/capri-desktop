@@ -14,7 +14,7 @@ const state = {
   lang: 'ru', version: '0.9.33', provider: 'capri', platform: 'win32', customUrl: '',
   providers: [{ id: 'capri', label: 'Capri', local: true }], model: 'Local model', models: ['Local model'],
   local: [], brain: 'off', missing: [], downloading: null,
-  capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false, jealous: false },
+  capri: { visible: true, wander: true, possess: true, pcControl: true, fullAccess: false },
   device: { pick: 'auto', now: '', own: true, speed: 'fast' }, dl: { items: [] }, reminders: [], notes: [],
   more: { motion: 'full', chatEffort: 'basic', theme: 'nightcity', scale: .6, fps: '60', rest: 'corner',
     replyLen: 'normal', chatMemory: 20, memorySteps: [10,20,40], chatIdle: 60, lang: 'ru',
@@ -67,9 +67,9 @@ app.whenReady().then(async()=>{
  assert(navGroups.every(g=>g.hasSvg),'Every settings group button must render an SVG icon');
  assert.equal(await js(`document.querySelector('.settings-content section:not([hidden])').dataset.cat`),'brain');
  assert(await js(`(()=>{const n=document.querySelector('#settings-sections').getBoundingClientRect(),c=document.querySelector('.settings-content').getBoundingClientRect();return c.left>n.right})()`));
- await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Голос и слух')).click()`);await wait(250);
+ await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Слух')).click()`);await wait(250);
  assert.equal(await js(`document.querySelector('[data-cat="hear"]').hidden`),false);
- assert.equal(await js(`document.querySelector('[data-cat="voice"]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="voice"]')===null`),true);
  await shot('settings-sidebar');win.setSize(720,850);await wait(120);assert(await js(`document.documentElement.scrollWidth<=innerWidth`));win.setSize(1120,880);await wait(120);
  // Vertical <-> Horizontal layout toggle + Pip-Boy 2-tier sorting hierarchy in Cyberpunk style.
  await click('#settings-layout-toggle');
@@ -83,10 +83,10 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelector('[data-llm-controls]').hidden`),false);
  assert.equal(await js(`document.querySelector('[data-cat="brain"]').hidden`),true);
  await click('#settings-h-primary button[data-primary="capri"]');
- assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Облик','Слух','Голос','Поведение','Профиль']);
- await click('#settings-h-secondary button[data-sub="voice"]');
- assert.equal(await js(`document.querySelector('[data-cat="voice"]').hidden`),false);
- assert.equal(await js(`document.querySelector('[data-cat="hear"]').hidden`),true);
+ assert.deepEqual(await js(`Array.from(document.querySelectorAll('#settings-h-secondary button')).map(b=>b.textContent.trim())`),['Облик','Слух','Поведение','Профиль']);
+ await click('#settings-h-secondary button[data-sub="hear"]');
+ assert.equal(await js(`document.querySelector('[data-cat="hear"]').hidden`),false);
+ assert.equal(await js(`document.querySelector('[data-cat="voice"]')===null`),true);
  await click('#settings-h-primary button[data-primary="system"]');
  assert.equal(await js(`document.querySelector('#settings-h-secondary button.on').dataset.sub`),'llm');
  assert.equal(await js(`document.querySelector('[data-llm-controls]').hidden`),false);
@@ -106,7 +106,7 @@ app.whenReady().then(async()=>{
  await click('#settings-layout-toggle');
  assert.equal(await js(`document.querySelector('.page[data-page="settings"]').dataset.settingsLayout`),'vertical');
  assert.equal(await js(`document.getElementById('settings-sections').hidden`),false);
- await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Голос и слух')).click()`);await wait(250);
+ await js(`Array.from(document.querySelectorAll('#settings-sections button')).find(b=>b.textContent.includes('Слух')).click()`);await wait(250);
  // A drag on the native settings range changes and saves the real boost value.
  await js(`document.querySelector('.settings-content input[data-key=micBoost]').scrollIntoView({block:'center'})`);await wait(100);
  const boost=await rect('input[data-key=micBoost]');

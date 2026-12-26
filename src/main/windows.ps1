@@ -1,10 +1,6 @@
 # Watches the top-level windows so Capri can sit on them.
 # Prints one JSON line whenever something changes: the foreground window and the visible
 # windows in z-order (front first), as physical-pixel frame bounds. No contents, and no titles:
-# the title of the window in front is only checked against a short list of AI names (ChatGPT,
-# Gemini...) for her jealousy, and all that goes out is which of them matched ("ai"), whether
-# it's their own page in a browser ("pages") and whether it's a page to download one ("dl").
-# Reads "close <hwnd> <key> <n>" lines on its input: she closes that page (see Close).
 #
 #   powershell -File windows.ps1 <capri hwnd> <capri pid>
 
@@ -52,53 +48,12 @@ public static class CapriWindows {
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-  [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
   const int GWL_EXSTYLE = -20;
   const int WS_EX_TOOLWINDOW = 0x80;
   const int WS_EX_NOACTIVATE = 0x08000000;
   const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
   const int DWMWA_CLOAKED = 14;
-
-  // Other AIs: a key, what gives them away in the title of the window in front, the name of
-  // their own app's program if they have one, and the name their own site gives its pages.
-  static readonly string[][] AIS = {
-    new[] { "chatgpt", @"\bChatGPT\b", "chatgpt", "ChatGPT" },
-    new[] { "claude", @"\bClaude\b", "claude", "Claude" },
-    new[] { "codex", @"\bCodex\b", "codex", "Codex" },
-    new[] { "gemini", @"\bGemini\b", "", "(?:Google )?Gemini" },
-    new[] { "copilot", @"\bCopilot\b", "copilot", "(?:Microsoft )?Copilot" },
-    new[] { "perplexity", @"\bPerplexity\b", "perplexity", "Perplexity" },
-    new[] { "deepseek", @"\bDeepSeek\b", "", "DeepSeek" },
-    new[] { "grok", @"\bGrok\b", "", "Grok" },
-    new[] { "lechat", @"\bLe Chat\b|\bMistral AI\b", "", "Le Chat|Mistral AI" },
-    new[] { "characterai", @"character\.ai", "", @"character\.ai" },
-    new[] { "metaai", @"\bMeta AI\b", "", "Meta AI" },
-  };
-
-  // Browsers, by their program's name: there, one of them is a page in a tab, closed with Ctrl+W.
-  static readonly HashSet<string> BROWSERS = new HashSet<string> {
-    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "chromium", "librewolf", "waterfox", "floorp", "zen", "thorium",
-  };
-
-  // A browser's title is its tab's, then its own: "ChatGPT - Google Chrome", "Chat - Claude -
-  // Personal - Microsoft Edge", "Gemini <em dash> Mozilla Firefox"; Edge adds "and 3 more pages" in
-  // your language ("et 3", "e mais 3", "i eshche 3"). Their own pages have their name
-  // as a whole part of it, not inside a sentence ("ChatGPT is down - YouTube" is no page of theirs).
-  const string SEP = @"(?: [-|:\u2013\u2014] |: |(?: \p{L}{1,5}){1,2} \d+ (?=.*Edge$))";
-  public static bool Site(string[] ai, string title) {
-    return Regex.IsMatch(title, @"(?:^|" + SEP + @")(?:" + ai[3] + @")(?:" + SEP + @"|$)", RegexOptions.IgnoreCase);
-  }
-
-  // A page to download or install something, in her languages (download, install, setup,
-  // telecharger, descargar / descargalo, baixar / baixe, transferir / transfira, and the Russian
-  // skach-, zagruz-, ustanov-) and in German and Italian (herunterladen, scarica).
-  static readonly Regex DL = new Regex(@"download|t.l.charg|desc.rg|baix(?:ar|e|a|ando)|transf(?:erir|ira|ere)|herunterlad|scaric|install|setup|\u0441\u043a\u0430\u0447|\u0437\u0430\u0433\u0440\u0443\u0437|\u0443\u0441\u0442\u0430\u043d\u043e\u0432", RegexOptions.IgnoreCase);
-
-  // That AI's own page, or a page to download it: what she closes.
-  public static bool Closable(string[] ai, string title) {
-    return Site(ai, title) || (Regex.IsMatch(title, ai[1], RegexOptions.IgnoreCase) && DL.IsMatch(title));
-  }
 
   static IntPtr procOf = IntPtr.Zero;
   static string proc = "";
@@ -236,7 +191,7 @@ public static class CapriWindows {
 
   // Which of them the window in front is, as a JSON list of keys; in a browser, then "pages": the
   // ones whose own page it is, and "dl": whether it's a page to download one of them.
-  static string Ai(IntPtr fg) {
+  static void Foreground(IntPtr fg) {
     var title = new StringBuilder(512);
     GetWindowText(fg, title, 512);
     Program(fg);
@@ -244,40 +199,6 @@ public static class CapriWindows {
     foregroundApp = proc == "krita" && (t == "Krita" || t.EndsWith(" - Krita", StringComparison.Ordinal)
       || t.EndsWith(" \u2014 Krita", StringComparison.Ordinal) || t.EndsWith(" \u2013 Krita", StringComparison.Ordinal))
       ? "krita" : "";
-    bool browser = BROWSERS.Contains(proc);
-    var keys = new StringBuilder();
-    var pages = new StringBuilder();
-    foreach (var ai in AIS) {
-      if (!Regex.IsMatch(t, ai[1], RegexOptions.IgnoreCase) && (ai[2] == "" || proc != ai[2])) continue;
-      if (keys.Length > 0) keys.Append(',');
-      keys.Append('"').Append(ai[0]).Append('"');
-      if (!browser || !Site(ai, t)) continue;
-      if (pages.Length > 0) pages.Append(',');
-      pages.Append('"').Append(ai[0]).Append('"');
-    }
-    bool dl = browser && keys.Length > 0 && DL.IsMatch(t);
-    return "[" + keys.ToString() + "],\"pages\":[" + pages.ToString() + "],\"dl\":" + (dl ? "true" : "false");
-  }
-
-  // She closes that AI's page in window `id` with the browser's own shortcut for its tab (Ctrl+W),
-  // if it still is that page, in that window, in front, in a browser, and no Shift, Alt or Windows
-  // key is held (Ctrl+Shift+W would close the whole window). "" once done, else why not.
-  public static string Close(long id, string key) {
-    IntPtr fg = GetForegroundWindow();
-    if (fg.ToInt64() != id) return "front";
-    if (!BROWSERS.Contains(ProcName(fg))) return "browser";
-    var title = new StringBuilder(512);
-    GetWindowText(fg, title, 512);
-    string[] ai = Array.Find(AIS, a => a[0] == key);
-    if (ai == null || !Closable(ai, title.ToString())) return "page";
-    foreach (int held in new[] { 0x10, 0x12, 0x5B, 0x5C }) {
-      if ((GetAsyncKeyState(held) & 0x8000) != 0) return "keys";
-    }
-    keybd_event(0x11, 0, 0, UIntPtr.Zero); // Ctrl
-    keybd_event(0x57, 0, 0, UIntPtr.Zero); // W
-    keybd_event(0x57, 0, 2, UIntPtr.Zero); // KEYEVENTF_KEYUP
-    keybd_event(0x11, 0, 2, UIntPtr.Zero);
-    return "";
   }
 
   // Requested by the existing health poll. Never block Win32 tracking or launch a
@@ -374,15 +295,6 @@ public static class CapriWindows {
       string line;
       while ((line = Console.In.ReadLine()) != null) {
         if (line == "health") { Sample(); continue; }
-        var ask = line.Split(' ');
-        if (ask.Length != 4 || ask[0] != "close") continue;
-        string why;
-        long id;
-        int n;
-        if (!long.TryParse(ask[1], out id) || !int.TryParse(ask[3], out n)) continue;
-        try { why = Close(id, ask[2]); } catch { why = "error"; }
-        Console.Out.WriteLine("{\"closed\":" + n + ",\"why\":" + Json(why) + "}");
-        Console.Out.Flush();
       }
     });
     reader.IsBackground = true;
@@ -467,9 +379,9 @@ public static class CapriWindows {
     GetClassName(fg, fgClass, 64);
     // the taskbar clicked: it comes up over her (Windows has no levels among windows on top)
     bool taskbar = IsTaskbar(fgClass.ToString());
+    Foreground(fg);
     sb.Append("{\"fg\":").Append(fg.ToInt64()).Append(",\"taskbar\":").Append(taskbar ? "true" : "false")
       .Append(",\"problem\":").Append(Problem(fg) ? "true" : "false")
-      .Append(",\"ai\":").Append(Ai(fg))
       .Append(",\"game\":").Append(game == "" ? "null" : Json(game))
       .Append(",\"foregroundApp\":").Append(foregroundApp == "" ? "null" : Json(foregroundApp))
       .Append(",\"usb\":").Append(Usb());

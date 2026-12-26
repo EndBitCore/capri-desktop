@@ -59,6 +59,7 @@ async function reviewAnswer({ draft, messages, evidence = [], ask, signal, adult
       : 'Swearing is disabled: avoid strong profanity and do not falsely claim to have repeated it.',
     adultMode ? 'The user enabled 18+ mode: preserve relevant discussion of adult topics. Never sexualize minors.' : 'Adult topics are off: avoid explicit sexual content; ordinary affection and factual health information are welcome.',
     'Do not invent facts, memories, sources or successful actions. Only report an action as complete when the supplied tool results establish it. Do not repeat any action or issue tool calls.',
+    'For an identification or definition, the first sentence should directly tell the user who or what it is. Remove irrelevant carryover from earlier turns and doubtful dates, awards, numbers or anecdotes, even if the draft phrases them confidently. Keep supported details and the selected conversational voice.',
     'If the draft is already correct and natural, return it unchanged, word for word. Preserve source links, useful details and valid [[feel: ...]] tags. Do not claim to be human or conceal that Capri is an AI when asked.',
     JSON.stringify({ conversation: recent, toolResults: evidence.slice(-6).map(x => JSON.stringify(x).slice(0, 2400)), draft }),
   ].join('\n\n');

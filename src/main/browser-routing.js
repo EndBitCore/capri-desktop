@@ -5,6 +5,15 @@ const { app, shell } = require('electron');
 
 const enabled = () => config.load().browserOnlySearch === true;
 
+// Opening the browser preserves its current session. Explicit links still use open().
+async function launch() {
+  if (enabled()) {
+    require('./browser-window').open();
+    return;
+  }
+  await shell.openExternal('https://duckduckgo.com/');
+}
+
 async function open(value, options = {}) {
   options.signal?.throwIfAborted();
   const url = new URL(String(value));
@@ -29,4 +38,4 @@ function register() {
   });
 }
 
-module.exports = { enabled, open, register };
+module.exports = { enabled, launch, open, register };

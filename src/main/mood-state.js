@@ -1,6 +1,7 @@
 'use strict';
 const KINDS = new Set(['joy', 'laugh', 'tease', 'curious', 'surprise', 'excited', 'calm', 'shy', 'sad', 'angry']);
-const ALIASES = { thrown: 'surprise', fun: 'excited', dizzy: 'sad', jealous: 'angry', sulk: 'sad', happy: 'joy', petted: 'joy', forgiven: 'calm' };
+const DEFAULT_BEHAVIOR = { moodIntensity: 50, moodSmoothness: 40, moodMemory: 10, moodContext: 80, moodCooldown: 60, moodRecovery: 3 };
+const ALIASES = { thrown: 'surprise', fun: 'excited', dizzy: 'sad', sulk: 'sad', happy: 'joy', petted: 'joy', forgiven: 'calm' };
 // Style contributes a stable 25%; recent real exchanges and recovery contribute 75%.
 const STYLE_MIX = {
   capri: { calm: .45, curious: .35, joy: .2 },
@@ -13,8 +14,21 @@ const STYLE_MIX = {
 function createMoodState(saved = []) {
   let events = Array.isArray(saved) ? saved.filter(e => KINDS.has(e.kind) && Number.isFinite(e.at)).slice(-12) : [];
   let preview = null;
+  let behavior = { ...DEFAULT_BEHAVIOR, moodSmoothness: 0 };
+  let lastReaction = 0;
   let style = 'capri';
-  function configure(value) { style = Object.hasOwn(STYLE_MIX, value) ? value : 'capri'; }
+  function configure(value, options = {}) {
+    style = Object.hasOwn(STYLE_MIX, value) ? value : 'capri';
+    for (const [key, fallback] of Object.entries(DEFAULT_BEHAVIOR)) {
+      const limit = key === 'moodMemory' ? 30 : key === 'moodCooldown' ? 600 : key === 'moodRecovery' ? 30 : 100;
+      behavior[key] = Number.isFinite(options[key]) ? Math.max(0, Math.min(limit, options[key])) : fallback;
+    }
+  }
+  function interaction(now = Date.now()) {
+    const react = behavior.moodIntensity > 0 && (!lastReaction || now - lastReaction >= behavior.moodCooldown * 1000);
+    if (react) lastReaction = now;
+    return { ...snapshot(now), behavior: { ...behavior, react } };
+  }
   function test(kind, blend = false, strength = 1, percentage = false) {
     if (kind === null) { preview = null; return true; }
     if (!KINDS.has(kind)) return false;
@@ -47,19 +61,20 @@ function createMoodState(saved = []) {
     return events;
   }
   function snapshot(now = Date.now()) {
-    if (style === 'none') return { mix: [{ kind: 'calm', weight: 1 }], dominant: 'calm', updated: null, preview: false, style, styleWeight: 0 };
+    if (style === 'none') return { behavior: { ...behavior }, mix: [{ kind: 'calm', weight: 1 }], dominant: 'calm', updated: null, preview: false, style, styleWeight: 0 };
     if (preview) {
       const total = Object.values(preview).reduce((sum, weight) => sum + weight, 0);
       const mix = Object.entries(preview).map(([kind, weight]) => ({ kind, weight: weight / total })).sort((a, b) => b.weight - a.weight);
-      return { mix, dominant: mix[0].kind, updated: null, preview: true, style, styleWeight: 0 };
+      return { behavior: { ...behavior }, mix, dominant: mix[0].kind, updated: null, preview: true, style, styleWeight: 0 };
     }
     const weights = {};
     let strongest = 0;
     for (const event of events) {
       const age = Math.max(0, now - event.at);
-      const halfLife = event.source === 'event' ? 180000 : 90000;
+      const halfLife = Math.max(5000, behavior.moodRecovery * 60000) * (event.source === 'event' ? 1 : .5);
       const strength = event.source === 'screen' ? .55 : 1;
-      const value = strength * Math.exp(-Math.LN2 * age / halfLife);
+      const onset = 1 - Math.exp(-(age + 1000) / Math.max(1, behavior.moodSmoothness * 150));
+      const value = strength * onset * Math.exp(-Math.LN2 * age / halfLife);
       if (value <= .02) continue;
       weights[event.kind] = Math.max(weights[event.kind] || 0, value);
       strongest = Math.max(strongest, value);
@@ -70,8 +85,8 @@ function createMoodState(saved = []) {
     const mixed = Object.fromEntries(Object.entries(weights).map(([kind, value]) => [kind, .75 * value / total]));
     for (const [kind, value] of Object.entries(STYLE_MIX[style])) mixed[kind] = (mixed[kind] || 0) + .25 * value;
     const mix = Object.entries(mixed).map(([kind, weight]) => ({ kind, weight })).sort((a, b) => b.weight - a.weight);
-    return { mix, dominant: mix[0].kind, updated: events.at(-1)?.at || null, style, styleWeight: .25 };
+    return { behavior: { ...behavior }, mix, dominant: mix[0].kind, updated: events.at(-1)?.at || null, style, styleWeight: .25 };
   }
-  return { add, snapshot, test, configure };
+  return { add, snapshot, test, configure, interaction };
 }
-module.exports = { createMoodState, STYLE_MIX };
+module.exports = { createMoodState, STYLE_MIX, DEFAULT_BEHAVIOR };

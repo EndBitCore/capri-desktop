@@ -192,7 +192,6 @@
       micThreshold: 18,
       cleanMic: true,
       hearPc: false,
-      voiceOn: true,
       seeScreen: 'Когда указывают',
       screenComments: 'В играх',
       pcControl: true,
@@ -207,11 +206,9 @@
       restPlace: 'В углу',
       wander: true,
       possess: false,
-      jealous: false,
       follow: true,
       dvdMode: false,
       uyuMode: false,
-      speakReminders: true,
       dialogStyle: 'Нейтральный',
       personality: 'Капри',
       userName: '',
@@ -335,7 +332,6 @@
           items: [
             { id: 'wander', type: 'switch', label: 'Гулять', hint: 'Ходит сама по себе по экрану.' },
             { id: 'possess', type: 'switch', label: 'Озорство', hint: 'Перехватывает обычные окна; полноэкранные программы не трогает.' },
-            { id: 'jealous', type: 'switch', label: 'Ревновать', hint: 'Реагирует на открытые вкладки с другими ИИ.' },
             { id: 'follow', type: 'switch', label: 'Ходить за мной', hint: 'Переходит на активный монитор.' }
           ]
         }
@@ -755,9 +751,7 @@
       function (val) { state.values.listenMode = val; renderHome(); renderSettings(); }
     ));
 
-    $('home-voice-mount').replaceChildren(makeSwitch(state.values.voiceOn, function (val) {
-      state.values.voiceOn = val;
-    }));
+
 
     $('home-watch-mount').replaceChildren(makeSelector(
       ['Никогда', 'Когда указывают', 'Всегда'],
@@ -1124,9 +1118,7 @@
   }
 
   function renderReminders() {
-    $('reminder-voice-mount').replaceChildren(makeSwitch(state.values.speakReminders, function (val) {
-      state.values.speakReminders = val;
-    }));
+
 
     $('reminder-type-mount').replaceChildren(makeSelector(
       ['Таймер', 'Напоминание'],

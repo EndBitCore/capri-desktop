@@ -499,22 +499,6 @@ export const ACTS = {
     ],
   },
 
-  // ---- jealous (bond.js) ----
-
-  // glaring at you over another AI: she snaps to it, leans in, mane bristling, holds it, and hisses
-  glare: {
-    priority: 2,
-    directional: true,
-    keys: [
-      [1, { head: 0.1, mane: 0.32, tilt: 2, smear: [-8, 0] }, 'notice'],
-      [9, { head: 0.18, mane: 0.36, tilt: 3, armL: -0.22, armR: -0.22 }],
-      [1, { head: 0.22, mane: 0.46, tilt: 3.6, armL: -0.3, armR: -0.3, echo: [4, 0] }, 'hiss'],
-      [12, { head: 0.19, mane: 0.38, tilt: 3, armL: -0.25, armR: -0.25 }],
-      [2, { head: 0.1, mane: 0.2, tilt: 1 }],
-      [1, {}],
-    ],
-  },
-
   // sulking: head turned away from you, mane down, arms in
   // Petted: she leans her head into your hand, a little squashed with it, her mane bristling and
   // settling on threes, held while the strokes go on

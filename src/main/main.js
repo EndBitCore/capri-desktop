@@ -75,10 +75,6 @@ const winerrors = require('./winerrors');
 const { desktopSpace } = require('./desktop-space');
 const { FarewellScreens } = require('./farewell-screens');
 const setup = require('./setup');
-const fishvoice = require('./fishvoice'); // (v59) her voice: Fish Audio
-const voiceEngine = require('./voice-engine');
-const voiceSamples = require('./voice-sample');
-let lastVoiceError = ''; // (v59) why her voice failed last (shown in her Mainframe), '' once it works
 const apps = require('./apps');
 const system = require('./system');
 const launch = require('./launch');
@@ -895,7 +891,7 @@ async function scanLocal() {
 let moodState = null;
 function currentMood() {
   if (!moodState) moodState = require('./mood-state').createMoodState(config.load().moodEvents || []);
-  moodState.configure(config.load().dialogStyle);
+  moodState.configure(config.load().dialogStyle, config.load());
   return moodState;
 }
 function mainframeState() {
@@ -919,7 +915,7 @@ function mainframeState() {
     brain: cfg.provider === 'capri' ? (brain.running() ? ({ cpu: 'cpu', hybrid: 'hybrid' }[brain.where()] || 'on') : 'off') : '',
     capri: {
       visible: cfg.visible !== false, screenHidden: Boolean(cfg.screenHidden), wander: Boolean(cfg.wander), possess: Boolean(cfg.possess), pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess),
-      jealous: cfg.jealous !== false, muted: Boolean(cfg.muted), miniDvd: Boolean(cfg.miniDvd), miniUyu: Boolean(cfg.miniUyu),
+      muted: Boolean(cfg.muted), miniDvd: Boolean(cfg.miniDvd), miniUyu: Boolean(cfg.miniUyu),
     },
     missing: downloads.missingEssentials(),
     downloading: autoDl,
@@ -929,13 +925,14 @@ function mainframeState() {
     reminders: [...(cfg.reminders || [])].sort((a, b) => a.at - b.at).map(({ id, at, text, timer }) => ({ id, at, text, timer: Boolean(timer) })),
     notes: memory.factRecords({ all: true, withSource: true, excludeThreads: excludedThreads(state.threads || []).map(thread => thread.id) }),
     memoryDir: memory.dir(),
-    mood: currentMood().snapshot(),
+    mood: { ...currentMood().snapshot(), behavior: Object.fromEntries(Object.keys(require('./mood-state').DEFAULT_BEHAVIOR).map(key => [key, cfg[key]])) },
     more: {
+      sfxVol: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol : 60,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', '20', '6'].includes(cfg.fps) ? cfg.fps : '60', smoothWindowMotion: cfg.smoothWindowMotion !== false, motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
       liveMode: true, selectionTranslateEnabled: cfg.selectionTranslateEnabled !== false, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       glitterEnabled: cfg.glitterEnabled !== false, glitterAmount: cfg.glitterAmount ?? 100,
-      follow: cfg.follow !== false, closePages: cfg.closePages !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, speakReminders: cfg.speakReminders !== false, speakBuiltInPhrases: cfg.speakBuiltInPhrases !== false, clickEffect: cfg.clickEffect !== false,
+      follow: cfg.follow !== false, pcReact: cfg.pcReact !== false, fileReact: cfg.fileReact === true, browserMiniPlayer:cfg.browserMiniPlayer!==false, playerPinned:!!cfg.playerPinned, pinShortcut:cfg.pinShortcut!==false, playerVisible:!!require("./mini-player").owner()?.isVisible(), playerStyle:cfg.playerStyle, miniPlayerView:cfg.miniPlayerView, islandPosition:cfg.islandPosition, browserOnlySearch:cfg.browserOnlySearch===true, chatWeb: cfg.chatWeb !== false, chatEffort: cfg.chatEffort || 'basic', responseProfiles: Object.fromEntries(['fast','basic','heavy','extra','max'].map(chatEffort => [chatEffort,require('./response-profile').responseProfile({...cfg,chatEffort},pickModel(cfg))])), webAlways: cfg.webAlways === true, clickEffect: cfg.clickEffect !== false,
       llmMaxTokens: cfg.llmMaxTokens ?? 0, llmReasoning: cfg.llmReasoning || 'auto', llmThinkingDisplay: 'hidden',
       llmRoleOn: cfg.llmRoleOn === true, llmRole: cfg.llmRole || '', llmTemperatureOn: cfg.llmTemperatureOn === true, llmTemperature: cfg.llmTemperature ?? 85, llmRepeatOn: cfg.llmRepeatOn === true, llmRepeatPenalty: cfg.llmRepeatPenalty ?? 30,
       replyLen: cfg.replyLen || 'short', stowedTalk: cfg.stowedTalk === 'quiet' ? 'quiet' : 'talk', chatMemory: cfg.chatMemory || 20, memorySteps: MEMORY_STEPS, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, allowSwearing: cfg.allowSwearing !== false,
@@ -946,29 +943,16 @@ function mainframeState() {
       userName: cfg.userName || '',
     },
     hearing: {
-      wakeWords: Array.isArray(cfg.wakeWords) ? cfg.wakeWords : [], listen: ['chat', 'wake', 'custom'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '', outputDeviceId: cfg.outputDeviceId || '',
+      wakeWords: Array.isArray(cfg.wakeWords) ? cfg.wakeWords : [], listen: ['chat', 'wake', 'custom'].includes(cfg.listen) ? cfg.listen : 'off', micId: cfg.micId || '',
       model: 'gigaam3', using: ears.choose(resolveLang(cfg.lang)),
       models: Object.fromEntries(Object.keys(ears.MODELS).map((id) => [id, ears.installed(id)])),
       sens: cfg.earsSens || 'normal', pause: cfg.earsPause || 0.7, clean: cfg.earsClean !== false, pc: Boolean(cfg.hearPc),
-      replyDelay: cfg.micReplyDelay ?? 0,
-      gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false, barge: ['off', 'clear', 'any'].includes(cfg.bargeIn) ? cfg.bargeIn : 'clear',
+      gate: Number.isInteger(cfg.micGate) ? cfg.micGate : 0, boost: Number.isInteger(cfg.micBoost) ? cfg.micBoost : 100, echo: cfg.micEcho !== false,
       pcLast: pcHeard.length ? pcHeard[pcHeard.length - 1].text : '',
     },
     watch: {
       see: cfg.seeScreen === 'off' ? 'off' : 'asked', hands: cfg.pcControl !== false,
       visionModel: cfg.visionModel || '', visionModels: (sibling.brain()?.models || sibling.ggufs().map(name=>({name}))).map(model=>({name:model.name,ready:Boolean(model.eyes)})),
-    },
-    // (v59) her voice (Fish Audio): on or off, which language, the model, a voice per language, whether the key is in
-    voice: {
-      choice: cfg.fishVoiceChoice === 'custom' ? 'custom' : 'preset', backend: 'cloud',
-      sample: cfg.voiceSample ? { name:cfg.voiceSample.name, text:cfg.voiceSample.text || '', seconds:cfg.voiceSample.seconds } : null,
-      on: Boolean(cfg.voiceOn), lang: ['auto', 'ru', 'en'].includes(cfg.voiceLang) ? cfg.voiceLang : 'auto',
-      model: fishvoice.MODELS.includes(cfg.voiceModel) ? cfg.voiceModel : 's2.1-pro',
-      ru: cfg.voiceRu || voiceEngine.DEFAULT_VOICE, en: cfg.voiceEn || voiceEngine.DEFAULT_VOICE, hasKey: Boolean(setup.openKeys(cfg.voiceKeys || {}).fish),
-      err: lastVoiceError || (cfg.voiceKeys?.fish && !setup.openKeys(cfg.voiceKeys || {}).fish ? 'nokey' : ''),
-      smooth: cfg.voiceSmooth !== false, vol: Number.isInteger(cfg.voiceVol) ? cfg.voiceVol : 85, sfx: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol : Math.round((Number(cfg.volume) || 0.7) * 100), glitch: Number.isInteger(cfg.voiceGlitch) ? cfg.voiceGlitch : 25,
-      layer: Number.isInteger(cfg.voiceLayer) ? cfg.voiceLayer : 30,
-      pitch: Number.isInteger(cfg.voicePitch) ? cfg.voicePitch : 0, speed: Number.isInteger(cfg.voiceSpeed) ? cfg.voiceSpeed : 100,
     },
   };
 }
@@ -1071,7 +1055,6 @@ function commandGraphs() {
 async function runCommandGraph(graph, input) {
   return require('./command-graphs').run(graph,input,{
     site: url=>require('./browser-routing').open(url),
-    speak:text=>sendCommand('commandVoice',{text}),
     read:()=>clipboard.readText().slice(0,16000),
     write:text=>clipboard.writeText(text),
     media:action=>{
@@ -1155,34 +1138,6 @@ async function mainframeAct(name, arg) {
       return null;
     }
     case 'setupChat': mainframe.hide(); return sendCommand('setupChat');
-    // (v59) her voice: the Fish Audio key (kept sealed; empty forgets it), and a line said to try it
-    case 'fishKey': {
-      const key = String(arg || '').trim();
-      if (key.length > 300) throw new Error('key too long');
-      const keys = { ...(config.load().voiceKeys || {}) };
-      if (key) keys.fish = setup.sealKey(key); else delete keys.fish;
-      updateConfig({ voiceKeys: keys });
-      return null;
-    }
-    case 'voiceSampleImport': {
-      let source = typeof arg === 'string' ? arg : '';
-      if (!source) {
-        const picked = await openPicker({ title: 'Образец голоса', properties: ['openFile'], filters: [{ name: 'Аудио', extensions: ['mp3', 'wav', 'm4a', 'flac', 'ogg'] }] });
-        if (picked.canceled || !picked.filePaths[0]) return null;
-        source = picked.filePaths[0];
-      }
-      const sample = await voiceSamples.importSample(source, pcm => ears.hear(resolveLang(config.load().lang), pcm));
-      updateConfig({voiceSample:sample,fishVoiceChoice:'custom'}); return null;
-    }
-    case 'voiceSampleText': {
-      if (typeof arg !== 'string' || arg.length > 3000) throw Error('Текст образца — до 3000 символов.');
-      const sample = config.load().voiceSample;
-      if (sample) updateConfig({ voiceSample: { ...sample, text: arg.trim() }, fishVoiceChoice:'custom' });
-      return null;
-    }
-    case 'voiceSampleClear': return updateConfig({voiceSample:null,fishVoiceChoice:'preset'});
-    case 'voiceTest': return sendCommand('voiceTest');
-    case 'fishPage': return require('./browser-routing').open('https://fish.audio/');
     // the AI tab: a service with its key (or address), tried before it's kept; where to get a key; a key forgotten
     case 'aiUse': {
       const res = await useProvider(arg || {});
@@ -1276,7 +1231,7 @@ async function mainframeAct(name, arg) {
       const { key, on } = arg || {};
       if (key === 'visible') return toggleScreenHidden(!Boolean(on));
       if (key === 'screenHidden') return toggleScreenHidden(Boolean(on));
-      return ['wander', 'possess', 'pcControl', 'fullAccess', 'jealous', 'muted'].includes(key) && updateConfig({ [key]: Boolean(on) });
+      return ['wander', 'possess', 'pcControl', 'fullAccess', 'muted'].includes(key) && updateConfig({ [key]: Boolean(on) });
     }
     case 'miniDvd':
     case 'miniUyu': {
@@ -1360,7 +1315,7 @@ async function mainframeAct(name, arg) {
     }
     case 'set': {
       const { key, value } = arg || {};
-      const fits = require('./settings-contract').acceptsSetting(key, value, { LANGS, MEMORY_STEPS, fishvoice });
+      const fits = require('./settings-contract').acceptsSetting(key, value, { LANGS, MEMORY_STEPS });
       if (!fits) throw new Error(`can't set ${key}`);
       if (key === 'chatMemory') {
         // a longer memory needs a bigger window in her own brain: it restarts with it at the next message
@@ -1479,7 +1434,6 @@ function updateConfig(patch) {
   if (patch.selectionTranslateEnabled === false) selectionTranslate.dismiss();
   if (patch.snipEnabled === false) snip.close();
   if ('earsClean' in patch) patch = { ...patch, micEcho: patch.earsClean !== false };
-  if ('voiceBackend' in patch) patch = { ...patch, voiceBackend: 'cloud' };
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
   config.save(patch);
   if (['fileReact', 'pcReact', 'screenHidden'].some(key => key in patch)) syncFileWatch();
@@ -1558,7 +1512,7 @@ async function runQuickBind(slot) {
   const bind = config.load().quickBinds?.[slot];
   if (!bind?.value) return;
   if(bind.type==='action'){
-    if(bind.value==='browser')return require('./browser-routing').open('https://duckduckgo.com/');
+    if(bind.value==='browser')return require('./browser-routing').launch();
     if (bind.value === 'files') {
       const opened = watchOpening();
       if (!await shell.openPath(app.getPath('documents'))) opened();
@@ -1705,11 +1659,6 @@ function rebuildTray() {
       submenu: [
         { label: t.wander, type: 'checkbox', checked: cfg.wander, click: (item) => updateConfig({ wander: item.checked }) },
         { label: t.possess, type: 'checkbox', checked: cfg.possess, click: (item) => updateConfig({ possess: item.checked }) },
-        { label: t.jealous, type: 'checkbox', checked: cfg.jealous !== false, click: (item) => updateConfig({ jealous: item.checked }) },
-        {
-      label: t.closePages, type: 'checkbox', checked: cfg.closePages !== false, enabled: cfg.jealous !== false,
-      click: (item) => updateConfig({ closePages: item.checked }),
-    },
         { type: 'separator' },
         {
       label: t.rest,
@@ -2457,10 +2406,12 @@ const SMALL_TALK = /как (?:ты|дела|жизнь|сама|поживаеш
 // (with or without her hands: a brain that can't use tools, or with her hands off, gets the internet this way too)
 async function webBefore(hands, userText, signal, messages = []) {
   const cfg = config.load();
-  const attribution = cfg.chatWeb !== false && require('./dialogue-context').needsAttributionLookup(userText);
+  const dialogueContext = require('./dialogue-context');
+  const attribution = cfg.chatWeb !== false && dialogueContext.needsAttributionLookup(userText);
+  const namedSubject = cfg.chatWeb !== false && dialogueContext.namedSubjectLookup(userText);
   // Tool-capable models choose a query with the full dialogue before any network request.
-  if (!attribution && llm.toolsFor(cfg.provider)) return {text:'',sources:[]};
-  const explicit = attribution || require('./task-intent').taskIntent(userText,messages).research || WEB_ASK.test(userText||'');
+  if (!attribution && !namedSubject && llm.toolsFor(cfg.provider)) return {text:'',sources:[]};
+  const explicit = attribution || namedSubject || require('./task-intent').taskIntent(userText,messages).research || WEB_ASK.test(userText||'');
   if (require('./dialogue-context').isContextualFollowup(userText, messages) && !explicit && !currentTopicFollowup(userText, messages)) return { text: '', sources: [] };
   if (config.load().chatWeb === false && !explicit) return { text: '', sources: [] };
   if (conversationOnly(userText) && !explicit && !currentTopicFollowup(userText, messages)) return { text: '', sources: [] };
@@ -2474,19 +2425,19 @@ async function webBefore(hands, userText, signal, messages = []) {
   // otherwise only when you ask for it, or for something that changes (prices, news, weather, dates, scores…)
   const asks = always || explicit || NOW_ASK.test(userText) || currentTopicFollowup(userText, messages);
   if (!asks) return { text: '', sources: [] };
-  const query = require('./dialogue-context').searchQuery(userText,messages);
+  const query = namedSubject || dialogueContext.searchQuery(userText,messages);
   if (!query) return {text:'The search reference is ambiguous. Ask one specific question about what to search for; do not guess the subject.',sources:[]};
   thoughts.add('tool', `search_internet ${JSON.stringify({ query })} (сама, до ответа)`);
   let timer, rejectAbort;const onAbort=()=>rejectAbort?.(new Error('Поиск остановлен'));signal.addEventListener('abort',onAbort,{once:true});
   try {
     signal.throwIfAborted();
     const found = await Promise.race([web.lookup(query),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Поиск не успел ответить. Проверьте подключение к интернету.')),8000);}),new Promise((_,reject)=>{rejectAbort=reject;})]);
-    if (!found.results.length) return {text:explicit?'No matching search results were returned. Say that the term was not confirmed; ask the user to check its spelling. Do not invent a definition.':'',sources:[]};
+    if (!found.results.length) return {text:explicit?'No matching search results were returned. Say that the term was not confirmed; ask the user to check its spelling. Do not invent a definition.':'',sources:[],searchUnavailable:false};
     thoughts.add('result', `нашла в интернете: ${found.results.slice(0, 3).map((r) => r.title).join(' | ')}`);
-    return { text: web.brief(found, 3000), sources: web.sources(found, 5) };
+    return { text: web.brief(found, 3000), sources: web.sources(found, 5), searchUnavailable:false };
   } catch (err) {
     thoughts.add('error', `интернет: ${err.message}`);
-    return { text: explicit ? `Internet search did not return verified information: ${err.message}. Tell the user the actual search error; do not invent results, a definition, or sources. A prior assistant statement is not verified evidence.` : '', sources: [] };
+    return { text: `Internet search did not return verified information: ${err.message}. Explain briefly what could not be checked. For the named subject, do not guess an identity or add unsupported details. A prior assistant statement is not verified evidence.`, sources: [], searchUnavailable:true };
   } finally {clearTimeout(timer);signal.removeEventListener('abort',onAbort);}
 }
 
@@ -2796,45 +2747,6 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('windows:get', () => lastWindows);
-  // (v61) her line said aloud by Fish Audio, streamed: 'voice:chunk' { sid, pcm } as it comes, then 'voice:end'
-  // { sid, error? }. 'voice:cancel' sid stops it (you said something new).
-  const voiceStreams = new Map();
-  ipcMain.on('voice:stream', async (e, { sid, text, feel, lang, speed } = {}) => {
-    const cfg = config.load();
-    const key = setup.openKeys(cfg.voiceKeys || {}).fish;
-    const l = LANGS.includes(lang) ? lang : resolveLang(cfg.lang);
-    const ctl = new AbortController();
-    voiceStreams.set(sid, ctl);
-    const to = e.sender;
-    let error = '';
-    try {
-      await voiceEngine.stream({ cfg, text, feel, lang: l, key, speed: Number(speed) || 1, signal: ctl.signal },
-        (pcm) => { if (!to.isDestroyed()) to.send('voice:chunk', { sid, pcm }); });
-      if (lastVoiceError) { lastVoiceError = ''; mainframe.changed(); }
-    } catch (err) {
-      error = err.message;
-      if (error !== 'cancelled' && !ctl.signal.aborted) { lastVoiceError = error; mainframe.changed(); }
-    }
-    voiceStreams.delete(sid);
-    if (!to.isDestroyed()) to.send('voice:end', { sid, error: ctl.signal.aborted ? 'cancelled' : error });
-  });
-  ipcMain.on('voice:cancel', (_e, sid) => { voiceStreams.get(sid)?.abort(); voiceStreams.delete(sid); });
-  // (v59) her line said aloud by Fish Audio: { audio: Uint8Array (mp3) } or { error }
-  ipcMain.handle('voice:say', async (_e, { text, feel, lang } = {}) => {
-    const cfg = config.load();
-    const key = setup.openKeys(cfg.voiceKeys || {}).fish;
-    const l = LANGS.includes(lang) ? lang : resolveLang(cfg.lang);
-    try {
-      const audio = await voiceEngine.speak({ cfg, text, feel, lang: l, key });
-      if (lastVoiceError) { lastVoiceError = ''; mainframe.changed(); }
-      return { audio: new Uint8Array(audio) };
-    } catch (err) {
-      lastVoiceError = err.message;
-      mainframe.changed();
-      return { error: err.message };
-    }
-  });
-  ipcMain.handle('windows:closePage', (_e, { id, key }) => windowWatch?.close(id, key) ?? 'gone');
   // talking to her (chat.js): is Ollama there, with a model to talk with
   ipcMain.handle('chat:status', async () => {
     const cfg = config.load(true); // keys may have been edited by hand
@@ -2965,7 +2877,7 @@ function registerIpc() {
       const userMood = emotion.inferEmotion(userContent.split('\n\n(Note for you, never repeat it:')[0]);
       const moodEvents = currentMood().add(userMood, 'user');
       if (moodEvents) config.save({ moodEvents });
-      const turnMood = currentMood().snapshot();
+      const turnMood = currentMood().interaction();
       const { files: attached, request: attachmentRequest, analysisOnly } = (await import('../renderer/js/attachment-context.mjs')).attachmentContext(userContent.split('\n\n(Note for you')[0], messages);
       const musicRequest = userContent.split('\n\n(Note for you')[0];
       const { musicCommand, musicFromContext, browserLinkCommand, youtubeId, musicPreference: preferenceFor } = require('./song-request');
@@ -3221,7 +3133,18 @@ function registerIpc() {
         goal:youSaid,signal:abort.signal,allowSearch,
         ask:ask=>askUser(id,ask,abort.signal),read:url=>web.read(url,{max:4000,open:false}),
         onResult:(tool,result)=>{reviewEvidence.push({tool,result});thoughts.add('result',`${tool}: ${String(result.text||result.title||'').slice(0,300)}`);},
-        lookup:async query=>{const context=require('./dialogue-context');const normalized=context.searchQuery(query,messages)||context.searchQuery(youSaid,messages);thoughts.add('tool',`search_internet ${JSON.stringify({query:normalized})}`);const found=await web.lookup(normalized);if(!found.results.length)throw Error('По этому запросу ничего не найдено. Уточните формулировку или написание.');return {text:web.brief(found,3500),sources:web.sources(found,6)};},
+        lookup: async query => {
+          const context = require('./dialogue-context');
+          const normalized = context.searchQuery(query,messages) || context.searchQuery(youSaid,messages);
+          thoughts.add('tool', `search_internet ${JSON.stringify({query:normalized})}`);
+          const found = await web.lookup(normalized).catch(error => {
+            if (!abort.signal.aborted) sendCommand('searchAvailability', { unavailable:true });
+            throw error;
+          });
+          if (!abort.signal.aborted) sendCommand('searchAvailability', { unavailable:false });
+          if (!found.results.length) throw Error('По этому запросу ничего не найдено. Уточните формулировку или написание.');
+          return { text:web.brief(found,3500), sources:web.sources(found,6) };
+        },
       }) : null;
       if(dialogueTools)dialogueTools.onRaw=piece=>thoughts.liveText(piece);
 
@@ -3326,6 +3249,9 @@ function registerIpc() {
       const textOnlyScreen = readAsk && Boolean(String(onScreen || '').trim()) && !/опиши\s+(?:картинк|изображени|фото|сцен)|describe\s+(?:the\s+)?(?:image|picture)/iu.test(youSaid || '');
       if (screenAsked && cfg.seeScreen !== 'off' && !shot && !textOnlyScreen && !abort.signal.aborted) throw Error(readAsk ? 'Не удалось распознать текст на экране. Увеличьте текст или выберите его и повторите.' : 'Не удалось получить снимок экрана. Проверьте настройки экрана и доступ выбранной модели к зрению.');
       const webFound = webSearch?.text || '';
+      if (!abort.signal.aborted && typeof webSearch?.searchUnavailable === 'boolean') {
+        sendCommand('searchAvailability', { unavailable: webSearch.searchUnavailable });
+      }
       const answerSources = [...(webSearch?.sources || [])];
       // (v83) found by the picture: who it is is then looked up by name too, so she describes them from facts, not a guess
       let about = '';
@@ -3599,17 +3525,24 @@ function registerIpc() {
     selection: sourceWindow => selectionTranslate.current(sourceWindow),
     captureSelection: async sourceWindow => {
       if (!sourceWindow || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      await selectionTranslate.waitForProbe();
       let deadline;
+      let info;
       try {
-        const info = await Promise.race([
+        info = await Promise.race([
           pctools.selectionBounds(undefined, false, { readText: true }).catch(() => null),
-          new Promise(resolve => { deadline = setTimeout(resolve, 220, null); }),
+          new Promise(resolve => { deadline = setTimeout(resolve, 320, null); }),
         ]);
-        if (!info?.selected || info.password || !info.text?.trim() || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
-        return { selectedText: info.text };
       } finally {
         clearTimeout(deadline);
       }
+      if (!info || info.password || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      let selectedText = info.selected && info.text?.trim() ? info.text : '';
+      if (!selectedText && (info.editField || info.selected)) {
+        selectedText = await pctools.probeSelection(sourceWindow).catch(() => false);
+      }
+      if (!selectedText || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      return { selectedText, sourceControlId: info.controlId };
     },
     onOpen: () => selectionTranslate.dismiss(),
     snipEnabled: () => config.load().snipEnabled !== false,
@@ -3635,6 +3568,7 @@ function registerIpc() {
             nobrain: 'Выберите модель для обработки текста в настройках Capri.',
             'language-drift': 'Модель вернула текст на другом языке. Исходный текст сохранён.',
             'changed-details': 'Модель изменила числа или ссылки. Исходный текст сохранён.',
+            clipboard: 'Не удалось записать результат в буфер обмена. Попробуйте ещё раз.',
           };
           return sendCommand('textEditNotice', { line: messages[result.error] || 'Не удалось заменить текст. Выделите его заново.' });
         }).catch(error => console.warn('[wheel] text result:', error.message));
@@ -3643,11 +3577,11 @@ function registerIpc() {
       if (id === 'snip-translate') return snip.open(screen.getCursorScreenPoint(), 'translate');
       if (id === 'dictate') return sendCommand('dictate');
       if (id === 'settings') return mainframe.open('settings');
-      if (id === 'browser') return require('./browser-routing').open('https://duckduckgo.com/');
+      if (id === 'browser') return require('./browser-routing').launch();
       return shortcutAction(id);
     },
   });
-  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isCapriControlHwnd, copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isCapriControlHwnd, copyResult: pctools.writeClipboardText, showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   require('./text-result').configure({ arrivalEffect: async (from, to) => {
     sendCommand('selectionTranslateArrival', { from, to });
     await new Promise(resolve => setTimeout(resolve, 220));
@@ -4166,7 +4100,10 @@ function registerIpc() {
   ipcMain.on('mf:dictate', (_e, on) => sendCommand('dictate', { where: on ? 'mf' : null }));
   ipcMain.on('dictate:mf', (_e, data) => mainframe.dictated(data || {}));
   // (v95) Ctrl+C (or a right-click) on text selected in her panel or chat
-  ipcMain.handle('clip:text', (_e, text) => { const t = String(text || '').slice(0, 200000); if (!t) return false; clipboard.writeText(t); return true; });
+  ipcMain.handle('clip:text', (_e, text) => {
+    const value = String(text || '').slice(0, 200000);
+    return value ? pctools.writeClipboardText(value) : false;
+  });
   // her report card's copy button: a picture of that part of the overlay, on the clipboard
   ipcMain.handle('panel:copy', async (_e, rect) => {
     const image = await overlay.webContents.capturePage(rect);

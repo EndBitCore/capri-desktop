@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="styles/vault-workspace.css">
 <link rel="stylesheet" href="styles/widget-menu.css">
   <link rel="stylesheet" href="styles/theme-nightcity-mainframe.css">
+  <link rel="stylesheet" href="styles/api-dialog.css">
 </head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
@@ -218,11 +219,6 @@
           <div id="ears-tune"></div>
           <p class="hint note" id="pc-note"></p>
         </section>
-        <section data-cat="voice">
-          <h2 id="h-voice"></h2>
-          <div id="voice-box"></div>
-          <p class="hint" id="voice-note"></p>
-        </section>
         <!-- 3. Экран и руки -->
         <section data-cat="watch">
           <h2 id="h-watch2"></h2>
@@ -309,7 +305,6 @@
             <span class="c-kicker capri-only" id="kicker-new-timer">НОВЫЙ СИГНАЛ</span>
             <h2 id="h-reminders"></h2>
             <p class="hint" id="reminders-hint"></p>
-            <div id="reminder-voice"></div>
             <div class="field"><span id="l-reminder-type"></span><select id="reminder-type"><option value="timer"></option><option value="reminder"></option></select></div>
             <div class="timer-dials" id="timer-dials" aria-label="Длительность таймера"></div>
             <div class="field" id="reminder-at-field" hidden><span id="l-reminder-at"></span><input id="reminder-at" type="datetime-local"></div>
@@ -349,6 +344,7 @@
             <div class="mood-test-panel mood-panel mood-panel--controls">
               <div class="mood-test-heading"><span class="c-kicker capri-only" id="kicker-mood-ctrl">УПРАВЛЕНИЕ НАСТРОЕНИЕМ</span><h3>Управление настроением</h3><span id="mood-test-status" role="status">Автоматически</span></div>
               <div id="mood-test-buttons" class="mood-test-buttons" role="group" aria-label="Выбрать настроение для проверки"></div>
+              <div id="mood-behavior-controls"></div>
               <div class="mood-test-options"><button type="button" id="mood-test-auto">Вернуть авто</button></div>
               <p class="hint">Выбор смешивается с текущим настроением и влияет на следующие ответы, мимику и интонацию голоса. Удерживайте кнопку, чтобы усилить выбранную эмоцию; нажмите правой кнопкой, чтобы ослабить её. «Вернуть авто» возвращает автоматическое настроение. Стиль общения и память сохраняются.</p>
             </div>
@@ -451,9 +447,15 @@
       <div class="api-modal__scrim"></div>
       <div class="api-modal__card">
         <header><div><small>CAPRI / CONNECTION</small><h2 id="api-modal-title">API-ключи и модели</h2></div><button type="button" id="api-modal-close" aria-label="Закрыть">✕</button></header>
-        <label id="api-provider-row" hidden>Сервис ключа<select id="api-provider"></select></label>
+        <label id="api-key-label" for="api-key-input">API-ключ</label>
+        <div class="api-modal__key">
+          <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="api-hint">
+          <button type="button" id="api-key-reveal" aria-label="Показать ключ" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
+          <button type="button" id="api-paste"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 3h8v5H8zM9 12h6M9 16h6"/></svg><span id="api-paste-label">Вставить</span></button>
+        </div>
+        <label id="api-provider-row"><span id="api-provider-label">Сервис</span><select id="api-provider"></select></label>
+        <p id="api-hint"></p>
         <label id="api-url-row" hidden>Адрес сервера<input id="api-url" type="url" autocomplete="url" placeholder="https://example.com/v1"></label>
-        <label>API-ключ<div class="api-modal__key"><input id="api-key-input" type="password" autocomplete="off" placeholder="Вставьте API-ключ"><button type="button" id="api-key-reveal" aria-label="Показать ключ" aria-pressed="false"><svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M2 12 7 6h10l5 6-5 6H7Z"/><path d="M9 9h6v6H9Z"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></label>
         <div class="api-modal__actions"><button type="button" id="api-key-page" hidden>Где взять ключ</button><button type="button" id="api-key-connect" class="hot">Подключить</button></div>
         <p id="api-modal-status" role="status"></p>
         <div id="api-models-box" hidden><div class="api-modal__models-head"><b>Доступные модели</b><span id="api-model-count"></span></div><input id="api-model-search" type="search" placeholder="Поиск модели" autocomplete="off"><div id="api-model-list" class="api-modal__models"></div></div>
@@ -532,13 +534,6 @@
           <div class="row"><select id="mic"></select><button type="button" id="mic-test"></button></div>
           <div class="meter" id="meter" hidden><i></i></div>
           <p class="hint" id="ears-note"></p>
-        </section>
-        <section class="capri-home-plate capri-home-voice">
-          <div class="capri-home-plate__head">
-            <h2 id="h-voice-quick"></h2>
-            <span class="capri-home-plate__badge capri-only">FISH AUDIO</span>
-          </div>
-          <div id="voice-quick"></div>
         </section>
         <section class="capri-home-plate capri-home-watch">
           <div class="capri-home-plate__head">

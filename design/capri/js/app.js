@@ -488,11 +488,6 @@
       function (v) { state.values.listenMode = v; renderHome(); renderSettings(); }
     ));
 
-    $('home-voice-mount').replaceChildren(makeSwitch(state.values.voiceOn, function (v) {
-      state.values.voiceOn = v;
-      renderSettings();
-    }));
-
     $('home-watch-mount').replaceChildren(makeStepper(
       ['Никогда', 'Когда указывают', 'Всегда'],
       function () { return state.values.seeScreen; },
@@ -608,11 +603,7 @@
         var copyBtn = document.createElement('button'); copyBtn.type = 'button'; copyBtn.textContent = 'Копировать';
         copyBtn.onclick = function () { setStatus('Реплика скопирована'); FX.sfx.click(); };
         acts.appendChild(copyBtn);
-        if (m.who === 'capri') {
-          var speakBtn = document.createElement('button'); speakBtn.type = 'button'; speakBtn.textContent = 'Озвучить';
-          speakBtn.onclick = function () { setStatus('Озвучка фразы Капри…'); FX.sfx.select(); };
-          acts.appendChild(speakBtn);
-        } else {
+        if (m.who !== 'capri') {
           var rewindBtn = document.createElement('button'); rewindBtn.type = 'button'; rewindBtn.textContent = '↶ Откат';
           rewindBtn.onclick = function () {
             active.messages = active.messages.slice(0, idx);
@@ -673,7 +664,7 @@
 
     var dom = state.mood.dominant;
     $('mood-name').textContent = (D.MOODS[dom] && D.MOODS[dom][0]) || 'Спокойствие';
-    $('mood-status').textContent = state.mood.preview ? 'Задано вручную · влияет на ответы и голос' : 'Автоматически · стиль 25% · диалог 75%';
+    $('mood-status').textContent = state.mood.preview ? 'Задано вручную · влияет на ответы и выражение лица' : 'Автоматически · стиль 25% · диалог 75%';
     $('mood-auto-btn').disabled = !state.mood.preview;
     $('mood-motion-btn').classList.toggle('is-green', state.moodMotion);
 
@@ -771,7 +762,6 @@
   }
 
   function renderTimers() {
-    $('timer-voice-mount').replaceChildren(makeSwitch(state.values.speakReminders, function (v) { state.values.speakReminders = v; }));
     $('timer-type-mount').replaceChildren(makeStepper(
       ['Таймер', 'Напоминание'],
       function () { return state.reminderType === 'timer' ? 'Таймер' : 'Напоминание'; },
@@ -1261,7 +1251,7 @@
     FX.setSfx(state.sfx);
     $('fx-sfx').classList.toggle('is-on', state.sfx);
     renderFooterActions();
-    setStatus(state.mutedAll ? 'Звук и озвучка отключены' : 'Звук включён');
+    setStatus(state.mutedAll ? 'Звук отключён' : 'Звук включён');
   }
 
   function toggleCapriVisible() {

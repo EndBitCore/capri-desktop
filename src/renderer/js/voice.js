@@ -8,7 +8,7 @@ import { rand, pick } from './util.js';
 const BLIP_NOTES = [62, 65, 67, 69, 72, 74, 77, 79];
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-export const CUES = ['teleport-out', 'teleport-in', 'done', 'alert', 'error', 'hello', 'blip', 'tick', 'star', 'land', 'rise', 'bolt', 'charge', 'possess', 'throw', 'crash', 'remind', 'jealous', 'purr'];
+export const CUES = ['teleport-out', 'teleport-in', 'done', 'alert', 'error', 'hello', 'blip', 'tick', 'star', 'land', 'rise', 'bolt', 'charge', 'possess', 'throw', 'crash', 'remind', 'purr'];
 const samples={done:'done',error:'error',alert:'done',remind:'done'};
 const sampleData=new Map();
 
@@ -111,7 +111,6 @@ export class Voice {
       throw: () => this.whoosh(opts.power ?? 0.6),
       crash: () => this.crash(opts.power ?? 0.6),
       remind: () => this.remind(),
-      jealous: () => this.hiss(),
       purr: () => this.purr(),
     }[cue];
     fn?.();
@@ -284,28 +283,6 @@ export class Voice {
       this.osc('sine', midi(n + 12), t + i * 0.12 + 0.01, 0.25, 0.025);
     });
     this.noiseBurst(t + 0.3, 0.4, 0.02, 8000, 12000, 6);
-  }
-
-  // jealous: a hiss over a low growl that wobbles, like a cat about to swipe
-  hiss() {
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 1.2;
-    bp.frequency.setValueAtTime(3500, t);
-    bp.frequency.linearRampToValueAtTime(6500, t + 0.4);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.14, t + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    src.connect(bp).connect(g).connect(this.master);
-    src.start(t, rand(0, 0.5));
-    src.stop(t + 0.5);
-    const growl = this.osc('sawtooth', 72, t, 0.4, 0.07);
-    for (let i = 1; i <= 8; i++) growl.frequency.setValueAtTime(i % 2 ? 64 : 80, t + i * 0.045);
   }
 
   // touching down: a soft digital thump

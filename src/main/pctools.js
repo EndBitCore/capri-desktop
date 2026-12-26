@@ -230,8 +230,18 @@ async function pressKeys(combo, app, holdMs = 40, back = false, hwnd = 0) {
 
 // The clipboard, never throwing: Electron refuses some strings (a broken character from another app) and an
 // exception in a timer took the whole app down ("Error processing argument at index 0").
-function clipWrite(text) {
-  try { clipboard.writeText(String(text ?? '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')); } catch { /* left as it is */ }
+async function clipWrite(text) {
+  try {
+    await clipboard.writeText(String(text ?? '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, ''));
+    return true;
+  } catch { return false; }
+}
+async function writeClipboardText(text) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (await clipWrite(text)) return true;
+    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 60));
+  }
+  return false;
 }
 // (awaited: newer Electron gives the clipboard back as a promise — read as it was, that came out "[object Promise]")
 async function clipRead() {
@@ -246,11 +256,26 @@ async function clipImage() {
     return img && typeof img.isEmpty === 'function' && !img.isEmpty() ? img : null;
   } catch { return null; }
 }
-// what was on the clipboard (text, or a picture), to put back after she used it
+const clipboardSequence = () => nativeKeys.clipboardSequence?.() ?? null;
+async function clipboardUnchanged(sequence, text) {
+  return sequence === null ? await clipRead() === text : clipboardSequence() === sequence;
+}
+
+// Keep all clipboard formats when Electron exposes them.
 async function clipSave() {
+  if (ClipboardItem) {
+    const items = (await clipboard.read()).filter(item => item.types.length);
+    const saved = await Promise.all(items.map(async item => {
+      const data = await Promise.all(item.types.map(async type => [type, await item.getType(type)]));
+      return new ClipboardItem(Object.fromEntries(data));
+    }));
+    return async () => {
+      try { if (saved.length) await clipboard.write(saved); else clipboard.clear(); } catch { /* Clipboard is unavailable. */ }
+    };
+  }
   const text = await clipRead();
   const image = text ? null : await clipImage();
-  return () => { try { if (image) clipboard.writeImage(image); else clipWrite(text); } catch { /* fine */ } };
+  return async () => { try { if (image) await clipboard.writeImage(image); else await clipWrite(text); } catch { /* Clipboard is unavailable. */ } };
 }
 
 // typed through the clipboard (any language, any symbol), which is put back as it was a moment later.
@@ -258,21 +283,29 @@ async function clipSave() {
 // — Telegram, games' chats, Word now and then — missed the V and nothing went in); the clipboard checked before the paste (it can be held by another app
 // for a moment); and given back only well after the program read it (put back too early, the old text went in).
 async function withPasteClipboard(text, paste) {
+  const before = clipboardSequence();
   const restore = await clipSave();
+  if (before !== null && clipboardSequence() !== before) return { ok:false, error:'Буфер обмена изменился.' };
   let staged = null;
+  let sequence = null;
   const normalize = t => String(t ?? '').replace(/\r\n/g, '\n');
   for (let i = 0; i < 4 && staged === null; i++) {
-    clipWrite(text);
+    if (!await clipWrite(text)) {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      continue;
+    }
+    sequence = clipboardSequence();
     const copied = await clipRead();
+    if (sequence !== null && clipboardSequence() !== sequence) return { ok:false, error:'Буфер обмена изменился.' };
     if (normalize(copied) === normalize(text)) staged = copied;
     else await new Promise(resolve => setTimeout(resolve, 60));
   }
   try {
     if (staged === null) return { ok: false, error: 'Не удалось записать текст в буфер обмена. Повтори ввод.' };
-    return await paste();
+    return await paste(sequence);
   } finally {
     if (staged !== null) setTimeout(async () => {
-      if (await clipRead() === staged) restore();
+      if (await clipboardUnchanged(sequence, staged)) await restore();
     }, 1500).unref?.();
   }
 }
@@ -346,6 +379,7 @@ const selectionInput = `
         [StructLayout(LayoutKind.Sequential)] public struct LastInput { public uint Size; public uint Time; }
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
         public static long Stamp() {
           var input = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
           return GetLastInputInfo(ref input) ? (long)input.Time : -1;
@@ -377,6 +411,7 @@ async function selectionBounds(point, capture = false, { readText = false, repla
     if (!$nowFocused -or !$nowFocused.Current.IsEnabled -or ($nowFocused.GetRuntimeId() -join '.') -cne $expectedControl) { return }
     if ([Capri.Fw]::GetForegroundWindow() -ne $target -or $inputStamp -lt 0 -or [Capri.SelectionInput]::Stamp() -ne $inputStamp) { return }
     foreach ($key in 0x10,0x11,0x12,0x5B,0x5C,0x01) { if ([Capri.SelectionInput]::GetAsyncKeyState($key) -lt 0) { return } }
+    ${replacement.sequence != null ? `if ([Capri.SelectionInput]::GetClipboardSequenceNumber() -ne ${Number(replacement.sequence)}) { return }` : ''}
     ${keyEvent(0x11, false)}; ${keyEvent(0x56, false)}; ${keyEvent(0x56, true)}; ${keyEvent(0x11, true)}
     '{"replaced":true}'; return
   ` : '';
@@ -502,10 +537,10 @@ async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCo
     if (!raw || !/^\d+$/.test(raw) || !copy.ok || copy.text.replace(/\r\n/g,'\n') !== sourceText.replace(/\r\n/g,'\n')) return {ok:false};
     stamp = Number(raw);
   }
-  return withPasteClipboard(text, async () => {
+  return withPasteClipboard(text, async sequence => {
     const status = await selectionBounds(undefined, false, {
       copiedText: verifyCopy ? sourceText : undefined,
-      replacement: { hwnd, controlId, stamp, text: sourceText.replace(/\r\n/g, '\n') },
+      replacement: { hwnd, controlId, stamp, sequence, text: sourceText.replace(/\r\n/g, '\n') },
     });
     return { ok: status?.replaced === true };
   });
@@ -519,25 +554,32 @@ async function probeSelection(hwnd) {
 
 async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {
   if (held) await waitKeysUp();
-  const items = ClipboardItem ? (await clipboard.read()).filter(item => item.types.length) : null;
-  const saved = items && await Promise.all(items.map(async item => {
-    const data = await Promise.all(item.types.map(async type => [type, await item.getType(type)]));
-    return new ClipboardItem(Object.fromEntries(data));
-  }));
-  const restore = saved ? null : await clipSave();
+  const before = clipboardSequence();
+  const restore = await clipSave();
+  if (before !== null && clipboardSequence() !== before) return { ok:false, error:'Буфер обмена изменился.' };
+  let owned = false;
+  let sequence = null;
+  let captured = '';
   // the copy can take a while to land (a browser, Word, a big selection): watched for up to ~1.5 s; nothing yet,
   // Ctrl+Insert (some programs only copy with that), and watched again
   const landed = async (ms) => {
     for (let t = 0; t < ms; t += 60) {
       await new Promise((r) => setTimeout(r, 60));
+      const current = clipboardSequence();
       const text = await clipRead();
-      if (text) return text;
+      if (text && current === clipboardSequence()) {
+        sequence = current;
+        captured = text;
+        return text;
+      }
     }
     return '';
   };
   try {
     if (clipboard.clear) clipboard.clear();
-    else await clipboard.writeText('');
+    else if (!await clipWrite('')) return { ok:false, error:'Не удалось очистить буфер обмена для чтения выделения.' };
+    sequence = clipboardSequence();
+    owned = true;
     let text = '';
     if (copy) {
       copy();
@@ -556,9 +598,7 @@ async function grabSelection(app = '', { held = false, copyWait = 1500, fallback
     }
     return text ? { ok: true, text: text.slice(0, maxChars) } : { ok: false, error: 'nothing is selected (ask the user to select the text first)' };
   } finally {
-    if (saved?.length) await clipboard.write(saved);
-    else if (saved) clipboard.clear();
-    else restore();
+    if (owned && await clipboardUnchanged(sequence, captured)) await restore();
   }
 }
 
@@ -588,7 +628,8 @@ Start-Sleep -Milliseconds 700
   const title = /title:(.*)/.exec(where)?.[1]?.trim() || '';
   const proc = /proc:(.*)/.exec(where)?.[1]?.trim() || '';
   const restore = await clipSave();
-  clipWrite(words);
+  if (!await writeClipboardText(words)) return { ok:false };
+  const sequence = clipboardSequence();
   const k = (vk, up) => `[Capri.Keys]::keybd_event(${vk}, 0, ${up ? 2 : 0}, [UIntPtr]::Zero)`;
   const ctrl = (vk) => `${k(0x11)}; ${k(vk)}; ${k(vk, true)}; ${k(0x11, true)}`;
   const tap = (vk) => `${k(vk)}; ${k(vk, true)}`;
@@ -597,7 +638,9 @@ Start-Sleep -Milliseconds 700
   try {
     await apps.powershell(`${KEYBD}${ctrl(0x46)}; Start-Sleep -Milliseconds 450; ${ctrl(0x41)}; ${ctrl(0x56)}; Start-Sleep -Milliseconds 350; ${tap(0x0d)}; Start-Sleep -Milliseconds 350${word ? '' : `; ${tap(0x1b)}`}; "ok"`, 15000);
   } finally {
-    setTimeout(restore, 900);
+    setTimeout(async () => {
+      if (await clipboardUnchanged(sequence, words)) await restore();
+    }, 900);
   }
   return { ok: true, found_in: title || proc };
 }
@@ -1261,8 +1304,7 @@ async function act(name, args = {}, ctx = {}) {
     case 'read_clipboard':
       return { ok: true, text: (await clipRead()).slice(0, docs.READ_MAX) };
     case 'set_clipboard':
-      clipWrite(args.text || '');
-      return { ok: true };
+      return await writeClipboardText(args.text || '') ? { ok: true } : { ok:false, error:'Не удалось записать текст в буфер обмена.' };
     case 'recall_heard': {
       if (!ctx.recallHeard) return { ok: false, error: 'not here' };
       const lines = ctx.recallHeard(String(args.query || ''), Math.max(1, Math.min(336, Number(args.hours) || 24)));
@@ -1442,4 +1484,4 @@ function quickLine(ran, lang = 'en') {
   return `${flair}${lines.join(' ')}`;
 }
 
-module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, probeSelection, grabSelection, typeText, pasteText, replaceSelectedText, foreground };
+module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, probeSelection, grabSelection, typeText, pasteText, replaceSelectedText, foreground, writeClipboardText };

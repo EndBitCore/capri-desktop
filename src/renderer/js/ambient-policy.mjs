@@ -1,4 +1,4 @@
-const GAP_MS = 5 * 60_000;
+const GAP_MS = 10 * 60_000;
 const REPEAT_MS = 30 * 60_000;
 const RECENT_TALK_MS = 5 * 60_000;
 const KEEP = 64;

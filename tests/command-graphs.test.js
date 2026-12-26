@@ -64,3 +64,10 @@ test('restore returns deleted presets once and preserves custom commands and edi
   assert.deepEqual(restorePresets(restored),restored);
   assert.deepEqual(restorePresets([]),presets);
 });
+
+test('voice output nodes cannot be saved', () => {
+  assert.throws(() => validate({
+    id: 'legacy', name: 'Legacy', enabled: true, phrases: ['legacy'],
+    nodes: [{ id: 'action', kind: 'tts', value: 'Hello' }]
+  }), /Некорректный узел/);
+});

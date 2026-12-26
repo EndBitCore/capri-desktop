@@ -43,7 +43,7 @@ async function show(point) {
   const panel = win;
   const target = await deps.sourceWindow?.();
   if (ticket !== opening || panel !== win || !panel || panel.isDestroyed()) return;
-  const selection = deps.selection?.(target) || await deps.captureSelection?.(target);
+  const selection = await deps.captureSelection?.(target) || deps.selection?.(target);
   if (ticket !== opening || panel !== win || panel.isDestroyed()) return;
   fileMode = false;
   sourceWindow = target || 0;

@@ -62,7 +62,7 @@ function makeMainframeState() {
     brain: 'on',
     missing: [],
     downloading: null,
-    capri: { visible: true, muted: false, wander: true, possess: true, pcControl: true, fullAccess: false, jealous: false, miniDvd: false, miniUyu: false },
+    capri: { visible: true, muted: false, wander: true, possess: true, pcControl: true, fullAccess: false, miniDvd: false, miniUyu: false },
     device: { pick: 'auto', now: 'gpu', own: true, speed: 'fast' },
     dl: { items: [], root: 'C:\\capri-models', native: true },
     reminders: [{ id: 'r1', timer: true, at: Date.now() + 265000, text: 'Проверить сборку Capri' }],

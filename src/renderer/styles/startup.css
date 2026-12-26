@@ -1,0 +1,5 @@
+/* Keep dialogue and notifications behind the startup animation. */
+html.starting #panel,
+html.starting #ticker {
+  display: none !important;
+}

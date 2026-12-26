@@ -36,10 +36,16 @@ document.addEventListener('pointerdown',event=>{if(!$('browser-settings-menu').h
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('browser-settings-menu').hidden){event.preventDefault();event.stopPropagation();settingsMenu(false,true);}});
 window.addEventListener('blur',()=>{if(!$('browser-settings-menu').hidden)settingsMenu(false);});
 let lastLayout = '';
-function layout(){
- if(layoutQueued)return;
- layoutQueued=true;
- requestAnimationFrame(()=>{
+let layoutFrame = 0;
+function layout(immediate=false){
+ if(immediate!==true){
+  if(layoutQueued)return;
+  layoutQueued=true;
+  layoutFrame=requestAnimationFrame(()=>layout(true));
+  return;
+ }
+ cancelAnimationFrame(layoutFrame);
+ {
   layoutQueued=false;
   const fr=frame.getBoundingClientRect(),ar=$('browser-area').getBoundingClientRect();
   // WebContentsView sits above HTML and ignores the frame's CSS clip-path.
@@ -56,7 +62,7 @@ function layout(){
   if(lastLayout===key)return;
   lastLayout=key;
   host.action('layout',next).catch(error=>{lastLayout='';$('browser-status').textContent=error.message;});
- });
+ }
 }
 // Keep pinned or focused panels open; auto-hide only when unpinned.
 function setupPanel(name){
@@ -65,7 +71,7 @@ function setupPanel(name){
  const syncClip=()=>{
    cancelAnimationFrame(animation);
    const until=performance.now()+280;
-   const update=()=>{layout();if(performance.now()<until)animation=requestAnimationFrame(update);};
+   const update=()=>{layout(true);if(performance.now()<until)animation=requestAnimationFrame(update);};
    animation=requestAnimationFrame(update);
  };
  panel.addEventListener('transitionrun',e=>{if(e.target===panel&&e.propertyName==='transform')syncClip();});

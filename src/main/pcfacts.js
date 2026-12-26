@@ -6,7 +6,7 @@
 // or look for the D: drive before doing what you asked.
 
 const os = require('node:os');
-const { ps } = require('./doctor');
+const { powershell } = require('./apps');
 
 const WIN = process.platform === 'win32';
 const EVERY_MS = 30 * 60 * 1000;
@@ -43,15 +43,13 @@ function refresh(force = false) {
   if (!WIN) return Promise.resolve(null);
   if (reading) return reading;
   if (!force && facts && Date.now() - readAt < EVERY_MS) return Promise.resolve(facts);
-  reading = ps(SCRIPT, 30000, { raw: true }).then((res) => {
-    try {
-      const f = JSON.parse(res.output);
-      f.drives = [].concat(f.drives || []).filter(Boolean);
-      facts = f;
-      readAt = Date.now();
-    } catch { /* keep the last ones */ }
+  reading = powershell(SCRIPT, 30000).then((output) => {
+    const f = JSON.parse(output);
+    f.drives = [].concat(f.drives || []).filter(Boolean);
+    facts = f;
+    readAt = Date.now();
     return facts;
-  }).finally(() => { reading = null; });
+  }).catch(() => facts).finally(() => { reading = null; });
   return reading;
 }
 

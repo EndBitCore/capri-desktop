@@ -1,8 +1,6 @@
 @echo off
-if /i not "%~1"=="--background" (
-  wscript.exe "%~dp0Start Capri.vbs"
-  exit /b
-)
+rem Run setup in this console when started directly. The VBS launcher supplies
+rem --background --prepare-only when a visible setup is needed.
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
@@ -39,15 +37,18 @@ if not "!NEED!"=="0" (
 )
 if not "!NEED!"=="0" (
   echo.
-  echo Не получилось скачать: !MISSING!
+  echo Не получилось установить все части Capri.
   echo Проверьте интернет/VPN/антивирус и запустите файл снова: скачанное не пропадёт.
   exit /b 1
 )
 
 :runtime
 rem her brain (llama.cpp) and ears (sherpa-onnx) need the Visual C++ runtime: a clean Windows may not have it
-if not exist "%SystemRoot%\System32\vcruntime140_1.dll" call :vcredist
-if not exist "%SystemRoot%\System32\msvcp140.dll" call :vcredist
+if not exist "%SystemRoot%\System32\vcruntime140_1.dll" (
+  call :vcredist
+) else if not exist "%SystemRoot%\System32\msvcp140.dll" (
+  call :vcredist
+)
 if exist "%LOCALAPPDATA%\Capri\node\node.exe" set "PATH=%LOCALAPPDATA%\Capri\node;%PATH%"
 where node >nul 2>nul
 if not errorlevel 1 (
@@ -65,12 +66,9 @@ if errorlevel 1 (
 exit /b 0
 
 :need_deps
-set "NEED=0"
-set "MISSING="
-if not exist "%EXE%" (set "NEED=1" & set "MISSING=!MISSING! electron")
-for %%d in (ffmpeg-static sherpa-onnx-node jsqr pdf-parse tar unbzip2-stream @fontsource\chakra-petch @fontsource\jetbrains-mono) do (
-  if not exist "%HERE%node_modules\%%d\package.json" (set "NEED=1" & set "MISSING=!MISSING! %%d")
-)
+set "NEED=1"
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%tools\check-bootstrap.ps1"
+if not errorlevel 1 set "NEED=0"
 exit /b 0
 
 :find_node
@@ -100,7 +98,8 @@ rem A partial extraction can leave npm's hidden lock claiming packages are prese
 rem dependency folders (those without package.json) so npm actually fetches them on the next install.
 call :repair_deps
 call npm install --ignore-scripts --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=1 --registry=https://registry.npmmirror.com
-if not exist "%HERE%node_modules\sherpa-onnx-node\package.json" (
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%HERE%tools\check-bootstrap.ps1" -PackagesOnly
+if errorlevel 1 (
   echo Через зеркало не вышло, пробую обычные источники...
   call npm install --ignore-scripts --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=1 --registry=https://registry.npmjs.org
 )

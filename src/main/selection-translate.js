@@ -112,7 +112,8 @@ async function inspect(point, start, ticket) {
   if (!info?.selected) {
     // Chromium can omit the selected range. Confirm the copy locally before showing the button.
     const dragged = start && Math.abs(start.x - point.x) + Math.abs(start.y - point.y) > 5;
-    if (!dragged || !info?.browserContext || !deps.probeSelection) return;
+    const textContext = info?.browserContext || info?.textContext || deps.isBrowserWindow?.(sourceWindow);
+    if (!dragged || !textContext || !deps.probeSelection) return;
     const probe = Promise.resolve().then(() => deps.probeSelection(sourceWindow));
     clipboardProbe = probe;
     let found;

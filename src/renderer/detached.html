@@ -1,8 +1,45 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'self'"><title>Capri</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#ff2658;color:white;font:12px Segoe UI;overflow:hidden}
-header{height:32px;display:flex;align-items:center;gap:8px;padding-left:14px;background:#100b19;transform:translateY(-27px);transition:transform .19s ease-out}
-header:hover,header:focus-within{transform:none}
-b{color:#46ff95;letter-spacing:2px}span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;-webkit-app-region:drag;height:30px;line-height:30px}
-button{color:white;border:0;background:#42152b;height:100%;cursor:pointer;padding:0 12px}button:hover{background:#ff2658}
-</style><header><b>CAPRI</b><span>Перетащить окно</span><button>Вернуть вкладку ↙</button></header><script src="js/detached.js"></script></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'self'">
+  <title>Capri</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; background: #100b19; box-shadow: inset 0 0 0 1px #ff2658; }
+    [data-edge] { position: absolute; touch-action: none; user-select: none; }
+    .grip {
+      top: 5px; left: 10px; right: 10px; height: 9px;
+      padding: 0; border: 0; border-radius: 0; background: transparent; cursor: grab;
+    }
+    .grip:active { cursor: grabbing; }
+    .grip::after {
+      content: ""; position: absolute; top: 3px; left: 50%; width: 32px; height: 2px;
+      transform: translateX(-50%); background: #7d3757; transition: background-color 140ms ease;
+    }
+    .grip:is(:hover, :focus-visible)::after { background: #46ff95; }
+    .n, .s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+    .w, .e { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+    .corner { width: 10px; height: 10px; }
+    .n, .nw, .ne { top: 0; }
+    .s, .sw, .se { bottom: 0; }
+    .w, .nw, .sw { left: 0; }
+    .e, .ne, .se { right: 0; }
+    .nw, .se { cursor: nwse-resize; }
+    .ne, .sw { cursor: nesw-resize; }
+    @media (prefers-reduced-motion: reduce) { .grip::after { transition: none; } }
+  </style>
+</head>
+<body>
+  <button class="grip" data-edge="move" aria-label="Вернуть страницу в браузер" title="Перетащите окно. Двойной щелчок возвращает страницу в браузер."></button>
+  <div class="n" data-edge="n" aria-hidden="true"></div>
+  <div class="s" data-edge="s" aria-hidden="true"></div>
+  <div class="w" data-edge="w" aria-hidden="true"></div>
+  <div class="e" data-edge="e" aria-hidden="true"></div>
+  <div class="corner nw" data-edge="nw" aria-hidden="true"></div>
+  <div class="corner ne" data-edge="ne" aria-hidden="true"></div>
+  <div class="corner sw" data-edge="sw" aria-hidden="true"></div>
+  <div class="corner se" data-edge="se" aria-hidden="true"></div>
+  <script src="js/detached.js"></script>
+</body>
+</html>

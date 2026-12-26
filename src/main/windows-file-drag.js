@@ -47,7 +47,10 @@ let child, ready = false, pending;
 
 function start() {
   if (process.platform !== 'win32' || child) return;
-  const host = child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
+  const host = child = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-STA',
+    '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+  ], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   });
   const lines = createInterface({ input: host.stdout });

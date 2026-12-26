@@ -739,7 +739,8 @@ html[data-theme] #side-panel {
   display: flex;
   flex-direction: column;
   gap: 10px !important;
-  transition: transform 210ms cubic-bezier(.2,.72,.24,1), top 210ms cubic-bezier(.2,.72,.24,1), visibility 0s 210ms !important;
+  will-change: transform;
+  transition: transform 210ms cubic-bezier(.2,.72,.24,1), visibility 0s 210ms !important;
 }
 
 html[data-theme] #side-panel .sidebar-heading {

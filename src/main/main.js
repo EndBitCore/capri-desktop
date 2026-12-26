@@ -1886,6 +1886,16 @@ function isOwnHwnd(id) {
     } catch { return false; }
   });
 }
+// Browser windows contain user pages and may be selection sources.
+function isBrowserHwnd(id) {
+  const windows = [require('./browser-window').owner(), ...(require('./browser').detachedWindows?.() || [])];
+  return windows.some(win => {
+    if (!win || win.isDestroyed()) return false;
+    const handle = win.getNativeWindowHandle();
+    return String(handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0))) === String(id);
+  });
+}
+function isCapriControlHwnd(id) { return isOwnHwnd(id) && !isBrowserHwnd(id); }
 // the window you were last in, to the front again (her chat or Mainframe had the keyboard): for what she does there
 async function focusUserWindow(target = lastUserWindow) {
   if (process.platform !== 'win32' || !target) return false;
@@ -3584,7 +3594,7 @@ function registerIpc() {
   wheel.init({
     sourceWindow: async () => {
       const foreground = await pctools.foreground().catch(() => 0);
-      return foreground && !isOwnHwnd(foreground) ? foreground : lastUserWindow;
+      return foreground && !isCapriControlHwnd(foreground) ? foreground : lastUserWindow;
     },
     selection: sourceWindow => selectionTranslate.current(sourceWindow),
     captureSelection: async sourceWindow => {
@@ -3613,7 +3623,7 @@ function registerIpc() {
     run: (id, sourceWindow, selectionAnchor, sourceSelection) => {
       if (id.startsWith('text:')) {
         const [, mode, lang] = id.split(':');
-        return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: mode === 'translate' ? 'popup' : 'editor' }).then(result => {
+        return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: 'editor' }).then(result => {
           if (result.copied) sendCommand('textEditNotice', { line: 'Текст нельзя заменить. Результат скопирован.' });
           if (result.ok || result.error === 'stopped') return;
           console.warn('[wheel] text:', result.error);
@@ -3626,14 +3636,7 @@ function registerIpc() {
             'language-drift': 'Модель вернула текст на другом языке. Исходный текст сохранён.',
             'changed-details': 'Модель изменила числа или ссылки. Исходный текст сохранён.',
           };
-          if (mode !== 'translate') {
-            return sendCommand('textEditNotice', { line: messages[result.error] || 'Не удалось заменить текст. Выделите его заново.' });
-          }
-          return require('./text-result').show({
-            mode, anchor: sourceSelection?.selectionAnchor || selectionAnchor,
-            text: messages[result.error] || 'Не удалось обработать выделенный текст.',
-            error: true, motion: config.load().motion || 'auto',
-          });
+          return sendCommand('textEditNotice', { line: messages[result.error] || 'Не удалось заменить текст. Выделите его заново.' });
         }).catch(error => console.warn('[wheel] text result:', error.message));
       }
       if (id === 'snip') return snip.open(screen.getCursorScreenPoint());
@@ -3644,7 +3647,7 @@ function registerIpc() {
       return shortcutAction(id);
     },
   });
-  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isOwnHwnd, copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isCapriControlHwnd, copyResult: text => clipboard.writeText(text), showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   require('./text-result').configure({ arrivalEffect: async (from, to) => {
     sendCommand('selectionTranslateArrival', { from, to });
     await new Promise(resolve => setTimeout(resolve, 220));
@@ -3652,7 +3655,8 @@ function registerIpc() {
   selectionTranslate.init({
     enabled: () => config.load().selectionTranslateEnabled !== false && !quitting() && !config.load().screenHidden && !lastWindows?.gameActive && !snip.active() && !wheel.visible() && !textfix.isBusy(),
     foreground: pctools.foreground,
-    isOwnWindow: isOwnHwnd,
+    isOwnWindow: isCapriControlHwnd,
+    isBrowserWindow: isBrowserHwnd,
     selectionBounds: pctools.selectionBounds,
     probeSelection: pctools.probeSelection,
     translate: source => textfix.direct({ ...source, mode: 'translate', presentation: 'popup' }),

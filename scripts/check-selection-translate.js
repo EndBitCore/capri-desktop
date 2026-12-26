@@ -88,6 +88,7 @@ app.whenReady().then(async () => {
     fixture.close();
   }
   const point = screen.dipToScreenPoint({x:350,y:250});
+  const start = {...point,x:point.x-50};
   let selected = false, textContext = false, probeFound = false, calls = 0;
   selection.init({
     enabled: () => true,
@@ -107,11 +108,14 @@ app.whenReady().then(async () => {
   await wait(250);
   assert.equal(BrowserWindow.getAllWindows().length,0,'No icon for ordinary, unselected text');
   textContext = true;
-  selection.selection(point);
+  selection.selection(point,start);
   await wait(250);
   assert.equal(BrowserWindow.getAllWindows().length,0,'A text control with no copied selection does not show the icon');
   probeFound = true;
   selection.selection(point);
+  await wait(250);
+  assert.equal(BrowserWindow.getAllWindows().length,0,'A click without a drag does not probe the selection');
+  selection.selection(point,start);
   await wait(400);
   const icon = BrowserWindow.getAllWindows()[0];
   assert.equal(icon.isVisible(),true);

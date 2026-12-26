@@ -163,37 +163,37 @@ test('translation into Japanese retries Latin output instead of pasting it', asy
 });
 
 
-test('read-only selection shows a translation beside the article without sending Paste', async () => {
-  const shown = [];
+test('wheel copies a read-only translation without sending Paste or showing a popup', async () => {
+  const copied = [];
   const service = fixture({
     selectionBounds: async () => ({ editable:false, x:100, y:120, bottom:142, width:200 }),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
     replaceSelectedText: async () => assert.fail('Read-only article must not receive Paste'),
-    showResult: async result => { shown.push(result); },
+    showResult: async () => assert.fail('Wheel must not open a popup'),
+    copyResult: async text => { copied.push(text); },
   });
   const result = await service.direct({mode:'translate',lang:'en'});
-  assert.equal(result.shown,true);
+  assert.equal(result.copied,true);
   assert.equal(result.changed,false);
-  assert.equal(shown[0].text,'Good afternoon');
-  assert.deepEqual(shown[0].anchor,{x:100,y:120});
-  assert.equal(shown[0].bottom,142);
+  assert.deepEqual(copied,['Good afternoon']);
 });
 
-test('editable selection still receives translated text and an unknown selection shows the result', async () => {
-  let editable = true, pasted = 0, shown = 0;
+test('editable selection receives translated text and an unknown selection copies the result', async () => {
+  let editable = true, pasted = 0, copied = 0;
   const service = fixture({
     selectionBounds: async () => ({editable}),
     grabSelection: async () => ({ok:true,text:'Добрый день'}),
     chat: async () => 'Good afternoon',
     replaceSelectedText: async () => { pasted++; return {ok:true}; },
-    showResult: async () => { shown++; },
+    showResult: async () => assert.fail('Wheel must not open a popup'),
+    copyResult: async () => { copied++; },
   });
   assert.equal((await service.direct({mode:'translate',lang:'en'})).changed,true);
   editable = null;
-  assert.equal((await service.direct({mode:'translate',lang:'en'})).shown,true);
+  assert.equal((await service.direct({mode:'translate',lang:'en'})).copied,true);
   assert.equal(pasted,1);
-  assert.equal(shown,1);
+  assert.equal(copied,1);
 });
 
 

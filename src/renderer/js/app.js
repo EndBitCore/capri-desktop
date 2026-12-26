@@ -1175,6 +1175,7 @@ async function boot() {
     capri.root.hidden = false;
     await capri.materialize(capri.spot('post'));
   }
+  document.documentElement.classList.remove('starting');
   if (!capri.stowed && !capri.hidden && !reducedMotion.matches) capri.waveUntil = performance.now() + 2000;
   releaseSplash(fx); // (v54) played (or not needed): its big drawings let go of
   // Windows has its animations off and she's following it: she barely moves. The first time, she

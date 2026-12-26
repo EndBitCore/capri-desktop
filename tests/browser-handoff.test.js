@@ -8,7 +8,7 @@ test('browser close hands the existing audible page to mini-player without reloa
  class Popup extends EventEmitter{
    constructor(){super();this.contentView=owner.contentView;popups.push(this);}
    getContentSize(){return [800,500];}isDestroyed(){return !!this.destroyed;}
-   destroy(){this.destroyed=true;}show(){}loadFile(){return Promise.resolve();}
+   destroy(){this.destroyed=true;}show(){}setMenu(){}loadFile(){return Promise.resolve();}
  }
  const load=Module._load;Module._load=function(name,...args){if(name==='electron')return {BrowserWindow:Popup,screen:{getCursorScreenPoint:()=>({x:100,y:100}),getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1280,height:800}})},View:class{addChildView(){}setBounds(){}setBorderRadius(){}setVisible(){}},WebContentsView:View,ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},app:{getPath:()=>os.tmpdir()}};if(name==='./config')return {load:()=>({browserMiniPlayer:true,browserZoom:80})};if(name==='./music')return {sessions:async()=>[]};if(name==='./mini-player')return mini;return load.call(this,name,...args);};
  let browser;try{browser=require('../src/main/browser');browser.register({owner:()=>owner,restore:()=>{}});}finally{Module._load=load;}

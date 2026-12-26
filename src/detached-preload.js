@@ -1,2 +1,2 @@
 const {contextBridge,ipcRenderer}=require('electron');
-contextBridge.exposeInMainWorld('detached',command=>ipcRenderer.send('browser:float',command));
+contextBridge.exposeInMainWorld('detached',(command,edge)=>ipcRenderer.send('browser:float',command,edge));

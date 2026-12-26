@@ -294,7 +294,7 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
       deps.onReplace(effectBounds);
     };
     const showResult = async () => {
-      if (mode !== 'translate' || presentation === 'clipboard') {
+      if (presentation !== 'popup') {
         if (!deps.copyResult) return { ok:false, error:'readonly', text:out };
         await deps.copyResult(out);
         deps.thoughts.add('result', 'результат скопирован');

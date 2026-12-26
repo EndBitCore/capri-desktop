@@ -82,12 +82,12 @@ function register({ owner, restore, controlOwner }) {
     owner()?.webContents.send('browser:tabs-changed');
   }}));
   const containers=new Map(),floats=new Map();
+  module.exports.detachedWindows = () => [...floats.values()].map(entry=>entry.popup);
   function attach(current,focus=true){
     const entry=floats.get(current);
     if(!entry)return;
     const {popup}=entry;
     floats.delete(current);
-    clearTimeout(entry.timer);
     const clip=containers.get(current);
     popup.contentView.removeChildView(clip);
     if(!host.isDestroyed()){
@@ -106,15 +106,18 @@ function register({ owner, restore, controlOwner }) {
     const width=Math.min(860,area.width),height=Math.min(540,area.height);
     const x=Math.max(area.x,Math.min(mouse.x-110,area.x+area.width-width));
     const y=Math.max(area.y,Math.min(mouse.y-15,area.y+area.height-height));
-    const popup=new BrowserWindow({x,y,width,height,minWidth:320,minHeight:200,frame:false,show:false,backgroundColor:'#ff2658',
+    const popup=new BrowserWindow({x,y,width,height,minWidth:320,minHeight:200,frame:false,show:false,backgroundColor:'#100b19',
       webPreferences:{preload:path.join(__dirname,'../detached-preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
-    const entry={popup,top:5};floats.set(current,entry);placements.delete(current);visibility.delete(current);
+    popup.setMenu(null);
+    const entry={popup};floats.set(current,entry);placements.delete(current);visibility.delete(current);
+    clip.setBorderRadius(0);
     host.contentView.removeChildView(clip);
     popup.contentView.addChildView(clip);
     entry.fit=()=>{
       const [w,h]=popup.getContentSize();
-      clip.setBounds({x:1,y:entry.top,width:w-2,height:h-entry.top-1});
-      current.setBounds({x:0,y:5-entry.top,width:w-2,height:h-6});
+      // Leave room for the visible outline, resize edges and the narrow drag grip.
+      clip.setBounds({x:5,y:14,width:w-10,height:h-19});
+      current.setBounds({x:0,y:0,width:w-10,height:h-19});
     };
     popup.on('resize',entry.fit);entry.fit();clip.setVisible(false);current.setVisible(true);
     popup.on('close',e=>{e.preventDefault();attach(current,false);});
@@ -138,13 +141,36 @@ function register({ owner, restore, controlOwner }) {
         !host || host.isDestroyed() || !['top','side'].includes(edge)) return;
     host.webContents.send('browser:near-edge',edge);
   });
-  ipcMain.on?.('browser:float',(e,command)=>{
+  ipcMain.on?.('browser:float',(e,command,edge)=>{
     for(const [current,entry] of floats){
-      if(entry.popup.webContents!==e.sender)continue;
+      const {popup} = entry;
+      if(popup.webContents!==e.sender)continue;
       if(command==='return'){attach(current);return;}
-      clearTimeout(entry.timer);
-      if(command==='enter'){entry.top=32;entry.fit();}
-      if(command==='leave')entry.timer=setTimeout(()=>{entry.top=5;entry.fit();},180);
+      if (command === 'drag-start' && ['move','n','s','e','w','ne','nw','se','sw'].includes(edge)) {
+        entry.drag = {edge,start:screen.getCursorScreenPoint(),bounds:popup.getBounds()};
+      }
+      if (!entry.drag) return;
+      const {start,bounds:initial,edge:direction} = entry.drag;
+      const cursor = screen.getCursorScreenPoint();
+      const dx = cursor.x-start.x, dy = cursor.y-start.y;
+      if (command === 'drag' || command === 'drag-end') {
+        if (direction === 'move') {
+          popup.setPosition(initial.x+dx,initial.y+dy);
+        } else {
+          const [minWidth,minHeight] = popup.getMinimumSize();
+          const width = Math.max(minWidth,initial.width+(direction.includes('e')?dx:direction.includes('w')?-dx:0));
+          const height = Math.max(minHeight,initial.height+(direction.includes('s')?dy:direction.includes('n')?-dy:0));
+          const x = initial.x+(direction.includes('w')?initial.width-width:0);
+          const y = initial.y+(direction.includes('n')?initial.height-height:0);
+          popup.setBounds({x,y,width,height});
+        }
+      }
+      if (command === 'drag-end' || command === 'drag-cancel') entry.drag = null;
+      if (command === 'drag-end' && direction === 'move' && Math.hypot(dx,dy)>=6 && host.isVisible()) {
+        const area = host.getContentBounds();
+        if (cursor.x>=area.x && cursor.x<area.x+232 && cursor.y>=area.y && cursor.y<area.y+area.height) attach(current);
+      }
+      return;
     }
   });
   const placements=new WeakMap(), visibility=new WeakMap(), awaitingPaint=new WeakSet();
@@ -223,7 +249,7 @@ function register({ owner, restore, controlOwner }) {
     if(!win.__capriBrowserListeners){win.__capriBrowserListeners=true;
     win.on('show', () => {handoffStarted=false;handoffAudible=false;suspended=false;if(view&&!view.webContents.isDestroyed())visible(view,layoutVisible); });
     win.on('hide', () => {for(const t of tabs)if(t.view&&!t.view.webContents.isDestroyed())visible(t.view,false);const active=audible();if(!handoffStarted&&config.load().browserMiniPlayer!==false&&(handoffAudible||active)){mediaView=active||mediaView;mini.open({from:win.getBounds?.()});}handoffAudible=false;handoffStarted=false;});
-    win.once('closed',()=>{for(const entry of floats.values()){clearTimeout(entry.timer);entry.popup.destroy();}floats.clear();for(const t of tabs)if(t.view&&!t.view.webContents.isDestroyed())t.view.webContents.close();containers.clear();bounds=viewport=null;tabs=[];view=null;mediaView=null;});}
+    win.once('closed',()=>{for(const entry of floats.values())entry.popup.destroy();floats.clear();for(const t of tabs)if(t.view&&!t.view.webContents.isDestroyed())t.view.webContents.close();containers.clear();bounds=viewport=null;tabs=[];view=null;mediaView=null;});}
     return current;
   }
   // Unselected restored pages are just records. They own no renderer or network activity.

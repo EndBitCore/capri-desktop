@@ -5,7 +5,7 @@ const panel = $('ai-panel-wrap'), lead = $('ai-panel-lead');
 const output = $('ai-output'), outputText = $('ai-output-text'), outputTitle = $('ai-output-title');
 const guideX = $('snip-guide-x'), guideY = $('snip-guide-y');
 const windowHover = $('snip-window-hover');
-let rect = null, drag = null, request = 0, volume = 0.7, audio = null, toastTimer = 0, lastText = '';
+let rect = null, drag = null, request = 0, volume = 0.7, toastTimer = 0, lastText = '';
 let mode = 'rect', windows = [], workArea = null, hoveredWindow = null;
 let regionAction = 'search';
 let detached = false;
@@ -15,21 +15,11 @@ let displayedTranslation = null;
 let openingResult = false;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+let interfaceSound = null;
+import('./sound-palette.mjs').then(({ interfaceAudio }) => { interfaceSound = interfaceAudio; }).catch(() => {});
 function tone(freq, duration = 0.07, type = 'triangle', gain = 0.04) {
-  if (!volume) return;
-  try {
-    audio ||= new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
-    const oscillator = audio.createOscillator(), level = audio.createGain(), now = audio.currentTime;
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(freq, now);
-    level.gain.setValueAtTime(Math.max(0.001, gain * volume), now);
-    level.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    oscillator.connect(level).connect(audio.destination);
-    oscillator.start(); oscillator.stop(now + duration);
-  } catch { /* sound is optional */ }
+  if (volume > 0) interfaceSound?.tone({ f0: freq, f1: freq, dur: duration, vol: gain * volume });
 }
-
 function toast(message) {
   const el = $('capri-toast');
   el.textContent = message; el.hidden = false;

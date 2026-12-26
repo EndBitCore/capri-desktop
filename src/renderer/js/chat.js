@@ -583,6 +583,7 @@ export class Chat {
       badge: t.badge,
       tag: shortModel,
       line: previousText || (tiny ? fmt(t.tiny, { model: shortModel }) : hello),
+      restoredLine: Boolean(previousText),
       quote: previousText ? String(previousUser.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '',
       actions: tiny ? [{ id: 'better', label: t.better, primary: true }] : [],
       onAction: () => {
@@ -1011,7 +1012,7 @@ export class Chat {
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
     const sources = Array.isArray(res.sources) ? res.sources.filter((s) => s?.url).slice(0, 6) : [];
-    await this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
+    this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
     this.panel.setSources?.(sources);
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word

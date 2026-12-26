@@ -2260,6 +2260,30 @@ html[data-theme="capri"] body.native-settings .mood-layout {
   align-items: start;
 }
 
+body.native-settings .mood-adjustments {
+  margin-top: 20px;
+  padding: 20px 22px;
+  border-top: 1px solid var(--c-line, #654150);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body.native-settings .mood-adjustments header {
+  display: block;
+  margin-bottom: 14px;
+}
+
+body.native-settings #mood-behavior-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+body.native-settings #mood-behavior-controls .field.slider {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 html[data-theme="capri"] body.native-settings .mood-panel {
   display: grid !important;
   gap: 14px;

@@ -974,8 +974,8 @@ function renderLook() {
     switchLine(ru ? ['Эффект клика', 'Короткая вспышка под курсором'] : ['Click effect', 'A brief flash at the pointer'], m.clickEffect !== false, set('clickEffect')),
     el('h3', { textContent: ru ? 'Звуки' : 'Sounds' }),
     switchLine(t.uiSfx, cp.sfx.on, (on) => cp.sfx.set(on)),
-    slider(ru ? ['Громкость звуков', 'Щелчки, молнии, шаги'] : ['Sound volume', 'Blips, lightning, steps'], s.sfxVol ?? 70, 'sfxVol'),
-    switchLine(ru ? ['Звуки открытия и закрытия', 'электронный запуск и треск разрядов'] : ['Window sounds', 'startup and discharge sounds'], cp.sfx.windowOn, on => cp.sfx.setWindow(on)),
+    slider(ru ? ['Громкость звуков', 'Мягкие сигналы, движения и печать'] : ['Sound volume', 'Soft cues, movement and typing'], s.sfxVol ?? 70, 'sfxVol'),
+    switchLine(ru ? ['Звуки открытия и закрытия', 'мягкие электронные переходы'] : ['Window sounds', 'soft electronic transitions'], cp.sfx.windowOn, on => cp.sfx.setWindow(on)),
     field(t.rest, choice(t.rests, m.rest, set('rest'))),
   );
 }

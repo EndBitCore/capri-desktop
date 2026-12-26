@@ -1,61 +1,9 @@
+      var interfaceSound = null;
+      import('./sound-palette.mjs').then(function (module) { interfaceSound = module.interfaceAudio; module.typingFeedback(document); sfx.boot(); }).catch(function () {});
       var sfx = {
-        ctx: null,
-        comp: null,
-        last: {},
-        ac: function () {
-          if (!this.ctx) {
-            var AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return null;
-            try {
-              this.ctx = new AC();
-              this.comp = this.ctx.createDynamicsCompressor();
-              var g = this.ctx.createGain();
-              g.gain.value = 0.36;
-              this.comp.connect(g).connect(this.ctx.destination);
-            } catch (e) { return null; }
-          }
-          if (this.ctx.state === 'suspended') this.ctx.resume().catch(function () {});
-          return this.ctx;
-        },
-        gate: function (k, ms) {
-          var now = performance.now();
-          if (now - (this.last[k] || 0) < ms) return false;
-          this.last[k] = now;
-          return true;
-        },
-        tone: function (f0, f1, dur, vol, type, at) {
-          var ctx = this.ac();
-          if (!ctx) return;
-          var t = ctx.currentTime + (at || 0);
-          var o = ctx.createOscillator();
-          var g = ctx.createGain();
-          var lp = ctx.createBiquadFilter();
-          lp.type = 'lowpass';
-          lp.frequency.value = 2800;
-          o.type = type || 'sine';
-          o.frequency.setValueAtTime(f0, t);
-          if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(vol || 0.04, t + 0.008);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-          o.connect(lp).connect(g).connect(this.comp);
-          o.start(t);
-          o.stop(t + dur + 0.02);
-        },
-        hover: function () {
-          if (!this.gate('h', 65)) return;
-          this.tone(1100, 1380, 0.035, 0.014, 'sine', 0);
-        },
-        click: function () {
-          if (!this.gate('c', 55)) return;
-          this.tone(540, 820, 0.06, 0.04, 'triangle', 0);
-          this.tone(1080, 1080, 0.05, 0.025, 'sine', 0.025);
-        },
-        boot: function () {
-          if (!this.gate('b', 300)) return;
-          this.tone(160, 640, 0.22, 0.045, 'sine', 0);
-          this.tone(960, 1280, 0.14, 0.03, 'triangle', 0.12);
-        }
+        hover: function () { interfaceSound?.play('hover'); },
+        click: function () { interfaceSound?.play('click'); },
+        boot: function () { interfaceSound?.play('open'); }
       };
 
       /* ---- Потусторонний фон ---- */
@@ -134,7 +82,6 @@ window.addEventListener('resize', () => {
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(drawLiminal);
 document.addEventListener('pointerover', e => { if (e.target.closest('button,.tile-card')) sfx.hover(); });
 document.addEventListener('click', e => { if (e.target.closest('button,.tile-card')) sfx.click(); });
-sfx.boot();
 const windowFrame = document.getElementById('appWindow');
 let arrival;
 window.chip.onVisibility?.((visible, motion) => {

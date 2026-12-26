@@ -90,43 +90,16 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           d.showModal();input.focus();
         });
       }
+      let interfaceSound = null;
+      import('./sound-palette.mjs').then(({ interfaceAudio, typingFeedback }) => { interfaceSound = interfaceAudio; typingFeedback(document, () => soundOn); }).catch(() => {});
       let soundOn = true;
 
       const sfx = {
-        ctx: null, comp: null,
-        ac() {
-          if (!soundOn) return null;
-          if (!this.ctx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return null;
-            try {
-              this.ctx = new AC();
-              this.comp = this.ctx.createDynamicsCompressor();
-              const g = this.ctx.createGain();
-              g.gain.value = 0.28;
-              this.comp.connect(g).connect(this.ctx.destination);
-            } catch (e) { return null; }
-          }
-          if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          return this.ctx;
-        },
         tone(f0, f1, dur, vol, type, at) {
-          const ctx = this.ac();
-          if (!ctx) return;
-          const t = ctx.currentTime + (at || 0);
-          const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
-          lp.type = 'lowpass'; lp.frequency.value = 2400;
-          o.type = type || 'sine';
-          o.frequency.setValueAtTime(f0, t);
-          if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(vol || 0.03, t + 0.008);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-          o.connect(lp).connect(g).connect(this.comp);
-          o.start(t); o.stop(t + dur + 0.02);
+          if (soundOn) interfaceSound?.tone({ f0, f1, dur, vol, at });
         },
-        click() { this.tone(540, 810, 0.05, 0.028, 'triangle', 0); },
-        chime() { this.tone(660, 990, 0.12, 0.035, 'sine', 0); this.tone(990, 1320, 0.16, 0.03, 'triangle', 0.07); }
+        click() { if (soundOn) interfaceSound?.play('click'); },
+        chime() { if (soundOn) interfaceSound?.play('done'); }
       };
 
       const folderSvg = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h6.5l2 2H21v10H3z"/></svg>';
@@ -444,7 +417,6 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
               </div>
               <div class="w-head__acts">
                 ${w.type === 'tasks' ? '<button type="button" class="w-act-link" data-wa="add-task">+ Задача</button>' : ''}
-                <button type="button" class="w-act-link w-act-del" data-wa="remove" title="Убрать виджет">×</button>
               </div>
             </div>
             <div class="widget-body">${bodyHtml}</div>
@@ -526,11 +498,6 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           wireWidgetDrag(card,w,grid);
 
           // Внутренние события виджетов
-          card.querySelector('[data-wa="remove"]')?.addEventListener('click', () => {
-            widgets = widgets.filter((x) => x.id !== w.id);
-            sfx.click();
-            renderWidgets();
-          });
           card.querySelector('[data-wa="add-task"]')?.addEventListener('click', async () => {
             const t = await ask('Новая задача');
             if (t && t.trim()) { tasks.unshift({ id: 't-' + Date.now(), text: t.trim(), done: false }); sfx.click(); renderWidgets(); }

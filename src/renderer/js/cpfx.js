@@ -2,6 +2,7 @@
 // no files), its glitches (the screen lagging and tearing now and then), headings decoding out of noise, rows
 // rising in one after another, the ◄ value ► selectors with their pips, the bars filling, and the open/close.
 
+import { interfaceAudio, typingFeedback } from './sound-palette.mjs';
 import { FxLayer } from './fx.js';
 import { fpsValue } from './frame-rate.mjs';
 import { enhanceDropdown, refreshOpenDropdown } from './dropdown.mjs';
@@ -62,163 +63,23 @@ class Sfx {
   constructor() {
     this.on = store.get('mf-sfx', true);
     this.windowOn = store.get('mf-window-sfx', true);
-    this.ctx = null;
-    this.last = {};
   }
-
-  set(on) { this.on = on; store.set('mf-sfx', on); if (on) this.select(); }
+  set(on) { this.on = Boolean(on); store.set('mf-sfx', this.on); if (on) this.select(); }
   setWindow(on) { this.windowOn = Boolean(on); store.set('mf-window-sfx', this.windowOn); }
-
-  ac() {
-    if (!this.ctx) {
-      try {
-        this.ctx = new AudioContext();
-        // a little glue: a compressor so stacked blips never clip, then the master level
-        this.comp = this.ctx.createDynamicsCompressor();
-        this.comp.threshold.value = -18;
-        this.comp.ratio.value = 6;
-        this.master = this.ctx.createGain();
-        this.master.gain.value = 0.55;
-        this.comp.connect(this.master).connect(this.ctx.destination);
-        const n = this.ctx.sampleRate;
-        this.noiseBuf = this.ctx.createBuffer(1, n, n);
-        const d = this.noiseBuf.getChannelData(0);
-        for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-      } catch { this.ctx = null; return null; }
-    }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-    return this.ctx;
-  }
-
-  // not the same sound twice within `ms` (hovering fast over many rows)
-  gate(name, ms) {
-    const now = performance.now();
-    if (now - (this.last[name] || 0) < ms) return false;
-    this.last[name] = now;
-    return true;
-  }
-
-  tone({ type = 'square', f0 = 1000, f1 = f0, dur = 0.05, vol = 0.08, at = 0, attack = 0.003, filter = 0 }) {
-    const ctx = this.ac();
-    if (!ctx) return;
-    const t = ctx.currentTime + at;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let out = o.connect(g);
-    if (filter) {
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = filter;
-      out = out.connect(lp);
-    }
-    out.connect(this.comp);
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  }
-
-  noise({ dur = 0.05, vol = 0.06, f0 = 3000, f1 = f0, q = 1.2, at = 0, type = 'bandpass' }) {
-    const ctx = this.ac();
-    if (!ctx) return;
-    const t = ctx.currentTime + at;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    const bp = ctx.createBiquadFilter();
-    bp.type = type;
-    bp.Q.value = q;
-    bp.frequency.setValueAtTime(f0, t);
-    if (f1 !== f0) bp.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(bp).connect(g).connect(this.comp);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + dur + 0.02);
-  }
-
-  // the menu's sounds
-  hover() {
-    if (!this.on || !this.gate('hover', 45)) return;
-    this.tone({ type: 'square', f0: 2350, f1: 2650, dur: 0.028, vol: 0.022, filter: 5000 });
-    this.noise({ dur: 0.018, vol: 0.018, f0: 7000, q: 0.8 });
-  }
-  click() {
-    if (!this.on || !this.gate('interaction', 90)) return;
-    this.tone({ type: 'square', f0: 1500, f1: 720, dur: 0.055, vol: 0.06, filter: 4200 });
-    this.tone({ type: 'sine', f0: 2900, dur: 0.035, vol: 0.04, at: 0.025 });
-  }
-  select() {
-    if (!this.on || !this.gate('interaction', 90)) return;
-    this.tone({ type: 'square', f0: 1250, dur: 0.035, vol: 0.05, filter: 4000 });
-    this.tone({ type: 'square', f0: 1870, dur: 0.05, vol: 0.05, at: 0.045, filter: 4000 });
-  }
-  toggle(on) {
-    if (!this.on || !this.gate('interaction', 90)) return;
-    if (on) {
-      this.tone({ type: 'sine', f0: 520, f1: 1350, dur: 0.09, vol: 0.07 });
-      this.tone({ type: 'square', f0: 1900, dur: 0.04, vol: 0.035, at: 0.07, filter: 5000 });
-    } else {
-      this.tone({ type: 'sine', f0: 1150, f1: 430, dur: 0.1, vol: 0.07 });
-      this.noise({ dur: 0.03, vol: 0.03, f0: 2500, at: 0.06 });
-    }
-  }
-  step(dir = 1) {
-    if (!this.on || !this.gate('interaction', 90)) return;
-    this.tone({ type: 'triangle', f0: dir > 0 ? 1600 : 1300, f1: dir > 0 ? 2100 : 950, dur: 0.045, vol: 0.06 });
-    this.noise({ dur: 0.02, vol: 0.02, f0: 5000 });
-  }
-  tick() {
-    if (!this.on || !this.gate('interaction', 70)) return;
-    this.tone({ type: 'square', f0: 3100, dur: 0.012, vol: 0.03, filter: 6000 });
-  }
-  tab() {
-    if (!this.on) return;
-    this.noise({ dur: 0.14, vol: 0.07, f0: 4200, f1: 700, q: 2.5 });
-    this.tone({ type: 'sawtooth', f0: 210, f1: 95, dur: 0.11, vol: 0.035, filter: 1400 });
-    this.tone({ type: 'square', f0: 2100, dur: 0.035, vol: 0.04, at: 0.1, filter: 5000 });
-  }
-  windowTone(opening, volume) {
-    if (!this.windowOn || volume <= 0) return;
-    const key = opening ? 'window-open' : 'window-close';
-    if (performance.now() - (this.last[key] ?? -Infinity) < 160) return;
-    this.last[key] = performance.now();
-    const [first, second] = opening ? [349.23, 440] : [392, 311.13];
-    this.tone({type:'sine', f0:first, dur:.18, attack:.025, vol:.09*volume});
-    this.tone({type:'sine', f0:second, at:.045, dur:.21, attack:.032, vol:.0624*volume});
-  }
-
-  open() {
-    if (!this.windowOn || !this.gate('open', 500)) return;
-    this.tone({ type: 'sawtooth', f0: 90, f1: 760, dur: .26, vol: .08, attack: .008, filter: 2600 });
-    [0, .075, .15, .23].forEach(at => this.noise({ dur: .028, vol: .07, f0: 3200, f1: 900, q: 2, at }));
-    this.tone({ type: 'square', f0: 1450, f1: 2200, dur: .045, vol: .045, at: .27, filter: 4500 });
-    this.tone({ type: 'sine', f0: 1100, dur: .17, vol: .055, at: .32 });
-  }
-  close() {
-    if (!this.windowOn || !this.gate('close', 400)) return;
-    this.tone({ type: 'sawtooth', f0: 680, f1: 55, dur: .49, vol: .08, filter: 2200 });
-    [0, .11, .26, .39].forEach((at, i) => this.noise({ dur: .035, vol: .08, f0: 4200 - i * 650, f1: 450, q: 2.5, at }));
-    this.tone({ type: 'square', f0: 1800, f1: 180, dur: .065, vol: .045, at: .44, filter: 3600 });
-  }
-  glitch() {
-    if (!this.on) return;
-    const n = 3 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < n; i++) this.noise({ dur: rnd(0.008, 0.035), vol: rnd(0.015, 0.035), f0: rnd(800, 8000), q: rnd(2, 8), at: rnd(0, 0.2) });
-    if (Math.random() < 0.5) this.tone({ type: 'square', f0: 58, dur: 0.07, vol: 0.02, at: rnd(0, 0.1), filter: 900 });
-  }
-  deny() {
-    if (!this.on) return;
-    this.tone({ type: 'square', f0: 240, dur: 0.06, vol: 0.05, filter: 1800 });
-    this.tone({ type: 'square', f0: 180, dur: 0.08, vol: 0.05, at: 0.08, filter: 1800 });
-  }
+  configure(settings) { interfaceAudio.configure(settings); }
+  hover() { if (this.on) interfaceAudio.play('hover'); }
+  click() { if (this.on) interfaceAudio.play('click'); }
+  select() { if (this.on) interfaceAudio.play('select'); }
+  toggle(on) { if (this.on) interfaceAudio.play(on ? 'toggle-on' : 'toggle-off'); }
+  step(dir = 1) { if (this.on) interfaceAudio.play(dir > 0 ? 'toggle-on' : 'toggle-off'); }
+  tick() { if (this.on) interfaceAudio.play('tick'); }
+  tab() { if (this.on) interfaceAudio.play('tab'); }
+  windowTone(opening, volume) { if (this.windowOn && volume > 0) interfaceAudio.play(opening ? 'open' : 'close', { power: volume }); }
+  open() { if (this.windowOn) interfaceAudio.play('open'); }
+  close() { if (this.windowOn) interfaceAudio.play('close'); }
+  glitch() { /* Visual idle glitches stay quiet; they do not represent a user action. */ }
+  deny() { if (this.on) interfaceAudio.play('error'); }
 }
-
 export const sfx = new Sfx();
 
 // ---------------- decoding text ----------------
@@ -510,9 +371,7 @@ export function install(frame) {
     if (e.target.matches('input[type=range]')) { fillRange(e.target); if(!e.target.closest('.radio-frame'))sfx.tick(); }
   });
   frame.addEventListener('focusin', (e) => { if (e.target.matches('input[type=text], textarea')) sfx.hover(); });
-  frame.addEventListener('keydown', (e) => {
-    if (e.target.matches('input[type=text], textarea') && e.key.length === 1 && Math.random() < 0.5) sfx.tick();
-  });
+  typingFeedback(frame, () => sfx.on);
   document.addEventListener('visibilitychange', schedule);
   schedule();
 }

@@ -1,3 +1,4 @@
+import { interfaceAudio } from './sound-palette.mjs';
 export const markup="<section id=\"tasksWidget\" class=\"capri-widget is-compact\" aria-label=\"Виджет Мои задачи CAPRI\">\n      <div class=\"widget-scan\" aria-hidden=\"true\"></div>\n\n      <header class=\"widget-head\">\n        <div class=\"widget-head-left\">\n          <span class=\"drag-dots\" aria-hidden=\"true\">\n            <i></i><i></i><i></i><i></i><i></i><i></i>\n          </span>\n          <span class=\"widget-tag\">МОИ ЗАДАЧИ</span>\n          <span class=\"widget-count\">\n            <span id=\"tasksCounter\">0/0</span>\n            <span class=\"widget-pct\" id=\"tasksPct\">0%</span>\n          </span>\n        </div>\n\n        <div class=\"widget-head-right\">\n          <button type=\"button\" class=\"head-add-pill\" id=\"quickAddToggleBtn\">+ ЗАДАЧА</button>\n          <button type=\"button\" class=\"head-action-btn\" id=\"toggleExpandBtn\">\n            <span id=\"toggleExpandLabel\">ОТКРЫТЬ →</span>\n          </button>\n          <button type=\"button\" class=\"head-min-btn\" id=\"minOrCloseBtn\" title=\"Свернуть\" aria-label=\"Свернуть\">−</button>\n        </div>\n      </header>\n\n      <div class=\"progress-track\" aria-hidden=\"true\">\n        <div class=\"progress-fill\" id=\"progressFill\"></div>\n      </div>\n\n      <div class=\"widget-body\">\n        <!-- КОМПАКТНЫЙ ВИДЖЕТ -->\n        <div class=\"view-compact\" id=\"compactView\">\n          <div class=\"compact-inner\">\n            <div class=\"quick-add-wrap\" id=\"quickAddWrap\">\n              <form class=\"quick-add-row\" id=\"quickAddForm\" autocomplete=\"off\">\n                <input type=\"text\" class=\"quick-add-input\" id=\"quickAddInput\" placeholder=\"Новая задача… (Enter)\" />\n                <button type=\"submit\" class=\"c-btn is-green\">OK</button>\n              </form>\n            </div>\n\n            <div class=\"tasks-well\" id=\"compactTasksList\"></div>\n\n            <div class=\"compact-foot\">\n              <span class=\"mood-wrap\">\n                <span class=\"mood-dot\" id=\"moodDot\" aria-hidden=\"true\"></span>\n                <span class=\"mood-line\" id=\"moodLine\">Начнём с самого простого?</span>\n              </span>\n              <button type=\"button\" class=\"c-btn\" id=\"clearDoneCompactBtn\" hidden>Убрать готовые</button>\n            </div>\n          </div>\n        </div>\n\n        <!-- РАСКРЫТЫЙ РЕЖИМ -->\n        <div class=\"view-expanded\" id=\"expandedView\">\n          <div class=\"expanded-inner\">\n            <div class=\"expanded-toolbar\">\n              <div class=\"filter-tabs\" id=\"filterTabs\" role=\"tablist\">\n                <button type=\"button\" class=\"filter-tab is-active\" data-filter=\"all\">Все</button>\n                <button type=\"button\" class=\"filter-tab\" data-filter=\"active\">Активные</button>\n                <button type=\"button\" class=\"filter-tab\" data-filter=\"done\">Готовые</button>\n              </div>\n\n              <div class=\"expanded-toolbar-actions\">\n                <button type=\"button\" class=\"c-btn\" id=\"clearDoneExpandedBtn\">Очистить готовые</button>\n                <button type=\"button\" class=\"c-btn is-green\" id=\"expandedNewTaskBtn\">+ Новая задача</button>\n              </div>\n            </div>\n\n            <div class=\"expanded-grid\">\n              <div class=\"tasks-well\" id=\"expandedTasksList\"></div>\n\n              <div class=\"detail-well\" id=\"detailWell\">\n                <span class=\"detail-kicker\">ДЕТАЛИ ЗАДАЧИ</span>\n\n                <div>\n                  <label class=\"detail-label\" for=\"detailTitleInput\">Задача</label>\n                  <input type=\"text\" id=\"detailTitleInput\" class=\"detail-input\" placeholder=\"Название задачи…\" />\n                </div>\n\n                <div>\n                  <span class=\"detail-label\">Тег</span>\n                  <div class=\"tag-row\" id=\"detailTagRow\"></div>\n                  <div class=\"custom-tag-wrap\" id=\"customTagWrap\">\n                    <form class=\"custom-tag-form\" id=\"customTagForm\" autocomplete=\"off\">\n                      <input type=\"text\" class=\"custom-tag-input\" id=\"customTagInput\" maxlength=\"24\" placeholder=\"Своя фраза для тега…\" />\n                      <button type=\"submit\" class=\"c-btn is-green\">OK</button>\n                    </form>\n                  </div>\n                </div>\n\n                <div class=\"detail-note-field\">\n                  <label class=\"detail-label\" for=\"detailNoteInput\">Комментарий</label>\n                  <textarea id=\"detailNoteInput\" class=\"detail-textarea\" placeholder=\"Добавь заметку к задаче…\"></textarea>\n                </div>\n\n                <div class=\"detail-actions\">\n                  <button type=\"button\" class=\"c-btn\" id=\"detailPriorityBtn\">В приоритет</button>\n                  <button type=\"button\" class=\"c-btn is-pink\" id=\"detailDeleteBtn\">Удалить</button>\n                </div>\n              </div>\n            </div>\n          </div>\n        </div>\n      </div>\n    </section><div id=\"contextMenu\" class=\"context-menu\" role=\"menu\">\n    <button type=\"button\" class=\"ctx-btn\" id=\"ctxPriorityBtn\" role=\"menuitem\">\n      <span id=\"ctxPriorityLabel\">В приоритет</span>\n    </button>\n    <button type=\"button\" class=\"ctx-btn\" id=\"ctxToggleDoneBtn\" role=\"menuitem\">\n      <span id=\"ctxDoneLabel\">Отметить готовой</span>\n    </button>\n    <button type=\"button\" class=\"ctx-btn is-danger\" id=\"ctxDeleteBtn\" role=\"menuitem\">\n      <span>Удалить задачу</span>\n    </button>\n  </div>\n\n  <!-- Toast -->\n  <div id=\"toast\" class=\"capri-toast\" role=\"status\" aria-live=\"polite\">\n    <span id=\"toastText\">Задача удалена</span>\n    <button type=\"button\" class=\"toast-undo\" id=\"toastUndoBtn\">Отменить</button>\n  </div>";
 export 
     function start(root, initialTasks, persist, expandWidget) {
@@ -6,39 +7,10 @@ export
       const PRESET_TAGS = ['КОД', 'СРОЧНО', 'ИДЕЯ'];
 
       const audio = {
-        ctx: null,
-        ac() {
-          if (!this.ctx) {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return null;
-            try { this.ctx = new Ctx(); } catch { return null; }
-          }
-          if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          return this.ctx;
-        },
-        beep(f0, f1, dur = 0.06, vol = 0.028) {
-          const ctx = this.ac();
-          if (!ctx) return;
-          const t = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(f0, t);
-          if (f1) osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
-          gain.gain.setValueAtTime(0.0001, t);
-          gain.gain.exponentialRampToValueAtTime(vol, t + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-          osc.connect(gain).connect(ctx.destination);
-          osc.start(t);
-          osc.stop(t + dur + 0.02);
-        },
-        done() {
-          this.beep(523.25, 783.99, 0.09, 0.03);
-          setTimeout(() => this.beep(987.77, 1046.5, 0.08, 0.022), 45);
-        },
-        open() { this.beep(500, 840, 0.08, 0.03); },
-        close() { this.beep(700, 390, 0.08, 0.028); },
-        click() { this.beep(560, 740, 0.045, 0.022); }
+        open() { interfaceAudio.play('open'); },
+        close() { interfaceAudio.play('close'); },
+        click() { interfaceAudio.play('click'); },
+        done() { interfaceAudio.play('done'); }
       };
 
 

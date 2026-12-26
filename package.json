@@ -7,6 +7,8 @@
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
+    "test:audio": "node --test tests/interface-audio.test.mjs && electron scripts/check-interface-audio.cjs",
+    "test:typing": "electron scripts/check-terminal-typing.cjs",
     "build:rust": "node scripts/build-commands.cjs && npm run build:scratch",
     "build:scratch": "node scripts/build-scratch.cjs",
     "test:backpack": "node --test tests/backpack.test.js",

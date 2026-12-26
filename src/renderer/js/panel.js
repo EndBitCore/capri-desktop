@@ -1,3 +1,4 @@
+import { interfaceAudio, typingFeedback } from './sound-palette.mjs';
 import {acceptVaultDrop,storeDrop,droppedContent} from './vault-drop.mjs';
 // The transmission panel next to Capri, and the one-line ticker she wears while Claude works.
 
@@ -11,7 +12,6 @@ import { createBackpackDrawer } from './backpack-drawer.js';
 import { renderInline } from './md.js';
 import { ambientAllowed, rememberAmbient } from './ambient-policy.mjs';
 
-const NOISE = '▚▞▙▟░▒#%&/\\<>01XZ';
 
 const FACE_DIR = '../../assets/capri/poses/';
 export const FACES = {
@@ -22,10 +22,13 @@ export const FACES = {
 const FACE_SPOT = { x: 124, y: 144, side: 104 };
 const KIND_FACE = { alert: 'many', done: 'look', error: 'laugh', work: 'calm', idle: 'calm', report: 'smug', chat: 'look', remind: 'look' };
 const PRIORITY = { info: 1, idle: 1, work: 2, done: 3, error: 3, report: 3, chat: 3, alert: 4, remind: 4 };
-const DECODE_STEP_MS = 28;
+const DECODE_STEP_MS = 24;
+// Small, bounded batches keep long answers readable without screenful-sized jumps.
+const typingBatch = remaining => Math.max(
+  remaining > 240 ? 4 : remaining > 80 ? 2 : 1,
+  Math.ceil(remaining / 50),
+);
 const COUNT_MS = 700; // her report's numbers counting up
-// her calm windows (the "capri" theme): text as it comes, no decoding noise or glitch on her answers
-const INSTANT = () => document.documentElement.dataset.theme === 'capri';
 
 export class Panel {
   constructor({ panel, ticker, labels }) {
@@ -194,6 +197,7 @@ export class Panel {
     this.chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.hide();
     });
+    typingFeedback(this.chatInput);
     this.chatInput.addEventListener('pointerdown', () => {
       window.host.focusOverlay?.(true);
       setTimeout(() => this.chatInput.focus(), 0);
@@ -279,9 +283,11 @@ export class Panel {
   // (v97) her panel lights up while she speaks: the frame flickers with her words and a glow rises under her line.
   // Who says she's speaking: her line typing in ('type'), her answer streaming in ('stream'), her voice ('voice').
   setSpeaking(source, on) {
+    if (source === 'voice') interfaceAudio.setSpeaking(on);
     this.speakers ||= new Set();
     const wasSpeaking = this.speakers.size > 0;
     if (on) this.speakers.add(source); else this.speakers.delete(source);
+    interfaceAudio.setDialogue(this.speakers.size > 0);
     this.el.classList.toggle('is-speaking', this.speakers.size > 0);
     if (wasSpeaking !== (this.speakers.size > 0)) this.onTalk?.(!wasSpeaking);
   }
@@ -453,7 +459,17 @@ export class Panel {
     this.el.classList.remove('is-leaving');
     this.replayEnter();
     this.place();
-    this.decode(msg.line || '', msg.kind);
+    if (msg.restoredLine) {
+      clearInterval(this.decodeTimer);
+      this.line.classList.remove('is-typing', 'is-glitching');
+      this.setSpeaking('type', false);
+      this.setSpeaking('stream', false);
+      this.lineText = msg.line || '';
+      this.line.replaceChildren(renderInline(this.lineText));
+      this.scrollDown();
+    } else {
+      this.decode(msg.line || '', msg.kind);
+    }
 
     return true;
   }
@@ -696,6 +712,7 @@ export class Panel {
   }
 
   renderChat(chat) {
+    this.stopStream();
     this.el.classList.toggle('is-chat', Boolean(chat));
     this.el.classList.toggle('is-mini', Boolean(chat?.mini));
     this.line.classList.remove('is-streaming');
@@ -819,6 +836,7 @@ export class Panel {
     this.setSources([]);
     this.setTaskProgress(null);
     clearInterval(this.decodeTimer);
+    this.line.classList.remove('is-typing');
     this.stopStream();
     this.setSpeaking('type', false);
     this.setSpeaking('stream', false);
@@ -849,64 +867,73 @@ export class Panel {
     this.line.scrollTop = this.line.scrollHeight;
   }
 
-  // Her answer so far (done: all of it). It decodes in through noise like her other lines, catching
-  // up faster the further behind it is (Claude Code's answer comes in one piece), and glitches once done.
+  // Reveal clean text like a terminal, keeping the cursor while more tokens arrive.
   stream(text, { done = false, speaking = true } = {}) {
-    if (!done && text && text !== this.streamed) { this.lastTalk = performance.now(); this.beat(); } // (v57) her answer coming in
-    this.setSpeaking('stream', speaking && !done && Boolean(text?.trim()) && text.trim() !== '…');
+    if (!this.current?.chat || (this.finishedStream === text && this.streamDone)) return;
+    clearInterval(this.decodeTimer);
+    this.line.classList.remove('is-typing');
+    this.setSpeaking('type', false);
+    if (!done && text && text !== this.streamed) this.lastTalk = performance.now();
     this.streamed = text;
     if (!this.current?.chat) return;
     this.lineText = text;
     this.streamTo = [...text];
     this.streamDone = done;
-    // an answer rewritten rather than added to (a reasoning block cut out, an error): from where they part
+    this.streamFinishBy = done ? performance.now() + 1800 : null;
+    this.finishedStream = null;
+    this.streamSpeaking = speaking;
+    // A rewritten answer resumes where the old and new text first differ.
     let same = 0;
     const max = Math.min(this.streamShown, this.streamTo.length);
     while (same < max && this.streamTo[same] === this.streamAt[same]) same++;
     this.streamShown = same;
-    // in a chat her answer shows as it comes, no decoding noise: it reads faster
-    if (reducedMotion.matches || INSTANT()) {
+    this.setSpeaking('stream', speaking && Boolean(text?.trim()) && text.trim() !== '…' && (!done || same < this.streamTo.length));
+    if (reducedMotion.matches) {
       this.streamShown = this.streamTo.length;
       return this.streamStep();
     }
+    this.line.classList.add('is-streaming');
     this.streamTimer ??= setInterval(() => this.streamStep(), DECODE_STEP_MS);
   }
-
   streamStep() {
     const chars = this.streamTo;
-    const behind = chars.length - this.streamShown;
-    this.streamShown += Math.min(behind, Math.max(2, Math.ceil(behind / 14)));
+    const from = this.streamShown;
+    const behind = chars.length - from;
+    const ticksLeft = this.streamDone
+      ? Math.max(1, Math.floor((this.streamFinishBy - performance.now()) / DECODE_STEP_MS))
+      : Infinity;
+    const batch = Math.max(typingBatch(behind), Math.ceil(behind / ticksLeft));
+    this.streamShown += reducedMotion.matches ? behind : Math.min(behind, batch);
+    const added = chars.slice(from, this.streamShown).join('');
+    if (this.streamSpeaking && !reducedMotion.matches && /[\p{L}\p{N}]/u.test(added)) interfaceAudio.play('blip');
     this.streamAt = chars.slice(0, this.streamShown);
     const caughtUp = this.streamShown >= chars.length;
     if (caughtUp && this.streamDone) {
-      this.stopStream();
+      clearInterval(this.streamTimer);
+      this.streamTimer = null;
+      this.finishedStream = chars.join('');
+      this.line.classList.remove('is-streaming');
       this.setSpeaking('stream', false);
       this.line.replaceChildren(renderInline(chars.join('')));
-      this.line.classList.remove('is-streaming');
-      if (!INSTANT()) this.glitchLine();
-    } else if (INSTANT()) {
-      this.line.textContent = chars.join('');
-      this.line.classList.add('is-streaming');
     } else {
-      // noise where the next characters land; still waiting for more, a little static at the end
-      let tail = '';
-      for (let i = 0; i < (caughtUp ? 2 : Math.min(6, behind)); i++) {
-        tail += chars[this.streamShown + i] === ' ' ? ' ' : NOISE[Math.floor(Math.random() * NOISE.length)];
-      }
-      this.line.textContent = this.streamAt.join('') + tail;
+      this.line.textContent = this.streamAt.join('');
       this.line.classList.add('is-streaming');
+      if (caughtUp) {
+        clearInterval(this.streamTimer);
+        this.streamTimer = null;
+      }
     }
     this.place();
     this.scrollDown();
   }
-
   stopStream() {
     clearInterval(this.streamTimer);
     this.streamTimer = null;
     this.streamShown = 0;
     this.streamAt = [];
+    this.finishedStream = null;
+    this.line?.classList.remove('is-streaming');
   }
-
   // a jolt through her finished answer: split colours, slices knocked sideways
   glitchLine() {
     if (reducedMotion.matches) return;
@@ -1078,6 +1105,7 @@ export class Panel {
     this.backpack?.close();
     clearTimeout(this.hideTimer);
     clearInterval(this.decodeTimer);
+    this.line.classList.remove('is-typing');
     this.stopStream();
     this.setSpeaking('type', false);
     this.setSpeaking('stream', false);
@@ -1149,8 +1177,9 @@ export class Panel {
 
   decode(text, kind) {
     clearInterval(this.decodeTimer);
+    this.line.classList.remove('is-typing', 'is-glitching');
     this.lineText = text;
-    if (reducedMotion.matches || !text || (kind === 'chat' && INSTANT())) {
+    if (reducedMotion.matches || !text) {
       this.setSpeaking('type', false);
       this.line.textContent = text;
       this.scheduleLineHide();
@@ -1158,28 +1187,27 @@ export class Panel {
     }
     const chars = [...text];
     let done = 0;
+    this.line.textContent = '';
+    this.line.classList.add('is-typing');
     this.setSpeaking('type', true);
     const step = () => {
-      done = Math.min(chars.length, done + 2);
-      const head = chars.slice(0, done).join('');
-      let tail = '';
-      for (let i = done; i < Math.min(chars.length, done + 6); i++) {
-        tail += chars[i] === ' ' ? ' ' : NOISE[Math.floor(Math.random() * NOISE.length)];
-      }
-      this.line.textContent = head + tail;
-      if (chars[done - 1] === ' ') this.beat();
-      this.lastTalk = performance.now(); // (v57) she's saying something (her visor in the corner talks)
+      const from = done;
+      done += Math.min(chars.length - done, typingBatch(chars.length - done));
+      this.line.textContent = chars.slice(0, done).join('');
+      const added = chars.slice(from, done).join('');
+      if (/[\p{L}\p{N}]/u.test(added)) interfaceAudio.play('blip');
+      this.lastTalk = performance.now();
+      this.scrollDown();
       if (done >= chars.length) {
         clearInterval(this.decodeTimer);
-        this.line.textContent = text;
+        this.line.classList.remove('is-typing');
         this.setSpeaking('type', false);
         this.scheduleLineHide();
       }
     };
-    if (chars.length > 2) this.decodeTimer = setInterval(step, DECODE_STEP_MS);
+    this.decodeTimer = setInterval(step, DECODE_STEP_MS);
     step();
   }
-
   scheduleLineHide() {
     const msg = this.current;
     if (!msg?.hold || msg.chat) return;

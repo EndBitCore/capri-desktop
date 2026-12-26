@@ -2995,9 +2995,13 @@ function registerIpc() {
         return { ok: true, text, mood: turnMood, sources: [] };
       }
       const memoryQuestion = /(?:что (?:ты )?запомнила|что (?:я|мы) просил[аи]? запомнить|что (?:есть|сохранено|лежит) в памяти)|(?:что|какие|расскажи|напомни|помнишь|запомнила|знаешь).{0,30}(?:обо\s+мне|про\s+меня|мои\s+(?:заметки|данные|предпочтения)|памят|remember|know about me)/iu.test(userContent);
-      const facts = freshChat || (!memoryQuestion && !/[\p{L}\p{N}]{3,}/u.test(currentRequest)) ? [] : memory.factRecords(memoryQuestion
+      const matchedFacts = freshChat || (!memoryQuestion && !/[\p{L}\p{N}]{3,}/u.test(currentRequest)) ? [] : memory.factRecords(memoryQuestion
         ? { limit: 10, excludeThreads: [...hiddenIds] }
         : { query: currentRequest, limit: 4, matchedOnly: true, excludeThreads: [...hiddenIds] });
+      // Settings notes are explicit user facts. Include them even when the question
+      // uses different words, and give relevant matches the first place.
+      const manualFacts = freshChat ? [] : memory.factRecords({ source: 'manual', limit: 12 });
+      const facts = [...new Map([...matchedFacts, ...manualFacts].map(note => [note.id, note])).values()];
       const persistent = require('./personal-notes').notesPrompt(facts);
       const role = identity.selectedRole(cfg);
       const memorySource = state.history?.findLast(message => message.role === 'user' && message.content === currentRequest);

@@ -452,7 +452,14 @@ document.addEventListener('keydown',e=>{
   }
 });
 let previous = false, stickActive = false, navHeld = false;
+let padFrame = 0;
+function schedulePadPoll() {
+  if (!padFrame && stage.classList.contains('on') && navigator.getGamepads?.().some(Boolean)) {
+    padFrame = requestAnimationFrame(pollPad);
+  }
+}
 function pollPad(){
+  padFrame = 0;
   if(!stage.classList.contains('on')) return;
   const pad=navigator.getGamepads?.().find(Boolean);
   if(pad){
@@ -468,6 +475,7 @@ function pollPad(){
     previous=pad.buttons[0]?.pressed;
     if(pad.buttons[1]?.pressed)close();
   }
-  requestAnimationFrame(pollPad);
+  if (pad) padFrame = requestAnimationFrame(pollPad);
 }
-host.onOpen(()=>requestAnimationFrame(pollPad));
+host.onOpen(schedulePadPoll);
+window.addEventListener('gamepadconnected', schedulePadPoll);

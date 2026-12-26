@@ -11,6 +11,20 @@
       var cctx = canvas.getContext('2d');
       var particles = [];
       var lastFrame = 0;
+      var liminalFrame = 0;
+      var chipVisible = true;
+      var reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+      function syncLiminalAnimation() {
+        if (chipVisible && !document.hidden && !reducedMotion.matches &&
+            document.documentElement.dataset.motion !== 'reduced') {
+          if (!liminalFrame) liminalFrame = requestAnimationFrame(drawLiminal);
+        } else {
+          cancelAnimationFrame(liminalFrame);
+          liminalFrame = 0;
+          lastFrame = 0;
+        }
+      }
 
       function initParticles() {
         var w = canvas.width = canvas.offsetWidth || 1000;
@@ -32,7 +46,7 @@
       }
 
       function drawLiminal(now) {
-        if (!document.hidden && document.documentElement.dataset.motion !== 'reduced' && now - lastFrame >= 1000 / 24) {
+        if (now - lastFrame >= 1000 / 24) {
           var dt = Math.min(0.08, (now - (lastFrame || now)) / 1000);
           lastFrame = now;
           var w = canvas.width;
@@ -65,7 +79,8 @@
             cctx.restore();
           });
         }
-        requestAnimationFrame(drawLiminal);
+        liminalFrame = 0;
+        syncLiminalAnimation();
       }
 
 
@@ -79,13 +94,17 @@ window.addEventListener('resize', () => {
     particle.y *= canvas.height / oldHeight;
   }
 });
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(drawLiminal);
+document.addEventListener('visibilitychange', syncLiminalAnimation);
+reducedMotion.addEventListener('change', syncLiminalAnimation);
+syncLiminalAnimation();
 document.addEventListener('pointerover', e => { if (e.target.closest('button,.tile-card')) sfx.hover(); });
 document.addEventListener('click', e => { if (e.target.closest('button,.tile-card')) sfx.click(); });
 const windowFrame = document.getElementById('appWindow');
 let arrival;
 window.chip.onVisibility?.((visible, motion) => {
   document.documentElement.dataset.motion = motion || 'auto';
+  chipVisible = visible;
+  syncLiminalAnimation();
   arrival?.remove();
   if (!visible || motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   arrival = document.createElement('div');

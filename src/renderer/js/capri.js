@@ -2873,11 +2873,8 @@ export class Capri {
     this.pendingDragPoint = null;
     this.root.hidden = true;
     try {
-      // Let the overlay paint without the old pose before moving its native surface.
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const there = await this.onCross?.(side, { x: side > 0 ? this.view.w : 0, y }, { held: true });
       if (!there) return;
-      this.fx.clear();
       const x = there.cursor?.x ?? (side > 0 ? 0 : this.view.w - 1);
       const nextY = there.cursor?.y ?? there.y;
       const at = this.held?.at || down.at;

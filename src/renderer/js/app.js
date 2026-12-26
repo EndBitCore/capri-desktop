@@ -776,11 +776,32 @@ async function boot() {
       && (side > 0 ? Math.abs(d.x - (here.x + here.w)) <= 2 : Math.abs(d.x + d.w - here.x) <= 2)) || null;
   };
   const moveTo = async (id, held = false) => {
-    const res = await host.moveScreen(id, held);
-    if (!res) return null;
-    screens = { ...screens, current: id, origin: res.origin };
-    applySize(res);
-    return res;
+    const canvas = fx.canvas;
+    const visibility = canvas.style.visibility;
+    canvas.style.visibility = 'hidden';
+    try {
+      fx.clear();
+      // Give Chromium a paint before moving the native overlay to another display.
+      // A hidden or throttled overlay may not receive animation frames.
+      let frame, timeout;
+      try {
+        await new Promise(resolve => {
+          timeout = setTimeout(resolve, 100);
+          frame = requestAnimationFrame(() => { frame = requestAnimationFrame(resolve); });
+        });
+      } finally {
+        clearTimeout(timeout);
+        cancelAnimationFrame(frame);
+      }
+      const res = await host.moveScreen(id, held);
+      if (!res) return null;
+      screens = { ...screens, current: id, origin: res.origin };
+      applySize(res);
+      return res;
+    } finally {
+      fx.clear();
+      canvas.style.visibility = visibility;
+    }
   };
   // (v57) her window carried over to another screen with her sitting on it: her own window goes to that screen (the one
   // under that point of hers); resolves with the windows' list from there ({ data }), or false: no screen there.

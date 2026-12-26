@@ -78,6 +78,9 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         if(activeFolderId && !folders.some(f => f.id === activeFolderId)) activeFolderId=null;
         if (desktopFolder && !folders.some(f=>f.id===desktopFolder)) {controlWindow('close');return;}
         if(changed)renderVault();
+        renderDiskUsage();
+      }
+      function renderDiskUsage() {
         document.querySelectorAll('[data-disk-percent]').forEach(e => e.textContent=diskPercent());
         document.querySelectorAll('[data-disk-free]').forEach(e => e.textContent=diskFree());
       }
@@ -1937,10 +1940,25 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         vaultMenus.forEach(id=>hideVaultMenu($(id)));
       },true);
       host.onChanged(()=>run(refresh));host.onError(toast);
-      async function updateDisk(){disk=await host.diskUsage();await refresh();}
+      async function updateDisk(){
+        if(document.hidden)return;
+        disk=await host.diskUsage();
+        renderDiskUsage();
+        if(system)renderSystem();
+      }
+      run(refresh);
       run(updateDisk);setInterval(()=>run(updateDisk),30000);
-      async function updateSystem(){if(document.hidden || (embedded && activeMode!=='desktop'))return;system=await host.systemUsage();renderSystem();}
+      async function updateSystem(){
+        if(document.hidden || activeMode!=='desktop' || !$('pane-desktop').querySelector('[data-system]'))return;
+        system=await host.systemUsage();
+        renderSystem();
+      }
       run(updateSystem);setInterval(()=>run(updateSystem),2000);
+      document.addEventListener('visibilitychange',()=>{
+        if(document.hidden)return;
+        run(updateDisk);
+        run(updateSystem);
+      });
       run(async()=>{const result=await controlWindow('pin-state');$('capri-shell').classList.toggle('is-pinned',result.pinned);$('btn-pin')?.classList.toggle('is-pinned',result.pinned);});
       const notes=createNotesController(host,{toast});
       run(async()=>{await notes.init(noteText);noteText='';save();});

@@ -2,17 +2,27 @@
 
 [Главная](../README.md) · [Лицензии](THIRD_PARTY_LICENSES.md)
 
-Галерея использует существующие ресурсы проекта. Изображения могут содержать несколько кадров анимации. Права на арт персонажа требуют отдельного подтверждения.
+Галерея использует существующие ресурсы проекта. В галерее поз показаны статические изображения, извлечённые из текстур. Экспорт воспроизводится командой `python tools/export-gallery.py` (требуется Pillow). Остальные разделы содержат исходные ресурсы. Права на арт персонажа требуют отдельного подтверждения.
 
-## Позы и выражения
+## Обзор поз / Pose overview
+
+![Кадры Capri](images/character/poses-overview.png)
+
+## Позы / Poses
 
 | Кадр | Кадр | Кадр | Кадр |
 | --- | --- | --- | --- |
-| <img src="../assets/capri/poses/afk.webp" alt="afk" width="120"><br>afk | <img src="../assets/capri/poses/carry.webp" alt="carry" width="120"><br>carry | <img src="../assets/capri/poses/edge.webp" alt="edge" width="120"><br>edge | <img src="../assets/capri/poses/face-calm.webp" alt="face-calm" width="120"><br>face-calm |
-| <img src="../assets/capri/poses/face-grin.webp" alt="face-grin" width="120"><br>face-grin | <img src="../assets/capri/poses/face-laugh.webp" alt="face-laugh" width="120"><br>face-laugh | <img src="../assets/capri/poses/face-smug.webp" alt="face-smug" width="120"><br>face-smug | <img src="../assets/capri/poses/face-think.webp" alt="face-think" width="120"><br>face-think |
-| <img src="../assets/capri/poses/fold.webp" alt="fold" width="120"><br>fold | <img src="../assets/capri/poses/hands.webp" alt="hands" width="120"><br>hands | <img src="../assets/capri/poses/nice.webp" alt="nice" width="120"><br>nice | <img src="../assets/capri/poses/relaxed.webp" alt="relaxed" width="120"><br>relaxed |
-| <img src="../assets/capri/poses/seat.webp" alt="seat" width="120"><br>seat | <img src="../assets/capri/poses/spin.webp" alt="spin" width="120"><br>spin | <img src="../assets/capri/poses/stand.webp" alt="stand" width="120"><br>stand | <img src="../assets/capri/poses/think.webp" alt="think" width="120"><br>think |
-| <img src="../assets/capri/poses/top.webp" alt="top" width="120"><br>top | <img src="../assets/capri/poses/wave1.webp" alt="wave1" width="120"><br>wave1 | <img src="../assets/capri/poses/wave2.webp" alt="wave2" width="120"><br>wave2 |  |
+| <a href="images/character/afk.png"><img src="images/character/afk.png" alt="afk" width="160"></a><br>afk | <a href="images/character/carry.png"><img src="images/character/carry.png" alt="carry" width="160"></a><br>carry | <a href="images/character/edge.png"><img src="images/character/edge.png" alt="edge" width="160"></a><br>edge | <a href="images/character/fold.png"><img src="images/character/fold.png" alt="fold" width="160"></a><br>fold |
+| <a href="images/character/hands.png"><img src="images/character/hands.png" alt="hands" width="160"></a><br>hands | <a href="images/character/nice.png"><img src="images/character/nice.png" alt="nice" width="160"></a><br>nice | <a href="images/character/relaxed.png"><img src="images/character/relaxed.png" alt="relaxed" width="160"></a><br>relaxed | <a href="images/character/seat.png"><img src="images/character/seat.png" alt="seat" width="160"></a><br>seat |
+| <a href="images/character/spin.png"><img src="images/character/spin.png" alt="spin" width="160"></a><br>spin | <a href="images/character/stand.png"><img src="images/character/stand.png" alt="stand" width="160"></a><br>stand | <a href="images/character/think.png"><img src="images/character/think.png" alt="think" width="160"></a><br>think | <a href="images/character/top.png"><img src="images/character/top.png" alt="top" width="160"></a><br>top |
+| <a href="images/character/wave1.png"><img src="images/character/wave1.png" alt="wave1" width="160"></a><br>wave1 | <a href="images/character/wave2.png"><img src="images/character/wave2.png" alt="wave2" width="160"></a><br>wave2 |  |  |
+
+## Выражения / Expressions
+
+| Кадр | Кадр | Кадр | Кадр |
+| --- | --- | --- | --- |
+| <a href="images/character/face-calm.png"><img src="images/character/face-calm.png" alt="face-calm" width="160"></a><br>face-calm | <a href="images/character/face-grin.png"><img src="images/character/face-grin.png" alt="face-grin" width="160"></a><br>face-grin | <a href="images/character/face-laugh.png"><img src="images/character/face-laugh.png" alt="face-laugh" width="160"></a><br>face-laugh | <a href="images/character/face-smug.png"><img src="images/character/face-smug.png" alt="face-smug" width="160"></a><br>face-smug |
+| <a href="images/character/face-think.png"><img src="images/character/face-think.png" alt="face-think" width="160"></a><br>face-think |  |  |  |
 
 ## Миниатюры и реакции
 

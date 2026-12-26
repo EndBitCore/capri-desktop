@@ -149,6 +149,8 @@ flowchart LR
 - [Участие в проекте](CONTRIBUTING.md) — баг-репорты, изменения и переводы.
 - [Сообщить о проблеме](https://github.com/EndBitCore/capri-desktop/issues) — укажите шаги воспроизведения и сообщения ошибки.
 
+[Лицензии компонентов](docs/THIRD_PARTY_LICENSES.md) · [Галерея кадров Capri](docs/CHARACTER_GALLERY.md)
+
 ## Авторы и лицензия
 
 Этот репозиторий развивает проект [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop). Обязательные уведомления и исходное авторство сохранены.

@@ -108,6 +108,8 @@ Use **Start Capri.cmd** for the project's Windows dependency bootstrap. Build an
 
 Read the [development guide](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md), [user guide in Russian](docs/GUIDE.ru.md) and [contribution guide](CONTRIBUTING.md).
 
+[Component licenses](docs/THIRD_PARTY_LICENSES.md) · [Character gallery](docs/CHARACTER_GALLERY.md)
+
 ## Credits and license
 
 This repository develops the work of [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop). Original attribution and required notices are preserved.

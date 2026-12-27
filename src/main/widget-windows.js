@@ -1,4 +1,5 @@
 'use strict';
+const { uiLanguage } = require('./ui-language');
 const {BrowserWindow,ipcMain,app,screen}=require('electron');
 const path=require('node:path'),config=require('./config');
 const desktopOrder=require('./window-pin');
@@ -288,7 +289,7 @@ function show(type,rect){
    }
  });
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
- win.loadURL('capri://app/src/renderer/new_datachip.html?widget='+type).catch(()=>win.destroy());
+ win.loadURL('capri://app/src/renderer/new_datachip.html?widget='+encodeURIComponent(type)+'&lang='+uiLanguage()).catch(()=>win.destroy());
  win.widgetSave=save;
 }
 function toggleDesktopWidgets(){

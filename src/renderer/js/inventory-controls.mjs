@@ -1,3 +1,4 @@
+import { workspaceText as tx, localizeWorkspaceMarkup } from './workspace-language.mjs';
 import { mountPanels } from './inventory-panels.mjs';
 
 export function inventoryControls(root, api) {
@@ -30,10 +31,11 @@ export function inventoryControls(root, api) {
   const palette = document.createElement('div');
   palette.popover = 'auto';
   palette.className = 'vault-palette';
-  palette.innerHTML = `<header><strong>Цвет папки</strong><button title="Закрыть" class="vault-square">×</button></header>
+  palette.innerHTML = `<header><strong data-workspace-label>Цвет папки</strong><button title="Закрыть" data-workspace-title class="vault-square">×</button></header>
     <div class="palette-presets"></div>
-    <label><span class="palette-sample"></span><input aria-label="Цвет HEX" maxlength="7" spellcheck="false"></label>
-    <footer><button class="c-btn primary">Применить</button></footer>`;
+    <label><span class="palette-sample"></span><input aria-label="Цвет HEX" data-workspace-aria-label maxlength="7" spellcheck="false"></label>
+    <footer><button class="c-btn primary" data-workspace-label>Применить</button></footer>`;
+  localizeWorkspaceMarkup(palette);
   root.append(palette);
   const hex = palette.querySelector('input');
   const sample = palette.querySelector('.palette-sample');
@@ -57,7 +59,7 @@ export function inventoryControls(root, api) {
     const input = document.createElement('button');
     input.type = 'button';
     input.className = 'folder-color';
-    input.title = 'Цвет папки';
+    input.title = tx('Цвет папки');
     input.value = api.accent(id);
     input.onclick = e => {
       e.stopPropagation();
@@ -116,7 +118,7 @@ export function inventoryControls(root, api) {
       const total = totals.media+totals.exe+totals.files;
       get('storage-total-label').textContent = api.size({bytes:total});
       const summary = [];
-      for (const [id, key, label] of [['media','media','Медиа'],['apps','exe','Программы'],['other','files','Прочее']]) {
+      for (const [id, key, label] of [['media','media',tx('Медиа')],['apps','exe',tx('Программы')],['other','files',tx('Прочее')]]) {
         const bytes = totals[key];
         const share = total ? 100 * bytes / total : 0;
         const amount = api.size({bytes});

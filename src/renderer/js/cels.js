@@ -12,13 +12,13 @@ function cel(width, height, x, y, scale = 418 / 1438, faceY = 144, unit = 1) {
 
 // The two flight drawings already include the face. Register them at
 // the visor so the change of expression doesn't move the rotation axis.
-const flightCel = (x, y) => ({
-  width: 878, height: 1438, fixed: true, faceY: 144,
-  rect: [124 - x * 418 / 1438, 144 - y * 418 / 1438, 878 * 418 / 1438, 418],
-});
+const spinScale = 418 / 1248;
 
 export const CEL = {
-  spin: flightCel(439, 501),
+  spin: {
+    width: 832, height: 1248, fixed: true, faceY: 144,
+    rect: [124 - 433 * spinScale, 144 - 431 * spinScale, 832 * spinScale, 418],
+  },
   carry: cel(832, 1248, 416, 434, 274 / (1221 - 434), 144),
   stand: cel(878, 1438, 450, 496),
   hands: cel(692, 1438, 360, 494, 274 / (1434 - 494)),

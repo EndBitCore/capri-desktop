@@ -1,3 +1,4 @@
+import { tr } from './tool-ui-i18n.mjs';
 'use strict';
 // Explorer actions restored from backpack-window / backpack-popovers.
 const explorerSelection = new Set();
@@ -21,7 +22,7 @@ function explorerSyncSelection() {
   });
   if(!document.getElementById('explorerSelectionBar'))return;
   document.getElementById('explorerSelectionBar').hidden=!explorerSelection.size;
-  document.getElementById('explorerSelectionCount').textContent=explorerSelection.size+' выбрано';
+  document.getElementById('explorerSelectionCount').textContent=explorerSelection.size+tr(' выбрано');
 }
 function explorerIds(id) { return explorerSelection.has(id) ? [...explorerSelection] : [id]; }
 function explorerAction(action,id,extra={}) { return vaultTry(async()=>{
@@ -31,13 +32,13 @@ function explorerAction(action,id,extra={}) { return vaultTry(async()=>{
   if (action === 'copy' || action === 'cut') {
     explorerCut.clear();
     if (action === 'cut') ids.forEach(itemId => explorerCut.add(itemId));
-    showToast(action === 'cut' ? 'Вырезано · Ctrl+V для вставки' : 'Скопировано');
+    showToast(action === 'cut' ? tr('Вырезано · Ctrl+V для вставки') : tr('Скопировано'));
   }
   if (['delete', 'desktop', 'moveToDirectory', 'moveToTab'].includes(action)) {
     ids.forEach(itemId => { explorerSelection.delete(itemId); explorerCut.delete(itemId); });
   }
   if (['desktop', 'moveToDirectory', 'moveToTab'].includes(action)) {
-    showToast('ПЕРЕМЕЩЕНО');
+    showToast(tr('ПЕРЕМЕЩЕНО'));
     animateVaultNavigation(-4);
   }
   explorerSyncSelection();
@@ -92,15 +93,15 @@ function explorerMenu(event, entries, trigger) {
   (menu.querySelector('[aria-checked=true]') || menu.querySelector('button:not(:disabled)'))?.focus();
 }
 function explorerMoveMenu(event,id,folder=false) {
-  explorerMenu(event,[[folder?'В корень':'Выберите папку',()=>folder&&vaultTry(()=>vaultAction('moveTab',{id,parentId:null})),!folder],...folders.filter(f=>f.id!==id).map(f=>[f.name,()=>folder?vaultTry(()=>vaultAction('moveTab',{id,parentId:f.id})):explorerAction('moveToTab',id,{tabId:f.id})])]);
+  explorerMenu(event,[[folder?tr('В корень'):tr('Выберите папку'),()=>folder&&vaultTry(()=>vaultAction('moveTab',{id,parentId:null})),!folder],...folders.filter(f=>f.id!==id).map(f=>[f.name,()=>folder?vaultTry(()=>vaultAction('moveTab',{id,parentId:f.id})):explorerAction('moveToTab',id,{tabId:f.id})])]);
 }
 function explorerFolderMenu(e,id) {
  const folder=folders.find(f=>f.id===id);
- explorerMenu(e,[['Открыть папку',()=>navigateToFolder(id)],['Показать в Проводнике',()=>vaultTry(()=>vaultAction('folder',{tabId:id}))],['Переименовать',()=>explorerEdit('Переименовать папку',folder.name,name=>vaultAction('renameTab',{id,name}))],['Удалить папку · файлы перейдут в основную',()=>vaultTry(()=>vaultAction('deleteTab',{id})),folders.length<=1]]);
+ explorerMenu(e,[[tr('Открыть папку'),()=>navigateToFolder(id)],[tr('Показать в Проводнике'),()=>vaultTry(()=>vaultAction('folder',{tabId:id}))],[tr('Переименовать'),()=>explorerEdit(tr('Переименовать папку'),folder.name,name=>vaultAction('renameTab',{id,name}))],[tr('Удалить папку · файлы перейдут в основную'),()=>vaultTry(()=>vaultAction('deleteTab',{id})),folders.length<=1]]);
 }
 function explorerItemMenu(e,id) {
  const file=files.find(f=>f.id===id);
- explorerMenu(e,[['В чат',()=>explorerAction('take',id)],['Просмотр',()=>openChipPreview(id)],['Открыть',()=>explorerAction('open',id)],['Вырезать',()=>explorerAction('cut',id)],['Переименовать',()=>explorerEdit('Переименовать файл',file.name,name=>vaultAction('rename',{id,name}))],['Теги',()=>explorerEdit('Теги через запятую',(file.tags||[]).join(', '),tags=>vaultAction('tags',{id,tags:tags.split(',').map(t=>t.trim()).filter(Boolean)}))],['Показать в Проводнике',()=>explorerAction('reveal',id)],['На рабочий стол',()=>explorerAction('desktop',id)],['Переместить в папку на диске…',()=>explorerAction('moveToDirectory',id)],['Перенести в папку хранилища…',()=>explorerMoveMenu(e,id)], [file.pinned?'Открепить':'Закрепить',()=>explorerAction('pin',id)],['Удалить',()=>explorerAction('delete',id)]]);
+ explorerMenu(e,[[tr('В чат'),()=>explorerAction('take',id)],[tr('Просмотр'),()=>openChipPreview(id)],[tr('Открыть'),()=>explorerAction('open',id)],[tr('Вырезать'),()=>explorerAction('cut',id)],[tr('Переименовать'),()=>explorerEdit(tr('Переименовать файл'),file.name,name=>vaultAction('rename',{id,name}))],[tr('Теги'),()=>explorerEdit(tr('Теги через запятую'),(file.tags||[]).join(', '),tags=>vaultAction('tags',{id,tags:tags.split(',').map(t=>t.trim()).filter(Boolean)}))],[tr('Показать в Проводнике'),()=>explorerAction('reveal',id)],[tr('На рабочий стол'),()=>explorerAction('desktop',id)],[tr('Переместить в папку на диске…'),()=>explorerAction('moveToDirectory',id)],[tr('Перенести в папку хранилища…'),()=>explorerMoveMenu(e,id)], [file.pinned?tr('Открепить'):tr('Закрепить'),()=>explorerAction('pin',id)],[tr('Удалить'),()=>explorerAction('delete',id)]]);
 }
 renderSidebar=function() {
  const tree=document.getElementById('sidebarTree'); tree.replaceChildren();
@@ -126,7 +127,7 @@ renderSidebar=function() {
   }
   if(explorerExpanded.has(folder.id))children.forEach(f=>row(f,depth+1));
  }
- row({id:null,name:'Все папки'},0);
+ row({id:null,name:tr('Все папки')},0);
  folders.filter(f=>!f.parentId||!folders.some(p=>p.id===f.parentId)).forEach(f=>row(f,0));
  lucide.createIcons();
 };
@@ -134,13 +135,13 @@ navUp=function(){navigateToFolder(folders.find(f=>f.id===state.currentFolderId)?
 const explorerOldRender=renderVault;
 renderVault=function(){explorerOldRender();explorerSyncSelection();};
 window.addEventListener('DOMContentLoaded',()=>{
- document.body.insertAdjacentHTML('beforeend',`<div id="explorerMenu" class="explorer-menu" role="menu" hidden></div><dialog id="explorerEdit" class="explorer-edit"><form><h2></h2><input required maxlength="240" aria-label="Значение"><p role="alert"></p><div><button type="button" onclick="this.closest('dialog').close()">Отмена</button><button type="submit">Сохранить</button></div></form></dialog><div id="explorerSelectionBar" hidden><span id="explorerSelectionCount"></span><button data-selection="moveToTab">Перенести…</button><button data-selection="cut">Вырезать</button><button data-selection="delete">Удалить</button><button data-selection="clear">Снять</button></div>`);
+ document.body.insertAdjacentHTML('beforeend',`<div id="explorerMenu" class="explorer-menu" role="menu" hidden></div><dialog id="explorerEdit" class="explorer-edit"><form><h2></h2><input required maxlength="240" aria-label="${tr('Значение')}"><p role="alert"></p><div><button type="button" onclick="this.closest('dialog').close()">${tr('Отмена')}</button><button type="submit">${tr('Сохранить')}</button></div></form></dialog><div id="explorerSelectionBar" hidden><span id="explorerSelectionCount"></span><button data-selection="moveToTab">${tr('Перенести…')}</button><button data-selection="cut">${tr('Вырезать')}</button><button data-selection="delete">${tr('Удалить')}</button><button data-selection="clear">${tr('Снять')}</button></div>`);
  document.querySelectorAll('[data-selection]').forEach(b=>b.onclick=()=>{if(b.dataset.selection==='clear'){explorerSelection.clear();explorerSyncSelection();}else explorerAction(b.dataset.selection,[...explorerSelection][0]);});
  document.addEventListener('click',e=>{if(!e.target.closest?.('#explorerMenu,#btnVaultTools,#btnVaultSort'))explorerCloseMenu();});
  document.addEventListener('contextmenu',e=>{
   const card=e.target.closest?.('.chip-card-wrap');if(card){explorerItemMenu(e,explorerCardId(card));return;}
   const folder=e.target.closest?.('.folder-cartridge-wrap');if(folder){explorerFolderMenu(e,explorerFolderId(folder));return;}
-  if(e.target.closest?.('main,#sidebarTree'))explorerMenu(e,[['Вставить',quickPasteChip],['Перенести файлы с диска…',()=>vaultTry(async()=>{const paths=await vaultHost.pickFiles();if(paths?.length)await vaultImportFiles(paths,state.currentFolderId||folders[0]?.id);})],['Новая папка',()=>openModal('newFolderModal')],['Открыть хранилище в Проводнике',()=>vaultTry(()=>vaultAction('folder',{all:true}))]]);
+  if(e.target.closest?.('main,#sidebarTree'))explorerMenu(e,[[tr('Вставить'),quickPasteChip],[tr('Перенести файлы с диска…'),()=>vaultTry(async()=>{const paths=await vaultHost.pickFiles();if(paths?.length)await vaultImportFiles(paths,state.currentFolderId||folders[0]?.id);})],[tr('Новая папка'),()=>openModal('newFolderModal')],[tr('Открыть хранилище в Проводнике'),()=>vaultTry(()=>vaultAction('folder',{all:true}))]]);
  });
  document.addEventListener('click',e=>{
   const card = e.target.closest?.('.chip-card-wrap');
@@ -169,9 +170,9 @@ window.addEventListener('DOMContentLoaded',()=>{
   if(e.key==='Escape'){if(!document.getElementById('explorerMenu').hidden){explorerCloseMenu(true);return;}explorerSelection.clear();explorerSyncSelection();}
   else if(mod&&e.code==='KeyA'){e.preventDefault();document.querySelectorAll('.chip-card-wrap').forEach(el=>explorerSelection.add(explorerCardId(el)));explorerSyncSelection();}
   else if(mod&&e.code==='KeyZ'&&explorerUndo){e.preventDefault();vaultTry(()=>vaultAction('undoDrag',{undoId:explorerUndo}));}
-  else if(id){if(mod&&['KeyC','KeyX'].includes(e.code)){e.preventDefault();explorerAction(e.code==='KeyC'?'copy':'cut',id);}else if(e.key==='Delete')explorerAction('delete',id);else if(e.key==='F2'){e.preventDefault();explorerEdit('Переименовать',files.find(f=>f.id===id).name,name=>vaultAction('rename',{id,name}));}else if(e.code==='Space'){e.preventDefault();openChipPreview(id);}else if(e.key==='Enter')explorerAction('take',id);}
+  else if(id){if(mod&&['KeyC','KeyX'].includes(e.code)){e.preventDefault();explorerAction(e.code==='KeyC'?'copy':'cut',id);}else if(e.key==='Delete')explorerAction('delete',id);else if(e.key==='F2'){e.preventDefault();explorerEdit(tr('Переименовать'),files.find(f=>f.id===id).name,name=>vaultAction('rename',{id,name}));}else if(e.code==='Space'){e.preventDefault();openChipPreview(id);}else if(e.key==='Enter')explorerAction('take',id);}
  });
- vaultHost.onUndoReady(payload=>{explorerUndo=payload.undoId;showToast('Файлы перемещены · Ctrl+Z — отменить');});
+ vaultHost.onUndoReady(payload=>{explorerUndo=payload.undoId;showToast(tr('Файлы перемещены · Ctrl+Z — отменить'));});
  renderSidebar();explorerSyncSelection();
 });
 
@@ -185,17 +186,17 @@ document.addEventListener('keydown',e=>{
 });
 
 function openRootFolderDialog() {
-  explorerEdit('Новая папка', '', async name => {
+  explorerEdit(tr('Новая папка'), '', async name => {
     const {tab} = await vaultAction('createTab', {name, parentId:null});
     navigateToFolder(tab.id);
   });
 }
 
 const vaultSortOptions = [
-  ['manual', 'Порядок', 'list'],
-  ['name', 'Имя', 'case-sensitive'],
-  ['type', 'Формат', 'files'],
-  ['size', 'Объём', 'hard-drive'],
+  ['manual', tr('Порядок'), 'list'],
+  ['name', tr('Имя'), 'case-sensitive'],
+  ['type', tr('Формат'), 'files'],
+  ['size', tr('Объём'), 'hard-drive'],
 ];
 function openVaultSort(event) {
   const trigger = event.currentTarget;
@@ -206,7 +207,7 @@ function openVaultSort(event) {
   explorerMenu(event, vaultSortOptions.map(([value, label, icon]) => [label, () => {
     state.sortBy = value;
     trigger.querySelector('span').textContent = label;
-    trigger.setAttribute('aria-label', 'Сортировка: ' + label);
+    trigger.setAttribute('aria-label', tr('Сортировка: ') + label);
     renderVault();
   }, false, icon, value === state.sortBy]), trigger);
 }
@@ -219,19 +220,19 @@ function openVaultTools(event) {
   }
   const tabId = state.currentFolderId;
   explorerMenu(event, [
-    ['Вставить', quickPasteChip, false, 'clipboard-paste'],
-    ['Создать папку', () => openModal('newFolderModal'), false, 'folder-plus'],
-    ['Перенести файлы с диска…', () => vaultTry(async () => {
+    [tr('Вставить'), quickPasteChip, false, 'clipboard-paste'],
+    [tr('Создать папку'), () => openModal('newFolderModal'), false, 'folder-plus'],
+    [tr('Перенести файлы с диска…'), () => vaultTry(async () => {
       const paths = await vaultHost.pickFiles();
       if (paths?.length) await vaultImportFiles(paths, tabId || folders[0]?.id);
     }), false, 'file-input'],
-    ['Перенести папку с диска…', () => vaultTry(async () => {
+    [tr('Перенести папку с диска…'), () => vaultTry(async () => {
       const paths = await vaultHost.pickFolder();
       if (!paths?.length) return;
       await vaultImportFiles(paths, tabId || folders[0]?.id, true);
     }), false, 'folder-input'],
-    ['Показать в Проводнике', () => vaultTry(() => vaultAction('folder', {tabId, all:!tabId})), false, 'folder-open'],
-    [state.pinnedOnTop ? 'Снять закрепление окна' : 'Поверх остальных окон', togglePinOnTop, false, 'pin'],
+    [tr('Показать в Проводнике'), () => vaultTry(() => vaultAction('folder', {tabId, all:!tabId})), false, 'folder-open'],
+    [state.pinnedOnTop ? tr('Снять закрепление окна') : tr('Поверх остальных окон'), togglePinOnTop, false, 'pin'],
   ], trigger);
 }
 window.addEventListener('DOMContentLoaded', () => {
@@ -239,7 +240,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const grip = document.createElement('button');
   grip.type = 'button';
   grip.className = 'vault-resize';
-  grip.setAttribute('aria-label', 'Изменить размер окна');
+  grip.setAttribute('aria-label', tr('Изменить размер окна'));
   document.getElementById('appWindow').append(grip);
   grip.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;

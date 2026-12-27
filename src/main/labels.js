@@ -126,4 +126,4 @@ const TRAY = {
   },
 };
 
-module.exports = { TRAY, LANGS: Object.keys(TRAY) };
+module.exports = { TRAY, LANGS: ['ru', 'en'] };

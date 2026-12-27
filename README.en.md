@@ -115,3 +115,5 @@ Read the [development guide](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECT
 **EndBitCore** is the author and maintainer of this edition of Capri Desktop. This edition grew out of [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop), its original project and source of inspiration. The upstream copyright and license notices are preserved in [LICENSE](LICENSE).
 
 Source code uses **PolyForm Noncommercial License 1.0.0**. Character artwork under <code>assets/capri/</code> and <code>docs/</code> is excluded from the code license and belongs to its respective rights holders. See [LICENSE](LICENSE) for the full terms.
+
+Capri and the source frames come from Cyberpunk: Edgerunners. Some poses were redrawn by the Capri Desktop team. The gallery shows exports of these resources.

@@ -1,3 +1,4 @@
+import { workspaceText as tx, localizeWorkspaceMarkup } from './workspace-language.mjs';
 import {acceptVaultDrop,storeDrop} from './vault-drop.mjs';
 import {createWindowExpansion,syncResizeFrames} from './window-expand.mjs';
 import { inventoryControls } from './inventory-controls.mjs';
@@ -16,6 +17,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const host = window.chip;
       const embedded=!!window.mf;
+      localizeWorkspaceMarkup(document);
       const floating=!embedded&&new URLSearchParams(location.search).get('widget');
       const desktopFolder = floating && floating.startsWith('folder-') ? floating.slice(7) : null;
       if (desktopFolder) document.body.classList.add('floating-folder');
@@ -57,15 +59,16 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       }
 
       let system = null;
-      const gb=b=>(b/1073741824).toLocaleString('ru',{maximumFractionDigits:1})+' ГБ';
-      function renderSystem(){if(embedded && activeMode!=='desktop')return;document.querySelectorAll('[data-system]').forEach(el=>{el.innerHTML=system ? `<div class="resource"><span>ЦП</span><strong>${system.cpuPercent ?? '—'}%</strong><meter min="0" max="100" value="${system.cpuPercent || 0}"></meter></div><div class="resource"><span>Оперативная память</span><strong>${gb(system.memoryUsed)} / ${gb(system.memoryTotal)}</strong><meter min="0" max="${system.memoryTotal}" value="${system.memoryUsed}"></meter></div><div class="resource"><span>Диск хранилища</span><strong>${diskPercent()} · ${disk ? gb(disk.used)+' / '+gb(disk.total) : '—'}</strong><meter min="0" max="${disk?.total || 1}" value="${disk?.used || 0}"></meter></div><small>Время работы: ${Math.floor(system.uptime/3600)} ч ${Math.floor(system.uptime%3600/60)} мин</small>` : 'Получаю данные системы…';});}
+      const chipCount=()=>`${chips.length} ${tx('чип.')}`;
+      const gb=b=>(b/1073741824).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' '+tx('ГБ');
+      function renderSystem(){if(embedded && activeMode!=='desktop')return;document.querySelectorAll('[data-system]').forEach(el=>{el.innerHTML=system ? `<div class="resource"><span>${tx('ЦП')}</span><strong>${system.cpuPercent ?? '—'}%</strong><meter min="0" max="100" value="${system.cpuPercent || 0}"></meter></div><div class="resource"><span>${tx('Оперативная память')}</span><strong>${gb(system.memoryUsed)} / ${gb(system.memoryTotal)}</strong><meter min="0" max="${system.memoryTotal}" value="${system.memoryUsed}"></meter></div><div class="resource"><span>${tx('Диск хранилища')}</span><strong>${diskPercent()} · ${disk ? gb(disk.used)+' / '+gb(disk.total) : '—'}</strong><meter min="0" max="${disk?.total || 1}" value="${disk?.used || 0}"></meter></div><small>${tx('Время работы: ')}${Math.floor(system.uptime/3600)} ${tx('ч')} ${Math.floor(system.uptime%3600/60)} ${tx('мин')}</small>` : tx('Получаю данные системы…');});}
 
       const diskPercent = () => disk?.total ? Math.round(disk.used / disk.total * 100) + '%' : '—';
-      const diskFree = () => disk ? (disk.free / 1073741824).toLocaleString('ru', {maximumFractionDigits:1}) + ' ГБ свободно' : 'Диск недоступен';
+      const diskFree = () => disk ? (disk.free / 1073741824).toLocaleString(document.documentElement.lang, {maximumFractionDigits:1}) + ' '+tx('ГБ свободно') : tx('Диск недоступен');
       async function run(task) {try {return await task();} catch(e) {toast(e.message || String(e));}}
       async function action(name, input) {
         const result = await host.action(name, input);
-        if(result?.ok === false) throw Error(result.error || 'Операция не выполнена');
+        if(result?.ok === false) throw Error(result.error || tx('Операция не выполнена'));
         await refresh(); return result;
       }
       async function refresh() {
@@ -388,21 +391,21 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           if (w.type === 'timer') {
             bodyHtml = `
               <div class="timer-dials timer-dials-widget" id="dials-${w.id}"></div>
-              <input type="text" class="capri-input" data-role="timer-note" placeholder="Что напомнить? Например: проверить сборку…">
+              <input type="text" class="capri-input" data-role="timer-note" placeholder="${tx('Что напомнить? Например: проверить сборку…')}">
               <div class="timer-row">
                 <button type="button" class="preset-chip" data-sec="60">1:00</button>
                 <button type="button" class="preset-chip is-active" data-sec="300">5:00</button>
                 <button type="button" class="preset-chip" data-sec="600">10:00</button>
-                <button type="button" class="btn-slanted-green" data-role="launch">ЗАПУСТИТЬ →</button>
+                <button type="button" class="btn-slanted-green" data-role="launch">${tx('ЗАПУСТИТЬ →')}</button>
               </div>
             `;
           } else if (w.type === 'queue') {
             const listHtml = timers.length
               ? timers.map((t) => {
                   const h = Math.floor(t.rem / 3600), m = Math.floor((t.rem % 3600) / 60), s = t.rem % 60;
-                  return `<div class="queue-item"><span>${escape(t.label)}</span><span class="queue-item__time" data-timer="${t.id}">${pad(h)}:${pad(m)}:${pad(s)}</span><button class="item-delete" data-delete-timer="${t.id}" title="Удалить таймер"><i data-lucide="trash-2"></i></button></div>`;
+                  return `<div class="queue-item"><span>${escape(t.label)}</span><span class="queue-item__time" data-timer="${t.id}">${pad(h)}:${pad(m)}:${pad(s)}</span><button class="item-delete" data-delete-timer="${t.id}" title="${tx('Удалить таймер')}"><i data-lucide="trash-2"></i></button></div>`;
                 }).join('')
-              : '<div>Активных таймеров нет.</div>';
+              : `<div>${tx('Активных таймеров нет.')}</div>`;
             bodyHtml = `<div class="queue-list">${listHtml}</div>`;
           } else if (w.type === 'note') {
             bodyHtml = '<div class="notes-widget" data-notes-widget></div>';
@@ -416,10 +419,10 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             <div class="w-head">
               <div class="w-head__left">
                 <span class="w-drag-dots">⋮⋮</span>
-                <span class="w-tag${w.green ? ' is-green' : ''}">${escape(w.title)}</span>
+                <span class="w-tag${w.green ? ' is-green' : ''}">${escape(tx(w.title))}</span>
               </div>
               <div class="w-head__acts">
-                ${w.type === 'tasks' ? '<button type="button" class="w-act-link" data-wa="add-task">+ Задача</button>' : ''}
+                ${w.type === 'tasks' ? `<button type="button" class="w-act-link" data-wa="add-task">${tx('+ Задача')}</button>` : ''}
               </div>
             </div>
             <div class="widget-body">${bodyHtml}</div>
@@ -502,7 +505,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
 
           // Внутренние события виджетов
           card.querySelector('[data-wa="add-task"]')?.addEventListener('click', async () => {
-            const t = await ask('Новая задача');
+            const t = await ask(tx('Новая задача'));
             if (t && t.trim()) { tasks.unshift({ id: 't-' + Date.now(), text: t.trim(), done: false }); sfx.click(); renderWidgets(); }
           });
           card.querySelectorAll('[data-tid]').forEach((r) => {
@@ -532,8 +535,8 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             const total = timerForm.h * 3600 + timerForm.m * 60 + timerForm.s;
             if (total <= 0) return;
             const noteInp = card.querySelector('[data-role="timer-note"]');
-            const label = noteInp?.value.trim().slice(0,180) || 'Таймер завершён';
-            await host.timer('add',{at:Date.now()+total*1000,text:label==='Таймер завершён'?label:'Таймер завершён. '+label});
+            const label = noteInp?.value.trim().slice(0,180) || tx('Таймер завершён');
+            await host.timer('add',{at:Date.now()+total*1000,text:label===tx('Таймер завершён')?label:tx('Таймер завершён. ')+label});
             await syncTimers();sfx.click();toast(`Запущено: ${label}`);
           }));
 
@@ -552,12 +555,12 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           const changed=timers.map(t=>t.id).join(',')!==upcoming.map(t=>t.id).join(',');
           timers=upcoming;if(changed)save();
           if(changed && activeMode==='desktop')renderWidgets();
-          document.querySelectorAll('[data-timer]').forEach(el=>{const t=timers.find(t=>t.id===el.dataset.timer);el.textContent=t?[Math.floor(t.rem/3600),Math.floor(t.rem%3600/60),t.rem%60].map(pad).join(':'):'Готово';});
+          document.querySelectorAll('[data-timer]').forEach(el=>{const t=timers.find(t=>t.id===el.dataset.timer);el.textContent=t?[Math.floor(t.rem/3600),Math.floor(t.rem%3600/60),t.rem%60].map(pad).join(':'):tx('Готово');});
         }finally{syncingTimers=false;}
       }
       async function initializeTimers(){
         for(const t of timers.filter(t=>!t.native)){
-          await host.timer('add',{at:Math.max(Date.now()+1500,t.deadline||Date.now()),text:'Таймер завершён. '+t.label});
+          await host.timer('add',{at:Math.max(Date.now()+1500,t.deadline||Date.now()),text:tx('Таймер завершён. ')+t.label});
         }
         await syncTimers();
       }
@@ -781,7 +784,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         const count = contents.length;
         title.textContent = folder.name;
         title.onclick = () => navigate(folder.id);
-        $('popup-meta').textContent = count + ' ' + ({one:'элемент',few:'элемента',many:'элементов'}[new Intl.PluralRules('ru').select(count)] || 'элемента');
+        $('popup-meta').textContent = count + ' ' + ({one:tx('элемент'),few:tx('элемента'),many:tx('элементов')}[new Intl.PluralRules(document.documentElement.lang).select(count)] || tx('элемента'));
         items.classList.add('is-grid');
         items.style.setProperty('--pop-cols',gridCols);
         items.replaceChildren();
@@ -808,7 +811,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         if (!count) {
           const empty=document.createElement('div');
           empty.className='popup-empty';
-          empty.textContent='Папка пуста — перетащите сюда файл';
+          empty.textContent=tx('Папка пуста — перетащите сюда файл');
           items.append(empty);
         }
         icons(folderPreview);
@@ -826,9 +829,9 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
 
       function fileSize(file) {
         const bytes = Number(file.bytes)||0;
-        if (bytes<1024) return bytes+' Б';
+        if (bytes<1024) return bytes+' '+tx('Б');
         const power = Math.min(3,Math.floor(Math.log(bytes)/Math.log(1024)));
-        return (bytes/1024**power).toLocaleString('ru',{maximumFractionDigits:1})+' '+['Б','КБ','МБ','ГБ'][power];
+        return (bytes/1024**power).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' '+[tx('Б'),tx('КБ'),tx('МБ'),tx('ГБ')][power];
       }
 
       const accent = id => localStorage.getItem('capri.folder.color.'+id) ||
@@ -877,20 +880,20 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           <div class="vw-head widget-header" tabindex="0">
             <div class="widget-title-group">
               <div class="widget-grip" aria-hidden="true">${'<span></span>'.repeat(6)}</div>
-              <span class="widget-title" title="${escape(folder.linkedPath || 'Двойной клик — переименовать')}">${folder.linkedPath ? '↗ ' : ''}${escape(folder.name)}</span>
+              <span class="widget-title" title="${escape(folder.linkedPath || tx('Двойной клик — переименовать'))}">${folder.linkedPath ? '↗ ' : ''}${escape(folder.name)}</span>
               <span class="widget-count">${files.length}</span>
             </div>
             <div class="widget-actions">
               <button class="w-icon-btn" data-view><i></i><i></i><i></i><i></i></button>
-              <button class="w-icon-btn" title="Свернуть / развернуть" data-fold></button>
+              <button class="w-icon-btn" title="${tx('Свернуть / развернуть')}" data-fold></button>
             </div>
           </div>
-          <div class="vw-files widget-body"></div><div class="vw-grip" title="Изменить размер"></div></div>`;
+          <div class="vw-files widget-body"></div><div class="vw-grip" title="${tx('Изменить размер')}"></div></div>`;
         const card = wrap.querySelector('.vw-head');
         card.querySelector('.widget-title').before(controls.colorPicker(folder.id));
         if (desktopFolder || folder.linkedPath || !chips.some(file=>file.folderId===folder.id)) {
           const remove = document.createElement('button');
-          remove.title = desktopFolder ? 'Закрыть виджет' : folder.linkedPath ? 'Убрать ссылку' : 'Удалить пустой виджет';
+          remove.title = desktopFolder ? tx('Закрыть виджет') : folder.linkedPath ? tx('Убрать ссылку') : tx('Удалить пустой виджет');
           remove.textContent = '×';
           remove.onclick = () => desktopFolder?controlWindow('close'):run(()=>action('deleteTab',{id:folder.id}));
           remove.className='w-icon-btn danger';
@@ -908,7 +911,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           body.hidden = grip.hidden = !!prefs.fold;
           wrap.classList.toggle('folded',!!prefs.fold);
           view.classList.toggle('list-mode',!!prefs.list);
-          view.title = prefs.list ? 'Показать сеткой' : 'Показать списком';
+          view.title = prefs.list ? tx('Показать сеткой') : tx('Показать списком');
           view.setAttribute('aria-label',view.title);
           body.classList.toggle('items-list',!!prefs.list);
           body.classList.toggle('items-grid',!prefs.list);
@@ -940,7 +943,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           label.append(size);
           body.append(tile);
         });
-        if (!files.length) body.textContent = 'Перетащите файлы сюда';
+        if (!files.length) body.textContent = tx('Перетащите файлы сюда');
         applySize();
         view.onclick = () => {
           prefs.list=!prefs.list;
@@ -977,7 +980,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           grip.onlostpointercapture = () => { grip.onpointermove=null; grip.classList.remove('resizing'); };
         };
 
-        card.title = embedded ? folder.name+' · Потяните за заголовок, чтобы вынести на рабочий стол' : folder.name;
+        card.title = embedded ? folder.name+tx(' · Потяните за заголовок, чтобы вынести на рабочий стол') : folder.name;
         card.onclick = event => { if (!event.target.closest('button,input')) {selectInventoryItem(event,wrap);sfx.tone(430,430,.055,.12,'sine');} };
         card.ondblclick = event => {
           if (event.target.closest('button,input')) return;
@@ -985,7 +988,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           const input = document.createElement('input');
           input.className='widget-title-input';
           input.value=folder.name;
-          input.setAttribute('aria-label','Имя папки');
+          input.setAttribute('aria-label',tx('Имя папки'));
           card.draggable=false;
           title.replaceWith(input);
           input.onkeydown = e => {
@@ -1078,7 +1081,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
                 if(embedded)return action('desktopFolder',{id:folder.id,...rect});
                 const target=await host.action('folderTarget',{});
                 if(target.desktop)await action('desktopFolder',{id:folder.id,...rect});
-                else toast('Для переноса в Проводник потяните за точки слева от названия');
+                else toast(tx('Для переноса в Проводник потяните за точки слева от названия'));
               });
             } else if(!exported && end.type==='pointerup' && lastShift!==undefined){
               saveSlot(wrap,lastShift);
@@ -1092,7 +1095,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         if(desktopFolder)wireWidgetDrag(wrap,{},board,card);
         const handle=card.querySelector('.widget-grip');
         if (!folder.linkedPath) {
-          handle.title='Перетащить папку в Проводник';
+          handle.title=tx('Перетащить папку в Проводник');
           handle.draggable=true;
           handle.onpointerdown=e=>e.stopPropagation();
           handle.ondragstart=e=>{e.preventDefault();e.stopPropagation();host.drag({folderId:folder.id});};
@@ -1169,20 +1172,20 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         el.hidden=false;animateMenu(el);icons();el.style.left=Math.max(4,Math.min(event.clientX,innerWidth-el.offsetWidth-8))+'px';el.style.top=Math.max(4,Math.min(event.clientY,innerHeight-el.offsetHeight-8))+'px';
       }
       function selectedAction(name,id,extra={}){return action(name,{id,ids:selection.has(id)?[...selection]:[id],...extra}).then(result=>{if(name==='cut'){cut.clear();(selection.has(id)?[...selection]:[id]).forEach(i=>cut.add(i));renderVault();}return result;});}
-      async function editItem(id,folder=false){const item=(folder?folders:chips).find(c=>c.id===id);const name=await ask('Переименовать',item.name);if(name)await action(folder?'renameTab':'rename',{id,name});}
+      async function editItem(id,folder=false){const item=(folder?folders:chips).find(c=>c.id===id);const name=await ask(tx('Переименовать'),item.name);if(name)await action(folder?'renameTab':'rename',{id,name});}
       function itemMenu(e,id){menu(e,[
-        ['Просмотр','eye',()=>preview(id)],['Открыть','external-link',()=>action('open',{id})],['В чат','message-square',()=>action('take',{id})],
-        ['Копировать','copy',()=>selectedAction('copy',id)],['Вырезать','scissors',()=>selectedAction('cut',id)],['Переименовать','pencil',()=>editItem(id)],
-        ['Показать в Проводнике','folder-open',()=>action('reveal',{id})],['На рабочий стол','monitor',()=>selectedAction('desktop',id)],
-        ['Переместить в папку на диске…','folder-output',()=>selectedAction('moveToDirectory',id)],
-        ['Удалить','trash-2',()=>selectedAction('delete',id)]
+        [tx('Просмотр'),'eye',()=>preview(id)],[tx('Открыть'),'external-link',()=>action('open',{id})],[tx('В чат'),'message-square',()=>action('take',{id})],
+        [tx('Копировать'),'copy',()=>selectedAction('copy',id)],[tx('Вырезать'),'scissors',()=>selectedAction('cut',id)],[tx('Переименовать'),'pencil',()=>editItem(id)],
+        [tx('Показать в Проводнике'),'folder-open',()=>action('reveal',{id})],[tx('На рабочий стол'),'monitor',()=>selectedAction('desktop',id)],
+        [tx('Переместить в папку на диске…'),'folder-output',()=>selectedAction('moveToDirectory',id)],
+        [tx('Удалить'),'trash-2',()=>selectedAction('delete',id)]
       ]);}
       function folderMenu(e,id){const linked = folders.find(folder=>folder.id===id)?.linkedPath; menu(e,[...(desktopFolder?[
-        ['Закрыть виджет','x',()=>controlWindow('close')]
+        [tx('Закрыть виджет'),'x',()=>controlWindow('close')]
       ]:[
-        ['Открыть','folder-open',()=>navigate(id)],
-        ['На рабочий стол','monitor',()=>action('desktopFolder',{id,x:e.screenX,y:e.screenY,width:400,height:300})]
-      ]),[linked?'Переименовать ссылку':'Переименовать','pencil',()=>editItem(id,true)],['Показать в Проводнике','folder-open',()=>action('folder',{tabId:id})],[linked?'Убрать ссылку':'Удалить папку · файлы перейдут в основную','trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
+        [tx('Открыть'),'folder-open',()=>navigate(id)],
+        [tx('На рабочий стол'),'monitor',()=>action('desktopFolder',{id,x:e.screenX,y:e.screenY,width:400,height:300})]
+      ]),[linked?tx('Переименовать ссылку'):tx('Переименовать'),'pencil',()=>editItem(id,true)],[tx('Показать в Проводнике'),'folder-open',()=>action('folder',{tabId:id})],[linked?tx('Убрать ссылку'):tx('Удалить папку · файлы перейдут в основную'),'trash-2',()=>action('deleteTab',{id}),folders.length<=1]]);}
       function syncSelection() {
         const valid = new Set([...itemsLayer.querySelectorAll('[data-entry]')].map(card=>card.dataset.entry));
         for (const id of selection) if (!valid.has(id)) selection.delete(id);
@@ -1194,10 +1197,10 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         }
         const fileCount = cards().filter(card=>card.dataset.chipId).length;
         const folderCount = cards().length-fileCount;
-        const number = (count,words) => count+' '+words[new Intl.PluralRules('ru').select(count)];
-        const parts = [number(fileCount,{one:'файл',few:'файла',many:'файлов',other:'файла'})];
-        if (folderCount) parts.push(number(folderCount,{one:'папка',few:'папки',many:'папок',other:'папки'}));
-        if (selection.size) parts.push('выбрано '+selection.size);
+        const number = (count,words) => count+' '+words[new Intl.PluralRules(document.documentElement.lang).select(count)];
+        const parts = [number(fileCount,{one:tx('файл'),few:tx('файла'),many:tx('файлов'),other:tx('файла')})];
+        if (folderCount) parts.push(number(folderCount,{one:tx('папка'),few:tx('папки'),many:tx('папок'),other:tx('папки')}));
+        if (selection.size) parts.push(tx('выбрано ')+selection.size);
         $('inventory-count').textContent = parts.join(' · ');
       }
 
@@ -1295,7 +1298,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         entries ??= chips.filter(item=>item.folderId===file.folderId);
         const version = ++previewVersion;
         $('preview-format').textContent=file.ext||'—';
-        $('preview-folder').textContent=folders.find(f=>f.id===file.folderId)?.name||'Хранилище';
+        $('preview-folder').textContent=folders.find(f=>f.id===file.folderId)?.name||tx('Хранилище');
         const resolution=$('preview-resolution');
         resolution.textContent='—';
         const dimensions=({width,height})=>{
@@ -1329,14 +1332,14 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           if (!reply.ok) { box.textContent=reply.error; return; }
           const editor = document.createElement('textarea');
           editor.className = 'inventory-text';
-          editor.setAttribute('aria-label','Текст файла');
+          editor.setAttribute('aria-label',tx('Текст файла'));
           editor.value = reply.text;
           box.append(editor);
           $('preview-fix').hidden = $('preview-save').hidden = false;
           $('preview-fix').onclick = () => { editor.value=fixTextLocally(editor.value); editor.focus(); };
           $('preview-save').onclick = () => run(async()=>{
             await action('writeText',{id,text:editor.value});
-            toast('Текст сохранён');
+            toast(tx('Текст сохранён'));
           });
         } else if (isVideo(file)) {
           const player = document.createElement('video');
@@ -1380,7 +1383,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             const resizeWindow = async expand => {
               if (embedded) return Boolean(await window.mf.expandWorkspace(expand));
               const result = await host.windowControl(expand ? 'video-expand' : 'video-restore');
-              if (!result?.ok) throw Error('Размер окна не изменён');
+              if (!result?.ok) throw Error(tx('Размер окна не изменён'));
               return true;
             };
             if (enabled) restoreVideoWindow = await resizeWindow(true);
@@ -1396,7 +1399,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             await document.exitFullscreen();
           }
           $('media-expand').setAttribute('aria-pressed', String(dialog.matches('.cinema,:fullscreen')));
-        } catch { toast('Не удалось изменить полноэкранный режим'); }
+        } catch { toast(tx('Не удалось изменить полноэкранный режим')); }
         finally { videoFullscreenBusy = false; }
       }
 
@@ -1407,7 +1410,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         player.volume = Number(volume.value)/100;
         function sound() {
           const silent = player.muted || !player.volume;
-          mute.title = silent ? 'Включить звук' : 'Выключить звук';
+          mute.title = silent ? tx('Включить звук') : tx('Выключить звук');
           mute.innerHTML = silent ? '<i data-lucide="volume-x"></i>' : '<i data-lucide="volume-2"></i>';
           icons(mute);
           volume.style.setProperty('--level',(silent ? 0 : player.volume*100)+'%');
@@ -1421,7 +1424,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         function resizeVideo() {
           const big = dialog.matches('.cinema,:fullscreen');
           expand.setAttribute('aria-pressed', String(big));
-          expand.title = big ? 'Уменьшить видео' : 'Развернуть видео';
+          expand.title = big ? tx('Уменьшить видео') : tx('Развернуть видео');
           expand.innerHTML = big ? '<i data-lucide="minimize"></i>' : '<i data-lucide="maximize"></i>';
           icons(expand);
         }
@@ -1440,10 +1443,10 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           seek.disabled = !duration;
           time.textContent = stamp(player.currentTime)+' / '+stamp(duration);
           play.classList.toggle('is-playing',!player.paused);
-          play.title = player.paused ? 'Воспроизвести · Пробел' : 'Пауза · Пробел';
+          play.title = player.paused ? tx('Воспроизвести · Пробел') : tx('Пауза · Пробел');
           seek.setAttribute('aria-valuetext',time.textContent);
         };
-        play.onclick = () => player.paused ? player.play().catch(()=>toast('Не удалось воспроизвести видео')) : player.pause();
+        play.onclick = () => player.paused ? player.play().catch(()=>toast(tx('Не удалось воспроизвести видео'))) : player.pause();
         player.onclick = play.onclick;
         seek.oninput = () => {
           if (!Number.isFinite(player.duration)) return;
@@ -1544,7 +1547,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             ghost=document.createElement('div');
             ghost.className='inventory-drag-label';
             ghost.popover='manual';
-            ghost.textContent=vaultDrag.ids.length>1 ? 'Файлов: '+vaultDrag.ids.length : card.title;
+            ghost.textContent=vaultDrag.ids.length>1 ? tx('Файлов: ')+vaultDrag.ids.length : card.title;
             inventoryPane.append(ghost);
             // Use the viewport even inside a transformed settings panel.
             ghost.showPopover();
@@ -1609,7 +1612,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         const grid=$('vault-grid'),before=animateOrder && activeMode==='vault' ? positions(grid,'.v-card-wrap') : null;mediaObserver.disconnect();
         renderInventoryNavigation();
         controls.render(folders,chips,activeFolderId);
-        if($('crown-status'))$('crown-status').textContent=`${activeMode==='desktop'?'рабочий стол':'чип данных'} · ${chips.length} чип.`;
+        if($('crown-status'))$('crown-status').textContent=`${activeMode==='desktop'?tx('рабочий стол'):tx('чип данных')} · ${chipCount()}`;
         document.dispatchEvent(new CustomEvent('capri:file-count',{detail:chips.length}));
         closeFolderPreview();
         itemsLayer.replaceChildren();
@@ -1690,7 +1693,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         dragBoard(false);
         run(async()=>{
           const saved=await storeDrop({backpackAdd:host.add,pathForFile:host.pathForFile},event,tabId||'main');
-          if(saved.some(item=>item.kind==='link'))toast('Ссылка записана');
+          if(saved.some(item=>item.kind==='link'))toast(tx('Ссылка записана'));
           await refresh();
         });
       }
@@ -1783,7 +1786,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         run(()=>effect !== 'Error' && drag?.commit ? drag.commit() : refresh());
       }
       host.onDragDone(finishFileDrag);
-      host.onUndoReady(payload=>{undoId=payload.undoId;toast('Файлы перемещены · Ctrl+Z — отменить');});
+      host.onUndoReady(payload=>{undoId=payload.undoId;toast(tx('Файлы перемещены · Ctrl+Z — отменить'));});
 
       // ---------- Переключение вкладок ----------
       function switchMode(mode,fromSettings=false) {
@@ -1799,11 +1802,11 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           // refresh() already rebuilds changed files. Keep decoded thumbnails on tab switches.
           placeCards();
           syncSelection();
-          if ($('crown-status')) $('crown-status').textContent = 'чип данных · ' + chips.length + ' чип.';
+          if ($('crown-status')) $('crown-status').textContent = tx('чип данных · ') + chipCount();
         }
         else {
           closeFolderPreview();
-          if ($('crown-status')) $('crown-status').textContent = 'рабочий стол · ' + chips.length + ' чип.';
+          if ($('crown-status')) $('crown-status').textContent = tx('рабочий стол · ') + chipCount();
         }
         if (mode === 'desktop') requestFit();
       }
@@ -1831,13 +1834,13 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       function windowFrameMenu(e){
         const shell=$('capri-shell');
         menu(e,[
-          [shell.classList.contains('is-pinned')?'Снять закрепление окна':'Закрепить окно','pin',async()=>{
+          [shell.classList.contains('is-pinned')?tx('Снять закрепление окна'):tx('Закрепить окно'),'pin',async()=>{
             const result=await controlWindow('pin-top');
             if(!result?.ok)return;
             shell.classList.toggle('is-pinned',result.pinned);
             playPinSound(result.pinned);
           }],
-          ...(floating?[['Закрыть виджет','x',()=>controlWindow('close')]]:[])
+          ...(floating?[[tx('Закрыть виджет'),'x',()=>controlWindow('close')]]:[])
         ]);
       }
       $('capri-shell').addEventListener('contextmenu',e=>{
@@ -1855,21 +1858,21 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           if(e.target.closest?.('.desk-item,input,textarea'))return;
           const selectedFiles=chips.filter(file=>selection.has(file.id)).map(file=>file.id);
           menu(e,[
-            ['Вставить','clipboard',()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true})],
-            ['Создать папку','folder-plus',()=>document.getElementById('create-folder').click()],
-            ['Подключить папку','external-link',()=>document.getElementById('add-shortcut').click()],
-            ['Перенести файлы с диска…','file-input',()=>importPaths(false)],
-            ['Перенести папку с диска…','folder-input',()=>importPaths(true)],
-            ['Переместить на диск…','folder-output',()=>action('moveToDirectory',{id:selectedFiles[0],ids:selectedFiles}),!selectedFiles.length],
-            ['Показать в Проводнике','folder-open',()=>action('folder',{tabId:activeFolderId,all:!activeFolderId})],
+            [tx('Вставить'),'clipboard',()=>action('capture',{tabId:activeFolderId||controls.focus||'main',move:true})],
+            [tx('Создать папку'),'folder-plus',()=>document.getElementById('create-folder').click()],
+            [tx('Подключить папку'),'external-link',()=>document.getElementById('add-shortcut').click()],
+            [tx('Перенести файлы с диска…'),'file-input',()=>importPaths(false)],
+            [tx('Перенести папку с диска…'),'folder-input',()=>importPaths(true)],
+            [tx('Переместить на диск…'),'folder-output',()=>action('moveToDirectory',{id:selectedFiles[0],ids:selectedFiles}),!selectedFiles.length],
+            [tx('Показать в Проводнике'),'folder-open',()=>action('folder',{tabId:activeFolderId,all:!activeFolderId})],
           ]);return;
         }
         // Desktop widgets are managed by the explicit pin menu.
       });
       function showWidgetMenu(){
         const ctx=$('capri-ctx'),button=$('widget-menu-button');ctx.replaceChildren();
-        ctx.innerHTML=`<header>Виджеты рабочего стола<button type="button" aria-label="Закрыть">ESC</button></header>
-          <input type="search" placeholder="Поиск виджетов" aria-label="Поиск виджетов" autocomplete="off">
+        ctx.innerHTML=`<header>${tx('Виджеты рабочего стола')}<button type="button" aria-label="${tx('Закрыть')}">ESC</button></header>
+          <input type="search" placeholder="${tx('Поиск виджетов')}" aria-label="${tx('Поиск виджетов')}" autocomplete="off">
           <div class="widget-options"></div>`;
         const search=ctx.querySelector('input'),options=ctx.querySelector('.widget-options');
         ctx.querySelector('header button').onclick=()=>{button.click();button.focus();};
@@ -1881,10 +1884,10 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           const row=document.createElement('div');row.className='widget-menu-row';options.append(row);
           const label=document.createElement('label');label.className='widget-pin-row';
           const input=document.createElement('input');input.type='checkbox';input.dataset.pinWidget=definition.type;input.checked=widgets.some(w=>w.type===definition.type);
-          const text=document.createElement('span');text.textContent=definition.title;label.append(input,text);row.append(label);
+          const text=document.createElement('span');text.textContent=tx(definition.title);label.append(input,text);row.append(label);
           input.onchange=()=>{if(input.checked)widgets.push({...definition,id:'w-'+definition.type+'-'+Date.now()});else widgets=widgets.filter(w=>w.type!==definition.type);renderWidgets();};
           if(embedded){
-            const pin=document.createElement('button');pin.type='button';pin.className='ctx-btn widget-menu-detach';pin.textContent='↗';pin.title='На рабочий стол';pin.setAttribute('aria-label',`Вынести: ${definition.title}`);
+            const pin=document.createElement('button');pin.type='button';pin.className='ctx-btn widget-menu-detach';pin.textContent='↗';pin.title=tx('На рабочий стол');pin.setAttribute('aria-label',`${pin.title} · ${tx(definition.title)}`);
             pin.onclick=async event=>{
               event.preventDefault();
               const widget=widgets.find(w=>w.type===definition.type);
@@ -1898,7 +1901,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             row.append(pin);
           }
         }
-        const reset=document.createElement('button');reset.className='ctx-btn';reset.dataset.widgetReset='';reset.textContent='Сбросить порядок и размеры';reset.onclick=()=>{responsiveLayout=new Map();widgets=DEFAULT_WIDGETS.map(w=>({...w}));renderWidgets();ctx.hidden=true;button.setAttribute('aria-expanded','false');};ctx.append(reset);
+        const reset=document.createElement('button');reset.className='ctx-btn';reset.dataset.widgetReset='';reset.textContent=tx('Сбросить порядок и размеры');reset.onclick=()=>{responsiveLayout=new Map();widgets=DEFAULT_WIDGETS.map(w=>({...w}));renderWidgets();ctx.hidden=true;button.setAttribute('aria-expanded','false');};ctx.append(reset);
         ctx.hidden=false;
         const r=button.getBoundingClientRect(),width=ctx.offsetWidth,height=ctx.offsetHeight;
         ctx.style.left=Math.max(8,Math.min(innerWidth-width-8,r.right-width))+'px';
@@ -1960,6 +1963,17 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         run(updateSystem);
       });
       run(async()=>{const result=await controlWindow('pin-state');$('capri-shell').classList.toggle('is-pinned',result.pinned);$('btn-pin')?.classList.toggle('is-pinned',result.pinned);});
+      localizeWorkspaceMarkup(document);
+      if (embedded) {
+        let workspaceLanguage = document.documentElement.lang;
+        new MutationObserver(() => {
+          if (workspaceLanguage === document.documentElement.lang) return;
+          workspaceLanguage = document.documentElement.lang;
+          localizeWorkspaceMarkup(document);
+          renderWidgets();
+          renderVault(false);
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      }
       const notes=createNotesController(host,{toast});
       run(async()=>{await notes.init(noteText);noteText='';save();});
       icons();

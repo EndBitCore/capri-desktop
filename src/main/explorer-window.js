@@ -1,4 +1,5 @@
 'use strict';
+const { uiLanguage } = require('./ui-language');
 const {app,BrowserWindow,ipcMain,dialog,shell,screen,clipboard}=require('electron');
 const path=require('node:path'),service=require('./explorer-service'),config=require('./config'),{resolveTheme,themeBg}=require('./themes');
 let win=null,clip=null,closing=false,closeTimer=null,watcher=null,watchTimer=null,watched='',from=null,transitionSerial=0;
@@ -8,7 +9,7 @@ function register(){
  app.on('before-quit',()=>{closing=true;clearTimeout(closeTimer);});
  const guard=event=>{if(event.sender!==owner()?.webContents)throw Error('Откройте проводник Capri.');};
  ipcMain.handle('explorer:open',()=>{open();return true;});
- ipcMain.handle('explorer:state',event=>{guard(event);const c=config.load();return {theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,lang:c.lang,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100,maximized:Boolean(win?.isMaximized?.())};});
+ ipcMain.handle('explorer:state',event=>{guard(event);const c=config.load();return {theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,lang:uiLanguage(),muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100,maximized:Boolean(win?.isMaximized?.())};});
  ipcMain.handle('explorer:list',(event,folder,options)=>{guard(event);const result=service.list(folder,options);if(options?.watch)watchFolder(service.absolute(folder));return result;});
  ipcMain.handle('explorer:action',async(event,request)=>{
   guard(event);try{
@@ -44,7 +45,7 @@ function open(){if(owner()){++transitionSerial;clearTimeout(closeTimer);closing=
  for(const name of ['maximize','unmaximize'])win.on(name,()=>win.webContents.send('explorer:maximized',win.isMaximized()));
  let resizeTimer;win.on('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(owner()&&!win.isMaximized()){const [width,height]=win.getSize();config.save({explorerSize:{width,height}});}},400);});
  win.on('close',event=>{if(closing)return;event.preventDefault();closing=true;win.webContents.send('explorer:shut');const current=win;closeTimer=setTimeout(()=>{if(!current.isDestroyed())current.destroy();},1500);});
- win.on('closed',()=>{clearTimeout(resizeTimer);clearTimeout(closeTimer);clearTimeout(watchTimer);watchFolder('');win=null;closing=false;});win.loadURL('capri://app/src/renderer/explorer.html');
+ win.on('closed',()=>{clearTimeout(resizeTimer);clearTimeout(closeTimer);clearTimeout(watchTimer);watchFolder('');win=null;closing=false;});win.loadURL('capri://app/src/renderer/explorer.html?lang='+uiLanguage());
 }
 function changed(){require('./preview-window').changed();owner()?.webContents.send('explorer:changed');}
 module.exports={register,open,changed,owner};

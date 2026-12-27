@@ -9,6 +9,18 @@ const { FxLayer } = await import('../src/renderer/js/fx.js');
 const { loadWindowCels } = await import('../src/renderer/js/window-cels.mjs');
 const { Pc } = await import('../src/renderer/js/pc.js');
 
+test('switching screens cancels queued effects while accepting effects for the new screen', async () => {
+  const layer = new FxLayer({ width: 200, height: 100, getContext: () => ({ clearRect() {} }) });
+  const drawn = [];
+  layer.scheduleEffect(0, () => drawn.push('previous screen'));
+  layer.clear();
+  assert.equal(layer.pendingEffects.size, 0);
+  layer.scheduleEffect(0, () => drawn.push('current screen'));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(drawn, ['current screen']);
+  assert.equal(layer.pendingEffects.size, 0);
+});
+
 test('game suppresses unsolicited CPU polls and observation resumes afterwards', async () => {
   let polls = 0;
   const pc = Object.assign(Object.create(Pc.prototype), {

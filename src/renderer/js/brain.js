@@ -2,10 +2,9 @@ import { linesFor } from './lines.js';
 import { pickLine as pick, fmt, duration } from './util.js';
 
 export class Brain {
-  constructor({ panel, host, mission, lang = 'fr' }) {
+  constructor({ panel, host, lang = 'fr' }) {
     this.panel = panel;
     this.host = host;
-    this.mission = mission;
     this.lang = lang;
     this.custom = {};
     this.sessions = new Map();
@@ -58,47 +57,4 @@ export class Brain {
     const extra = busy.length > 1 ? ` ${fmt(this.t.sessions, { count: busy.length })}.` : '';
     this.say('work', fmt(this.t.status, { project: s.project, time }) + extra, s, { log: s.log, hold: 6000 });
   }
-
-  report() {
-    const d = this.mission.day;
-    const t = this.t.report;
-    if (!d.missions && !d.prompts) {
-      this.say('idle', pick(t.lines.none), null, { face: 'aside', hold: 6000 });
-      return false;
-    }
-    const tier = d.missions >= 10 || d.actions >= 300 ? 'big' : d.missions < 3 ? 'light' : 'good';
-    const copy = async () => {
-      const ok = await this.panel.snapshot((rect) => this.host.copyImage(rect)).catch(() => false);
-      this.panel.relabel('copy', ok ? t.copied : t.copyFailed);
-    };
-    return this.say('report', pick(t.lines[tier]), null, {
-      badge: t.badge,
-      face: tier === 'big' ? 'laugh' : 'smug',
-      report: {
-        date: new Intl.DateTimeFormat(this.lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date()),
-        hero: { value: d.missions, label: t.missions },
-        stats: [
-          { value: d.actions, label: t.actions },
-          { value: d.files, label: t.files },
-          { value: d.errors, label: t.errors, hot: d.errors > 0 },
-        ],
-        longest: d.longest && { label: t.longest, project: d.longest.project, time: duration(d.longest.ms, this.lang) },
-        foot: [
-          plural(d.prompts, t.prompts, this.lang),
-          plural(d.approvals, t.approvals, this.lang),
-          plural(d.projects.length, t.projects, this.lang),
-        ].join(' · '),
-      },
-      actions: [{ id: 'copy', label: t.copy, primary: true }, { id: 'close', label: t.close }],
-      onAction: (id) => (id === 'copy' ? copy() : this.panel.hide()),
-      hold: null,
-    });
-  }
-
 }
-
-function plural(n, forms, lang) {
-  const word = Array.isArray(forms) ? forms[n === 1 ? 0 : 1] : forms[new Intl.PluralRules(lang).select(n)] || forms.other;
-  return `${n} ${word}`;
-}
-

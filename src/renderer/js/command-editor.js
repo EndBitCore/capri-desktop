@@ -1,3 +1,367 @@
+// Localize interface labels only. Command names, groups and node data remain unchanged.
+    const editorStrings = {
+  "Команды Капри": "Capri Commands",
+  "Команды": "Commands",
+  "Создать группу": "Create group",
+  "Новая команда": "New command",
+  "Поиск команды...": "Search commands...",
+  "Скрыть / показать список команд": "Hide / show command list",
+  "Сценарий": "Workflow",
+  "Название команды...": "Command name...",
+  "Импорт JSON": "Import JSON",
+  "Экспорт JSON": "Export JSON",
+  "Удалить команду": "Delete command",
+  "Восстановить удалённые встроенные команды": "Restore deleted built-in commands",
+  "Восстановить встроенные команды": "Restore built-in commands",
+  "Добавить узел": "Add node",
+  "Параметры узла": "Node settings",
+  "Узлы": "Nodes",
+  "▶ Пуск": "▶ Run",
+  "Собрать с ИИ": "Build with AI",
+  "ИИ-сборка": "AI builder",
+  "Отменить": "Undo",
+  "Повторить": "Redo",
+  "Отдалить": "Zoom out",
+  "Приблизить": "Zoom in",
+  "Модальное окно": "Dialog",
+  "Запуск": "Trigger",
+  "ИИ Капри": "Capri AI",
+  "Система": "System",
+  "Логика": "Logic",
+  "Как запустить": "Triggers",
+  "Система и ОС": "System and OS",
+  "Логика и вывод": "Logic and output",
+  "Действия Капри": "Capri actions",
+  "Горячая клавиша": "Hotkey",
+  "Голосовая фраза": "Voice phrase",
+  "Фраза в чате": "Chat phrase",
+  "По расписанию": "Schedule",
+  "Спросить ИИ": "Ask AI",
+  "Классификатор": "Classifier",
+  "Извлечь JSON": "Extract JSON",
+  "Открыть сайт": "Open website",
+  "Открыть файл или программу": "Open file or app",
+  "Буфер обмена": "Clipboard",
+  "Медиа-контроль": "Media control",
+  "Если текст содержит…": "If text contains…",
+  "Подождать": "Wait",
+  "Показать сообщение": "Show message",
+  "Нажать клавиши": "Press keys",
+  "Очистить буфер": "Clear clipboard",
+  "Заблокировать ПК": "Lock PC",
+  "Требует замены": "Needs replacement",
+  "Отключить": "Disable",
+  "Включить": "Enable",
+  "включена": "enabled",
+  "выключена": "disabled",
+  "Готовые команды": "Built-in commands",
+  "параметры": "parameters",
+  "Вход": "Input",
+  "Узел": "Node",
+  "Да (True)": "Yes (True)",
+  "Нет (False)": "No (False)",
+  "Выход (потяните для связи)": "Output (drag to connect)",
+  "Нажмите, чтобы удалить связь": "Click to remove connection",
+  "Связь удалена": "Connection removed",
+  "Потяните нижнюю точку к действию, которое нужно запустить": "Drag the bottom port to the action to run",
+  "Введите фразу и нажмите Enter": "Enter a phrase and press Enter",
+  "Удалить значение": "Remove value",
+  "До 30 фраз, каждая вводится отдельно": "Enter up to 30 phrases individually",
+  "Нет параметров.": "No parameters.",
+  "Голосовые фразы": "Voice phrases",
+  "Фразы для запуска": "Trigger phrases",
+  "Прочитать": "Read",
+  "Записать": "Write",
+  "Пауза или продолжить": "Play / pause",
+  "Следующий трек": "Next track",
+  "Предыдущий трек": "Previous track",
+  "Нажмите сочетание клавиш": "Press a key combination",
+  "Обзор…": "Browse…",
+  "Копировать": "Copy",
+  "Узел скопирован": "Node copied",
+  "Не удалось скопировать узел": "Could not copy node",
+  "Дублировать": "Duplicate",
+  "Удалить": "Delete",
+  "Параметры команды": "Command settings",
+  "Группа": "Group",
+  "Основной список": "Main list",
+  "Клавиша / сочетание": "Key / combination",
+  "Текстовый триггер": "Text trigger",
+  "Время запуска": "Run time",
+  "Локальная модель": "Local model",
+  "Промпт": "Prompt",
+  "Классы": "Labels",
+  "JSON-схема": "JSON schema",
+  "Голос синтеза": "Synthesis voice",
+  "URL адрес": "URL address",
+  "Файл": "File",
+  "Команда терминала": "Terminal command",
+  "Режим": "Mode",
+  "Действие": "Action",
+  "Условие": "Condition",
+  "Задержка (мс)": "Delay (ms)",
+  "Текст уведомления": "Notification text",
+  "Импортированный узел без аналога в Капри. Замените его подходящим действием или отключите, чтобы пропустить.": "This imported node has no Capri equivalent. Replace it with an action or disable it to skip it.",
+  "Блокирует сеанс Windows. Приложения остаются открытыми.": "Locks the Windows session. Apps remain open.",
+  "Скажите фразу или введите её в чат. При совпадении фраз голосовой ввод выбирает этот узел.": "Speak the phrase or enter it in chat. Matching phrases select this node.",
+  "Введите фразу в чат или произнесите её. Для поиска добавьте в конце {query}. При совпадении фраз ввод в чате выбирает этот узел.": "Enter the phrase in chat or speak it. Add {query} at the end for searches. Matching phrases select this node.",
+  "Нажмите сочетание клавиш в поле ниже.": "Press a key combination in the field below.",
+  "Выберите время ежедневного запуска.": "Choose a daily run time.",
+  "Если в предыдущем результате есть этот текст, сработает выход «Да». Иначе — «Нет».": "If the previous result contains this text, the Yes output runs. Otherwise, No runs.",
+  "Укажите время ожидания от 0 до 3000 миллисекунд.": "Set a delay from 0 to 3000 milliseconds.",
+  "Этот шаг отправит запрос выбранной модели. {{output}} подставит предыдущий результат.": "This step sends a prompt to the selected model. {{output}} inserts the previous result.",
+  "Не удалось сохранить черновик": "Could not save draft",
+  "Проверьте схему перед включением": "Check the workflow before enabling it",
+  "Без названия": "Untitled",
+  "Новая группа команд": "New command group",
+  "Название группы": "Group name",
+  "Например: ИИ Капри": "Example: Capri AI",
+  "Отмена": "Cancel",
+  "Создать": "Create",
+  "Восстановить встроенные команды?": "Restore built-in commands?",
+  "Вернутся все удалённые встроенные команды. Ваши команды и изменения сохранятся.": "All deleted built-in commands will be restored. Your commands and changes will be preserved.",
+  "Восстановить": "Restore",
+  "Все встроенные команды уже на месте": "All built-in commands are already present",
+  "Удалить команду?": "Delete command?",
+  "Команда удалена": "Command deleted",
+  "JSON скопирован": "JSON copied",
+  "Скачать .json": "Download .json",
+  "Вставьте JSON-конфигурацию": "Paste JSON configuration",
+  "Импортировать": "Import",
+  "Ошибка: некорректный JSON": "Error: invalid JSON",
+  "Готово": "Done"
+};
+    const builtinNames={
+  "astra-0": [
+    "Блокнот",
+    "Notepad"
+  ],
+  "astra-1": [
+    "Калькулятор",
+    "Calculator"
+  ],
+  "astra-2": [
+    "Параметры Windows",
+    "Windows Settings"
+  ],
+  "astra-3": [
+    "Параметры экрана",
+    "Display Settings"
+  ],
+  "astra-4": [
+    "Диспетчер задач",
+    "Task Manager"
+  ],
+  "astra-5": [
+    "Командная строка",
+    "Command Prompt"
+  ],
+  "astra-6": [
+    "PowerShell",
+    "PowerShell"
+  ],
+  "astra-7": [
+    "Экранная клавиатура",
+    "On-Screen Keyboard"
+  ],
+  "astra-8": [
+    "Windows Terminal",
+    "Windows Terminal"
+  ],
+  "astra-9": [
+    "Paint",
+    "Paint"
+  ],
+  "astra-10": [
+    "Панель управления",
+    "Control Panel"
+  ],
+  "astra-11": [
+    "Диспетчер устройств",
+    "Device Manager"
+  ],
+  "astra-12": [
+    "Микшер громкости",
+    "Volume Mixer"
+  ],
+  "astra-13": [
+    "Ночной свет",
+    "Night Light"
+  ],
+  "astra-14": [
+    "Параметры сети",
+    "Network Settings"
+  ],
+  "astra-15": [
+    "Параметры Bluetooth",
+    "Bluetooth Settings"
+  ],
+  "astra-16": [
+    "Параметры звука",
+    "Sound Settings"
+  ],
+  "astra-17": [
+    "Центр обновлений",
+    "Windows Update"
+  ],
+  "astra-18": [
+    "Автозагрузка",
+    "Startup"
+  ],
+  "astra-19": [
+    "Очистить корзину",
+    "Empty Recycle Bin"
+  ],
+  "astra-20": [
+    "Диск C",
+    "C Drive"
+  ],
+  "astra-21": [
+    "Очистка диска",
+    "Disk Cleanup"
+  ],
+  "astra-22": [
+    "Перезапустить Проводник",
+    "Restart Explorer"
+  ],
+  "astra-23": [
+    "Очистить буфер обмена",
+    "Clear Clipboard"
+  ],
+  "astra-24": [
+    "Поиск в Википедии",
+    "Search Wikipedia"
+  ],
+  "astra-25": [
+    "Поиск на GitHub",
+    "Search GitHub"
+  ],
+  "astra-26": [
+    "Напечатать текст",
+    "Type Text"
+  ],
+  "astra-27": [
+    "Новая вкладка",
+    "New Tab"
+  ],
+  "astra-28": [
+    "Закрыть вкладку",
+    "Close Tab"
+  ],
+  "astra-29": [
+    "Восстановить вкладку",
+    "Restore Tab"
+  ],
+  "astra-30": [
+    "Следующая вкладка",
+    "Next Tab"
+  ],
+  "astra-31": [
+    "Предыдущая вкладка",
+    "Previous Tab"
+  ],
+  "astra-32": [
+    "Обновить страницу",
+    "Refresh Page"
+  ],
+  "astra-33": [
+    "Назад",
+    "Back"
+  ],
+  "astra-34": [
+    "Вперёд",
+    "Forward"
+  ],
+  "astra-35": [
+    "Адресная строка",
+    "Address Bar"
+  ],
+  "astra-36": [
+    "Режим инкогнито",
+    "Incognito Mode"
+  ],
+  "astra-37": [
+    "Поиск по странице",
+    "Find in Page"
+  ],
+  "astra-38": [
+    "Увеличить масштаб",
+    "Zoom In"
+  ],
+  "astra-39": [
+    "Уменьшить масштаб",
+    "Zoom Out"
+  ],
+  "astra-40": [
+    "Сбросить масштаб",
+    "Reset Zoom"
+  ],
+  "astra-41": [
+    "Полный экран",
+    "Full Screen"
+  ],
+  "astra-42": [
+    "Пролистать вверх",
+    "Scroll Up"
+  ],
+  "astra-43": [
+    "Пролистать вниз",
+    "Scroll Down"
+  ],
+  "astra-44": [
+    "История браузера",
+    "Browser History"
+  ],
+  "astra-45": [
+    "Загрузки в браузере",
+    "Browser Downloads"
+  ],
+  "astra-46": [
+    "Предыдущий рабочий стол",
+    "Previous Desktop"
+  ],
+  "astra-47": [
+    "Закрыть рабочий стол",
+    "Close Desktop"
+  ],
+  "astra-48": [
+    "Представление задач",
+    "Task View"
+  ],
+  "astra-49": [
+    "Заблокировать компьютер",
+    "Lock Computer"
+  ],
+  "astra-50": [
+    "Спящий режим",
+    "Sleep"
+  ],
+  "astra-51": [
+    "Гибернация",
+    "Hibernate"
+  ],
+  "astra-52": [
+    "Перезагрузить компьютер",
+    "Restart Computer"
+  ],
+  "astra-53": [
+    "Выключить компьютер",
+    "Shut Down Computer"
+  ],
+  "astra-54": [
+    "Выйти из системы",
+    "Sign Out"
+  ]
+};
+    function displayCommandName(cmd){
+      const entry=builtinNames[cmd.id];
+      return editorEnglish() && entry && cmd.name===entry[0] ? entry[1] : cmd.name;
+    }
+    function editorEnglish(){
+      try { return ((parent!==window && parent.document.documentElement.lang) || document.documentElement.lang).toLowerCase().startsWith('en'); }
+      catch { return document.documentElement.lang.toLowerCase().startsWith('en'); }
+    }
+    function tr(value){ return editorEnglish() ? (editorStrings[value] || value) : value; }
 
     const CAT_LABELS = {
       trigger: 'Запуск',
@@ -51,7 +415,7 @@
     function findNodeMeta(type) {
       for (const cat of NODE_CATALOG) {
         const found = cat.items.find(i => i.type === type);
-        if (found) return { ...found, category: cat.category };
+        if (found) return { ...found, title:tr(found.title), category: cat.category };
       }
       return { type, title: type, icon: 'box', category: 'system', defaultData: {} };
     }
@@ -171,7 +535,7 @@
     function renderSidebar() {
       const listEl = document.getElementById('commandList');
       const q = state.searchQuery.trim().toLowerCase();
-      const filtered = state.commands.filter(c => c.name.toLowerCase().includes(q));
+      const filtered = state.commands.filter(c => (c.name.toLowerCase().includes(q) || displayCommandName(c).toLowerCase().includes(q)));
 
       listEl.innerHTML = '';
 
@@ -184,7 +548,7 @@
         left.className = 'cmd-item-left';
         const nameSpan = document.createElement('span');
         nameSpan.className = 'cmd-item-name';
-        nameSpan.textContent = cmd.name;
+        nameSpan.textContent = displayCommandName(cmd);
         left.appendChild(nameSpan);
 
         const right = document.createElement('div');
@@ -199,13 +563,13 @@
 
         const sw = document.createElement('button');
         sw.className = 'switch' + (cmd.enabled ? ' on' : '');
-        sw.title = cmd.enabled ? 'Отключить' : 'Включить';
+        sw.title = cmd.enabled ? tr('Отключить') : tr('Включить');
         sw.onclick = (e) => {
           e.stopPropagation();
           cmd.enabled = !cmd.enabled;
           persist(cmd);
           renderSidebar();
-          showToast(`${cmd.name}: ${cmd.enabled ? 'включена' : 'выключена'}`);
+          showToast(`${cmd.name}: ${cmd.enabled ? tr('включена') : tr('выключена')}`);
         };
         right.appendChild(sw);
 
@@ -224,7 +588,7 @@
 
         const hdr = document.createElement('div');
         hdr.className = 'group-header';
-        hdr.innerHTML = `<span>${escapeHTML(grp)}</span><span class="group-count">${grpCmds.length}</span>`;
+        hdr.innerHTML = `<span>${escapeHTML(grp==='Мои команды' && editorEnglish()?'My commands':grp)}</span><span class="group-count">${grpCmds.length}</span>`;
         hdr.onclick = () => {
           state.collapsedGroups[grp] = !state.collapsedGroups[grp];
           renderSidebar();
@@ -240,7 +604,7 @@
       if(mainCmds.length){
         const heading=document.createElement('div');
         heading.className='group-header';
-        heading.textContent='Готовые команды · '+mainCmds.length;
+        heading.textContent=tr('Готовые команды')+' · '+mainCmds.length;
         heading.onclick=()=>{
           state.collapsedGroups.main=!state.collapsedGroups.main;
           renderSidebar();
@@ -256,7 +620,7 @@
       state.selectedNodeId = null;
       state.pan={x:0,y:0};
       const cmd = getActiveCommand();
-      document.getElementById('cmdTitleInput').value = cmd ? cmd.name : '';
+      document.getElementById('cmdTitleInput').value = cmd ? displayCommandName(cmd) : '';
       closeInspector();
       resetHistoryForCommand();
       renderSidebar();
@@ -269,8 +633,8 @@
       const d = node.data || {};
       if(d.trigger||d.phrase)return (d.trigger||d.phrase).split('|').map(t=>t.trim()).join('  ·  ');
       if(d.path)return d.path.split(/[\\/]/).pop()||d.path;
-      const val = d.ms ? d.ms+' мс' : d.key || d.phrase || d.trigger || d.cron || d.url || d.path || d.cmd || d.model || d.action || d.expr || d.text || d.mode || '';
-      return String(val).slice(0, 32) || 'параметры';
+      const val = d.ms ? d.ms+(editorEnglish()?' ms':' мс') : d.key || d.phrase || d.trigger || d.cron || d.url || d.path || d.cmd || d.model || d.action || d.expr || d.text || d.mode || '';
+      return String(val).slice(0, 32) || tr('параметры');
     }
 
     function updateViewport() {
@@ -290,7 +654,7 @@
         return;
       }
 
-      document.getElementById('cmdTitleInput').value = cmd.name;
+      document.getElementById('cmdTitleInput').value = displayCommandName(cmd);
 
       cmd.nodes.forEach(node => {
         const meta = findNodeMeta(node.type);
@@ -308,12 +672,12 @@
         portIn.className = 'port port-in';
         portIn.dataset.portType = 'in';
         portIn.dataset.nodeId = node.id;
-        portIn.title = 'Вход';
+        portIn.title = tr('Вход');
         if(meta.category!=='trigger')card.appendChild(portIn);
 
         const band = document.createElement('div');
         band.className = 'node-band';
-        band.innerHTML = `<span class="node-band-left"><i data-lucide="${meta.icon}" style="width:12px;height:12px;"></i>${CAT_LABELS[meta.category] || 'Узел'}</span>`;
+        band.innerHTML = `<span class="node-band-left"><i data-lucide="${meta.icon}" style="width:12px;height:12px;"></i>${tr(CAT_LABELS[meta.category] || 'Узел')}</span>`;
         card.appendChild(band);
 
         const body = document.createElement('div');
@@ -327,21 +691,21 @@
           pTrue.className = 'port port-out-true';
           pTrue.dataset.portType = 'out-true';
           pTrue.dataset.nodeId = node.id;
-          pTrue.title = 'Да (True)';
+          pTrue.title = tr('Да (True)');
           card.appendChild(pTrue);
 
           const pFalse = document.createElement('div');
           pFalse.className = 'port port-out-false';
           pFalse.dataset.portType = 'out-false';
           pFalse.dataset.nodeId = node.id;
-          pFalse.title = 'Нет (False)';
+          pFalse.title = tr('Нет (False)');
           card.appendChild(pFalse);
         } else {
           const portOut = document.createElement('div');
           portOut.className = 'port port-out';
           portOut.dataset.portType = 'out';
           portOut.dataset.nodeId = node.id;
-          portOut.title = 'Выход (потяните для связи)';
+          portOut.title = tr('Выход (потяните для связи)');
           card.appendChild(portOut);
         }
 
@@ -384,13 +748,13 @@
           const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           path.setAttribute('d', makeBezier(p1, p2));
           path.setAttribute('class', 'conn-path' + (edge._active ? ' active-flow' : ''));
-          path.setAttribute('title', 'Нажмите, чтобы удалить связь');
+          path.setAttribute('title', tr('Нажмите, чтобы удалить связь'));
           path.onclick = (e) => {
             e.stopPropagation();
             cmd.edges = cmd.edges.filter(ed => ed.id !== edge.id);
             pushHistory();
             renderConnections();
-            showToast('Связь удалена');
+            showToast(tr('Связь удалена'));
           };
           edgePaths.set(edge, path);
           svg.appendChild(path);
@@ -416,13 +780,13 @@
       body.innerHTML = '';
       NODE_CATALOG.forEach(cat => {
         const sec = document.createElement('div');
-        sec.innerHTML = `<div class="palette-cat-title">${cat.label}</div>`;
+        sec.innerHTML = `<div class="palette-cat-title">${tr(cat.label)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'palette-grid';
         cat.items.filter(item=>item.type!=='unsupported').forEach(item => {
           const btn = document.createElement('button');
           btn.className = 'palette-item';
-          btn.innerHTML = `<i data-lucide="${item.icon}" style="width:14px;height:14px;flex-shrink:0;"></i><span>${item.title}</span>`;
+          btn.innerHTML = `<i data-lucide="${item.icon}" style="width:14px;height:14px;flex-shrink:0;"></i><span>${tr(item.title)}</span>`;
           btn.onclick = () => {
             addNodeToCanvas(item.type);
             document.getElementById('nodePalette').classList.remove('open');
@@ -453,7 +817,7 @@
         newNode.y=30;
         while(cmd.nodes.some(n=>Math.abs(n.x-newNode.x)<245&&Math.abs(n.y-newNode.y)<110))newNode.y+=125;
         state.pan.y=Math.min(0,50-newNode.y*state.zoom);
-        showToast('Потяните нижнюю точку к действию, которое нужно запустить');
+        showToast(tr('Потяните нижнюю точку к действию, которое нужно запустить'));
       }
       cmd.nodes.push(newNode);
       state.selectedNodeId = newNode.id;
@@ -467,7 +831,7 @@
       tags.className='phrase-list';
       const input=document.createElement('input');
       input.className='field-input';
-      input.placeholder='Введите фразу и нажмите Enter';
+      input.placeholder=tr('Введите фразу и нажмите Enter');
       input.maxLength=100;
       const phrases=node.data[key].split('|').map(v=>v.trim()).filter(Boolean);
       function commit(){
@@ -484,7 +848,7 @@
           const remove=document.createElement('button');
           remove.type='button';
           remove.textContent='×';
-          remove.title='Удалить «'+phrase+'»';
+          remove.title=editorEnglish()?'Remove “'+phrase+'”':'Удалить «'+phrase+'»';
           remove.onclick=()=>{phrases.splice(index,1);commit();input.focus();};
           chip.append(remove);
           tags.append(chip);
@@ -496,7 +860,7 @@
         e.stopPropagation();
         const value=input.value.trim().replace(/\s+/g,' ');
         if(!value)return;
-        if(phrases.length>=30||value.includes('|'))return showToast('До 30 фраз, каждая вводится отдельно');
+        if(phrases.length>=30||value.includes('|'))return showToast(tr('До 30 фраз, каждая вводится отдельно'));
         if(!phrases.some(p=>p.toLowerCase()===value.toLowerCase())){
           phrases.push(value);
           commit();
@@ -532,12 +896,12 @@
       if(hints[node.type]){
         const hint=document.createElement('p');
         hint.className='node-help';
-        hint.textContent=hints[node.type];
+        hint.textContent=tr(hints[node.type]);
         body.append(hint);
       }
       const fields = Object.entries(node.data || {});
       if (fields.length === 0) {
-        body.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;">Нет параметров.</div>';
+        body.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;">'+tr('Нет параметров.')+'</div>';
       } else {
         fields.forEach(([key, val]) => {
           const wrap = document.createElement('div');
@@ -547,7 +911,7 @@
           wrap.appendChild(lbl);
 
           if(key==='phrase'||key==='trigger'){
-            lbl.textContent=key==='phrase'?'Голосовые фразы':'Фразы для запуска';
+            lbl.textContent=key==='phrase'?tr('Голосовые фразы'):tr('Фразы для запуска');
             phraseField(node,key,wrap);
             body.append(wrap);
             return;
@@ -563,7 +927,7 @@
             ['read', 'write'].forEach(optVal => {
               const opt = document.createElement('option');
               opt.value = optVal;
-              opt.textContent = optVal === 'read' ? 'Прочитать' : 'Записать';
+              opt.textContent = optVal === 'read' ? tr('Прочитать') : tr('Записать');
               if (val === optVal) opt.selected = true;
               input.appendChild(opt);
             });
@@ -579,7 +943,7 @@
           if(key==='action'&&node.type==='media'){
             input=document.createElement('select');
             input.className='field-select';
-            for(const [value,title] of [['Play/Pause','Пауза или продолжить'],['Next','Следующий трек'],['Previous','Предыдущий трек']]){
+            for(const [value,title] of [['Play/Pause',tr('Пауза или продолжить')],['Next',tr('Следующий трек')],['Previous',tr('Предыдущий трек')]]){
               input.add(new Option(title,value,false,value.toLowerCase()===val.toLowerCase()));
             }
           }
@@ -595,7 +959,7 @@
             const remove=document.createElement('button');
             remove.type='button';
             remove.textContent='×';
-            remove.title='Удалить значение';
+            remove.title=tr('Удалить значение');
             remove.onclick=()=>{
               node.data[key]='';
               input.value='';
@@ -617,7 +981,7 @@
           }
           if(key==='key'){
             input.readOnly=true;
-            input.placeholder='Нажмите сочетание клавиш';
+            input.placeholder=tr('Нажмите сочетание клавиш');
             input.onkeydown=e=>{
               if(['Tab','Escape'].includes(e.key))return;
               e.preventDefault();
@@ -649,7 +1013,7 @@
             chooser.className='file-chooser';
             const browse=document.createElement('button');
             browse.className='capri-btn capri-btn-mint';
-            browse.textContent='Обзор…';
+            browse.textContent=tr('Обзор…');
             browse.onclick=async()=>{
               const result=await api.act('commandPickFile');
               if(!result.ok)return showToast(result.error);
@@ -682,13 +1046,13 @@
       menu.className='node-context-menu';
       menu.setAttribute('role','menu');
       const items=[
-        ['Копировать',async()=>{
+        [tr('Копировать'),async()=>{
           try{
             await navigator.clipboard.writeText(JSON.stringify(node,null,2));
-            showToast('Узел скопирован');
-          }catch{showToast('Не удалось скопировать узел');}
+            showToast(tr('Узел скопирован'));
+          }catch{showToast(tr('Не удалось скопировать узел'));}
         }],
-        ['Дублировать',()=>{
+        [tr('Дублировать'),()=>{
           const copy={...structuredClone(node),id:'n_'+crypto.randomUUID().replaceAll('-','').slice(0,20),x:node.x+30,y:node.y+30};
           cmd.nodes.push(copy);
           state.selectedNodeId=copy.id;
@@ -696,12 +1060,12 @@
           renderCanvas();
           openNodeInspector(copy.id);
         }],
-        [node.disabled?'Включить':'Отключить',()=>{
+        [node.disabled?tr('Включить'):tr('Отключить'),()=>{
           node.disabled=!node.disabled;
           pushHistory();
           renderCanvas();
         }],
-        ['Удалить',()=>{
+        [tr('Удалить'),()=>{
           cmd.nodes=cmd.nodes.filter(n=>n.id!==node.id);
           cmd.edges=cmd.edges.filter(edge=>edge.from!==node.id&&edge.to!==node.id);
           state.selectedNodeId=null;
@@ -714,7 +1078,7 @@
         const button=document.createElement('button');
         button.type='button';
         button.setAttribute('role','menuitem');
-        button.textContent=label;
+        button.textContent=tr(label);
         button.onclick=()=>{closeNodeMenu();action();};
         menu.append(button);
       }
@@ -735,18 +1099,18 @@
     function openCommandInspector() {
       const cmd = getActiveCommand();
       if (!cmd) return;
-      document.getElementById('inspectorTitle').textContent = 'Параметры команды';
+      document.getElementById('inspectorTitle').textContent = tr('Параметры команды');
       const body = document.getElementById('inspectorBody');
       body.innerHTML = '';
 
       const grpWrap = document.createElement('div');
-      grpWrap.innerHTML = '<label class="field-label">Группа</label>';
+      grpWrap.innerHTML = '<label class="field-label">'+tr('Группа')+'</label>';
       const sel = document.createElement('select');
       sel.className = 'field-select';
       state.groups.forEach(g => {
         const opt = document.createElement('option');
         opt.value = g;
-        opt.textContent = g === 'main' ? 'Основной список' : g;
+        opt.textContent = g === 'main' ? tr('Основной список') : g==='Мои команды' && editorEnglish()?'My commands':g;
         if (cmd.group === g) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -761,7 +1125,7 @@
       const info = document.createElement('div');
       info.style.fontSize = '12px';
       info.style.color = 'var(--capri-crimson)';
-      info.innerHTML = `Узлов: <b>${cmd.nodes.length}</b> · Связей: <b>${cmd.edges.length}</b>`;
+      info.innerHTML = editorEnglish() ? `Nodes: <b>${cmd.nodes.length}</b> · Connections: <b>${cmd.edges.length}</b>` : `Узлов: <b>${cmd.nodes.length}</b> · Связей: <b>${cmd.edges.length}</b>`;
       body.appendChild(info);
 
       document.getElementById('inspectorFooter').innerHTML = '';
@@ -792,7 +1156,7 @@
         ms: 'Задержка (мс)',
         text: 'Текст уведомления'
       };
-      return map[k] || k;
+      return tr(map[k] || k);
     }
 
     let dragState = null;
@@ -978,14 +1342,26 @@
     };
 
     function openModal(title, contentHtml, actions) {
-      document.getElementById('modalTitle').textContent = title;
-      document.getElementById('modalContent').innerHTML = contentHtml;
+      document.getElementById('modalTitle').textContent = tr(title);
+      const modalContent=document.getElementById('modalContent');
+      modalContent.innerHTML=contentHtml;
+      if(editorEnglish()){
+        const walker=document.createTreeWalker(modalContent,NodeFilter.SHOW_TEXT);
+        let node;
+        while((node=walker.nextNode())){
+          const value=node.textContent.trim();
+          if(editorStrings[value])node.textContent=node.textContent.replace(value,tr(value));
+        }
+        for(const element of modalContent.querySelectorAll('[placeholder]')){
+          element.placeholder=tr(element.placeholder);
+        }
+      }
       const actEl = document.getElementById('modalActions');
       actEl.innerHTML = '';
       actions.forEach(a => {
         const btn = document.createElement('button');
         btn.className = 'capri-btn ' + (a.cls || '');
-        btn.innerHTML = `<span>${a.label}</span>`;
+        btn.innerHTML = `<span>${tr(a.label)}</span>`;
         btn.onclick = a.onClick;
         actEl.appendChild(btn);
       });
@@ -1011,7 +1387,7 @@
       state.collapsedGroups[draft.group]=false;
       selectCommand(draft.id);
       if(!(await pending)?.ok)throw Error('Не удалось сохранить черновик');
-      showToast('Проверьте схему перед включением');
+      showToast(tr('Проверьте схему перед включением'));
     };
 
     document.getElementById('cmdTitleInput').onchange=pushHistory;
@@ -1033,7 +1409,7 @@
       state.collapsedGroups['Мои команды']=false;
       state.commands.unshift({
         id,
-        name: 'Новая команда',
+        name: editorEnglish()?'New command':'Новая команда',
         group: 'Мои команды',
         enabled: false,
         nodes: [
@@ -1043,7 +1419,7 @@
         edges: [{ id: 'e1', from: 'n1', fromPort: 'out', to: 'n2' }]
       });
       selectCommand(id);
-      showToast('Создана новая команда');
+      showToast(editorEnglish()?'New command created':'Создана новая команда');
     };
 
     document.getElementById('newGroupBtn').onclick = () => {
@@ -1062,7 +1438,7 @@
                 state.groups.push(name);
                 saveState();
                 renderSidebar();
-                showToast(`Группа «${name}» добавлена`);
+                showToast(editorEnglish()?`Group “${name}” added`:`Группа «${name}» добавлена`);
               }
               closeModal();
             }
@@ -1072,7 +1448,7 @@
     };
 
     document.getElementById('restoreCommandsBtn').onclick = () => {
-      openModal('Восстановить встроенные команды?',
+      openModal(tr('Восстановить встроенные команды?'),
         '<p>Вернутся все удалённые встроенные команды. Ваши команды и изменения сохранятся.</p>', [
           { label: 'Отмена', onClick: closeModal },
           { label: 'Восстановить', cls: 'capri-btn-mint', onClick: () => {
@@ -1082,13 +1458,13 @@
               if (!result.ok) return showToast(result.error);
               const ids = new Set(state.commands.map(cmd => cmd.id));
               const restored = api.graphs().filter(graph => !ids.has(graph.id)).map(fromGraph);
-              if (!restored.length) return showToast('Все встроенные команды уже на месте');
+              if (!restored.length) return showToast(tr('Все встроенные команды уже на месте'));
               state.commands.push(...restored);
               state.collapsedGroups.main = false;
               state.searchQuery = '';
               document.getElementById('searchInput').value = '';
               selectCommand(restored[0].id);
-              showToast('Восстановлено команд: ' + restored.length);
+              showToast((editorEnglish()?'Commands restored: ':'Восстановлено команд: ') + restored.length);
             }).catch(error => showToast(error.message));
           } }
         ]);
@@ -1099,7 +1475,7 @@
       if (!cmd) return;
       openModal(
         'Удалить команду?',
-        `<p style="color:var(--text-secondary);font-size:13.5px;">Команда «<b>${escapeHTML(cmd.name)}</b>» будет удалена.</p>`,
+        editorEnglish() ? `<p>Command <b>${escapeHTML(cmd.name)}</b> will be deleted.</p>` : `<p style="color:var(--text-secondary);font-size:13.5px;">Команда «<b>${escapeHTML(cmd.name)}</b>» будет удалена.</p>`,
         [
           { label: 'Отмена', onClick: closeModal },
           {
@@ -1116,7 +1492,7 @@
               closeModal();
               renderSidebar();
               renderCanvas();
-              showToast('Команда удалена');
+              showToast(tr('Команда удалена'));
             }
           }
         ]
@@ -1143,7 +1519,7 @@
               try {
                 navigator.clipboard?.writeText(payload).catch(() => document.execCommand('copy'));
               } catch { document.execCommand('copy'); }
-              showToast('JSON скопирован');
+              showToast(tr('JSON скопирован'));
             }
           },
           {
@@ -1190,9 +1566,9 @@
                 renderSidebar();
                 renderCanvas();
                 closeModal();
-                showToast(`Импортировано команд: ${cmds.length}`);
+                showToast((editorEnglish()?'Commands imported: ':'Импортировано команд: ')+cmds.length);
               } catch {
-                showToast('Ошибка: некорректный JSON');
+                showToast(tr('Ошибка: некорректный JSON'));
               }
             }
           }
@@ -1236,6 +1612,36 @@
       const message=result.line||result.error||'Готово';
       showToast(message);
     };
+    // Translate the fixed markup once per language change, retaining original strings.
+    const staticTranslations = [];
+    function translateStaticEditor(){
+      if(!staticTranslations.length){
+        const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+        let node;
+        while((node=walker.nextNode())){
+          const value=node.textContent.trim();
+          if(editorStrings[value]) staticTranslations.push({node,value,original:node.textContent});
+        }
+        for(const element of document.querySelectorAll('[title],[placeholder],[aria-label]')){
+          for(const attr of ['title','placeholder','aria-label']){
+            const value=element.getAttribute(attr);
+            if(editorStrings[value])staticTranslations.push({element,attr,value});
+          }
+        }
+      }
+      for(const entry of staticTranslations){
+        if(entry.node) entry.node.textContent=editorEnglish()?entry.original.replace(entry.value,tr(entry.value)):entry.original;
+        else entry.element.setAttribute(entry.attr,tr(entry.value));
+      }
+    }
+    window.refreshCommandEditorLanguage=()=>{
+      translateStaticEditor();
+      buildPalette(); renderSidebar(); renderCanvas();
+      const cmd=getActiveCommand();
+      if(cmd) document.getElementById('cmdTitleInput').value=displayCommandName(cmd);
+      if(state.selectedNodeId && document.getElementById('inspectorDrawer').classList.contains('open'))openNodeInspector(state.selectedNodeId);
+    };
+    translateStaticEditor();
     loadState();
     canvasContainer.classList.toggle('no-grid', !state.settings.showGrid);
     buildPalette();

@@ -913,15 +913,9 @@ function renderYou() {
   $('l-lang').textContent = t.lang;
   if (document.activeElement !== $('name')) $('name').value = m.userName;
   $('name-save').textContent = t.save;
-  // grouped, each with its English name (so any of them can be found), and nothing wider than the window
   const sel = $('lang');
-  const group = (label, items) => { const g = document.createElement('optgroup'); g.label = label; g.append(...items); return g; };
-  const opt = (v, label) => new Option(label, v);
-  sel.replaceChildren(
-    group(t.auto, [opt('auto', t.auto)]),
-    group('Languages', m.langs.map((l) => opt(l.id, l.english && l.english !== l.name ? `${l.name} · ${l.english}` : l.name))),
-  );
-  sel.value = String(m.lang);
+  sel.replaceChildren(new Option('Русский', 'ru'), new Option('English', 'en'));
+  sel.value = s.lang;
   sel.style.maxWidth = '100%';
 }
 
@@ -949,7 +943,7 @@ function renderHomeStage() {
   if ($('home-quick-hide')) $('home-quick-hide').textContent = s.capri.screenHidden ? t.show : t.hide;
   if ($('home-mood-label')) {
     const dom = s.mood?.dominant || 'calm';
-    $('home-mood-label').textContent = MOODS[dom]?.[0] || (ru ? 'Спокойствие' : 'Calm');
+    $('home-mood-label').textContent = moodLabel(dom);
   }
   if ($('home-hotkey-tag')) {
     const key = s.more?.shortcuts?.visible || s.keys?.hotkey || 'Ctrl+Alt+C';
@@ -2424,6 +2418,33 @@ async function startReminder() {
 }
 
 
+const personaText = (ru, en) => s?.lang === 'ru' ? ru : en;
+const englishMoods = {
+  calm: 'Calm', angry: 'Anger', joy: 'Joy', laugh: 'Amusement', tease: 'Playfulness',
+  curious: 'Curiosity', surprise: 'Surprise', excited: 'Excitement', shy: 'Embarrassment', sad: 'Sadness',
+};
+const moodLabel = kind => personaText(MOODS[kind]?.[0] || MOODS.calm[0], englishMoods[kind] || englishMoods.calm);
+
+function renderPersonaLabels() {
+  const localize = (selector, attribute) => {
+    document.querySelectorAll(selector).forEach(node => {
+      const reading = attribute ? node.getAttribute(attribute) : node.firstChild.nodeValue;
+      const key = attribute ? `data-persona-en-${attribute}` : 'data-persona-en';
+      const original = attribute ? `data-persona-ru-${attribute}` : 'data-persona-ru';
+      if (!node.hasAttribute(original)) node.setAttribute(original, reading);
+      const label = personaText(node.getAttribute(original), node.getAttribute(key));
+      if (attribute) node.setAttribute(attribute, label);
+      else node.firstChild.nodeValue = label;
+    });
+  };
+  localize('[data-persona-en]');
+  localize('[data-persona-en-aria-label]', 'aria-label');
+  localize('[data-persona-en-placeholder]', 'placeholder');
+  $('memory-editor').querySelector('summary').textContent = editingNote
+    ? personaText('Изменить запись', 'Edit entry') : personaText('Новая запись', 'New entry');
+  refreshDropdown($('notes-sort'));
+}
+
 let editingNote = '';
 let moodView = null;
 let moodMotion = true;
@@ -2449,26 +2470,27 @@ function renderMood() {
 
   const state = s.mood || { dominant: 'calm', mix: [{ kind: 'calm', weight: 1 }] };
   const dominant = MOODS[state.dominant] || MOODS.calm;
-  $('mood-name').textContent = dominant[0];
+  $('mood-name').textContent = moodLabel(state.dominant);
   $('mood-card').style.setProperty('--core-color', `rgb(${dominant[1].join(',')})`);
   const dominantPercent = Math.round((state.mix.find(part => part.kind === state.dominant)?.weight || 0) * 100);
   $('mood-dominant-pct').textContent = `${dominantPercent}%`;
   $('mood-core-code').textContent = `CORE // ${(state.dominant || 'calm').toUpperCase()}_${dominantPercent}`;
   $('mood-card').style.setProperty('--core-weight', `${dominantPercent}%`);
   $('mood-motion').setAttribute('aria-pressed', String(moodMotion));
-  $('mood-test-status').textContent = state.preview ? 'Задано вручную · влияет на ответы' : `Автоматически · стиль ${Math.round((state.styleWeight || 0) * 100)}% · диалог и события`;
+  $('mood-test-status').textContent = state.preview ? personaText('Задано вручную · влияет на ответы', 'Manual · affects replies') : personaText(`Автоматически · стиль ${Math.round((state.styleWeight || 0) * 100)}% · диалог и события`, `Automatic · style ${Math.round((state.styleWeight || 0) * 100)}% · dialogue and events`);
   $('mood-test-auto').disabled = !state.preview;
   document.querySelectorAll('[data-test-mood]').forEach(button => {
     button.classList.toggle('is-dominant', button.dataset.testMood === state.dominant);
     button.setAttribute('aria-pressed', String(Boolean(state.preview && state.mix.some(part => part.kind === button.dataset.testMood))));
     const weight = state.mix.find(part => part.kind === button.dataset.testMood)?.weight || 0;
     button.style.setProperty('--mood-weight', `${weight * 100}%`);
+    button.querySelector('.mood-btn__name').textContent = moodLabel(button.dataset.testMood);
     button.querySelector('.mood-btn__pct').textContent = weight ? `${Math.round(weight * 100)}%` : '';
   });
   $('mood-legend').replaceChildren(...state.mix.filter(part => Math.round(part.weight * 100) > 0).slice(0, 4).map(part => {
     const info = MOODS[part.kind] || MOODS.calm;
     const chip = el('span', { className: 'mood-chip' },
-      el('span', { textContent: info[0] }),
+      el('span', { textContent: moodLabel(part.kind) }),
       el('span', { className: 'mood-meter' }),
       el('strong', { textContent: `${Math.round(part.weight * 100)}%` }));
     chip.style.setProperty('--mood-color', `rgb(${info[1].join(',')})`);
@@ -2495,7 +2517,7 @@ function openSavedNote(note) {
     card.scrollIntoView({ block: 'center' });
   }
 }
-const noteCategories = {
+const russianNoteCategories = {
   identity: 'Личное', preferences: 'Предпочтения', location: 'Место', pets: 'Питомцы',
   people: 'Люди', work: 'Работа', projects: 'Проекты', plans: 'Планы', interests: 'Интересы', other: 'Другое',
 };
@@ -2520,8 +2542,18 @@ function moveMemoryRails() {
 function renderNotes() {
   const subject = $('note-subject').value || 'user';
   const category = $('notes-kind');
-  if (category.options.length === 1) category.append(...Object.entries(noteCategories)
-    .map(([value, textContent]) => el('option', { value, textContent })));
+  const locale = personaText('ru-RU', 'en-US');
+  const noteCategories = s.lang === 'ru' ? russianNoteCategories : {
+    identity: 'Personal', preferences: 'Preferences', location: 'Location', pets: 'Pets',
+    people: 'People', work: 'Work', projects: 'Projects', plans: 'Plans', interests: 'Interests', other: 'Other',
+  };
+  if (category.dataset.locale !== locale) {
+    const selected = category.value;
+    category.replaceChildren(new Option(personaText('Все категории', 'All categories'), ''),
+      ...Object.entries(noteCategories).map(([value, label]) => new Option(label, value)));
+    category.value = selected;
+    category.dataset.locale = locale;
+  }
   refreshDropdown(category);
   refreshDropdown($('note-subject'));
   document.querySelectorAll('#note-subj-pills button').forEach(button => {
@@ -2557,28 +2589,28 @@ function renderNotes() {
     return query.every(word => haystack.includes(word));
   }).sort((a, b) => {
     if (sort === 'oldest') return (a.at || 0) - (b.at || 0);
-    if (sort === 'alpha') return a.text.localeCompare(b.text, 'ru');
-    if (sort === 'category') return (noteCategories[noteKind(a)] || '').localeCompare(noteCategories[noteKind(b)] || '', 'ru') || (b.at || 0) - (a.at || 0);
+    if (sort === 'alpha') return a.text.localeCompare(b.text, locale);
+    if (sort === 'category') return (noteCategories[noteKind(a)] || '').localeCompare(noteCategories[noteKind(b)] || '', locale) || (b.at || 0) - (a.at || 0);
     return (b.at || 0) - (a.at || 0);
   });
   const button = (textContent, onclick) => el('button', { type: 'button', textContent, onclick });
   const cards = notes.map(note => {
     const archived = note.status === 'archived';
-    const origin = note.learnedBy === 'explicit' ? 'По просьбе запомнить' : note.source === 'manual' ? 'Добавлено вручную'
-      : note.learnedBy === 'model' ? 'Запомнила Капри' : 'Из разговора';
-    const date = note.at ? new Date(note.at).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const origin = note.learnedBy === 'explicit' ? personaText('По просьбе запомнить', "Asked to remember") : note.source === 'manual' ? personaText('Добавлено вручную', "Added manually")
+      : note.learnedBy === 'model' ? personaText('Запомнила Капри', "Remembered by Capri") : personaText('Из разговора', "From a conversation");
+    const date = note.at ? new Date(note.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const card = el('article', { className: `memory-note${note.pinned ? ' is-pinned' : ''}` },
-      el('header', {}, el('b', { textContent: noteCategories[noteKind(note)] || 'Другое' }),
+      el('header', {}, el('b', { textContent: noteCategories[noteKind(note)] || personaText('Другое', "Other") }),
         el('time', { textContent: date }),
-        note.pinned ? el('small', { textContent: 'Закреплена' }) : null),
+        note.pinned ? el('small', { textContent: personaText('Закреплена', "Pinned") }) : null),
       el('p', { textContent: note.text }),
       el('div', { className: 'row memory-note__actions' },
-        note.sourceMessageId || note.sourceQuote ? button('Открыть источник', async () => {
+        note.sourceMessageId || note.sourceQuote ? button(personaText('Открыть источник', "Open source"), async () => {
           try {
             const source = note.sourceMessageId ? await mf.noteSource(note.id) : null;
             const dialog = $('note-source-dialog');
             if (dialog.open || $('memory-card').hidden || page !== 'notes') return;
-            $('note-source-quote').textContent = source?.content || note.sourceQuote || 'Исходное сообщение больше не доступно.';
+            $('note-source-quote').textContent = source?.content || note.sourceQuote || personaText('Исходное сообщение больше не доступно.', "The original message is no longer available.");
             $('note-source-chat').hidden = !source;
             $('note-source-chat').onclick = async () => {
               dialog.close();
@@ -2587,20 +2619,20 @@ function renderNotes() {
             dialog.showModal();
           } catch (error) { status(error.message, 'bad'); }
         }) : null,
-        button('Изменить', () => {
+        button(personaText('Изменить', "Edit"), () => {
           editingNote = note.id;
           $('note-subject').value = note.subject;
           $('note-text').value = note.text;
           $('note-quote').value = note.sourceQuote || '';
           $('memory-editor').open = true;
-          $('memory-editor').querySelector('summary').textContent = 'Изменить запись';
+          $('memory-editor').querySelector('summary').textContent = personaText('Изменить запись', "Edit entry");
           $('note-text').focus();
         }),
-        archived ? null : button(note.pinned ? 'Открепить' : 'Закрепить', () => act('notePin', note.id)),
-        button(archived ? 'Восстановить' : 'В архив', () => act('noteArchive', note.id)),
-        archived ? button('Удалить навсегда', () => act('noteRemove', note.id)) : null),
-      el('details', {}, el('summary', { textContent: 'Детали' }),
-        el('small', { textContent: [origin, date, note.sourceMessageId ? 'Из сообщения' : 'Без источника'].filter(Boolean).join(' · ') })));
+        archived ? null : button(note.pinned ? personaText('Открепить', "Unpin") : personaText('Закрепить', "Pin"), () => act('notePin', note.id)),
+        button(archived ? personaText('Восстановить', "Restore") : personaText('В архив', "Archive"), () => act('noteArchive', note.id)),
+        archived ? button(personaText('Удалить навсегда', "Delete permanently"), () => act('noteRemove', note.id)) : null),
+      el('details', {}, el('summary', { textContent: personaText('Детали', "Details") }),
+        el('small', { textContent: [origin, date, note.sourceMessageId ? personaText('Из сообщения', "From a message") : personaText('Без источника', "No source")].filter(Boolean).join(' · ') })));
     card.dataset.noteId = note.id;
     const categoryColors = { preferences: '#f51657', plans: '#f7c123', projects: '#4a8bff', interests: '#4a8bff' };
     card.style.setProperty('--note-accent', categoryColors[noteKind(note)] || '#26d9c7');
@@ -2608,7 +2640,7 @@ function renderNotes() {
   });
   $('notes-list').replaceChildren(...cards);
   if (!cards.length) $('notes-list').append(el('p', { className: 'hint',
-    textContent: query.length ? 'Записей по этому запросу нет.' : notesView === 'archived' ? 'Архив записей пуст.' : 'В этом разделе пока нет записей.' }));
+    textContent: query.length ? personaText('Записей по этому запросу нет.', "No entries match your search.") : notesView === 'archived' ? personaText('Архив записей пуст.', "The archive is empty.") : personaText('В этом разделе пока нет записей.', "No entries in this section yet.") }));
 }
 const SETTINGS_ICONS = {
   all: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 6h16M4 12h16M4 18h16"/><rect x="7" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="13.5" y="10" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="8.5" y="16" width="3.5" height="4" fill="currentColor" stroke="none"/></svg>',
@@ -3173,6 +3205,7 @@ function renderChangedPanels() {
     [renderExtras],
     [renderRole, m.dialogStyle, m.role, m.character, m.adultMode, m.allowSwearing, m.chatEffort],
     [renderReminders, s.reminders],
+    [renderPersonaLabels],
     [renderNotes, s.notes],
     [renderMood, s.mood, m.motion],
     [renderLlmSettings, m.llmTemperatureOn, m.llmTemperature, m.llmRepeatOn, m.llmRepeatPenalty, m.llmMaxTokens, m.llmReasoning],
@@ -3231,12 +3264,20 @@ function renderLocalCommands(){
     if(response.state)s.commandGraphs=response.state.commandGraphs;
     return response;
   }};
-  root.append(el('iframe',{src:'command-editor.html',title:'Конструктор команд',className:'command-editor-frame'}));
+  root.append(el('iframe',{src:'command-editor.html',title:personaText('Конструктор команд', 'Command editor'),className:'command-editor-frame'}));
 }
 
 function render() {
   t = { ...T.en, ...(T[s.lang] || {}) };
+  const languageChanged = document.documentElement.lang !== s.lang;
   document.documentElement.lang = s.lang;
+  if (languageChanged) {
+    const editor = document.querySelector('.command-editor-frame');
+    if (editor) {
+      editor.title = personaText('Конструктор команд', 'Command editor');
+      editor.contentWindow?.refreshCommandEditorLanguage?.();
+    }
+  }
   applyTheme(s.more?.theme);
   const glitter = s.more?.glitterEnabled === false ? 0 : Math.min(2, Math.max(0, (s.more?.glitterAmount ?? 100) / 100));
   const brand = document.querySelector('.bar-brand');
@@ -3426,10 +3467,10 @@ function wire() {
         void panel.offsetWidth;
         panel.classList.add('mood-shift');
       } }
-    catch (error) { $('mood-test-status').textContent = error.message || 'Не удалось изменить настроение'; }
+    catch (error) { $('mood-test-status').textContent = error.message || personaText('Не удалось изменить настроение', 'Could not change the mood'); }
     finally { moodTestBusy = false; }
   }
-  $('mood-test-buttons').replaceChildren(...Object.entries(MOODS).map(([kind, [label, color]]) => {
+  $('mood-test-buttons').replaceChildren(...Object.entries(MOODS).map(([kind, [, color]]) => {
     const button = el('button', { type: 'button', onclick: event => { if (!event.detail) testMood(kind, 5); } });
     button.addEventListener('keydown', event => {
       if (event.key !== '-' && event.key !== '+') return;
@@ -3437,7 +3478,7 @@ function wire() {
       testMood(kind, event.key === '-' ? -5 : 5);
     });
     button.className = 'mood-btn';
-    const name = el('span', { textContent: label });
+    const name = el('span', { className: 'mood-btn__name', textContent: moodLabel(kind) });
     const percent = el('span', { className: 'mood-btn__pct' });
     const glyphs = { calm: '◉', angry: '⚡', joy: '✦', laugh: '✹', tease: '◇', curious: '?', surprise: '!', excited: '»', shy: '◈', sad: '◒' };
     const glyph = el('span', { className: 'mood-btn__glyph', textContent: glyphs[kind] });
@@ -3582,7 +3623,7 @@ function wire() {
       editingNote = '';
       $('note-text').value = '';
       $('note-quote').value = '';
-      summary.textContent = 'Новая запись';
+      summary.textContent = personaText('Новая запись', 'New entry');
     }
   });
   editor.addEventListener('keydown', event => {

@@ -1,3 +1,5 @@
+import { tr, localizePage } from './tool-ui-i18n.mjs';
+localizePage();
 import { switchLayout } from './textfix-local.mjs';
 import { configureWindowEffects } from './window-effects.mjs';
 import { translatorArrival, translatorExit } from './textfix-window.mjs';
@@ -7,7 +9,7 @@ const $ = id => document.getElementById(id);
 const bridge = window.tf;
 const source = $('src-input');
 const output = $('dst-output');
-const labels = { fix: 'Исправить', layout: 'Раскладка', formal: 'Деловой', better: 'Больше', short: 'Кратко', translate: 'Перевод' };
+const labels = { fix: tr('Исправить'), layout: tr('Раскладка'), formal: tr('Деловой'), better: tr('Больше'), short: tr('Кратко'), translate: tr('Перевод') };
 const names = { ru: 'Русский', en: 'English', ja: '日本語', de: 'Deutsch', fr: 'Français', es: 'Español', zh: '中文', ko: '한국어' };
 const local = { layout: switchLayout };
 const state = { from: 'ru', to: 'en', tone: 'fix', history: [] };
@@ -47,14 +49,14 @@ function sync() {
     }
     const extra = !['ru', 'en'].includes(language);
     $(side + '-more-btn').classList.toggle('is-active', extra);
-    $(side + '-more-lbl').textContent = extra ? names[language] || language.toUpperCase() : 'Ещё';
+    $(side + '-more-lbl').textContent = extra ? names[language] || language.toUpperCase() : tr('Ещё');
   }
   $('tone-badge').textContent = labels[state.tone];
   $('char-count').textContent = `${source.value.length.toLocaleString('ru')} / 12 000`;
-  $('src-pane-label').textContent = 'Исходный текст · ' + state.from.toUpperCase();
+  $('src-pane-label').textContent = tr('Исходный текст · ') + state.from.toUpperCase();
   $('dst-pane-label').textContent = state.tone !== 'translate'
-    ? labels[state.tone] + (local[state.tone]?' · Локально':' · ИИ') : 'Перевод · ' + state.to.toUpperCase();
-  document.querySelector('.capri-crown__badge span').textContent = local[state.tone] ? 'Локально · 0 токенов' : 'Обработка · ИИ';
+    ? labels[state.tone] + (local[state.tone]?tr(' · Локально'):tr(' · ИИ')) : tr('Перевод · ') + state.to.toUpperCase();
+  document.querySelector('.capri-crown__badge span').textContent = local[state.tone] ? tr('Локально · 0 токенов') : tr('Обработка · ИИ');
   $('copy-btn').disabled = $('save-hist-btn').disabled = $('paste-btn').disabled = !ready;
   $('insert-btn').disabled = source.disabled;
   $('translate-btn').disabled = !source.value.trim();
@@ -93,11 +95,11 @@ function show(text, { success = false, sound = false } = {}) {
 }
 
 const errors = {
-  nobrain: 'Выбери и запусти модель в Mainframe.',
-  'same-language': 'Выбери разные языки.',
-  'language-drift': 'Модель ответила на другом языке. Повтори перевод.',
-  'empty-result': 'Модель вернула пустой результат.',
-  'draft-too-long': 'Сократи текст до 12 000 символов.',
+  nobrain: tr('Выбери и запусти модель в Mainframe.'),
+  'same-language': tr('Выбери разные языки.'),
+  'language-drift': tr('Модель ответила на другом языке. Повтори перевод.'),
+  'empty-result': tr('Модель вернула пустой результат.'),
+  'draft-too-long': tr('Сократи текст до 12 000 символов.'),
 };
 
 function processText({ sound = false, restored } = {}) {
@@ -105,7 +107,7 @@ function processText({ sound = false, restored } = {}) {
   sync();
   if (restored !== undefined) return show(restored, { success: true });
   const text = source.value;
-  if (!text.trim()) return show('Введите текст…');
+  if (!text.trim()) return show(tr('Введите текст…'));
   if (local[state.tone]) return show(local[state.tone](text), { success: true, sound });
   if (text.length > 12000) return show(errors['draft-too-long']);
   if (state.tone==='translate' && state.from === state.to) return show(errors['same-language']);
@@ -113,7 +115,7 @@ function processText({ sound = false, restored } = {}) {
   // Full text keys avoid hash collisions between cached translations.
   const key = JSON.stringify([from, to, tone, text]);
   if (cache.has(key)) return show(cache.get(key), { success: true, sound });
-  show(state.tone==='translate'?'Перевожу…':'Редактирую…');
+  show(state.tone==='translate'?tr('Перевожу…'):tr('Редактирую…'));
   output.classList.add('is-updating');
   $('dst-pane').setAttribute('aria-busy', 'true');
   const current = version;
@@ -128,7 +130,7 @@ function processText({ sound = false, restored } = {}) {
         translated = reply.text;
       } else {
         // The host supplies its API adapter. Credentials belong on its server.
-        if (typeof window.capriTranslate !== 'function') throw new Error('Подключите window.capriTranslate({ text, from, to, tone, signal }) для перевода.');
+        if (typeof window.capriTranslate !== 'function') throw new Error(tr('Подключите window.capriTranslate({ text, from, to, tone, signal }) для перевода.'));
         translated = await window.capriTranslate({ text, from, to, tone, signal });
       }
       if (signal.aborted || current !== version) return;
@@ -209,7 +211,7 @@ $('swap-btn').onclick = () => {
   processText();
 };
 function insertText(text) {
-  if (!text) return toast('В буфере обмена нет текста');
+  if (!text) return toast(tr('В буфере обмена нет текста'));
   text = text.replace(/\r\n?/g, '\n');
   if (source.value.length + text.length - (source.selectionEnd-source.selectionStart) > source.maxLength)
     return toast(errors['draft-too-long']);
@@ -222,7 +224,7 @@ $('insert-btn').onclick = async () => {
   try {
     const text = await (bridge ? bridge.readText() : navigator.clipboard.readText());
     if (current === version && !source.disabled) insertText(text);
-  } catch { toast('Не удалось прочитать буфер обмена'); }
+  } catch { toast(tr('Не удалось прочитать буфер обмена')); }
 };
 source.addEventListener('paste', event => {
   if (!event.clipboardData) return;
@@ -241,14 +243,14 @@ $('copy-btn').onclick = async () => {
     if (bridge) await bridge.copyText(result);
     else await navigator.clipboard.writeText(result);
     audio.copy();
-    toast('Скопировано');
-  } catch { toast('Не удалось скопировать. Выдели результат и нажми Ctrl+C.'); }
+    toast(tr('Скопировано'));
+  } catch { toast(tr('Не удалось скопировать. Выдели результат и нажми Ctrl+C.')); }
 };
 $('paste-btn').onclick = async () => {
   if (!ready) return;
   $('paste-btn').disabled = true;
   const ok = await bridge?.paste(result).catch(() => false);
-  if (!ok) toast('Не удалось вставить. Повтори или скопируй результат.');
+  if (!ok) toast(tr('Не удалось вставить. Повтори или скопируй результат.'));
   sync();
 };
 
@@ -258,7 +260,7 @@ function renderHistory() {
   if (!state.history.length) {
     const empty = document.createElement('span');
     empty.className = 'history-empty';
-    empty.textContent = 'История пока пуста — нажмите «В историю» или Ctrl+Enter.';
+    empty.textContent = tr('История пока пуста — нажмите «В историю» или Ctrl+Enter.');
     list.append(empty);
   }
   for (const entry of state.history) {
@@ -284,9 +286,9 @@ $('save-hist-btn').onclick = () => {
   state.history.unshift({ from: state.from, to: state.to, tone: state.tone, text: source.value, result });
   state.history.length = Math.min(state.history.length, 6);
   renderHistory();
-  toast('Сохранено в историю');
+  toast(tr('Сохранено в историю'));
 };
-$('clear-hist-btn').onclick = () => { state.history = []; renderHistory(); toast('История очищена'); };
+$('clear-hist-btn').onclick = () => { state.history = []; renderHistory(); toast(tr('История очищена')); };
 source.onkeydown = event => {
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); $('save-hist-btn').click(); }
 };
@@ -306,8 +308,8 @@ if (bridge) {
   const grip = document.createElement('button');
   grip.className = 'translator-resize';
   grip.type = 'button';
-  grip.ariaLabel = 'Изменить размер окна';
-  grip.title = 'Потяни, чтобы изменить размер';
+  grip.ariaLabel = tr('Изменить размер окна');
+  grip.title = tr('Потяни, чтобы изменить размер');
   document.querySelector('.translator-wrap').append(grip);
   let resizeGesture = null;
   grip.onpointerdown = event => {
@@ -337,7 +339,7 @@ if (bridge) {
   const close = document.createElement('button');
   close.className = 'is-close';
   close.textContent = '×';
-  close.ariaLabel = 'Закрыть';
+  close.ariaLabel = tr('Закрыть');
   close.type = 'button';
   close.addEventListener('click', event => {
     event.preventDefault();
@@ -356,7 +358,7 @@ if (bridge) {
     Object.assign(state, { from: translateTo === 'ru' ? 'en' : 'ru', to: names[translateTo] ? translateTo : 'en', tone: 'fix' });
     cache.clear();
     processText();
-    show('Получаю текст…');
+    show(tr('Получаю текст…'));
   });
   bridge.onDraft(() => { source.disabled = false; source.value = ''; $('paste-btn').hidden = false; processText(); source.focus(); });
   bridge.onText(({ text }) => {
@@ -370,11 +372,11 @@ if (bridge) {
     operationVersion = version;
     source.disabled = false;
     state.tone = mode in labels ? mode : 'fix';
-    show('Обрабатываю…');
+    show(tr('Обрабатываю…'));
   });
   bridge.onDone(({ text }) => { if (operationVersion === version) show(text, { success: true, sound: true }); });
   bridge.onError(({ error }) => { if (operationVersion === version) show(errors[error] || error); });
-  bridge.onPasteError(() => toast('Не удалось вставить. Повтори или скопируй результат.'));
+  bridge.onPasteError(() => toast(tr('Не удалось вставить. Повтори или скопируй результат.')));
   bridge.onShut?.(() => {
     cancel();
     closeMenus();

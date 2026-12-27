@@ -1,8 +1,3 @@
-// Setting up who she talks with, with buttons, so nobody has to open a terminal: on this PC
-// (Ollama installed, woken up and a model fetched for you, with how far along it is), online with
-// no account (Pollinations), or with a key you paste in her panel. And Claude Code or Codex for
-// free, run through Ollama. Each step is a panel of her guide (guide.js).
-
 import { fmt } from './util.js';
 
 // the services that take a key, in the order she offers them (the first two have a free tier)
@@ -19,7 +14,7 @@ export class Setup {
     this.capri = capri;
     this.voice = voice;
     this.onReady = null; // () => void: she can talk now, and you said you want to (app.js opens her chat)
-    this.pulling = false;
+    this.download = null;
     host.onSetupProgress((p) => this.progress(p));
   }
 
@@ -27,44 +22,46 @@ export class Setup {
     return this.brain.t.setup;
   }
 
-  // Her chat can't answer yet (status: what chat:status said), or "Set it up with her" in her menu.
-  async chat(status = null) {
-    let ready = false;
-    await this.guide.scene(async () => {
-      ready = await this.choose(status);
+  async connect(run) {
+    const readyScene = await this.guide.scene(async (scene) => {
+      const startChat = await run();
+      return startChat ? scene : null;
     });
-    if (ready) this.onReady?.();
+    if (readyScene === this.guide.sceneId) this.onReady?.();
   }
 
-  // "API key or address" in her menu: for the service she's on, else which one.
-  async key() {
-    let ready = false;
-    await this.guide.scene(async () => {
+  chat(status = null) {
+    return this.connect(() => this.choose(status));
+  }
+
+  key() {
+    return this.connect(async () => {
+      const scene = this.guide.sceneId;
       const { provider } = await this.host.getConfig();
-      if (KEYED.includes(provider)) ready = await this.paste(provider);
-      else if (provider === 'custom') ready = await this.address();
-      else ready = await this.pickKeyed();
+      if (scene !== this.guide.sceneId) return false;
+      if (provider === 'custom') return this.address();
+      return KEYED.includes(provider) ? this.paste(provider) : this.pickKeyed();
     });
-    if (ready) this.onReady?.();
   }
 
-  // A bigger model than the tiny one her chat is on: picked, fetched, and her chat back on it.
-  async better() {
-    let ready = false;
-    await this.guide.scene(async () => {
-      if (!(await this.ollamaUp())) return;
+  better() {
+    return this.connect(async () => {
+      const scene = this.guide.sceneId;
+      if (!(await this.ollamaUp()) || scene !== this.guide.sceneId) return false;
       const name = await this.pickModel(this.t.bigger);
-      if (!name) return;
-      const res = await this.pull(name);
-      if (res.ok) ready = await this.done();
-      else if (res.error !== 'stopped') await this.fail(this.t.pullFailed, res.error);
+      return name && scene === this.guide.sceneId ? this.installModel(name) : false;
     });
-    if (ready) this.onReady?.();
   }
 
-  // Claude Code or Codex for free, run through Ollama in a window of its own.
-  async free() {
-    await this.guide.scene(() => this.freeNow());
+  free() {
+    return this.guide.scene(() => this.freeNow());
+  }
+
+  async installModel(name) {
+    const scene = this.guide.sceneId;
+    const result = await this.pull(name);
+    if (scene !== this.guide.sceneId || result.error === 'stopped') return false;
+    return result.ok ? this.done() : this.fail(this.t.pullFailed, result.error);
   }
 
   // ---------- steps ----------
@@ -102,30 +99,34 @@ export class Setup {
 
   // Her own brain (Gemma 4 through llama.cpp, no program to install): fetched if it isn't there yet, then hers.
   async own() {
+    const scene = this.guide.sceneId;
     this.working(this.t.checking);
     const res = await this.host.ownBrain();
+    if (scene !== this.guide.sceneId) return false;
     return res.ok ? this.done() : this.fail(this.t.failed, res.error || '…');
   }
 
   // (left from Ollama, no longer offered)
   async ollama() {
+    const scene = this.guide.sceneId;
     if (!(await this.ollamaUp())) return false;
     const state = await this.host.ollamaState();
+    if (scene !== this.guide.sceneId) return false;
     if (state.models?.length) {
       const res = await this.host.useProvider({ provider: 'ollama' });
+      if (scene !== this.guide.sceneId) return false;
       return res.ok ? this.done() : this.fail(this.t.failed, res.error);
     }
     const name = await this.pickModel();
-    if (!name) return false;
-    const res = await this.pull(name);
-    if (res.ok) return this.done();
-    return res.error === 'stopped' ? false : this.fail(this.t.pullFailed, res.error);
+    return name && scene === this.guide.sceneId ? this.installModel(name) : false;
   }
 
   // Ollama installed (with winget, on your click) and awake. True once it answers.
   async ollamaUp() {
     const t = this.t;
+    const scene = this.guide.sceneId;
     let state = await this.host.ollamaState();
+    if (scene !== this.guide.sceneId) return false;
     if (state.running) return true;
     if (!state.installed) {
       if (!state.winget) {
@@ -141,15 +142,17 @@ export class Setup {
         actions: [{ id: 'install', label: t.installBtn, primary: true }, { id: 'site', label: t.site }, { id: 'later', label: t.later }],
       });
       if (id === 'site') this.host.openOllama();
-      if (id !== 'install') return false;
+      if (id !== 'install' || scene !== this.guide.sceneId) return false;
       this.working(t.installing, t.installingHow);
       const res = await this.host.installOllama();
       state = await this.host.ollamaState();
+      if (scene !== this.guide.sceneId) return false;
       if (!state.installed) return this.fail(t.installFailed, res.error || '');
       if (state.running) return true;
     }
     this.working(t.waking, t.wakingHow);
     const res = await this.host.startOllama();
+    if (scene !== this.guide.sceneId) return false;
     return res.ok ? true : this.fail(t.wakeFailed, t.wakeFailedHow);
   }
 
@@ -157,7 +160,9 @@ export class Setup {
   // ones if you're signed in to it.
   async pickModel(line = this.t.model) {
     const t = this.t;
+    const scene = this.guide.sceneId;
     const info = await this.host.setupInfo();
+    if (scene !== this.guide.sceneId) return null;
     const models = info.ram >= ROOMY ? info.models : [...info.models].reverse();
     const cloud = info.cloud || [];
     const id = await this.guide.ask({
@@ -173,34 +178,46 @@ export class Setup {
     return models.some((m) => m.name === id) || cloud.includes(id) ? id : null;
   }
 
-  // Fetching it: a bar that fills, how much is done, and a button to stop.
   async pull(name) {
     const t = this.t;
-    this.pulling = true;
-    this.panel.say({
-      kind: 'work', face: 'calm', guide: true, hold: null, token: Symbol('setup'),
+    const download = { token: Symbol('setup download'), cancelled: false };
+    const shown = this.panel.say({
+      kind: 'work', face: 'calm', guide: true, hold: null, token: download.token,
       line: fmt(t.pulling, { model: name }), quote: t.pullStart, progress: 0,
       actions: [{ id: 'cancel', label: t.cancel }],
-      onAction: () => this.host.cancelSetup(),
+      onAction: () => {
+        if (this.download !== download || download.cancelled) return;
+        download.cancelled = true;
+        this.host.cancelSetup();
+      },
     });
+    if (!shown) return { ok: false, error: 'stopped' };
+    this.download = download;
     try {
       return await this.host.pullModel(name);
     } finally {
-      this.pulling = false;
+      if (this.download === download) this.download = null;
     }
   }
 
-  progress(p) {
-    if (p.kind !== 'pull' || !this.pulling || !p.total || this.panel.current?.kind !== 'work') return;
-    const k = p.completed / p.total;
-    this.panel.setProgress(k);
-    this.panel.setQuote(fmt(this.t.progress, { done: this.size(p.completed), total: this.size(p.total), percent: Math.floor(k * 100) }));
+  progress({ kind, completed, total }) {
+    const download = this.download;
+    if (kind !== 'pull' || !download || download.cancelled || this.panel.current?.token !== download.token) return;
+    if (!Number.isFinite(completed) || !Number.isFinite(total) || total <= 0) return;
+    const received = Math.min(total, Math.max(0, completed));
+    const fraction = received / total;
+    this.panel.setProgress(fraction);
+    this.panel.setQuote(fmt(this.t.progress, {
+      done: this.size(received), total: this.size(total), percent: Math.floor(fraction * 100),
+    }));
   }
 
   // A service with no key needed (Pollinations): tried, then ready.
   async use(provider) {
+    const scene = this.guide.sceneId;
     this.working(this.t.checking);
     const res = await this.host.useProvider({ provider });
+    if (scene !== this.guide.sceneId) return false;
     return res.ok ? this.done() : this.fail(this.t.failed, res.error);
   }
 
@@ -216,49 +233,53 @@ export class Setup {
     return KEYED.includes(id) ? this.paste(id) : false;
   }
 
-  // Her panel with a line to paste the key into (hidden as you type), and the page to get one.
-  async paste(provider, error = '') {
-    const t = this.t;
-    const got = await this.guide.askText({
-      face: error ? 'wide' : 'look',
-      line: fmt(t.paste, { name: NAMES[provider] || provider }),
-      quote: error ? `${t.keyBad} ${error}` : t.pasteHow,
-      secret: true,
-      placeholder: t.placeholder,
-      tag: t.keyTag,
-      note: t.keyNote,
-      actions: [{ id: 'page', label: t.where }, { id: 'other', label: t.other }],
-      onAction: (id) => id === 'page' && (this.host.keyPage(provider), true),
-    });
-    if (got?.action === 'other') return this.choose(null);
-    if (!got?.text) return false;
-    this.working(t.checking);
-    const res = await this.host.useProvider({ provider, key: got.text });
-    return res.ok ? this.done() : this.paste(provider, res.error);
+  paste(provider, error = '') {
+    return this.configureProvider(provider, error);
   }
 
-  // The address of an OpenAI-compatible server of your own (LM Studio, llama.cpp…).
-  async address(error = '') {
-    const t = this.t;
-    const got = await this.guide.askText({
-      face: error ? 'wide' : 'look',
-      line: t.address,
-      quote: error ? `${t.failed} ${error}` : t.addressHow,
-      placeholder: 'http://127.0.0.1:1234/v1',
-      tag: 'URL',
-      note: t.addressNote,
-      actions: [{ id: 'other', label: t.other }],
-    });
-    if (got?.action === 'other') return this.choose(null);
-    if (!got?.text) return false;
-    this.working(t.checking);
-    const res = await this.host.useProvider({ provider: 'custom', url: got.text });
-    return res.ok ? this.done() : this.address(res.error);
+  address(error = '') {
+    return this.configureProvider('custom', error);
+  }
+
+  async configureProvider(provider, error) {
+    const custom = provider === 'custom';
+    const scene = this.guide.sceneId;
+    while (scene === this.guide.sceneId) {
+      const t = this.t;
+      const prompt = custom ? {
+        line: t.address, quote: error ? `${t.failed} ${error}` : t.addressHow,
+        placeholder: 'http://127.0.0.1:1234/v1', tag: 'URL', note: t.addressNote,
+      } : {
+        line: fmt(t.paste, { name: NAMES[provider] || provider }),
+        quote: error ? `${t.keyBad} ${error}` : t.pasteHow,
+        secret: true, placeholder: t.placeholder, tag: t.keyTag, note: t.keyNote,
+        onAction: (id) => {
+          if (id !== 'page') return false;
+          this.host.keyPage(provider);
+          return true;
+        },
+      };
+      const actions = custom ? [] : [{ id: 'page', label: t.where }];
+      actions.push({ id: 'other', label: t.other });
+      const reply = await this.guide.askText({ ...prompt, face: error ? 'wide' : 'look', actions });
+      if (scene !== this.guide.sceneId) return false;
+      if (reply?.action === 'other') return this.choose(null);
+      if (!reply?.text) return false;
+      this.working(t.checking);
+      const result = await this.host.useProvider({
+        provider, [custom ? 'url' : 'key']: reply.text,
+      });
+      if (scene !== this.guide.sceneId) return false;
+      if (result.ok) return this.done();
+      error = result.error;
+    }
+    return false;
   }
 
   // Claude Code or Codex through Ollama: Ollama up, then its window.
   async freeNow() {
     const t = this.t;
+    const scene = this.guide.sceneId;
     const integration = this.brain.assistant === 'codex' ? 'codex' : 'claude';
     const name = integration === 'codex' ? 'Codex' : 'Claude Code';
     const id = await this.guide.ask({
@@ -266,8 +287,9 @@ export class Setup {
       actions: [{ id: 'go', label: t.freeBtn, primary: true }, { id: 'later', label: t.later }],
     });
     if (id !== 'go') return false;
-    if (!(await this.ollamaUp())) return false;
+    if (!(await this.ollamaUp()) || scene !== this.guide.sceneId) return false;
     const res = await this.host.launchThroughOllama(integration);
+    if (scene !== this.guide.sceneId) return false;
     if (!res.ok) return this.fail(t.failed, '');
     this.voice.play('hello');
     this.capri.perform('hop');

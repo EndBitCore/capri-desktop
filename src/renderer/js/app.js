@@ -13,7 +13,6 @@ import { Panel } from './panel.js';
 import { Voice } from './voice.js';
 import { Brain } from './brain.js';
 import { Guide } from './guide.js';
-import { Mission } from './mission.js';
 import { Chat, setSentenceCap } from './chat.js';
 import { Setup } from './setup.js';
 import { Custom } from './custom.js';
@@ -192,8 +191,7 @@ async function boot() {
   capri.setView(innerWidth, innerHeight, innerHeight - floorGap);
   capri.setScale(config.scale);
 
-  const mission = new Mission();
-  const brain = new Brain({ capri, panel, voice, host, mission, lang: config.lang });
+  const brain = new Brain({ capri, panel, voice, host, lang: config.lang });
 
   // Click-through everywhere except on her body, the panel and her biochip.
   let interactive = false;
@@ -1050,14 +1048,6 @@ async function boot() {
       case 'chatSend': // a message from the Mainframe's Chat tab: answered in her panel too
         chat.sendFromOutside(String(cmd.text || ''), Array.isArray(cmd.files) ? cmd.files : []);
         break;
-      case 'report': // "Mission report" in her menu
-        if (capri.stowed) {
-          host.setConfig({ visible: true });
-          await capri.unstow();
-        }
-        capri.wake();
-        if (brain.report()) capri.perform('curious', capri.towardCenter());
-        break;
       case 'guide': // --dev: one topic of her guide (welcome, menu, icon, folder)
         if (cmd.topic === 'welcome') guide.welcome();
         else if (typeof guide[cmd.topic] === 'function') guide.scene(() => guide[cmd.topic]());
@@ -1201,19 +1191,6 @@ async function boot() {
   }
   if (!config.welcomed) guide.welcome();
   else panel.say({ kind: 'info', line: brain.onlineLine(), hold: 4000 });
-
-  // In the evening, after a real day's work, she brings you her report card once, on her own,
-  // at a quiet moment.
-  setInterval(() => {
-    const day = mission.day;
-    const quiet = !brain.busySessions.length && !panel.visible && !guide.running && !capri.busy && !capri.act;
-    if (new Date().getHours() < 18 || day.reported || day.missions < 3 || !quiet) return;
-    if (capri.stowed || capri.dormant || capri.mode === 'sleep') return;
-    if (brain.report()) {
-      mission.markReported();
-      capri.perform('curious', capri.towardCenter());
-    }
-  }, 60000);
 }
 
 boot().catch((err) => {

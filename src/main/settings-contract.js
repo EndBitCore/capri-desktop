@@ -4,7 +4,7 @@ const { THEME_IDS } = require('./themes');
 
 // One contract for the settings UI and its backend validation. Legacy switches that
 // no longer have an effect (liveMode, voiceFast, hearPc) are intentionally rejected.
-function settingRules({ LANGS = ['ru', 'en', 'fr', 'es', 'pt'], MEMORY_STEPS = [10,20,30,40,60,80,100] } = {}) {
+function settingRules({ LANGS = require('./labels').LANGS, MEMORY_STEPS = [10,20,30,40,60,80,100] } = {}) {
   return {
         moodIntensity: 'pct', moodSmoothness: 'pct', moodContext: 'pct',
         moodMemory: Array.from({length:31},(_,i)=>i), moodCooldown: Array.from({length:601},(_,i)=>i), moodRecovery: Array.from({length:31},(_,i)=>i),

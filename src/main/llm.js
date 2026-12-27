@@ -772,7 +772,6 @@ async function prewarm(id, cfg, { model, messages, tools, signal }) {
 // only ever sees fixed arguments.
 
 const quote = (s) => (process.platform === 'win32' ? `"${s}"` : s); // cmd joins the arguments
-// its session id, picked here so her hooks can tell its events from your other sessions' (main.js)
 let claudeSession = null;
 let claudeStarted = false; // each message after the first continues the same conversation
 
@@ -853,7 +852,6 @@ function restoreClaude(saved) {
   claudeStarted = Boolean(claudeSession && saved.started);
 }
 
-const isChatSession = (id) => Boolean(id) && id === claudeSession;
 
 // --- your own plan: Claude Code and Codex ---------------------------------------------------------
 // (v69) No API key: `claude -p` (a Claude plan) or `codex exec` (a ChatGPT plan) run on this PC, signed in with your own
@@ -1091,4 +1089,4 @@ function isLocal(id, cfg, model) {
   return Boolean(PROVIDERS[id].local);
 }
 
-module.exports = { planCheck, planTurn, planFail, openaiPictures, ollamaPictures, textOf, wrongLanguage, resolveTool, curate, prewarm, written, listing, toolsFor, isLocal, PROVIDERS, CLAUDE_MODES, models, warm, chat, resetClaude, isChatSession, claudeMemory, restoreClaude };
+module.exports = { planCheck, planTurn, planFail, openaiPictures, ollamaPictures, textOf, wrongLanguage, resolveTool, curate, prewarm, written, listing, toolsFor, isLocal, PROVIDERS, CLAUDE_MODES, models, warm, chat, resetClaude, claudeMemory, restoreClaude };

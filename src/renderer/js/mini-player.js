@@ -1,3 +1,4 @@
+import {language,tr,localizePage} from './mini-player-i18n.mjs';
 import {PlaybackClock} from './playback-clock.mjs';
 import {AudioWaveform,loadScratchProcessor} from './audio-waveform.mjs';
 import {createRadioDisc} from './radio-disc.mjs';
@@ -6,6 +7,7 @@ import {configureWindowEffects,windowArrival,sharpExit,playPinSound} from './win
 import {fpsValue} from './frame-rate.mjs';
 import {applyTheme} from './themes.mjs';
 
+localizePage();
 const host=window.player,$=id=>document.getElementById(id),frame=document.querySelector('.frame');
 
 if (typeof loadScratchProcessor === 'function') {
@@ -153,30 +155,30 @@ let trackUiDirty=true;
 function renderTrack(state){
  $('vinyl-track-text').textContent=[state.title,state.artist].filter(Boolean).join(' • ');
  $('radio-disc').classList.toggle('is-paused',!state.playing);
- for(const [id,title] of [['repeat','Повтор трека'],['shuffle','Перемешать']]){
+ for(const [id,title] of [['repeat',tr('Повтор трека')],['shuffle',tr('Перемешать')]]){
    const button=$('vinyl-'+id);
    button.hidden=!disc.state.vinyl||typeof state[id]!=='boolean';
-   button.textContent=title+' · '+(state[id]?'Вкл':'Выкл');
+   button.textContent=title+' · '+(state[id]?tr('Вкл'):tr('Выкл'));
  }
  frame.classList.toggle('no-media',!state.hasMedia);
  $('radio-win').classList.toggle('empty',!state.hasMedia);
- $('radio-menu-stop').textContent=island?'Остановить трек':'Остановить и закрыть';
+ $('radio-menu-stop').textContent=island?tr('Остановить трек'):tr('Остановить и закрыть');
  $('system-source').textContent=state.external?(state.app||'Windows').split('!')[0].split('.').slice(0,2).join(' '):'CAPRI';
  $('radio-win').classList.toggle('external',!!state.external);
  $('radio-win').classList.toggle('is-playing',Boolean(state.playing));
  $('now').textContent=state.title||'CAPRI';
  $('radio-menu-browser').disabled=!state.hasMedia||state.external;
- $('radio-title').textContent=state.title||'Ожидание музыки';$('radio-title').title=state.title||'';
+ $('radio-title').textContent=state.title||tr('Ожидание музыки');$('radio-title').title=state.title||'';
  $('radio-artist').textContent=state.artist||'';$('radio-bpm').textContent=state.playing?'ON AIR':'PAUSED';
  if($('radio-play').dataset.playing!==String(state.playing)){
  $('radio-play').dataset.playing=String(state.playing);
  $('radio-play').innerHTML=state.playing?'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><polygon points="7 5 20 12 7 19"/></svg>';
  }
- $('radio-play').setAttribute('aria-label',state.playing?'Пауза':'Воспроизвести');$('radio-play').disabled=!state.canPlay;
+ $('radio-play').setAttribute('aria-label',state.playing?tr('Пауза'):tr('Воспроизвести'));$('radio-play').disabled=!state.canPlay;
  $('radio-prev').disabled=!state.previous;$('radio-next').disabled=!state.next;$('radio-vol').disabled=!state.hasMedia||state.canVolume===false;
  $('radio-mute-btn').disabled=!state.hasMedia||state.canVolume===false;
- $('radio-vol').title=state.external?'Громкость приложения':'Громкость проигрывателя';
- $('radio-mute-btn').title=state.external?'Выключить или вернуть звук приложения':'Выключить или вернуть звук';
+ $('radio-vol').title=state.external?tr('Громкость приложения'):tr('Громкость проигрывателя');
+ $('radio-mute-btn').title=state.external?tr('Выключить или вернуть звук приложения'):tr('Выключить или вернуть звук');
  for(const id of ['radio-track','radio-disc'])$(id).setAttribute('aria-disabled',String(!state.canSeek));
 }
 function render(state){
@@ -401,20 +403,20 @@ $('screen').onclick=async()=>{
    attachment=await host.screenshot();
    $('attached').hidden=!attachment;
    $('question').focus();
- }catch{$('reply').textContent='Не удалось получить снимок';}
+ }catch{$('reply').textContent=tr('Не удалось получить снимок');}
  finally{$('screen').disabled=false;}
 };
 $('attached').onclick=()=>{attachment=null;$('attached').hidden=true;};
 $('island-chat').onsubmit=async e=>{
  e.preventDefault();
- const text=$('question').value.trim();lastQuestion=text||'Снимок экрана';
+ const text=$('question').value.trim();lastQuestion=text||tr('Снимок экрана');
  if((!text&&!attachment)||$('send').disabled||$('screen').disabled)return;
  $('send').disabled=true;
- $('reply').textContent='Вы · '+(text||'Снимок экрана')+'\nКапри · …';
+ $('reply').textContent=tr('Вы · ')+(text||tr('Снимок экрана'))+'\n'+tr('Капри · ')+'…';
  try{
    if(!await host.chat(text,attachment?[attachment.path]:[]))throw Error();
    $('question').value='';$('attached').onclick();
- }catch{$('reply').textContent='Не удалось отправить сообщение';}
+ }catch{$('reply').textContent=tr('Не удалось отправить сообщение');}
  finally{$('send').disabled=false;}
 };
 let lastQuestion='';
@@ -423,13 +425,13 @@ host.onChat?.(({live,history})=>{
  const user=history?.findLast(m=>m.role==='user');
  if(user)lastQuestion=user.content;
  const answer=live?.text||live?.error||(history?.at(-1)?.role==='assistant'?history.at(-1).content:'');
- if(answer)$('reply').textContent=(lastQuestion?'Вы · '+lastQuestion+'\n':'')+'Капри · '+answer;
+ if(answer)$('reply').textContent=(lastQuestion?tr('Вы · ')+lastQuestion+'\n':'')+tr('Капри · ')+answer;
 });
 let timers=[],clockTimer;
 function tick(){
  const date=new Date();
- $('clock').textContent=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
- $('today').textContent=date.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'});
+ $('clock').textContent=date.toLocaleTimeString((language==='en'?'en-US':'ru-RU'),{hour:'2-digit',minute:'2-digit'});
+ $('today').textContent=date.toLocaleDateString((language==='en'?'en-US':'ru-RU'),{weekday:'short',day:'numeric',month:'short'});
  const active=timers.filter(t=>t.at>date.getTime());
  const left=t=>{const s=Math.ceil((t.at-date.getTime())/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
  $('countdown').textContent=active.length?'◷ '+left(active[0]):'//';
@@ -438,34 +440,35 @@ function tick(){
  const ids=active.map(t=>t.id).join(',');
  if(list.dataset.ids!==ids){
    list.dataset.ids=ids;list.replaceChildren();
-   if(!active.length)list.textContent='Нет активных таймеров';
+   if(!active.length)list.textContent=tr('Нет активных таймеров');
    for(const t of active){
      const b=document.createElement('button');
-     b.title='Отменить таймер';b.onclick=()=>quick('cancel',t.id);list.append(b);
+     b.title=tr('Отменить таймер');b.onclick=()=>quick('cancel',t.id);list.append(b);
    }
  }
  active.forEach((t,i)=>list.children[i].textContent=left(t)+' ×');
 }
 async function quick(command,value){
  try{await host.quick(command,value);await configure();}
- catch{$('reply').textContent='Команда недоступна';}
+ catch{$('reply').textContent=tr('Команда недоступна');}
 }
 for(const n of [5,15,25])$('t'+n).onclick=()=>quick('timer',n);
 $('run').onclick=()=>{
  const n=Number($('minutes').value);
- if(!Number.isInteger(n)||n<1||n>1440){$('reply').textContent='Укажите от 1 до 1440 минут';return;}
+ if(!Number.isInteger(n)||n<1||n>1440){$('reply').textContent=tr('Укажите от 1 до 1440 минут');return;}
  quick('timer',n);$('minutes').value='';
 };
 $('minutes').onkeydown=e=>{if(e.key==='Enter')$('run').click();};
 for(const name of ['translate','settings','mute','volup','voldown'])$(name).onclick=()=>quick(name);
 async function configure(){const settings=await host.settings();
+ if(settings.lang && settings.lang!==language){localizePage(settings.lang);trackUiDirty=true;}
  applyTheme(settings.theme);
  trackUiDirty ||= island!==!!settings.island||!!disc.state.vinyl!==(settings.playerStyle==='vinyl');
  frame.dataset.playerStyle=settings.playerStyle||'classic';
  disc.stopRotation?.();
  disc.state.vinyl=settings.playerStyle==='vinyl';
- $('radio-menu-pin').textContent=settings.pinned?'Открепить от экрана':'Закрепить поверх окон';
- $('radio-menu-auto').textContent=settings.auto?'Отключить автооткрытие':'Включить автооткрытие';
+ $('radio-menu-pin').textContent=settings.pinned?tr('Открепить от экрана'):tr('Закрепить поверх окон');
+ $('radio-menu-auto').textContent=settings.auto?tr('Отключить автооткрытие'):tr('Включить автооткрытие');
  timers=(settings.timers||[]).sort((a,b)=>a.at-b.at);
  clearInterval(clockTimer);
  if(settings.island){tick();if(host.quick)clockTimer=setInterval(tick,1000);}

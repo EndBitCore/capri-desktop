@@ -9,6 +9,23 @@ const { Capri } = await import('../src/renderer/js/capri.js');
 const { SPRITE } = await import('../src/renderer/js/sprite.js');
 const { ACTS, Player, SHEET_FPS } = await import('../src/renderer/js/acting.js');
 
+test('cursor strike uses the travelling discharge from the current hand', () => {
+  const at = { x: 83, y: 30 };
+  let hand = { x: 15, y: 38 };
+  let path;
+  const capri = Object.assign(Object.create(Capri.prototype), {
+    scale: 1, zapAt: { ...at, side: 1 },
+    head: () => at, limb: () => ({ hand }),
+    fx: { travel: (...args) => { path = args; }, ring() {}, burst() {} },
+    voice: { play() {} },
+  });
+  capri.onCue('zap');
+  hand = { x: 19, y: 33 };
+  assert.deepEqual(path[0](), hand);
+  assert.deepEqual(path[1], at);
+  assert.equal(path[2].sharp, true);
+});
+
 test('all motion keys resolve in both directions and finish or loop without dropping a drawing', () => {
   for (const [name, act] of Object.entries(ACTS)) {
     const player = new Player(name, { at: 0, dir: 1 });

@@ -248,12 +248,14 @@ export class Capri {
   // ---------- geometry ----------
 
   // Read each body's silhouette once at logical size, excluding the face strip.
-  buildAlphaMap(image, art) {
+  buildAlphaMap(image, art, bounds = [0, 0, SPRITE.width, SPRITE.height]) {
+    const [left, top, width, height] = bounds;
+    const [x, y, w, h] = art.rect;
     const c = document.createElement('canvas');
-    c.width = SPRITE.width;
-    c.height = SPRITE.height;
+    c.width = width;
+    c.height = height;
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0, art.width, art.height, ...art.rect);
+    ctx.drawImage(image, 0, 0, art.width, art.height, x - left, y - top, w, h);
     return ctx.getImageData(0, 0, c.width, c.height).data;
   }
 
@@ -468,7 +470,8 @@ export class Capri {
         rect[2] = SPRITE.width;
         rect[3] = SPRITE.height;
       }
-      this.hitMaps.set(name, this.buildAlphaMap(this.sprite.drawing, { ...art, rect }));
+      this.hitMaps.set(name, this.buildAlphaMap(this.sprite.drawing, { ...art, rect },
+        name === 'spin' ? spinBounds : undefined));
     }
     const alpha = this.hitMaps?.get(name) || this.alphaMap;
     if (name === 'edge' || name === 'top') {
@@ -481,10 +484,12 @@ export class Capri {
       const c = lerp(1, 0.3, this.p.sit);
       sy = sy <= SPRITE.hip + THIGH * c ? SPRITE.hip + (sy - SPRITE.hip) / c : sy + THIGH * (1 - c);
     }
+    const spinMap = name === 'spin' && this.hitMaps?.has(name);
+    const [left, top, width, height] = spinMap ? spinBounds : [0, 0, SPRITE.width, SPRITE.height];
     for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
-      const px = Math.round(sx + dx), py = Math.round(sy + dy);
-      if (px < 0 || py < 0 || px >= SPRITE.width || py >= SPRITE.height) continue;
-      if (alpha[(py * SPRITE.width + px) * 4 + 3] > 40) return true;
+      const px = Math.round(sx + dx - left), py = Math.round(sy + dy - top);
+      if (px < 0 || py < 0 || px >= width || py >= height) continue;
+      if (alpha[(py * width + px) * 4 + 3] > 40) return true;
     }
     return false;
   }
@@ -1825,7 +1830,7 @@ export class Capri {
       case 'zap':
         if (this.zapAt) {
           const { x, y, side } = this.zapAt;
-          this.fx.bolt(() => this.limb(side).hand, { x, y }, { life: 240, forks: 2, width: 3 });
+          this.fx.travel(() => this.limb(side).hand, { x, y }, { life: 240, reach: 30, sharp: true, width: 8 });
           this.fx.burst(x, y, { count: 8, power: 0.35, spread: 16 });
           this.fx.ring(x, y, { size: 0.22 });
           this.voice.play('bolt');
@@ -3004,9 +3009,9 @@ export class Capri {
         if (!ready || this.spinHulls.has(name)) return;
         const image = this.sprite.textures.get(name)?.image;
         if (!image) return;
-        const alpha = this.buildAlphaMap(image, CEL[name]);
+        const alpha = this.buildAlphaMap(image, CEL[name], spinBounds);
         this.hitMaps.set(name, alpha);
-        this.spinHulls.set(name, buildHull(alpha));
+        this.spinHulls.set(name, buildHull(alpha, spinBounds));
       });
     }
   }
@@ -3623,8 +3628,13 @@ function norm(deg) {
 
 // Her outline at rest (the alpha map), as a convex hull around her middle, in sprite px: how far
 // she reaches in any direction once she's turned (reachAt). Her mane is most of it.
-function buildHull(alpha) {
-  const { width: w, height: h } = SPRITE;
+const spinBounds = (() => {
+  const [x, y, w, h] = CEL.spin.rect;
+  const left = Math.floor(x), top = Math.floor(y);
+  return [left, top, Math.ceil(x + w) - left, Math.ceil(y + h) - top];
+})();
+
+function buildHull(alpha, [left, top, w, h] = [0, 0, SPRITE.width, SPRITE.height]) {
   const pts = [];
   for (let y = 0; y < h; y += 3) {
     let a = -1, b = -1;
@@ -3634,7 +3644,7 @@ function buildHull(alpha) {
         b = x;
       }
     }
-    if (a >= 0) pts.push([a - MID.x, y - MID.y], [b - MID.x, y - MID.y]);
+    if (a >= 0) pts.push([a + left - MID.x, y + top - MID.y], [b + left - MID.x, y + top - MID.y]);
   }
   // Andrew's monotone chain
   pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);

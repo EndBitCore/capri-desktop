@@ -6,6 +6,24 @@ This inventory records declarations in the current repository. Each dependency a
 
 [LICENSE](../LICENSE) declares PolyForm Noncommercial 1.0.0, with a retained MIT notice for earlier code through 0.4.3. The Required Notice names mochiiwuff. Preserve applicable notices for retained code. The notice alone does not establish ownership of every current file.
 
+EndBitCore maintains the current application. The current tree removes the original hook installers, their unused Electron entry point, the hook diagnostic and old image preparation scripts. It also has a revised file-search pipeline and a new generator for lightning geometry. The reminder scheduler and time parsing were revised while retaining multilingual phrases for compatibility.
+
+The code comparison covered matching paths in upstream [v0.4.3](https://github.com/mochiiwuff/capri-desktop/tree/v0.4.3), [v0.4.4](https://github.com/mochiiwuff/capri-desktop/tree/v0.4.4) and [v0.5.2](https://github.com/mochiiwuff/capri-desktop/tree/v0.5.2). Whitespace-normalized line comparison found substantial remaining blocks in the provider setup, animation and effects, panel, dialogue and overlay stylesheet. Some appeared in the MIT-era snapshot and some require further tracing. Retain the notices for the surviving upstream code.
+
+| Current file | Longest matching run vs. v0.4.3 | Longest matching run vs. v0.5.2 |
+| --- | ---: | ---: |
+| `src/renderer/styles/capri.css` | 47 | 322 |
+| `src/renderer/js/fx.js` | 271 | 274 |
+| `src/renderer/js/setup.js` | 69 | 116 |
+| `src/renderer/js/acting.js` | 53 | 53 |
+| `src/renderer/js/capri.js` | 50 | 50 |
+
+These counts describe the audited snapshot before the setup, guide and effects changes. Empty lines, comment lines and short lines were filtered out before comparing. The counts help prioritize the migration. They do not determine the license of an individual line.
+
+The flight texture `assets/capri/poses/spin.webp` is a lossless conversion of a PNG supplied by the maintainer. The cursor strike uses the displacement lightning renderer.
+
+According to the maintainers, the bundled character artwork uses frames from Cyberpunk: Edgerunners and poses redrawn by the Capri Desktop team. The gallery contains exports of those resources. Rights to the underlying character and frames remain separate from the code license. Permission to distribute the frames and adapted poses has not been verified.
+
 ## Direct npm dependencies
 
 Versions and SPDX identifiers below come from package-lock.json. Transitive packages retain their own licenses. Review their license files when distributing a build.
@@ -34,7 +52,7 @@ Versions and SPDX identifiers below come from package-lock.json. Transitive pack
 | Rajdhani Medium and Regular | SIL Open Font License 1.1; [notice](../assets/fonts/OFL-Rajdhani.txt) |
 | Share Tech Mono | SIL Open Font License 1.1; [notice](../assets/fonts/OFL-ShareTechMono.txt) |
 | Chakra Petch and JetBrains Mono npm packages | OFL-1.1 as declared in the lockfile; retain package notices |
-| Cyberpunk.ttf | License unverified. Obtain the font origin and license before distribution. |
+| Chakra Petch | SIL Open Font License 1.1 via Fontsource. Used for the Netrunner wordmark. |
 | assets/capri/** | Character artwork excluded from the project code license. Rights and permission must be established per asset. |
 | assets/icons/** and assets/radioport-default.svg | Provenance and license unverified. Check each source. |
 | docs/images/mood.png and commands.png | User-provided interface screenshots. Underlying character art and UI rights require separate verification. |

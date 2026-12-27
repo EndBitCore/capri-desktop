@@ -9,6 +9,7 @@ import { loadWindowCels, drawWindowCel, scanContacts } from './window-cels.mjs';
 import { rand, pick, clamp } from './util.js';
 import { drawKO, drawReach, drawReclined, loadRestArt } from './rest-art.js';
 import { LEDGE_POSES, STRETCH_REST, stretchFrame } from './rest-poses.js';
+import { dischargeShape } from './discharge-shape.mjs';
 
 export const COLORS = {
   red: '#ff2152',
@@ -37,8 +38,7 @@ const SPLASH_MS = 1000 / 12;
 const SPLASH_HOLD = 6;
 const SPLASH_HOLD_MS = 300;
 // her intro (see intro()): her close-up holding your screen by its edges
-// (assets/capri/intro-grab.webp, cut out by tools/build-intro.py), where things are on it in its
-// pixels, and when things happen, in drawings at 24 fps
+// The optional intro texture uses pixel coordinates for facial landmarks.
 const GRAB = {
   w: 1672, h: 941,
   face: { x: 830, y: 330, size: 430 }, // the middle of her face, and about how wide it is
@@ -291,6 +291,7 @@ export class FxLayer {
     this.grabFrames = intro || {};
     if (this.grab) this.prepareGrab();
     this.items = [];
+    this.pendingEffects = new Set();
     this.running = false;
     this.last = 0;
   }
@@ -338,6 +339,14 @@ export class FxLayer {
     return item;
   }
 
+  scheduleEffect(delay, draw) {
+    const timer = setTimeout(() => {
+      this.pendingEffects.delete(timer);
+      draw();
+    }, delay);
+    this.pendingEffects.add(timer);
+  }
+
   // ---------- shards and light ----------
 
   // Shards thrown out (or sucked in) around a point.
@@ -373,8 +382,11 @@ export class FxLayer {
     this.burst(x + dir * 14, y, { count: 34, power: 1.5, spread: h * 0.45 });
     for (let i = 0; i < 4; i++) this.sparks(x + dir * 6, y + rand(-0.4, 0.4) * h, dir, { count: 5 });
     this.crackle({ x: x + dir * 30, y }, { life: 420, radius: Math.min(140, h * 0.4), count: 4 });
-    const gen = this.gen || 0; // (v58) not after a clear(): her window may be on another screen by then
-    for (let i = 0; i < 7; i++) setTimeout(() => { if ((this.gen || 0) === gen) this.glyph(x + dir * rand(20, 160), y + rand(-0.45, 0.45) * h); }, i * 40);
+    for (let i = 0; i < 7; i++) {
+      this.scheduleEffect(i * 40, () => {
+        this.glyph(x + dir * rand(20, 160), y + rand(-0.45, 0.45) * h);
+      });
+    }
   }
 
   // Vertical pillar of light, from the top of the screen down to `bottom` (shrinking or landing).
@@ -408,8 +420,11 @@ export class FxLayer {
       const a = rand(0, Math.PI * 2), d = rand(0.5, 1) * reach;
       const off = { x: on.x + Math.cos(a) * d, y: on.y + Math.sin(a) * d * 1.3 };
       const delay = rand(0, life * 0.5);
-      const gen = this.gen || 0; // (v58) not after a clear()
-      setTimeout(() => { if ((this.gen || 0) === gen) this.bolt(inward ? off : on, inward ? on : off, { life: life * rand(0.4, 0.8), forks: 2, width: rand(2, 4) }); }, delay);
+      this.scheduleEffect(delay, () => {
+        this.bolt(inward ? off : on, inward ? on : off, {
+          life: life * rand(0.4, 0.8), forks: 2, width: rand(2, 4),
+        });
+      });
     }
   }
 
@@ -542,12 +557,14 @@ export class FxLayer {
 
   // Everything gone at once (her window is going to another screen: none of it belongs there).
   clear() {
-    for (const it of this.items) it.done?.();
+    for (const timer of this.pendingEffects) clearTimeout(timer);
+    this.pendingEffects.clear();
+    const previous = this.items;
     this.items = [];
-    // (v58) wiped now, not on the next drawing: her window may be moving to another screen right after this, and what
-    // was drawn by the old edge (a portal) flashed up on the wrong side of the new one
-    this.gen = (this.gen || 0) + 1;
+    this.boltBounds = null;
+    this.last = 0;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    for (const it of previous) it.done?.();
   }
 
   // ---------- thrown around ----------
@@ -1638,57 +1655,8 @@ export class FxLayer {
   }
 
   // ---------- lightning ----------
-  // A bolt is built in its own space, from (0, 0) to (1000, 0): a wild zigzag with steps and hairlines off it, then
-  // laid between any two points as it's drawn, so its ends can follow her. Drawn on whole frames (24 fps), laggy.
-  spark(L = 300, { branches = 1 } = {}) {
-    // in its own space: (0, 0) → (1000, 0); `u` = how many of its units make a pixel
-    const u = 1000 / Math.max(20, L);
-    const n = clamp(Math.round(L / rand(45, 85)), 3, 14);
-    const ts = Array.from({ length: n - 1 }, (_, i) => (i + 1) / n + rand(-0.28, 0.28) / n).sort((p, q) => p - q);
-    const amp = Math.min(170, rand(85, 115) * u);
-    let side = Math.random() < 0.5 ? 1 : -1;
-    const pts = [[0, 0, 1]];
-    const WF = [0.55, 0.7, 0.85, 1, 1, 1.15, 1.3, 1.5];
-    for (const t of ts) {
-      if (Math.random() < 0.66) side = -side;
-      // mostly zigzag, but now and then a wild spike out, or a jerk back against the way it goes
-      const wild = Math.random() < 0.25 ? rand(1.3, 2.3) : 1;
-      const x = (t + (Math.random() < 0.12 ? -rand(0.3, 0.8) / n : 0)) * 1000;
-      const y = side * (Math.random() < 0.3 ? rand(0.1, 0.35) : rand(0.45, 1)) * amp * wild;
-      pts.push([x, y, pick(WF)]);
-      // a step now and then: the bolt jogs sideways and carries on (the notches of the show's bolts)
-      if (Math.random() < 0.45) {
-        const k = rand(5, 11) * u, f = rand(5, 12) * u;
-        pts.push([x + f, y + k * side, pick(WF)], [x + f * 2.2, y + k * side * 0.2, pick(WF)]);
-      }
-    }
-    pts.push([1000, 0, 1]);
-    const cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const len = cum[cum.length - 1] || 1;
-    // hairlines: a little crack of thin ones off its end, and sometimes one off a joint
-    const hair = (x, y, ang, l) => {
-      const out = [[x, y]];
-      const m = 3 + Math.floor(rand(0, 3));
-      for (let i = 1; i <= m; i++) {
-        const k = i / m;
-        const a2 = ang + rand(-0.6, 0.6);
-        const prev = out[out.length - 1];
-        out.push([prev[0] + Math.cos(a2) * (l / m), prev[1] + Math.sin(a2) * (l / m)]);
-        if (k >= 1) break;
-      }
-      return out;
-    };
-    const hairs = [];
-    const endA = Math.atan2(pts[pts.length - 1][1] - pts[pts.length - 2][1], pts[pts.length - 1][0] - pts[pts.length - 2][0]);
-    const nh = 1 + Math.floor(rand(0, 3));
-    for (let h = 0; h < nh; h++) hairs.push({ at: 1, pts: hair(1000, 0, endA + rand(-0.9, 0.9), rand(12, 30) * u) });
-    for (let f = 0; f < branches; f++) {
-      if (Math.random() > 0.45 || pts.length < 3) continue;
-      const i = 1 + Math.floor(rand(0, pts.length - 2));
-      hairs.push({ at: cum[i] / len, pts: hair(pts[i][0], pts[i][1], endA + rand(-1.2, 1.2), rand(22, 55) * u) });
-    }
-    return { pts, cum, len, hairs, ph: pts.map(() => rand(0, Math.PI * 2)), sp: pts.map(() => rand(0.01, 0.02)) };
+  spark(length = 300, { branches = 1 } = {}) {
+    return dischargeShape(length, branches);
   }
 
   // Laggy drawings at 24 fps: a new one is due on frame `d` unless the last is being held (1–3 frames, at random);
@@ -2217,6 +2185,7 @@ export class FxLayer {
       }
       case 'travel': {
         if (it.follow) it.b = it.follow();
+        const origin = typeof it.a === 'function' ? it.a() : it.a;
         // her lightning flying from a to b, on whole frames: its head further along each drawing, its body a new wild
         // bolt from where it was to where it is, small ones crackling off the head
         const age = now - it.born;
@@ -2224,7 +2193,7 @@ export class FxLayer {
         const n = Math.max(3, Math.round((it.life * 0.72) / FRAME_MS));
         const u = clamp((d + 1) / n, 0, 1);
         const ease3 = it.sharp ? (v) => v * v : (v) => 1 - Math.pow(1 - v, 3); // sharp: it speeds up into the hit
-        const at = (v) => ({ x: lerp(it.a.x, it.b.x, ease3(v)), y: lerp(it.a.y, it.b.y, ease3(v)) });
+        const at = (v) => ({ x: lerp(origin.x, it.b.x, ease3(v)), y: lerp(origin.y, it.b.y, ease3(v)) });
         const fade = clamp((t - 0.72) / 0.28, 0, 1);
         // A travelling bolt must advance every cel, even if a stationary
         // spark would hold or skip the frame.
@@ -2235,7 +2204,7 @@ export class FxLayer {
           it.head = u === 1 ? head : { x: head.x + rand(-J, J) * 0.4, y: head.y + rand(-J, J) * 0.4 };
           it.tail = { x: tail.x + rand(-J, J), y: tail.y + rand(-J, J) };
           it.cur = this.spark(Math.hypot(it.head.x - it.tail.x, it.head.y - it.tail.y), { branches: 2 });
-          const way = Math.atan2(it.b.y - it.a.y, it.b.x - it.a.x);
+          const way = Math.atan2(it.b.y - origin.y, it.b.x - origin.x);
           it.crackles = Array.from({ length: it.sharp ? Math.floor(rand(1, 2.6)) : Math.floor(rand(2, 4.5)) }, () => {
             const ang = it.sharp ? way + rand(-0.4, 0.4) : rand(0, Math.PI * 2), r = rand(0.4, 1.1) * it.reach;
             return { end: { x: it.head.x + Math.cos(ang) * r, y: it.head.y + Math.sin(ang) * r }, w: it.W * rand(0.3, 0.6), g: this.spark(r, { branches: 1 }) };

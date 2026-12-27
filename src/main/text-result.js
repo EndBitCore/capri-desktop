@@ -1,4 +1,5 @@
 'use strict';
+const { uiLanguage } = require('./ui-language');
 const path = require('node:path');
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const { writeClipboardText } = require('./pctools');
@@ -56,7 +57,7 @@ async function show(result) {
     if (panel === window) { panel = null; currentText = ''; }
   });
   try {
-    await window.loadURL('capri://app/src/renderer/text-result.html');
+    await window.loadURL('capri://app/src/renderer/text-result.html?lang='+uiLanguage());
     if (panel !== window || window.isDestroyed()) return;
     if (result.effectOrigin && arrivalEffect && result.motion !== 'reduced') {
       const rect = window.getBounds();
@@ -64,7 +65,7 @@ async function show(result) {
       if (panel !== window || window.isDestroyed()) return;
     }
     window.showInactive();
-    window.webContents.send('text-result:show', { text: result.text, mode: result.mode, lang: result.lang, sourceLang: result.sourceLang, motion: result.motion, error: result.error });
+    window.webContents.send('text-result:show', { uiLang: uiLanguage(), text: result.text, mode: result.mode, lang: result.lang, sourceLang: result.sourceLang, motion: result.motion, error: result.error });
     window.moveTop();
   } catch (error) {
     if (!window.isDestroyed()) window.close();

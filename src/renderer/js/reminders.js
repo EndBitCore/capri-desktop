@@ -60,62 +60,72 @@ function unitMs(unit) {
 }
 
 // When, read off text: { at (ms), spans: the parts of the text that said it }, or null.
-export function parseWhen(text, now = Date.now()) {
-  let m = IN_HM.exec(text);
-  if (m) return { at: now + (Number(m[1]) * 60 + Number(m[2])) * 60000, spans: [m] };
-  m = IN.exec(text);
-  if (m) {
-    let ms = number(m[1]) * unitMs(m[2]);
-    if (m[3] && m[4]) ms += number(m[3]) * unitMs(m[4]);
-    if (Number.isFinite(ms) && ms > 0) return { at: now + ms, spans: [m] };
-  }
-  m = IN_HALF.exec(text);
-  if (m) return { at: now + (/quart|quarter|cuarto|четверть/i.test(m[1]) ? 15 : 30) * 60000, spans: [m] };
-  m = IN_ONE.exec(text);
-  if (m) return { at: now + (/час/i.test(m[1]) ? 60 : 1) * 60000, spans: [m] };
+function relativeDelay(text) {
+  const compact = IN_HM.exec(text);
+  if (compact) return { delay: (Number(compact[1]) * 60 + Number(compact[2])) * 60000, match: compact };
 
-  // a time of day, today or tomorrow
-  const spans = [];
-  let h = null, min = 0;
-  const noon = NOON.exec(text) || MIDNIGHT.exec(text);
-  if (noon) {
-    h = NOON.test(noon[0]) ? 12 : 0;
-    spans.push(noon);
-  } else {
-    m = AT.exec(text);
-    if (m && Number(m[1]) <= 23 && (m[2] === undefined || Number(m[2]) <= 59)) {
-      // a bare number only counts as a time with a "h", ":", am/pm or "at" in front
-      const said = /[h:.]|heure|hour|hora|час|am|pm|a\.m|p\.m/i.test(m[0].slice(String(m[1]).length)) || /^\s*(à|a|at|a las|a la|às|as|в|к)\s/i.test(m[0]);
-      if (said) {
-        h = Number(m[1]);
-        min = Number(m[2] || 0);
-        const ampm = (m[3] || '').toLowerCase().replace(/\./g, '');
-        if (ampm === 'pm' && h < 12) h += 12;
-        if (ampm === 'am' && h === 12) h = 0;
-        if (!ampm && h < 12) {
-          if (PM.test(text)) h += 12;
-          else if (!AM.test(text) && !TOMORROW.test(text) && h > 0) {
-            // "at 6", said in the afternoon: the next 6 o'clock to come
-            const at6 = new Date(now);
-            at6.setHours(h, min, 0, 0);
-            if (at6.getTime() <= now && at6.getTime() + 12 * 3600000 > now) h += 12;
-          }
-        }
-        spans.push(m);
-      }
+  const duration = IN.exec(text);
+  if (duration) {
+    const first = number(duration[1]) * unitMs(duration[2]);
+    const second = duration[3] && duration[4] ? number(duration[3]) * unitMs(duration[4]) : 0;
+    if (Number.isFinite(first + second) && first + second > 0) return { delay: first + second, match: duration };
+  }
+
+  const fraction = IN_HALF.exec(text);
+  if (fraction) {
+    const minutes = /quart|quarter|cuarto|четверть/i.test(fraction[1]) ? 15 : 30;
+    return { delay: minutes * 60000, match: fraction };
+  }
+
+  const single = IN_ONE.exec(text);
+  if (single) return { delay: (/час/i.test(single[1]) ? 60 : 1) * 60000, match: single };
+  return null;
+}
+
+function readClock(text, now) {
+  const named = NOON.exec(text) || MIDNIGHT.exec(text);
+  if (named) return { hour: NOON.test(named[0]) ? 12 : 0, minute: 0, match: named };
+
+  const match = AT.exec(text);
+  if (!match || Number(match[1]) > 23 || Number(match[2] || 0) > 59) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] || 0);
+  const suffix = match[0].slice(String(match[1]).length);
+  const hasClockMarker = /[h:.]|heure|hour|hora|час|am|pm|a\.m|p\.m/i.test(suffix)
+    || /^\s*(à|a|at|a las|a la|às|as|в|к)\s/i.test(match[0]);
+  if (!hasClockMarker) return null;
+
+  const period = (match[3] || '').toLowerCase().replace(/\./g, '');
+  if (period === 'pm' && hour < 12) hour += 12;
+  if (period === 'am' && hour === 12) hour = 0;
+  if (!period && hour < 12) {
+    if (PM.test(text)) hour += 12;
+    else if (!AM.test(text) && !TOMORROW.test(text) && hour > 0) {
+      const morning = new Date(now);
+      morning.setHours(hour, minute, 0, 0);
+      if (morning.getTime() <= now && morning.getTime() + 12 * 3600000 > now) hour += 12;
     }
   }
-  if (h === null) return null;
-  const d = new Date(now);
-  d.setHours(h, min, 0, 0);
-  const tomorrow = TOMORROW.exec(text);
-  if (tomorrow) {
-    d.setDate(d.getDate() + 1);
-    spans.push(tomorrow);
-  } else if (d.getTime() <= now) {
-    d.setDate(d.getDate() + 1); // already past today: tomorrow
+  return { hour, minute, match };
+}
+
+export function parseWhen(text, now = Date.now()) {
+  const relative = relativeDelay(text);
+  if (relative) return { at: now + relative.delay, spans: [relative.match] };
+
+  const clockTime = readClock(text, now);
+  if (!clockTime) return null;
+  const date = new Date(now);
+  date.setHours(clockTime.hour, clockTime.minute, 0, 0);
+  const spans = [clockTime.match];
+  const nextDay = TOMORROW.exec(text);
+  if (nextDay) {
+    date.setDate(date.getDate() + 1);
+    spans.push(nextDay);
+  } else if (date.getTime() <= now) {
+    date.setDate(date.getDate() + 1);
   }
-  return { at: d.getTime(), spans };
+  return { at: date.getTime(), spans };
 }
 
 // A reminder asked for in text: { at (ms, or null if it doesn't say when), text: what to remind
@@ -146,36 +156,42 @@ export class Reminders {
     this.host = host;
     this.list = Array.isArray(list) ? list : [];
     this.onDue = null;
-    this.firing = new Set(); // ids being shown right now
+    this.firing = new Set();
     setInterval(() => this.check(), 1000);
   }
 
-  // the list as saved (after one was cancelled from her menu)
   sync(list) {
-    if (Array.isArray(list)) this.list = list;
+    if (!Array.isArray(list)) return;
+    this.list = list;
+    const present = new Set(list.map(item => item.id));
+    for (const id of this.firing) {
+      if (!present.has(id)) this.firing.delete(id);
+    }
   }
 
   get upcoming() {
-    return [...this.list].sort((a, b) => a.at - b.at);
+    return this.list.slice().sort((left, right) => left.at - right.at);
   }
 
-  // extra: { timer: true } for a timer from her chat (its countdown shows in her ticker)
   add(at, text, extra = {}) {
-    const r = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at, text, made: Date.now(), ...extra };
-    this.list = [...this.list, r];
+    const made = Date.now();
+    const id = made.toString(36) + Math.random().toString(36).slice(2, 6);
+    const item = { id, at, text, made, ...extra };
+    this.list = this.list.concat(item);
     this.save();
-    return r;
+    return item;
   }
 
   remove(id) {
     this.firing.delete(id);
-    this.list = this.list.filter((r) => r.id !== id);
+    this.list = this.list.filter(item => item.id !== id);
     this.save();
   }
 
   snooze(id, ms) {
     this.firing.delete(id);
-    this.list = this.list.map((r) => (r.id === id ? { ...r, at: Date.now() + ms } : r));
+    const at = Date.now() + ms;
+    this.list = this.list.map(item => item.id === id ? { ...item, at } : item);
     this.save();
   }
 
@@ -184,10 +200,14 @@ export class Reminders {
   }
 
   check() {
-    if (this.firing.size || !this.onDue) return;
-    const due = this.upcoming.find((r) => r.at <= Date.now());
-    if (!due) return;
-    this.firing.add(due.id);
-    this.onDue(due);
+    if (!this.onDue || this.firing.size) return;
+    const now = Date.now();
+    let next;
+    for (const item of this.list) {
+      if (item.at <= now && (!next || item.at < next.at)) next = item;
+    }
+    if (!next) return;
+    this.firing.add(next.id);
+    this.onDue(next);
   }
 }

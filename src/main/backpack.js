@@ -1,4 +1,5 @@
 'use strict';
+const { uiLanguage } = require('./ui-language');
 const { app, BrowserWindow, ipcMain, clipboard, ClipboardItem, nativeImage, shell, dialog, screen } = require('electron');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
@@ -325,7 +326,7 @@ function open(tabId) {
     windows.delete(win);
     syncWatchers();
   });
-  win.loadURL(`${windowURL}?tab=${encodeURIComponent(tabId)}`).catch(error => {
+  win.loadURL(`${windowURL}?tab=${encodeURIComponent(tabId)}&lang=${uiLanguage()}`).catch(error => {
     console.error('[capri] chip window:', error);
     if (!win.isDestroyed()) win.destroy();
   });

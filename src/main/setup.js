@@ -120,7 +120,7 @@ async function pullModel(name, onProgress, signal) {
 }
 
 // Claude Code (or Codex) through Ollama, in a window of its own: Ollama fetches what's missing and
-// asks which model to use. She sees it like any other session, through her hooks.
+// prompts the user to select a model.
 function launchThroughOllama(integration) {
   if (!WIN || !['claude', 'codex'].includes(integration)) return { ok: false };
   const { cli } = ollamaFiles();

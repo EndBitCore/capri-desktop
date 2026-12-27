@@ -38,8 +38,7 @@ function readJson(req) {
 
 function createBridge({ port, onDebug }) {
   const server = http.createServer(async (req, res) => {
-    // Browsers always send an Origin header on cross-site requests; hooks never do.
-    // Refusing those keeps random web pages from puppeting Capri.
+    // Reject cross-origin browser requests to the local development API.
     if (req.headers.origin) return send(res, 403, { ok: false });
 
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -62,7 +61,7 @@ function createBridge({ port, onDebug }) {
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`[capri] port ${port} already in use, Claude events will not reach this instance`);
+      console.error(`[capri] port ${port} already in use, development API unavailable`);
     } else {
       console.error('[capri] bridge error:', err.message);
     }

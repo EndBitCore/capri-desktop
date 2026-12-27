@@ -7,7 +7,7 @@ const path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'capri-sprites-')));
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-async function checkSprites(baseURL) {
+async function checkSprites(baseURL, renderOnly) {
   const { CEL, loadCel } = await import(baseURL + 'cels.js');
   const { SpriteRenderer } = await import(baseURL + 'sprite.js');
   const { NEUTRAL } = await import(baseURL + 'acting.js');
@@ -55,6 +55,9 @@ async function checkSprites(baseURL) {
     }
   }
   ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = '#555569';
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+  if (renderOnly) return { png: sheet.toDataURL(), webgl2: sprite.mipmaps, poses: Object.keys(CEL).length };
   click();
   if (flash()) throw Error('Disabled click effect appeared');
   enabled = true;
@@ -70,8 +73,6 @@ async function checkSprites(baseURL) {
   click();
   await new Promise(resolve => setTimeout(resolve, 400));
   if (flash()) throw Error('Reduced click effect did not expire');
-  ctx.fillStyle = '#555569';
-  ctx.fillRect(0, 0, sheet.width, sheet.height);
   const { Capri } = await import(baseURL + 'capri.js');
   const { reducedMotion } = await import(baseURL + 'util.js');
   reducedMotion.setting = 'full';
@@ -549,9 +550,13 @@ app.whenReady().then(async () => {
   await win.loadFile(html);
   console.log('Checking shaders and textures');
   const url = require('node:url').pathToFileURL(path.resolve(__dirname, '../src/renderer/js') + path.sep).href;
-  const result = await win.webContents.executeJavaScript('(' + checkSprites.toString() + ')(' + JSON.stringify(url) + ').catch(e=>{throw new Error(String(e)+String(e.stack))})');
-  if (process.argv[3]) fs.writeFileSync(process.argv[3],Buffer.from(result.review.split(',')[1],'base64'));
-  if (process.argv[2]) fs.writeFileSync(process.argv[2], Buffer.from(result.png.split(',')[1], 'base64'));
+  const args = process.argv.slice(2);
+  const renderOnly = args.includes('--render-only');
+  const [posePath, reviewPath] = args.filter(arg => arg !== '--render-only');
+  const params = [url, renderOnly].map(value => JSON.stringify(value)).join(', ');
+  const result = await win.webContents.executeJavaScript('(' + checkSprites.toString() + ')(' + params + ').catch(e=>{throw new Error(String(e)+String(e.stack))})');
+  if (reviewPath && result.review) fs.writeFileSync(reviewPath,Buffer.from(result.review.split(',')[1],'base64'));
+  if (posePath) fs.writeFileSync(posePath, Buffer.from(result.png.split(',')[1], 'base64'));
   console.log('Verified', result.poses, 'cels. WebGL 2:', result.webgl2);
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

@@ -10,6 +10,8 @@ const fn = (name, description, properties = {}, required = []) => ({ type: 'func
 const str = { type: 'string' };
 const META = [
   ASK_USER,
+  fn('task_history','Read recent task plans and observed steps. Use to inspect interrupted work before continuing.',{id:str}),
+  fn('restore_operation','Restore a backed-up file operation after user confirmation. Refuses if the file changed afterwards.',{id:str},['id']),
   fn('delegate_task','Give a bounded subtask to a specialist using the SAME selected model. Specialists run on demand, sequentially, share approvals and the task budget. Use only when expertise/context separation helps; direct tools are faster for simple actions.',{group:{type:'string',enum:Object.keys(GROUPS)},task:str},['group','task']),
   fn('plan_task','For work with multiple dependent steps, maintain a short checklist. Update it after each completed stage; do not plan trivial requests.', { steps: { type:'array', maxItems:8, items:{type:'object',properties:{text:str,status:{type:'string',enum:['pending','running','done','blocked']}},required:['text','status']} } },['steps']),
   fn('ask_choice','Ask one necessary question with 2–4 concrete choices shown as interactive buttons. Wait for the answer before dependent actions.',{question:str,options:{type:'array',items:str,minItems:2,maxItems:4}},['question','options']),
@@ -39,6 +41,7 @@ class TaskHarness {
     Object.assign(this,{goal,model,provider,signal,abort,execute:runTool,confirm,choose,extensions,capabilities,installCapability,ledger,onAction,onProgress,prepareScreen,delegate,preview,repair,openPluginView});
     this.tools=[...META]; this.all=[]; this.loaded=new Set(); this.seen=new Map(); this.results=[]; this.lastChange=0; this.finished=null; this.denied=false; this.calls=0; this.task=null;
     this.intent=intent||taskIntent(goal);
+    this.journal = new (require('./operation-journal').OperationJournal)(ledger.file ? ledger.file + '.operations' : null);
   }
   configure(all) {
     this.all=this.extensions.tools(all);
@@ -90,6 +93,24 @@ class TaskHarness {
   async run(name,args={}) {
     this.signal.throwIfAborted();
     if(this.finished) return {ok:false,error:'Задача уже завершена.'};
+    if(name==='task_history') {
+      const tasks = this.ledger.snapshot().tasks;
+      return {ok:true,tasks:args.id ? tasks.filter(task=>task.id===args.id) : tasks,
+        instruction:'Inspect current files and application state before continuing. Use the saved plan as context. Never replay completed actions automatically.'};
+    }
+    if(name==='restore_operation') {
+      if(this.denied)return {ok:false,declined:true,error:'Consent was declined.'};
+      try {
+        const entry=this.journal.read(args.id);
+        if(!await this.ask({kind:'edit',text:entry.file,why:'Restore the file version saved before operation '+entry.id}))return {ok:false,declined:true};
+        this.signal.throwIfAborted();
+        const result=this.journal.restore(args.id);
+        const task=this.ensureTask();
+        const step={id:task.steps.length+1,tool:name,target:entry.file,label:'Restore file',status:'done',ok:true,verified:true,at:Date.now()};
+        task.steps.push(step);this.lastChange=step.id;this.publish();
+        return {...result,agentStep:step.id};
+      }catch(error){return {ok:false,error:error.message};}
+    }
     if(name==='delegate_task') {
       if(!GROUPS[args.group]||!String(args.task||'').trim()||!this.delegate)return {ok:false,error:'Специалист недоступен или задача пуста.'};
       if(this.denied)return {ok:false,declined:true,error:'Пользователь отказался от изменений. Не передавайте их другому агенту.'};
@@ -143,7 +164,7 @@ class TaskHarness {
     const key=name+JSON.stringify(args)+(observation?'@'+this.lastChange:''); const n=(this.seen.get(key)||0)+1;this.seen.set(key,n);
     if(n>2||task.steps.length>=24) {this.limitReason='Остановлено повторение действий или достигнут лимит 24 инструментов.';this.abort();throw Error(this.limitReason);}
     const step={id:task.steps.length+1,tool:name,label:this.label(name),target:String(args.path||args.file||args.name||args.query||args.area||'').slice(0,200),status:'running',observation,at:Date.now()};task.steps.push(step);task.phase=step.label;this.onAction(name,step.label);this.publish();
-    let result;
+    let result, operation;
     try {
       if(name==='agent_capabilities') result=await this.capabilities();
       else if(name==='install_capability') result=await this.installCapability(args.component,ask=>this.ask(ask),this.signal);
@@ -157,7 +178,9 @@ class TaskHarness {
           const checked=await require('./docs').check({code:String(args.content||''),language:'html'});
           if(!checked.ok)throw Error('HTML/JavaScript не прошёл проверку: '+JSON.stringify(checked.errors));
         }
-        if(['use_pc','mouse','click_on','type_text','press_keys','scroll_page','read_screen','look_at_screen'].includes(name))await this.prepareScreen();this.signal.throwIfAborted();result=await this.execute(name,args);
+        if(['use_pc','mouse','click_on','type_text','press_keys','scroll_page','read_screen','look_at_screen'].includes(name))await this.prepareScreen();this.signal.throwIfAborted();
+        operation=this.journal.prepare(name,args);
+        result=await this.execute(name,args);
         if(this.intent.html&&name==='create_file'&&/\.html?$/i.test(args.path||'')&&result?.ok!==false){
           const docs=require('./docs'),file=docs.resolve(result?.saved||args.path);
           if(fs.readFileSync(file,'utf8')!==String(args.content||''))throw Error('Сохранённый HTML не совпадает с переданным кодом.');
@@ -176,6 +199,8 @@ class TaskHarness {
         }
       }
     }catch(error){result={ok:false,error:error.message};}
+    try { if(operation)step.operation=this.journal.finish(operation); }
+    catch(error){step.recoveryError=error.message;}
     step.ok=result!=null&&result!==false&&result.ok!==false;step.status=step.ok?'done':'failed';step.error=step.ok?'':String(result?.error||'Не выполнено').slice(0,450);
     // Only explicit backend checks count as self verification, never arbitrary plugin output.
     step.verified=!name.startsWith('ext_')&&step.ok&&((['web_search','open_website'].includes(name)&&result.navigation_verified===true)||(name==='install_app'&&result.installed===true)||(name==='uninstall_app'&&result.removed===true)||(name==='install_capability'&&result.ready===true)||(name==='create_file'&&result.verification?.syntax_ok===true));

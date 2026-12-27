@@ -8,7 +8,7 @@ DEST = ROOT / 'docs/images/character'
 WIDTHS = {
     'afk': 692, 'carry': 832, 'edge': 1024, 'fold': 692,
     'hands': 692, 'nice': 672, 'relaxed': 832, 'seat': 832,
-    'spin': 878, 'stand': 878, 'think': 878, 'top': 1024,
+    'spin': 832, 'stand': 878, 'think': 878, 'top': 1024,
     'wave1': 692, 'wave2': 692,
 }
 
@@ -21,6 +21,9 @@ def main():
     for name, width in WIDTHS.items():
         with Image.open(SOURCE / (name + '.webp')) as image:
             body = image.convert('RGBA').crop((0, 0, width, image.height))
+        if name == 'spin':
+            body.save(DEST / 'spin.png', optimize=True)
+            continue
         bounds = body.getbbox()
         if bounds:
             body = body.crop(bounds)

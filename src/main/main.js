@@ -58,6 +58,7 @@ require('./browser-routing').register();
 const REPLY_CHAR_LIMIT = 8000;
 const { THEMES, resolveTheme } = require('./themes');
 const { TRAY, LANGS } = require('./labels');
+const { resolveLang } = require('./ui-language');
 const LANG_EN = { fr: 'French', en: 'English', es: 'Spanish', pt: 'Portuguese (Brazil)', ru: 'Russian' };
 const { startWindowWatch } = require('./windows');
 const llm = require('./llm');
@@ -847,17 +848,6 @@ function toggleScreenHidden(force) {
   rebuildTray();
   mainframe.changed();
   return loaded;
-}
-
-// 'auto' -> the first system language Capri speaks, English otherwise.
-function resolveLang(setting) {
-  if (LANGS.includes(setting)) return setting;
-  const preferred = [...app.getPreferredSystemLanguages(), app.getSystemLocale(), app.getLocale()];
-  for (const tag of preferred) {
-    const base = String(tag || '').toLowerCase().split(/[-_]/)[0];
-    if (LANGS.includes(base)) return base;
-  }
-  return 'en';
 }
 
 // What the overlay gets: `lang` is the resolved one, `langSetting` what the user picked.
@@ -1716,8 +1706,9 @@ function rebuildTray() {
     },
     {
       label: t.lang,
-      submenu: [[t.auto, 'auto'], ...LANGS.map((lang) => [TRAY[lang].name, lang])].map(([label, lang]) => ({
-        label, type: 'radio', checked: cfg.lang === lang, click: () => updateConfig({ lang }),
+      submenu: LANGS.map((lang) => ({
+        label: TRAY[lang].name,
+        type: 'radio', checked: resolveLang(cfg.lang) === lang, click: () => updateConfig({ lang }),
       })),
     },
     {

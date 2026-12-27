@@ -1,7 +1,7 @@
 {
   "name": "capri-desktop",
   "version": "2.0.0",
-  "description": "Capri, the Project Capricorn construct, living on your desktop and narrating what Claude Code is doing. She can hear you through the microphone and talk back out loud.",
+  "description": "Capri is a Windows desktop companion with text and voice chat, a file workspace, and customizable commands.",
   "author": "EndBitCore",
   "repository": "github:EndBitCore/capri-desktop",
   "main": "src/main/main.js",
@@ -20,7 +20,6 @@
     "test:snip": "electron scripts/check-snip.js",
     "start": "node scripts/start-capri.cjs",
     "dev": "node scripts/start-capri.cjs --dev",
-    "check:llm": "node scripts/check-llm.js",
     "test:pet": "node --test tests/rest-interaction.test.mjs tests/crouch.test.mjs tests/sprite-cels.test.mjs",
     "test:sprites": "electron scripts/check-sprites.js",
     "dist": "electron-builder --win",
@@ -47,7 +46,6 @@
     "test:voice": "node --test tests/voice-draft.test.mjs tests/wake-listening.test.mjs tests/attachment-context.test.mjs tests/startup-shortcuts.test.js"
   },
   "keywords": [
-    "claude-code",
     "desktop-pet",
     "electron",
     "cyberpunk",

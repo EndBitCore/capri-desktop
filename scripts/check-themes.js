@@ -217,7 +217,6 @@ function installMocks() {
     theme: currentTheme, lang: 'ru', visible: true, wander: false, possess: false,
     pcControl: true, muted: true, motion: 'full', fps: '60', scale: 0.6,
   }));
-  ipcMain.handle('hooks:status', () => false);
   ipcMain.handle('claude:found', () => false);
   ipcMain.handle('screens:list', () => []);
   ipcMain.handle('windows:get', () => []);

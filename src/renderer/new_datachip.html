@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CAPRI // РАБОЧИЙ СТОЛ И ХРАНИЛИЩЕ</title>
+  <title data-workspace-label>CAPRI // РАБОЧИЙ СТОЛ И ХРАНИЛИЩЕ</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'">
   <link rel="stylesheet" href="styles/theme-capri-tokens.css">
   <link rel="stylesheet" href="styles/desktop.css">
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="styles/widget-menu.css">
 </head>
 <body>
-  <section class="capri-shell" id="capri-shell" aria-label="Капри — Рабочий стол и Хранилище">
+  <section class="capri-shell" id="capri-shell" aria-label="Капри — Рабочий стол и Хранилище" data-workspace-aria-label>
     <div class="win-frame-violet" aria-hidden="true"></div>
     <div class="win-frame-pink" aria-hidden="true"></div>
 
@@ -22,27 +22,27 @@
       <header class="topbar">
         <div class="crown">
           <div class="crown__title">CAPRI</div>
-          <div class="crown__badge"><i class="crown__dot" aria-hidden="true"></i><span id="crown-status">рабочий стол</span></div>
+          <div class="crown__badge"><i class="crown__dot" aria-hidden="true"></i><span id="crown-status" data-workspace-label>рабочий стол</span></div>
         </div>
 
         <nav class="top-tabs" role="tablist">
-          <button type="button" class="top-tab is-active" data-mode="desktop">Рабочий стол</button>
-          <button type="button" class="top-tab" data-mode="vault">Хранилище</button>
+          <button type="button" class="top-tab is-active" data-mode="desktop" data-workspace-label>Рабочий стол</button>
+          <button type="button" class="top-tab" data-mode="vault" data-workspace-label>Хранилище</button>
         </nav>
 
         <div class="top-actions">
-          <button type="button" class="sq-btn" id="btn-pin" title="Закрепить окно"><i data-lucide="pin"></i></button>
-          <button type="button" class="sq-btn is-close" id="btn-close" title="Свернуть в трей">×</button>
+          <button type="button" class="sq-btn" id="btn-pin" title="Закрепить окно" data-workspace-title><i data-lucide="pin"></i></button>
+          <button type="button" class="sq-btn is-close" id="btn-close" title="Свернуть в трей" data-workspace-title>×</button>
         </div>
       </header>
 
       <!-- РЕЖИМ 1: РАБОЧИЙ СТОЛ (ПЕРЕСТАВЛЯЕМЫЕ ОКОШКИ) -->
       <div class="view-pane" id="pane-desktop">
         <div class="desk-header">
-          <div class="capri-heading">Рабочий стол и виджеты</div>
-          <span class="capri-pill-hint">Тяни за заголовок, чтобы переставить</span>
+          <div class="capri-heading" data-workspace-label>Рабочий стол и виджеты</div>
+          <span class="capri-pill-hint" data-workspace-label>Тяни за заголовок, чтобы переставить</span>
         </div>
-        <button id="widget-menu-button" class="widget-menu-button" type="button" title="Закрепить виджеты" aria-label="Закрепить виджеты" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="widgets-grid" id="widgets-grid"></div>
+        <button id="widget-menu-button" class="widget-menu-button" type="button" title="Закрепить виджеты" data-workspace-title aria-label="Закрепить виджеты" data-workspace-aria-label aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="widgets-grid" id="widgets-grid"></div>
       </div>
 
       <!-- РЕЖИМ 2: ХРАНИЛИЩЕ (ДЕРЕВО КАК НА ФОТО 1 + МЕНЮ ••• КАК НА ФОТО 2) -->
@@ -53,11 +53,11 @@
         <span class="footer-ver">v0.9.33</span>
         <div class="footer-keys">
           <span><span class="key-tag">Ctrl+Alt+C</span>Свернуть Капри</span>
-          <span><span class="key-tag">ПКМ</span>Виджеты / Сброс раскладки</span>
+          <span><span class="key-tag" data-workspace-label>ПКМ</span>Виджеты / Сброс раскладки</span>
         </div>
       </footer>
 
-      <button type="button" class="win-resize-handle" id="resize-handle" title="Изменить размер"></button>
+      <button type="button" class="win-resize-handle" id="resize-handle" title="Изменить размер" data-workspace-title></button>
 
     </div>
 
@@ -66,9 +66,9 @@
   </section>
 
   <div id="file-menu" class="capri-ctx" hidden></div>
-  <dialog id="text-dialog"><form method="dialog"><label><span id="text-label"></span><input id="text-value" class="capri-input" required maxlength="200"></label><div class="timer-row"><button value="cancel" formnovalidate>Отмена</button><button value="save" class="btn-slanted-green">Сохранить</button></div></form></dialog>
+  <dialog id="text-dialog"><form method="dialog"><label><span id="text-label"></span><input id="text-value" class="capri-input" required maxlength="200"></label><div class="timer-row"><button value="cancel" formnovalidate data-workspace-label>Отмена</button><button value="save" class="btn-slanted-green" data-workspace-label>Сохранить</button></div></form></dialog>
   <div class="capri-ctx" id="capri-ctx" hidden></div>
-  <button type="button" class="reopen-btn" id="reopen-btn" hidden>Открыть Капри</button>
+  <button type="button" class="reopen-btn" id="reopen-btn" hidden data-workspace-label>Открыть Капри</button>
   <div class="capri-toast" id="capri-toast"></div>
 
   <script src="vendor/lucide.js"></script>

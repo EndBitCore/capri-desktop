@@ -1,11 +1,14 @@
-// Making her yours, from her menu: what she calls you, how you want her to be (her chat), lines of
-// yours she says now and then, and things to remember. Each one a panel of her guide with a line
-// to type in; each can be skipped. Her chat also takes "call me Max" and "remember that…" (chat.js).
+// The customization guide uses the same saved profile as chat.
 
 import { fmt } from './util.js';
 
 const LINES_MAX = 30;
-const MEMORIES_MAX = Infinity; // facts are persistent; older ones are retrieved from the archive
+const PROFILE_STEPS = [
+  { type: 'field', key: 'userName', label: 'name', limit: 24 },
+  { type: 'field', key: 'persona', label: 'persona', limit: 500, removable: true },
+  { type: 'list', key: 'myLines', label: 'lines', how: 'linesHow', count: 'linesCount', placeholder: 'linePlaceholder', max: LINES_MAX },
+  { type: 'list', key: 'memories', label: 'memories', how: 'memoriesHow', count: 'memoriesCount', placeholder: 'memoryPlaceholder', max: Infinity },
+];
 
 export class Custom {
   constructor({ guide, host, brain, capri, voice }) {
@@ -27,29 +30,30 @@ export class Custom {
 
   async steps() {
     const t = this.t;
-    const { custom } = this.brain;
     this.capri.perform('curious', this.capri.towardCenter());
-
-    const name = await this.field({
-      line: t.name,
-      quote: custom.userName ? fmt(t.nameNow, { name: custom.userName }) : t.nameHow,
-      placeholder: t.namePlaceholder,
-    });
-    if (!name) return;
-    if (name.text) await this.save({ userName: name.text.slice(0, 24) });
-
-    const persona = await this.field({
-      line: t.persona,
-      quote: custom.persona ? fmt(t.personaNow, { persona: custom.persona }) : t.personaHow,
-      placeholder: t.personaPlaceholder,
-      clear: Boolean(custom.persona),
-    });
-    if (!persona) return;
-    if (persona.action === 'clear') await this.save({ persona: '' });
-    else if (persona.text) await this.save({ persona: persona.text.slice(0, 500) });
-
-    if (!(await this.list('myLines', { line: t.lines, how: t.linesHow, count: t.linesCount, placeholder: t.linePlaceholder, max: LINES_MAX }))) return;
-    if (!(await this.list('memories', { line: t.memories, how: t.memoriesHow, count: t.memoriesCount, placeholder: t.memoryPlaceholder, max: MEMORIES_MAX }))) return;
+    for (const step of PROFILE_STEPS) {
+      if (step.type === 'field') {
+        const value = this.brain.custom[step.key];
+        const result = await this.field({
+          line: t[step.label],
+          quote: value ? fmt(t[step.label + 'Now'], { [step.label]: value }) : t[step.label + 'How'],
+          placeholder: t[step.label + 'Placeholder'],
+          clear: Boolean(step.removable && value),
+        });
+        if (!result) return;
+        if (result.action === 'clear') await this.save({ [step.key]: '' });
+        else if (result.text) await this.save({ [step.key]: result.text.slice(0, step.limit) });
+      } else {
+        const complete = await this.list(step.key, {
+          line: t[step.label],
+          how: t[step.how],
+          count: t[step.count],
+          placeholder: t[step.placeholder],
+          max: step.max,
+        });
+        if (!complete) return;
+      }
+    }
 
     this.voice.play('hello');
     this.capri.perform('hop');

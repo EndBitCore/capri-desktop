@@ -1,4 +1,5 @@
 'use strict';
+const { uiLanguage } = require('./ui-language');
 const {app,BrowserWindow,ipcMain,screen}=require('electron'),path=require('node:path'),config=require('./config'),{resolveTheme,themeBg}=require('./themes');
 const HIDDEN_WINDOW_TTL = 60_000;
 function createPlayer(standalone=false){
@@ -109,7 +110,7 @@ function allowCapture(request,callback){
 }
 function register(callbacks){
  controller=callbacks;const guard=e=>{if(e.sender!==win?.webContents)throw Error('Недоступно');};
- ipcMain.handle(channel('state'),e=>{guard(e);const c=config.load();return {island,expanded,position,pinned:!!c.playerPinned,auto:c.browserMiniPlayer!==false,timers:(c.reminders||[]).filter(r=>r.timer).map(({id,at})=>({id,at})),playerStyle:c.playerStyle,theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100};});
+ ipcMain.handle(channel('state'),e=>{guard(e);const c=config.load();return {lang:uiLanguage(),island,expanded,position,pinned:!!c.playerPinned,auto:c.browserMiniPlayer!==false,timers:(c.reminders||[]).filter(r=>r.timer).map(({id,at})=>({id,at})),playerStyle:c.playerStyle,theme:resolveTheme(c.theme),fps:c.fps,motion:c.motion,muted:c.muted,volume:c.muted?0:(c.sfxVol??70)/100};});
  ipcMain.handle(channel('action'),async(e,action,value,target)=>{guard(e);try{
  if(action==='hide'){dismiss();return {ok:true};}
  if(action==='pin'||action==='auto'){
@@ -228,7 +229,7 @@ function open(options={}){
    win=null;ready=false;lastArtwork=null;artworkTrack='';
    readyResolve?.();readyResolve=null;
  });
- win.loadFile(path.join(__dirname,'..','renderer','mini-player.html')).catch(error=>{console.error('[capri] mini-player:',error.message);});
+ win.loadFile(path.join(__dirname,'..','renderer','mini-player.html'), { query: { lang: uiLanguage() } }).catch(error=>{console.error('[capri] mini-player:',error.message);});
 }
 async function prepareHandoff(){if(!deferred||!requested)return false;await readyPromise;return Boolean(deferred&&requested);}
 function releaseHandoff(hideSource){

@@ -153,7 +153,7 @@ flowchart LR
 
 ## Авторы и лицензия
 
-Этот репозиторий развивает проект [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop). Обязательные уведомления и исходное авторство сохранены.
+Автор и сопровождающий текущей версии Capri Desktop — **EndBitCore**. Эта версия выросла из [mochiiwuff/capri-desktop](https://github.com/mochiiwuff/capri-desktop), который послужил её основой и источником вдохновения. Авторство исходного кода и лицензионные уведомления указаны в [LICENSE](LICENSE).
 
 Исходный код распространяется по **PolyForm Noncommercial License 1.0.0**. Лицензия содержит условия некоммерческого использования и распространения. Арт персонажа в <code>assets/capri/</code> и <code>docs/</code> исключён из лицензии кода и принадлежит соответствующим правообладателям. Полные условия и уведомления находятся в [LICENSE](LICENSE).
 

@@ -120,6 +120,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let overlay = null;
+let dancePreviewRequest;
 let tray = null;
 let trayMenu = null; // also what she opens when you right-click her
 let windowWatch = null;
@@ -1115,6 +1116,36 @@ async function mainframeAct(name, arg) {
     syncProfile(memory.save({ personalNotes: notes.filter(n => n.id !== arg), ignoredNoteKeys: [...new Set([...(state.ignoredNoteKeys || []), ...(removed?.key ? [`${removed.subject}:${removed.key}`] : [])])] })); mainframe.changed(); return;
   }
   switch (name) {
+    case 'skeletonMeme': {
+      const on = arg?.on === true;
+      if (on && config.load().screenHidden) await toggleScreenHidden(false);
+      if (!overlay || overlay.isDestroyed()) throw Error('Капри ещё загружается');
+      sendCommand('skeletonMeme', { on });
+      return;
+    }
+    case 'dancePreview': {
+      const dance = Number(arg?.dance);
+      if (![1, 2].includes(dance)) throw Error('Танец недоступен');
+      if (arg.on && config.load().screenHidden) await toggleScreenHidden(false);
+      if (!overlay || overlay.isDestroyed()) throw Error('Капри ещё загружается');
+      const request = randomUUID();
+      const ready = new Promise((resolve, reject) => {
+        dancePreviewRequest?.finish(new Error('Команда танца заменена'));
+        const timer = setTimeout(() => {
+          dancePreviewRequest?.finish(new Error('Капри не смогла начать танец. Освободи её от удержания или закрой диалог.'));
+          sendCommand('dancePreview', { on: false });
+        }, 8000);
+        dancePreviewRequest = { request, finish(error) {
+          clearTimeout(timer);
+          dancePreviewRequest = null;
+          if (error) reject(error);
+          else resolve();
+        } };
+      });
+      sendCommand('dancePreview', { request, dance, on: !!arg.on, bpm: Math.max(48, Math.min(96, Number(arg.bpm) || 72)), fps: [24,30,60].includes(Number(arg.fps)) ? Number(arg.fps) : 30 });
+      await ready;
+      return;
+    }
     case 'memoryFolder': fs.mkdirSync(memory.dir(), { recursive: true }); return shell.openPath(memory.dir());
     case 'provider': return pickProvider(String(arg));
     case 'model': return updateConfig({ chatModel: String(arg) });
@@ -2670,12 +2701,19 @@ function registerIpc() {
     sendCommand('rearmed');
   }, 250).unref();
   ipcMain.on('overlay:rearm', () => rearmOverlay()); // the pointer moved over her and she never heard of it
+  let idleSeconds;
+  let idleSampleAt = -Infinity;
   ipcMain.handle('overlay:cursor', () => {
     cursorHeartbeat = Date.now();
+    const now = performance.now();
+    if (now - idleSampleAt >= 500) {
+      idleSampleAt = now;
+      idleSeconds = powerMonitor.getSystemIdleTime();
+    }
     const p = screen.getCursorScreenPoint();
     const b = overlay.getBounds();
     const inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
-    return { x: p.x - b.x, y: p.y - b.y, inside, display: displayAt(p).id };
+    return { x: p.x - b.x, y: p.y - b.y, inside, display: displayAt(p).id, idleSeconds };
   });
   // your screens (their bounds), the one she's on, and where her window is
   ipcMain.handle('screens:list', () => {
@@ -2719,6 +2757,9 @@ function registerIpc() {
   });
   // her welcome panel's buttons
   const radioPlayer=require('./mini-player');
+  ipcMain.on('capri:dance-preview-ready', (event, request) => {
+    if (event.sender === overlay?.webContents && request === dancePreviewRequest?.request) dancePreviewRequest?.finish();
+  });
   radioPlayer.onLedge(rect=>{
     if(overlay&&!overlay.isDestroyed())overlay.webContents.send('radio:ledge',rect);
   });
@@ -4443,7 +4484,7 @@ async function migrateStorageOnce() {
     }, 60_000).unref();
     // Load the model only for a real request; an idle desktop companion should
     // not allocate gigabytes of VRAM or start inference after launch.
-    music.watch((state) => sendCommand('music', state), () => !lastWindows?.gameActive && !config.load().screenHidden && config.load().pcReact !== false); // green notes over her head while music plays
+    music.watch((state) => sendCommand('music', state), () => !config.load().screenHidden && config.load().pcReact !== false);
     if (config.load().screenHidden) toggleScreenHidden(true);
     // a screen plugged in, unplugged, or rearranged: her window fitted again, and she learns of it
     const screensChanged = () => {

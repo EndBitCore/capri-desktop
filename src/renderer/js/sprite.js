@@ -36,6 +36,7 @@ uniform float uLongL;
 uniform float uLongR;
 uniform float uSit;
 uniform float uBend;
+uniform float uDanceHop;
 uniform float uKickL;
 uniform float uKickR;
 uniform float uCrouch; // perched like a gargoyle on a window: knees up and apart, sitting on her heels
@@ -268,7 +269,7 @@ vec2 bend(vec2 q) {
 }
 
 vec4 rig(vec2 q) {
-  if (uRig == 2.0) return cel(bend(q));
+  if (uRig == 2.0) return cel(bend(q + vec2(0.0, uDanceHop)));
   if (uRig > 0.0) {
     // Let her breathe and look around without pulling a hand off its ledge.
     // The source fingers curl past the cut edge. Fold the wrist inwards
@@ -437,7 +438,7 @@ void main() {
 
 const UNIFORMS = [
   'uTransform', 'uView', 'uPad', 'uTex', 'uRect', 'uFace', 'uSheet', 'uExpression', 'uRig', 'uSeed', 'uBoil', 'uHair', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
-  'uSit', 'uBend', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
+  'uSit', 'uBend', 'uDanceHop', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
   'uSmear', 'uEcho', 'uGlitch', 'uGlitchSeed',
   'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uGlitterDensity', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
 ];
@@ -525,9 +526,10 @@ export function crouchSources(x, y, { kickL = 0, kickR = 0, hunch = 0, crouch = 
 }
 
 export class SpriteRenderer {
-  constructor(canvas, image) {
+  constructor(canvas, image, { textureLimit = 4 } = {}) {
     this.canvas = canvas;
     this.image = image;
+    this.textureLimit = textureLimit;
     this.scale = null;
     this.setup();
     // the GPU can be reset (waking from sleep, a driver update): without this she'd stay gone
@@ -606,8 +608,12 @@ export class SpriteRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.textures.set(name, { texture, image });
-    // Pin the standing rig. Keep just a few recent gestures on the GPU.
-    if (this.textures.size > 4) {
+    this.trimTextures();
+  }
+
+  trimTextures() {
+    const gl = this.gl;
+    while (this.textures.size > this.textureLimit) {
       const oldest = [...this.textures.keys()].find(key => key !== 'stand' && key !== this.current);
       gl.deleteTexture(this.textures.get(oldest).texture);
       this.textures.delete(oldest);
@@ -737,6 +743,7 @@ export class SpriteRenderer {
     gl.uniform1f(u.uLongR, s.longR);
     gl.uniform1f(u.uSit, this.current === 'stand' && s.cel === 'seat' ? 0 : s.sit);
     gl.uniform1f(u.uBend, s.bend);
+    gl.uniform1f(u.uDanceHop, s.danceHop ?? 0);
     gl.uniform1f(u.uKickL, s.kickL);
     gl.uniform1f(u.uKickR, s.kickR);
     gl.uniform1f(u.uCrouch, s.crouch || 0);

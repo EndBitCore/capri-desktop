@@ -13,15 +13,51 @@ function cel(width, height, x, y, scale = 418 / 1438, faceY = 144, unit = 1) {
 // The two flight drawings already include the face. Register them at
 // the visor so the change of expression doesn't move the rotation axis.
 const spinScale = 418 / 1248;
+const hands = cel(692, 1438, 360, 494, 274 / (1434 - 494));
+// The extra transparent margins accommodate the lean and the raised hair.
+const danceScale = hands.rect[3] / hands.height;
+const danceCel = {
+  width: 1100, height: 1502, fixed: true, faceY: hands.faceY,
+  rect: [120 - 550 * danceScale, hands.rect[1] - 64 * danceScale, 1100 * danceScale, 1502 * danceScale],
+};
+const strikeKey = { ...danceCel, width: 952, height: 1300 };
+// The supplied breakdowns have the same registration at a smaller source size.
+// Scale them uniformly at draw time and keep their original texture resolution.
+const strikeBreakdown = {
+  ...strikeKey, width: 864, height: 1179,
+  rect: [danceCel.rect[0], danceCel.rect[1], danceCel.rect[2], danceCel.rect[2] * 1179 / 864],
+};
+// Vertical translation in key-cel pixels to match the supporting boot to strike-1.
+const strikeFootOffsets = [-4, 0, 2, -13, -12, 1, 1, 1, 2, 1, 1, 1, 2, 2, 2, 2, 1, -3, 1, 2, 1];
+const strikeCels = strikeFootOffsets.map((footOffset, index) => {
+  const art = index < 5 ? strikeKey : strikeBreakdown;
+  const [x, y, w, h] = art.rect;
+  return [`strike-${index}`, {
+    ...art,
+    rect: [x, y + footOffset * strikeKey.rect[3] / strikeKey.height, w, h],
+  }];
+});
 
 export const CEL = {
+  ...Object.fromEntries(strikeCels),
+  'dance-01': danceCel,
+  'dance-02': danceCel,
+  'dance-03': danceCel,
+  'dance-04': danceCel,
+  'dance-05': danceCel,
+  'dance-06': danceCel,
+  'dance-07': danceCel,
+  'dance-08': danceCel,
+  'dance-09': danceCel,
+  'dance-10': danceCel,
+  'dance-11': danceCel,
   spin: {
     width: 832, height: 1248, fixed: true, faceY: 144,
     rect: [124 - 433 * spinScale, 144 - 431 * spinScale, 832 * spinScale, 418],
   },
   carry: cel(832, 1248, 416, 434, 274 / (1221 - 434), 144),
   stand: cel(878, 1438, 450, 496),
-  hands: cel(692, 1438, 360, 494, 274 / (1434 - 494)),
+  hands,
   think: cel(878, 1438, 350, 491),
   wave1: cel(692, 1438, 350, 496),
   wave2: cel(692, 1438, 348, 496),

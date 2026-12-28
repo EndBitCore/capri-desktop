@@ -13,6 +13,43 @@ if (process.isMainFrame) {
  window.addEventListener('pointerout', e => { if (!e.relatedTarget) lastEdge = ''; },true);
 }
 contextBridge.executeInMainWorld({func:()=>{
+ const nativePause = HTMLMediaElement.prototype.pause;
+ const nativePlay = HTMLMediaElement.prototype.play;
+ const fades = new WeakMap();
+ function cancelFade(media) {
+   const fade = fades.get(media);
+   if (!fade) return;
+   clearInterval(fade.timer);
+   if (media.volume === fade.applied) media.volume = fade.volume;
+   fades.delete(media);
+ }
+ HTMLMediaElement.prototype.pause = function() {
+   if (this.paused || this.ended || this.muted || !this.volume) {
+     cancelFade(this);
+     return nativePause.call(this);
+   }
+   if (fades.has(this)) return;
+   const media = this;
+   const fade = { volume: media.volume, applied: media.volume, start: performance.now(), source: media.currentSrc };
+   fades.set(media, fade);
+   fade.timer = setInterval(() => {
+     if (media.currentSrc !== fade.source || media.volume !== fade.applied || media.paused) {
+       cancelFade(media);
+       return;
+     }
+     const progress = Math.min(1, (performance.now() - fade.start) / 140);
+     fade.applied = fade.volume * (1 - progress) ** 2;
+     media.volume = fade.applied;
+     if (progress === 1) {
+       nativePause.call(media);
+       cancelFade(media);
+     }
+   }, 10);
+ };
+ HTMLMediaElement.prototype.play = function() {
+   cancelFade(this);
+   return nativePlay.call(this);
+ };
  if(window.__capriMedia)return;
  const handlers=new Map(),session=navigator.mediaSession;let position=null,running=session?.playbackState==='playing';
  if(session){const original=session.setActionHandler.bind(session);session.setActionHandler=(name,handler)=>{const result=original(name,handler);handler?handlers.set(name,handler):handlers.delete(name);return result;};}

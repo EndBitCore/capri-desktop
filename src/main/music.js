@@ -5,9 +5,10 @@
 // few seconds (one cheap call in her PowerShell that stays open) and shows green notes over her head while it plays.
 
 const apps = require('./apps');
+const { musicKind } = require('./music-kind');
 
 const WIN = process.platform === 'win32';
-const EVERY_MS = 15000;
+const EVERY_MS = 1500;
 // Windows exposes transient shell previews as media sessions. They are not user playback.
 const IGNORED_APPS = /(?:^|[\\/.])(?:PowerToys(?:\.Peek)?|QuickLook|explorer|Capri)(?:\.exe)?(?:$|[!\\/.])/i;
 function usable(m) { return m && typeof m === 'object' && !IGNORED_APPS.test(String(m.app || '')); }
@@ -69,25 +70,53 @@ let last = '';
 function watch(onChange, enabled = () => true) {
   if (!WIN || timer) return;
   let busy = false;
+  let playingState = null;
+  let missingSince = null;
   const look = async () => {
-    if (busy || !enabled()) return;
+    if (busy) return;
+    if (!enabled()) {
+      if (last) onChange({ playing: false });
+      last = '';
+      playingState = null;
+      missingSince = null;
+      return;
+    }
     busy = true;
     try {
-      const m = await now();
-      if (!enabled()) return;
-      const state = { playing: Boolean(m?.playing), title: m?.title || '', artist: m?.artist || '', app: m?.app || '' };
-      const key = JSON.stringify(state);
-      if (key !== last) {
-        last = key;
-        onChange(state);
+      let m = await now();
+      const tab = await require('./browser').mediaSession?.({ audibleOnly: true });
+      if (tab?.playing && !tab.muted && tab.volume !== 0 && (!m?.playing || musicKind(m) === 'unknown')) {
+        m = { ...tab, app: 'Capri' };
       }
+      if (!enabled()) return;
+      const state = { playing: Boolean(m?.playing && !m.muted && m.volume !== 0), title: m?.title || '', artist: m?.artist || '', app: m?.app || '', kind: musicKind(m ?? {}) };
+      if (state.playing) {
+        playingState = state;
+        missingSince = null;
+      } else if (playingState) {
+        missingSince ??= Date.now();
+        // A missing Windows session can be transient. An explicit pause or mute
+        // must stop the dance immediately.
+        if (!m && Date.now() - missingSince < 3000) {
+          onChange(playingState);
+          return;
+        }
+        playingState = null;
+      }
+      const key = JSON.stringify(state);
+      // The overlay can finish loading or reload while the same song plays.
+      last = key;
+      onChange(state);
+    } catch {
+      last = '';
+      onChange({ playing: false });
     } finally {
       busy = false;
     }
   };
   timer = setInterval(look, EVERY_MS);
   timer.unref?.();
-  firstTimer = setTimeout(look, 8000);
+  firstTimer = setTimeout(look, 1000);
   firstTimer.unref?.();
 }
 

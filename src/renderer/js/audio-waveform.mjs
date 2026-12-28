@@ -22,8 +22,7 @@ export function spectrumLevels(samples) {
   return new Float32Array(processor.memory.buffer, address, 72);
 }
 
-export class AudioWaveform {
- constructor(canvas,{onStatus=()=>{},drawSamples=null}={}){this.canvas=canvas;this.onStatus=onStatus;this.renderSamples=drawSamples;this.frames=0;this.level=0;this.generation=0;this.draw(new Float32Array(256));}
+export class TempoAnalyser {
  resetTempo(){
   this.bpm=0;
   this.envelope=[];
@@ -55,6 +54,10 @@ export class AudioWaveform {
   this.candidate=bpm;
   this.nextEstimate=this.envelope.length+100;
  }
+}
+
+export class AudioWaveform extends TempoAnalyser {
+ constructor(canvas,{onStatus=()=>{},drawSamples=null}={}){super();this.canvas=canvas;this.onStatus=onStatus;this.renderSamples=drawSamples;this.frames=0;this.level=0;this.generation=0;this.draw(new Float32Array(256));}
  async start(){
   if(this.stream)return;const ticket=++this.generation;
   try{const stream=await navigator.mediaDevices.getDisplayMedia({video:{width:1,height:1,frameRate:1},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});if(ticket!==this.generation){stream.getTracks().forEach(track=>track.stop());return;}await this.attach(stream,ticket);}catch(error){if(ticket===this.generation){this.stop();this.canvas.dataset.audioState='unavailable';this.canvas.dataset.audioError=error.message;this.onStatus('Анализ звука недоступен');}}

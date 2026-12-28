@@ -8,9 +8,9 @@ q = Chr(34)
 runtime = fs.BuildPath(project, "node_modules\electron\dist\Capri.exe")
 
 If Not RuntimeReady() Then
-  ' Show one console for the entire setup, including downloads on a clean PC.
+  ' Keep the bootstrap console hidden when started through the graphical launcher.
   command = "cmd.exe /d /s /c " & q & q & project & "\Start Capri.cmd" & q & " --background --prepare-only" & q
-  result = sh.Run(command, 1, True)
+  result = sh.Run(command, 0, True)
   If result <> 0 Then
     MsgBox "Capri setup failed (exit " & result & "). Run Start Capri.cmd to retry.", vbExclamation, "Capri"
     WScript.Quit result

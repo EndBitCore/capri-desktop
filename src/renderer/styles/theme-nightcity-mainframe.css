@@ -481,3 +481,4 @@ html[data-theme="nightcity"] .native-settings footer.foot .ver {
     --chat-column-gap: 8px;
   }
 }
+html[data-theme="nightcity"] .native-settings main button#settings-layout-toggle { display: none; }

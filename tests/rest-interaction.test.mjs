@@ -276,7 +276,8 @@ test('a short action delays resting without resetting the seated deadline', () =
   for (const id of ['taskbar', 'window']) {
     let calls = 0;
     const c = Object.assign(Object.create(Capri.prototype), {
-      p: {}, manuallyPlaced: true, wander: false, lieDown() { calls++; },
+      p: {}, view: { h: 960, floor: 920 }, systemIdle: 12000,
+      manuallyPlaced: true, wander: false, lieDown() { calls++; },
     });
     c.setStance('sit', { perch: { id, dx: 360 } });
     const at = c.restAt;
@@ -290,14 +291,21 @@ test('a short action delays resting without resetting the seated deadline', () =
   }
 });
 
-test('a manual drop on the desktop leads to a rest at the same x even with no visible taskbar', () => {
+test('a manual drop keeps Capri at the same x and only seats her on a visible taskbar', () => {
   const c = Object.assign(Object.create(Capri.prototype), {
     manuallyPlaced: true, restOn: 'auto', wander: false, stance: 'stand', mode: 'idle',
     view: { w: 1600, h: 960, floor: 960 }, pos: { x: 580, y: 954 }, scale: 1.05,
-    lastActivity: 500, restAt: 12500, nextHome: 0, p: {},
+    lastActivity: 500, restAt: 12500, nextHome: 0, systemIdle: 12000, p: {},
     teleport(to, options) { this.pos = to; this.setStance(options.stance, options); },
   });
   assert.equal(c.restWhenFree(12499), false);
+  assert.equal(c.restWhenFree(12500), false);
+  assert.equal(c.stance, 'stand');
+  assert.equal(c.pos.x, 580);
+  c.view.h += 40;
+  c.updateSystemIdle(0);
+  assert.equal(c.restWhenFree(12500), false);
+  c.updateSystemIdle(12);
   assert.equal(c.restWhenFree(12500), true);
   assert.equal(c.stance, 'sit');
   assert.equal(c.lostTaskbar(), false);

@@ -3,6 +3,7 @@ import { watchCursor } from './cursor-watch.js';
 import { applyTheme as applyUiTheme } from './themes.mjs';
 import { installClickEffect } from './cursor-click.js';
 import { Capri } from './capri.js';
+import { skeletonMeme } from './skeleton-meme.js';
 import { fpsValue } from './frame-rate.mjs';
 import { loadCel } from './cels.js';
 import { createScreenFollower } from './screen-follow.js';
@@ -163,6 +164,7 @@ async function boot() {
     fx,
     voice,
   });
+  const setSkeletonMeme = skeletonMeme(document.getElementById('skeleton-meme'), capri);
   // (v56) not on screen before her entrance: no copy of her flashing in her corner while everything starts up
   capri.p.alpha = 0;
   capri.hidden = true;
@@ -284,6 +286,7 @@ async function boot() {
   const stopCursorWatch = watchCursor({
     read: () => host.cursor(),
     onPoint: at => {
+      capri.updateSystemIdle(at.idleSeconds);
       const before = seen;
       seen = at;
       const now = performance.now();
@@ -540,7 +543,7 @@ async function boot() {
       bond.lose(1);
       if (mouse) capri.zap(mouse.x, mouse.y);
     } else if (how === 'ledge') line = pick(t.ledge);
-    else if (how === 'feet') line = pick(t.feet);
+    else if (how === 'feet') return;
     else if (throws.length === 2) {
       line = pick(t.again);
       face = 'aside';
@@ -867,6 +870,10 @@ async function boot() {
     'Если попаду ровно в угол — загадывай желание.',
     'Кажется, я вспомнила, чем занимались телевизоры до интернета.',
   ];
+  let musicSource;
+  let musicRecognition;
+  let retryMusicAt = 0;
+  let musicHeartbeat;
   host.onConfig((cfg) => {
     const dvdStarted = Boolean(cfg.miniDvd) && !chip.dvd;
     liveCfg = cfg;
@@ -886,6 +893,11 @@ async function boot() {
       reactQuietly({ ambient: true, kind: 'info', line: lastDvdLine, face: 'smug', hold: 4000 });
     }
     pc.enabled = cfg.pcReact !== false;
+    if (!pc.enabled) {
+      musicRecognition?.abort();
+      musicSource = null;
+      capri.setMusic({ playing: false });
+    }
     pc.winErrors = cfg.winErrors !== false;
     wantsOut = cfg.visible !== false;
     reminders.sync(cfg.reminders); // one may have been cancelled from her menu
@@ -945,9 +957,48 @@ async function boot() {
       case 'winError': // (v82) Windows reported trouble (a crash, a hang, a blue screen): winerrors.js
         pc.onWinError(cmd);
         break;
-      case 'music': // music playing on the PC (main.js, music.js): green notes over her head
-        capri.music = Boolean(cmd.playing);
-        pc.onMusic(cmd); // a word about the song that just started (songs.js)
+      case 'music': {
+        const playing = pc.enabled && cmd.playing;
+        // The watcher refreshes playback every 1.5 s. Don't keep an orphaned track alive.
+        clearTimeout(musicHeartbeat);
+        if (playing) musicHeartbeat = setTimeout(() => {
+          musicSource = null;
+          musicRecognition?.abort();
+          capri.setMusic({ playing: false });
+          pc.onMusic({ playing: false });
+        }, 9000);
+        const key = playing ? JSON.stringify([cmd.app, cmd.title, cmd.artist, cmd.kind]) : null;
+        const sameSource = key === musicSource;
+        if (sameSource && (cmd.kind !== 'unknown' || performance.now() < retryMusicAt)) break;
+        musicSource = key;
+        musicRecognition?.abort();
+        const known = playing && cmd.kind === 'music';
+        const state = { ...cmd, playing: known };
+        if (!sameSource) {
+          capri.setMusic(state);
+          pc.onMusic(state);
+        }
+        if (playing && cmd.kind === 'unknown') {
+          retryMusicAt = performance.now() + 30000;
+          const request = musicRecognition = new AbortController();
+          import('./music-recognition.js').then(({ hasMusicalPulse }) => hasMusicalPulse(request.signal))
+            .then(recognized => {
+              if (request.signal.aborted || !pc.enabled) return;
+              // A long video may continue with speech or silence under the same title.
+              retryMusicAt = performance.now() + (recognized ? 20000 : 30000);
+              if (capri.music === recognized) return;
+              const verified = { ...cmd, playing: recognized };
+              capri.setMusic(verified);
+              pc.onMusic(verified);
+            }).catch(() => {});
+        }
+        break;
+      }
+      case 'skeletonMeme':
+        setSkeletonMeme(cmd.on).catch(error => console.warn('Skeleton meme media failed to load', error));
+        break;
+      case 'dancePreview':
+        capri.previewDance(cmd, () => host.dancePreviewReady(cmd.request));
         break;
       case 'teleport':
         capri.teleport(capri.spot('random'));

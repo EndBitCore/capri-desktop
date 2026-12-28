@@ -23,6 +23,16 @@ const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const main = read('src/main/main.js');
 const renderer = read('src/renderer/js/mainframe.js');
 
+test('developer dance buttons pass the selected dance to the overlay', () => {
+  const html = read('src/renderer/mainframe.html');
+  const overlay = read('src/renderer/js/app.js');
+  assert.deepEqual([...html.matchAll(/data-dance="(\d+)"/g)].map(match => Number(match[1])), [1, 2]);
+  assert.match(main, /\[1, 2\]\.includes\(dance\)/);
+  assert.match(main, /sendCommand\('dancePreview', \{ request, dance,/);
+  assert.match(renderer, /act\('dancePreview', \{ dance, on,/);
+  assert.match(overlay, /capri\.previewDance\(cmd,/);
+});
+
 test('old search settings are discarded and the quiet migration runs only once', () => {
   const previous = { ...config.load() };
   try {

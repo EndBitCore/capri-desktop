@@ -2,12 +2,114 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { CEL, bodyCel, DEFAULT_SCALE, faceCel } from '../src/renderer/js/cels.js';
+import { dancePose, strikeCycleMs } from '../src/renderer/js/dance-preview.js';
+import { MusicDance } from '../src/renderer/js/music-dance.js';
 
 globalThis.matchMedia = () => ({ matches: false });
 const { Panel, FACES } = await import('../src/renderer/js/panel.js');
 const { Capri } = await import('../src/renderer/js/capri.js');
 const { SPRITE } = await import('../src/renderer/js/sprite.js');
 const { ACTS, Player, SHEET_FPS } = await import('../src/renderer/js/acting.js');
+
+test('second dance plays intermediate drawings in both directions and loops after both sides', () => {
+  for (const fps of [24, 30, 60]) {
+    const poses = Array.from({ length: 200 }, (_, i) => dancePose(i / 100, fps, 2));
+    const names = [...new Set(poses.map(pose => pose.cel))];
+    assert.deepEqual(names, [9, 5, 4, 8, 19, 6, 2, 7, 18].map(i => 'strike-' + i));
+    const sample = [0, 16, 23, 45, 50, 60, 70, 85, 95];
+    for (const [offset, sequence] of [
+      [0, [9, 5, 4, 4, 5, 8, 19, 8, 9]],
+      [100, [9, 6, 2, 2, 6, 7, 18, 7, 9]],
+    ]) {
+      assert.deepEqual(sample.map(i => poses[offset + i].cel), sequence.map(i => 'strike-' + i));
+    }
+    assert.ok(poses.every(p => p.danceHop === 0));
+    assert.deepEqual(poses[0], dancePose(2, fps, 2));
+    for (const name of names) {
+      const { width, height, rect, fixed } = CEL[name];
+      assert.equal(rect[0], CEL['strike-1'].rect[0]);
+      assert.equal(rect[2], CEL['strike-1'].rect[2]);
+      if (Number(name.slice('strike-'.length)) >= 5) {
+        assert.deepEqual([width, height], [864, 1179]);
+        assert.ok(Math.abs(rect[2] / width - rect[3] / height) < 1e-10);
+      }
+      assert.equal(fixed, true);
+      assert.ok(existsSync(new URL('../assets/capri/poses/' + name + '.webp', import.meta.url)));
+    }
+  }
+});
+
+test('second dance shows each arm and knee phase at the fastest supported setting', () => {
+  const sideMs = strikeCycleMs / 2 * 72 / 96;
+  const frameMs = 1000 / 24;
+  for (const offset of [0, frameMs / 3, frameMs * 2 / 3]) {
+    const poses = [];
+    for (let ms = offset; ms < 2 * sideMs; ms += frameMs) poses.push(dancePose(ms / sideMs, 24, 2).cel);
+    for (const cel of ['strike-5', 'strike-4', 'strike-9', 'strike-8', 'strike-19',
+      'strike-2', 'strike-6', 'strike-7', 'strike-18']) {
+      assert.ok(poses.includes(cel), `Missing ${cel} at offset ${offset}`);
+    }
+  }
+});
+
+test('dance styles hold the centre and use distinct drawings on both sides', () => {
+  for (const [fps, count] of [[24, 5], [30, 6], [60, 6]]) {
+    const poses = Array.from({length: 200}, (_, i) => dancePose(i / 100, fps));
+    const cels = new Set(poses.map(pose => pose.cel));
+    assert.equal(cels.size, count * 2 - 1);
+    assert.deepEqual(poses[0], dancePose(2, fps));
+    assert.equal(poses[70].cel, 'dance-05');
+    assert.equal(poses[170].cel, 'dance-10');
+    assert.ok(poses[32].danceHop > poses[25].danceHop);
+    assert.equal(poses[100].danceHop, 0);
+    for (const cel of cels) {
+      assert.equal(CEL[cel].fixed, true);
+      assert.ok(existsSync(new URL('../assets/capri/poses/' + cel + '.webp', import.meta.url)));
+    }
+  }
+});
+
+test('automatic dance ends on a phrase and waits before preparing again', () => {
+  const sprite = {
+    textureLimit: 12, textures: { has: () => true },
+    trimTextures() { this.trimmed = true; },
+  };
+  const dance = new MusicDance(sprite, 0);
+  dance.active = { start: 10000, period: 750, limit: 6 };
+  dance.request = new AbortController();
+  assert.ok(dance.pose(15999, true));
+  assert.equal(dance.pose(16000, true), null);
+  assert.equal(dance.active, null);
+  assert.equal(dance.request, null);
+  assert.equal(sprite.textureLimit, 6);
+  assert.equal(sprite.trimmed, true);
+  assert.ok(dance.due >= 46000 && dance.due <= 61000);
+  assert.equal(dance.pose(dance.prepareAt - 1, true), null);
+  assert.equal(dance.request, null);
+});
+
+test('Capri sleeps only after system inactivity and wakes on user input', () => {
+  const c = Object.assign(Object.create(Capri.prototype), {
+    mode: 'idle', stance: 'stand', lastActivity: 0,
+    nextTwitch: Infinity, nextShed: Infinity,
+    restWhenFree: () => true,
+    setMode(mode) { this.mode = mode; },
+  });
+  c.updateSystemIdle(3);
+  c.behave(700_000);
+  assert.equal(c.mode, 'idle');
+  c.updateSystemIdle(700);
+  c.thinking = true;
+  c.behave(700_001);
+  assert.equal(c.mode, 'idle');
+  c.thinking = false;
+  c.behave(700_002);
+  assert.equal(c.mode, 'idle');
+  c.behave(1_310_000);
+  assert.equal(c.mode, 'sleep');
+  c.updateSystemIdle(0);
+  assert.equal(c.mode, 'idle');
+});
 
 test('cursor strike uses the travelling discharge from the current hand', () => {
   const at = { x: 83, y: 30 };

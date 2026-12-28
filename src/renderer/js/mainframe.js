@@ -419,7 +419,7 @@ function goTo(where) {
   setHorizontalSelection(downloads ? 'data' : 'system', downloads ? 'dl' : 'keys');
   if (page === 'settings') renderSettingsSections();
   else setPage('settings');
-  if (settingsLayout === 'vertical') scrollToSettingsSection();
+  if (currentSettingsLayout() === 'vertical') scrollToSettingsSection();
   else document.querySelector('main').scrollTop = 0;
 }
 
@@ -1124,6 +1124,7 @@ function setPage(next) {
   cp.sfx.tab();
   if(next!=='settings'&&commandTabOpen){resizeCommands(false);commandTabOpen=false;}
   page = next;
+  if (page !== 'settings') endDancePreview();
   mf.reportPage?.(page);
   try { localStorage.setItem('mf-page', page); } catch { /* no storage */ }
   renderTabs();
@@ -2727,6 +2728,9 @@ let settingsCategory = 'brain';
 let settingsCategoryTouched = false;
 let settingsSidebarOpen = true;
 let settingsLayout = 'vertical';
+function currentSettingsLayout() {
+  return s.more?.theme === 'nightcity' ? 'horizontal' : settingsLayout;
+}
 let settingsSelectionToken = 0;
 let settingsSelectionAnimations = [];
 let settingsSelectionFadingOut = false;
@@ -2783,17 +2787,18 @@ function horizontalTargetForSection(sec) {
   return { primaryId: 'data', subId: 'all' };
 }
 function isExtensionsSettingsVisible() {
-  return settingsLayout === 'horizontal'
+  return currentSettingsLayout() === 'horizontal'
     ? ['skills', 'plugins', 'builtin-plugins', 'all'].includes(settingsHSub)
     : ['ext', 'all'].includes(settingsCategory);
 }
 function isHearingSettingsVisible() {
-  return settingsLayout === 'horizontal'
+  return currentSettingsLayout() === 'horizontal'
     ? ['hear', 'all'].includes(settingsHSub)
     : ['voice', 'all'].includes(settingsCategory);
 }
 function toggleSettingsLayout() {
-  if (settingsLayout === 'vertical') {
+  if (s.more?.theme === 'nightcity') return;
+  if (currentSettingsLayout() === 'vertical') {
     if (verticalGroupForHSub(settingsHSub) !== settingsCategory) syncHorizontalFromVertical(settingsCategory);
     settingsLayout = 'horizontal';
   } else {
@@ -2801,7 +2806,7 @@ function toggleSettingsLayout() {
     settingsLayout = 'vertical';
   }
   try { localStorage.setItem('mf-settings-layout', settingsLayout); } catch { /* no storage */ }
-  showSettingsSelection().then(() => { if (settingsLayout === 'vertical') scrollToSettingsSection(); });
+  showSettingsSelection().then(() => { if (currentSettingsLayout() === 'vertical') scrollToSettingsSection(); });
 }
 
 function scrollToSettingsSection() {
@@ -2949,6 +2954,7 @@ function renderLlmSettings() {
 }
 function renderSettingsSections() {
   const ru = s.lang === 'ru';
+  renderDanceControls(ru);
   $('dev-memory-path').textContent = s.memoryDir || '';
   $('dev-memory-open').textContent = ru ? 'Открыть каталог памяти' : 'Open memory folder';
   if (settingsCategory !== 'all' && !SETTINGS_GROUP_CATS[settingsCategory]) {
@@ -2956,12 +2962,12 @@ function renderSettingsSections() {
   }
   const settingsPage = document.querySelector('.page[data-page=settings]');
   settingsPage.classList.remove('settings-sidebar-open');
-  settingsPage.dataset.settingsLayout = settingsLayout;
+  settingsPage.dataset.settingsLayout = currentSettingsLayout();
   if ($('settings-sidebar-toggle')) $('settings-sidebar-toggle').setAttribute('aria-expanded', 'true');
   if ($('settings-nav-label')) $('settings-nav-label').textContent = ru ? 'Разделы' : 'Sections';
   const toggleBtn = $('settings-layout-toggle');
   if (toggleBtn) {
-    const isHoriz = settingsLayout === 'horizontal';
+    const isHoriz = currentSettingsLayout() === 'horizontal';
     const title = isHoriz
       ? (ru ? 'Вертикальное меню разделов' : 'Vertical sections menu')
       : (ru ? 'Горизонтальное меню разделов' : 'Horizontal sections menu');
@@ -3016,7 +3022,7 @@ function renderSettingsSections() {
     return button;
   });
   const hNav = $('settings-h-nav');
-  const isHoriz = settingsLayout === 'horizontal';
+  const isHoriz = currentSettingsLayout() === 'horizontal';
   nav.hidden = isHoriz;
   if (hNav) hNav.hidden = !isHoriz;
   const activeGroup = SETTINGS_H_CATALOG.find((g) => g.id === settingsHPrimary) || SETTINGS_H_CATALOG[0];
@@ -3070,8 +3076,65 @@ function renderSettingsSections() {
   const editingCommands=page==='settings'&&settingsCategory==='commands';
   if(editingCommands!==commandTabOpen)resizeCommands(editingCommands);
   commandTabOpen=editingCommands;
-  if (page === 'settings' && (settingsCategory === 'commands' || settingsCategory === 'all' || settingsLayout === 'horizontal' && settingsHSub === 'commands')) renderLocalCommands();
+  if (page === 'settings' && (settingsCategory === 'commands' || settingsCategory === 'all' || currentSettingsLayout() === 'horizontal' && settingsHSub === 'commands')) renderLocalCommands();
   liveMeter();
+}
+let selectedDance = null;
+let dancePending = false;
+let dancePreviewTimer;
+function endDancePreview() {
+  if (selectedDance !== null && !dancePending) void toggleDancePreview(selectedDance);
+}
+function checkDancePanel() {
+  if (document.hidden || page !== 'settings' || $('sec-developer').hidden) endDancePreview();
+}
+function scheduleDanceEnd() {
+  clearTimeout(dancePreviewTimer);
+  if (selectedDance !== null) dancePreviewTimer = setTimeout(endDancePreview, 15000);
+}
+function renderDanceControls(ru) {
+  $('h-dev-dance').textContent = ru ? 'Танец Капри' : 'Capri’s dance';
+  $('dev-dance-style').textContent = ru ? 'Стиль танца' : 'Dance style';
+  const styles = ru ? ['Резкий', 'Классический', 'Детальный'] : ['Snappy', 'Classic', 'Detailed'];
+  Array.from($('dev-dance-fps').options).forEach((option, index) => {
+    option.textContent = `${option.value} FPS · ${styles[index]}`;
+  });
+  for (const button of $('dev-dance-buttons').querySelectorAll('[data-dance]')) {
+    const active = Number(button.dataset.dance) === selectedDance;
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', ru
+      ? `${active ? 'Остановить танец' : 'Показать танец'} ${button.dataset.dance}`
+      : `${active ? 'Stop dance' : 'Preview dance'} ${button.dataset.dance}`);
+  }
+}
+
+async function toggleDancePreview(dance) {
+  if (dancePending) return;
+  dancePending = true;
+  const panel = $('dev-dance');
+  const on = dance !== selectedDance;
+  try {
+    const result = await act('dancePreview', { dance, on, bpm: Number($('dev-dance-bpm').value), fps: Number($('dev-dance-fps').value) });
+    if (!result.ok) throw Error(result.error);
+    selectedDance = on ? dance : null;
+    panel.hidden = !on;
+    $('dev-dance-status').hidden = true;
+    renderDanceControls(s.lang === 'ru');
+  } catch (error) {
+    panel.hidden = false;
+    $('dev-dance-status').hidden = false;
+    $('dev-dance-status').textContent = error.message;
+  } finally {
+    dancePending = false;
+    scheduleDanceEnd();
+    if (on && selectedDance === dance) checkDancePanel();
+  }
+}
+function updateLiveDance() {
+  scheduleDanceEnd();
+  if (!dancePending && selectedDance !== null) act('dancePreview', {
+    dance: selectedDance, on: true, bpm: Number($('dev-dance-bpm').value), fps: Number($('dev-dance-fps').value),
+  });
 }
 
 function renderSettingsNav(root, contentKey, items, selection, build, roving = false) {
@@ -3765,6 +3828,28 @@ function wire() {
   $('c-topic-search').oninput = searchConversations;
   document.querySelectorAll('[data-chat-filter]').forEach(button => button.onclick = () => { chatFilter = button.dataset.chatFilter; renderTopics(); });
   $('dev-memory-open').onclick = () => act('memoryFolder');
+  document.addEventListener('visibilitychange', checkDancePanel);
+  new MutationObserver(checkDancePanel).observe($('sec-developer'), { attributes: true, attributeFilter: ['hidden'] });
+  const skeletonSwitch = switchLine(['Бегущий скелет'], false, async on => {
+    const toggle = skeletonSwitch.querySelector('input');
+    toggle.disabled = true;
+    try {
+      const result = await act('skeletonMeme', { on });
+      if (!result.ok) toggle.checked = !on;
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+  $('dev-skeleton-meme').replaceChildren(skeletonSwitch);
+  $('dev-dance-buttons').onclick = event => {
+    const button = event.target.closest('[data-dance]');
+    if (button) toggleDancePreview(Number(button.dataset.dance));
+  };
+  $('dev-dance-bpm').oninput = event => {
+    $('dev-dance-tempo').value = event.target.value;
+  };
+  $('dev-dance-bpm').onchange = updateLiveDance;
+  $('dev-dance-fps').onchange = updateLiveDance;
   $('reminder-type').onchange = () => {
     const timer = $('reminder-type').value === 'timer';
     $('timer-dials').hidden = !timer;

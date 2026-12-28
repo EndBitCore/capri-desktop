@@ -287,6 +287,27 @@
         <section data-cat="developer" id="sec-developer">
           <h2 id="h-dev-modes">Режимы отображения</h2>
           <div id="dev-display-modes"></div>
+          <h2>Мемный режим</h2>
+          <div id="dev-skeleton-meme"></div>
+          <h2 id="h-dev-dance">Танец Капри</h2>
+          <div class="row" id="dev-dance-buttons"><button type="button" data-dance="1" aria-controls="dev-dance" aria-pressed="false" aria-label="Танец 1">1</button><button type="button" data-dance="2" aria-controls="dev-dance" aria-pressed="false" aria-label="Танец 2">2</button></div>
+          <div id="dev-dance" hidden>
+            <label class="field" for="dev-dance-fps">
+              <span id="dev-dance-style">Стиль танца</span>
+              <select id="dev-dance-fps">
+                <option value="24">24 FPS · Резкий</option>
+                <option value="30" selected>30 FPS · Классический</option>
+                <option value="60">60 FPS · Детальный</option>
+              </select>
+            </label>
+            <label class="field" for="dev-dance-bpm">
+              <span>BPM</span>
+              <input id="dev-dance-bpm" type="range" min="48" max="96" step="1" value="72">
+              <output id="dev-dance-tempo" for="dev-dance-bpm">72</output>
+            </label>
+
+            <p id="dev-dance-status" class="hint" role="status" hidden></p>
+          </div>
           <h2>Разработчику · память</h2>
           <p class="hint">Архив диалогов и важные факты хранятся в SQLite. Краткие выжимки и заметки доступны во вкладке «Память».</p>
           <div class="field"><span>Каталог данных</span><output id="dev-memory-path"></output></div>

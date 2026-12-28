@@ -113,6 +113,11 @@ body {
   display: block;
 }
 
+.skeleton-meme {
+  width: 100vw;
+  height: 100vh;
+}
+
 .fx {
   position: fixed;
   inset: 0;

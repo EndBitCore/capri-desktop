@@ -362,3 +362,7 @@ html[data-theme="capri"] body.native-settings .timer-presets button.active {
 
 #watch .translation-settings { display: grid; gap: 1px; min-width: 0; }
 #watch .translation-settings > * { margin-block: 0; }
+#dev-dance-buttons button[aria-pressed="true"] {
+  border-color: var(--c-pink, #68dde1);
+  color: var(--c-pink-hot, #82edf0);
+}

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('host', {
     } catch { return []; }
   },
   onCommand: on('capri:command'),
+  dancePreviewReady: request => ipcRenderer.send('capri:dance-preview-ready', request),
   onConfig: on('capri:config'),
   mood: (kind, source = 'dialogue') => ipcRenderer.send('capri:mood', { kind, source }),
   emotionalState: () => ipcRenderer.invoke('mf:mood'),

@@ -57,8 +57,8 @@ function register({ owner, restore, controlOwner }) {
   const deadline=(promise,ms)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Страница не отвечает на управление плеером.')),ms);promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});
   const audible=()=>tabs.find(t=>t.view&&!t.view.webContents.isDestroyed()&&t.view.webContents.isCurrentlyAudible()&&!t.view.webContents.isAudioMuted())?.view;
   const source=()=>{const active=audible();if(active)return active;return mediaView&&!mediaView.webContents.isDestroyed()?mediaView:view;};
-  module.exports.mediaSession = async () => {
-    const wc = source()?.webContents;
+  module.exports.mediaSession = async ({ audibleOnly = false } = {}) => {
+    const wc = (audibleOnly ? audible() : source())?.webContents;
     if (!wc || wc.isDestroyed()) return null;
     try {
       const state = await readPlayback(wc);

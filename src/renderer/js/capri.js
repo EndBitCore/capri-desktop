@@ -8,6 +8,7 @@
 // ("fly"), and knocked down on the floor after a crash ("down").
 
 import { SpriteRenderer, SPRITE, crouchSources } from './sprite.js';
+import { MusicDance } from './music-dance.js';
 import { CEL, HANDS, bodyCel, DEFAULT_SCALE, faceCel, mouthFrame } from './cels.js';
 import { ACTS, NEUTRAL, Player } from './acting.js';
 import { REST_CYCLE, LEDGE_POSES, STRETCH_REST } from './rest-poses.js';
@@ -209,6 +210,7 @@ export class Capri {
 
     const now = performance.now();
     this.lastActivity = now;
+    this.systemIdle = 0;
     this.restAt = now + 12000;
     this.nextTwitch = now + rand(4000, 9000);
     this.nextMove = now + rand(38000, 62000);
@@ -343,6 +345,10 @@ export class Capri {
   setView(w, h, floor = h) {
     this.view = { w, h, floor };
     if (this.stance === 'peek' && !this.busy) this.alignPeek();
+    if (this.lostTaskbar()) {
+      this.pos = this.manuallyPlaced ? { x: this.pos.x, y: this.floor } : this.spot('post');
+      this.setStance('stand');
+    }
     if (this.stance === 'sit' && this.perch?.id === 'taskbar' && !this.busy) {
       this.trackSeat(this.seat(this.ledge(), clamp(this.perch.dx, 50, w - 60)), performance.now());
     }
@@ -351,7 +357,6 @@ export class Capri {
       this.pos.y = clamp(this.pos.y, SPRITE.height * this.scale, floor - 4);
     }
     this.place();
-    if (this.lostTaskbar() && !this.busy && !this.dragging) this.goHome();
   }
 
   place() {
@@ -442,7 +447,8 @@ export class Capri {
     const at = this.spritePoint(x, y);
     let sx = at.x;
     let sy = at.y;
-    if (this.p.bend && sy > SPRITE.hip - 16) {
+    if (this.dancing) sy += this.displayPose.danceHop;
+    if (!this.dancing && this.p.bend && sy > SPRITE.hip - 16) {
       // same hips as the shader: legs swung around her hip, easing in over the waist
       const k = clamp((sy - (SPRITE.hip - 16)) / 24, 0, 1);
       const a = -this.p.bend * k * k * (3 - 2 * k);
@@ -543,7 +549,6 @@ export class Capri {
     }
     if (this.crossing) return; // (v84) her window is crossing to another screen with her: she handles the list from there herself
     if (this.stance !== 'sit' || !this.perch || this.busy || this.dragging) { this.air = null; return; }
-    if (this.lostTaskbar()) { this.goHome(); return; }
     const win = this.perchWin(this.perch.id);
     const dx = win ? clamp(this.perch.dx, 50, win.w - 60) : 0;
     const to = win ? this.seat(win, dx) : null;
@@ -731,13 +736,16 @@ export class Capri {
     return id === 'taskbar' ? this.ledge() : this.windows.wins.find((w) => w.id === id);
   }
 
-  restOnTaskbar(){return this.restOn==='taskbar'||this.restOn==='auto'&&this.view.h-this.view.floor>4;}
+  hasTaskbarLedge() {
+    return this.view.h - this.view.floor > 4;
+  }
 
-  // A deliberately chosen spot at the bottom of the desktop still exists
-  // when the taskbar auto-hides. Only an automatic taskbar seat can be lost.
+  restOnTaskbar() {
+    return this.restOn !== 'corner' && this.hasTaskbarLedge();
+  }
+
   lostTaskbar() {
-    return this.perch?.id === 'taskbar' && !this.perch.floor && !this.manuallyPlaced &&
-      this.restOn === 'auto' && !this.restOnTaskbar();
+    return this.perch?.id === 'taskbar' && !this.hasTaskbarLedge();
   }
 
   // Back to where she rests: her corner, or sitting on the taskbar below it.
@@ -771,7 +779,47 @@ export class Capri {
 
   // ---------- frame loop ----------
 
+  setMusic(state) {
+    const key = state.playing ? JSON.stringify([state.app, state.title, state.artist]) : null;
+    if (key === this.trackKey) return;
+    this.trackKey = key;
+    const alreadyPlaying = this.music;
+    this.music = Boolean(key);
+    if (key) this.trackDance = this.trackDance ? 3 - this.trackDance : (Math.random() < .5 ? 1 : 2);
+    if (this.musicDance?.manual) return;
+    // Track/metadata updates must not reset the phrase or skip its break.
+    if (alreadyPlaying && key && this.musicDance) {
+      this.musicDance.nextDance = this.trackDance;
+      return;
+    }
+    const now = performance.now();
+    this.musicDance?.stop(now);
+    this.musicDance = key ? new MusicDance(this.sprite, now, { dance: this.trackDance }) : null;
+    this.dancing = false;
+    if (key && !this.stowed && (this.dormant || this.mode === 'sleep')) this.wake();
+  }
+
+  previewDance({ on, bpm = 72, fps = 30, dance = 1 }, ready) {
+    const now = performance.now();
+    // The settings window can be destroyed before it sends its stop command.
+    clearTimeout(this.previewFallback);
+    if (on) this.previewFallback = setTimeout(() => this.previewDance({ on: false }), 18000);
+    this.musicDance?.stop(now);
+    this.dancing = false;
+    this.musicDance = on ? new MusicDance(this.sprite, now, { manual: true, bpm, fps, dance }) :
+      (this.music ? new MusicDance(this.sprite, now, { dance: this.trackDance }) : null);
+    this.previewDanceReady = on ? ready : null;
+    if (!on) ready?.();
+    if (on) {
+      if (this.stowed || this.stowing) this.unstow();
+      else this.wake();
+      if (this.mode === 'alert' && !this.busy) this.setMode('idle');
+      this.calmUntil = 0;
+    }
+  }
+
   interval() {
+    if (this.dancing) return 1000 / this.musicDance.fps;
     if (!this.frameMs) return ON_ONES;
     const interactive = this.dragging || this.seatMotionAt != null || this.stance === 'held' || this.stance === 'fly' ||
       this.air || (this.stance === 'sit' && this.perch && this.perch.id !== 'taskbar');
@@ -780,6 +828,8 @@ export class Capri {
 
   loop(now) {
     if (this.hidden || this.stowed || this.dormant) {
+      if (this.musicDance?.request) this.musicDance.stop(now);
+      this.dancing = false;
       this.loopTimer ||= setTimeout(() => {
         this.loopTimer = 0;
         this.loop(performance.now());
@@ -832,11 +882,49 @@ export class Capri {
 
   drawFrame(now = performance.now()) {
     this.lastDraw = now;
+    if (this.music && !this.hidden && !this.stowed && !this.dormant &&
+        now - (this.lastNote || 0) > 700 && !this.dancing) {
+      this.lastNote = now;
+      const h = this.head();
+      this.fx.note(h.x + rand(-40, 40) * this.scale, h.top + 10);
+    }
     const lag = this.underLoad && !this.busy && !this.dragging && this.stance === 'stand' && !reducedMotion.matches;
     this.animate(lag && !this.act && !this.armBridge ? Math.max(this.base.start, Math.floor(now / 110) * 110) : now);
+    const dance = this.musicDance?.pose(now, !this.memeEyes && this.mode === 'idle' && this.stance === 'stand' &&
+      !this.busy && !this.dragging && !this.act && !this.thinking && !this.speaking &&
+      !this.pointing && !this.override && !this.stowing && (!reducedMotion.matches || this.musicDance.manual) &&
+      !this.pressed && !this.pet?.since && !this.recovery && !this.air &&
+      !this.hidden && !this.stowed && !this.dormant && !this.debug &&
+      (this.musicDance.manual || (!this.calm?.() && now >= (this.calmUntil || 0))));
+    this.dancing = Boolean(dance);
+    // Reveal the new pose behind the lightning without stretching either sprite.
+    const canFlash = !reducedMotion.matches && this.stance === 'stand' &&
+      !this.busy && !this.dragging && !this.pressed && !this.hidden && !this.stowed &&
+      !this.dormant && !this.recovery && !this.air && !this.stowing;
+    if (!canFlash) this.danceTransitionAt = null;
+    if (this.dancing !== Boolean(this.danceWasVisible)) {
+      this.danceWasVisible = this.dancing;
+      if (canFlash) {
+        this.danceTransitionAt = now;
+        const h = this.head();
+        this.fx.strike(h.x, h.top + 65 * this.scale, { reach: 105 * this.scale, count: 3, cross: 1, life: 180, inward: true });
+      }
+    }
+    if (dance) {
+      this.tilt = this.bob = 0;
+      this.sx = this.sy = 1;
+    }
     // Keep teleport frames local to this draw so a new grab cancels them immediately.
     const r = this.recovery;
-    let drawing = this.p;
+    let drawing = dance ? { ...this.p, ...dance, bend: 0 } : this.p;
+    if (this.danceTransitionAt != null) {
+      const age = now - this.danceTransitionAt;
+      if (age < 160) {
+        const strength = 1 - age / 160;
+        drawing = { ...drawing, alpha: drawing.alpha * Math.min(1, age / 55), sil: RED_SIL, silAmount: strength,
+          split: 1.5 * strength, glitch: .18 * strength };
+      } else this.danceTransitionAt = null;
+    }
     if (r && !reducedMotion.matches) {
       const elapsed = now - (now >= r.returnAt ? r.returnAt : r.start);
       if (elapsed < 0) drawing = { ...this.p, alpha: 0 };
@@ -859,6 +947,10 @@ export class Capri {
     this.displayPose = drawing;
     this.heldCanvas = this.stance === 'held';
     this.sprite.draw(drawing, this.heldCanvas ? 0 : this.turn * DEG, this.facing * this.sx, this.sy);
+    if (dance && this.sprite.current === dance.cel && drawing.alpha > .5 && this.previewDanceReady) {
+      this.previewDanceReady();
+      this.previewDanceReady = null;
+    }
     // (v97) her window's icon copies her only while her face is where it should be: lying on a ledge, held, flying or
     // knocked down it showed a piece of her body instead — then her last good face (or her still portrait) stays
     const faceOk = !this.lounge && !this.restFig && !this.restHidden && !this.lying && !SPUN.has(this.stance) && drawing.alpha > 0.6 && !(drawing.silAmount > 0.3);
@@ -1029,7 +1121,7 @@ export class Capri {
     p.kickR = pose.kickR;
     p.bend = pose.bend;
     p.hunch = p.crouch > 0.5 ? pose.hunch : 0;
-    p.expression = faceCel(this, action, now, reducedMotion.matches);
+    p.expression = this.memeEyes ? 0 : faceCel(this, action, now, reducedMotion.matches);
     if (this.stance === 'peek') {
       // Keep her grip on the edge.
       pose.tilt = pose.bob = 0;
@@ -1056,6 +1148,15 @@ export class Capri {
   }
 
   behave(now) {
+    const occupied = this.busy || this.act || this.speaking || this.thinking || this.pointing ||
+      this.override || this.pressed || this.dragging || this.stowing || this.crossing ||
+      this.pet?.since != null || this.air || this.recovery || this.braking || this.gameActive ||
+      this.seatMotionAt != null ||
+      ['held', 'fall', 'fly'].includes(this.stance);
+    if (occupied || this.music || this.musicDance?.manual) {
+      if (this.mode === 'sleep') this.setMode('idle');
+      this.lastActivity = now;
+    }
     if (this.stance === 'fall') {
       this.updateFall(now);
       return;
@@ -1115,14 +1216,43 @@ export class Capri {
     if (this.busy || this.dragging || this.stowing) return;
     // (v98) her line or her chat is up: she keeps still so it can be read — no twitches, no wandering off, no lying
     // down, no teleports (her panel follows her, so every move of hers jerked the text away). Afterwards a moment more.
-    if (this.calm?.()) {
+    if (!this.musicDance?.manual && this.calm?.()) {
       this.calmUntil = now + 2500;
       this.nextMove = Math.max(this.nextMove, now + 6000);
       this.nextTwitch = Math.max(this.nextTwitch, now + 4000);
       this.nextHome = Math.max(this.nextHome || 0, now + 6000);
       return;
     }
-    if (now < (this.calmUntil || 0)) return;
+    if (!this.musicDance?.manual && now < (this.calmUntil || 0)) return;
+
+    if (!this.memeEyes && this.musicDance && now >= this.musicDance.prepareAt && !this.act &&
+        !this.speaking && !this.thinking && !this.pointing && !this.pet?.since &&
+        (!reducedMotion.matches || this.musicDance.manual)) {
+      if (this.mode === 'sleep') this.wake();
+      if (['sit', 'peek', 'down'].includes(this.stance) && !this.musicDance.gettingUp) {
+        const dance = this.musicDance;
+        dance.gettingUp = true;
+        this.teleport({ x: clamp(this.pos.x, 100, this.view.w - 100), y: this.floor })
+          .finally(() => { dance.gettingUp = false; });
+        return;
+      }
+      // Keep her standing as the next phrase loads and while it plays.
+      this.restAt = Math.max(this.restAt, now + 3000);
+      this.nextMove = Math.max(this.nextMove, now + 3000);
+      this.nextTwitch = Math.max(this.nextTwitch, now + 3000);
+    }
+
+    if (this.dancing) {
+      const { period, start } = this.musicDance.active;
+      const beat = Math.floor((now - start) / period - .5);
+      if (beat >= 0 && this.musicDance.active.lastBeat !== beat) {
+        this.musicDance.active.lastBeat = beat;
+        this.lastNote = now;
+        const h = this.head();
+        this.fx.note(h.x + rand(-40, 40) * this.scale, h.top + 10);
+      }
+      return;
+    }
 
     if (now > this.nextTwitch) {
       this.nextTwitch = now + rand(5000, 13000);
@@ -1135,7 +1265,8 @@ export class Capri {
       if (!reducedMotion.matches && this.stance !== 'peek') this.shed();
     }
 
-    if (this.mode === 'idle' && now - this.lastActivity > SLEEP_AFTER) this.setMode('sleep');
+    if (this.mode === 'idle' && this.systemIdle >= SLEEP_AFTER &&
+        now - this.lastActivity >= SLEEP_AFTER) this.setMode('sleep');
     // Keep the sleeping figure visible instead of replacing it with a floating mask.
 
     if (this.stance === 'peek' && now > this.peekUntil) {
@@ -1171,7 +1302,7 @@ export class Capri {
   restWhenFree(now) {
     if (this.lounge || this.busy || this.dragging || this.air || this.act ||
         this.pointing || this.speaking || this.thinking || this.pet?.since || this.override ||
-        this.hidden || this.stowed || this.dormant || this.crossing) return false;
+        this.hidden || this.stowed || this.dormant || this.crossing || this.systemIdle < 12000) return false;
     if (this.stance === 'sit' && this.perch && now >= this.restAt) {
       this.restAt = now + 1000; // retry if the pose changed during image decoding
       this.lieDown();
@@ -1180,12 +1311,14 @@ export class Capri {
     if (this.stance !== 'stand' || this.mode !== 'idle' || now < this.nextHome) return false;
     if (this.armBridge || (this.idleSince != null && now - this.idleSince >= POSE_MS &&
         now - this.idleSince < POSE_MS * STANCES.length)) return false;
-    if (!this.manuallyPlaced && this.restOnTaskbar() && now >= this.restAt && now - this.lastActivity > 12000) {
+    if (now < this.restAt || now - this.lastActivity < 12000) return false;
+    const post = this.spot('post');
+    if (!this.manuallyPlaced && (this.restOnTaskbar() || Math.hypot(post.x - this.pos.x, post.y - this.pos.y) > 8)) {
       this.nextHome = now + 8000;
       this.goHome();
       return true;
     }
-    if (now < this.restAt || now - this.lastActivity < 12000 || Math.abs(this.pos.y - this.floor) > 8) return false;
+    if (!this.restOnTaskbar() || Math.abs(this.pos.y - this.floor) > 8) return false;
     // Keep her where she was dropped, even with wandering disabled.
     const dx = this.pos.x;
     this.teleport(this.seat(this.ledge(), dx), {
@@ -1258,6 +1391,10 @@ export class Capri {
 
   flourish() {
     if(this.perch?.id==='radio')return;
+    if (this.memeEyes) {
+      if (this.stance === 'stand') this.perform(pick(['spin', 'hop']), this.towardCenter());
+      return;
+    }
     if (this.lounge?.art && !reducedMotion.matches && !this.restFig?.talkLoop && Date.now() >= this.lounge.turnAt && Math.random() < 0.25) {
       this.turnOver();
     } else if (this.lounge) {
@@ -1576,6 +1713,11 @@ export class Capri {
   }
 
   setStance(stance, { perch = null, peekSide = null, dir = 0 } = {}) {
+    if (stance === 'sit' && perch?.id === 'taskbar' && !this.hasTaskbarLedge()) {
+      stance = 'stand';
+      perch = null;
+      this.pos.y = this.floor;
+    }
     this.braking = null;
     this.idleSince = this.armBridge = null;
     if (stance !== 'sit') this.air = null;
@@ -1648,6 +1790,11 @@ export class Capri {
     if (this.mode === 'sleep') this.setMode('idle');
     this.lastActivity = performance.now();
     if (this.dormant) this.rouse(); // down to her mask: she comes back
+  }
+  updateSystemIdle(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    this.systemIdle = seconds * 1000;
+    if (this.systemIdle < 2000 && this.mode === 'sleep') this.setMode('idle');
   }
 
   // Where her face is drawn now (her mask on the cut-out, turned with her head, dropped with her shoulders)

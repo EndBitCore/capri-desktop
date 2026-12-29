@@ -5,7 +5,7 @@ import {acceptVaultDrop,storeDrop,droppedContent} from './vault-drop.mjs';
 import { clamp, ease, reducedMotion } from './util.js';
 import { icon, applyIcons } from './icons.js';
 import { interactionMenu } from './interaction.js';
-import { fileGlyph } from './file-icons.js';
+import { attachmentCard, mergeAttachments, splitFiles } from './chat-attachments.mjs';
 import { taskProgress } from './task-progress.mjs';
 import { createVoiceInput } from './voice-input.mjs';
 import { createBackpackDrawer } from './backpack-drawer.js';
@@ -106,6 +106,10 @@ export class Panel {
     this.attachmentBar.className = 'panel__attachments';
     this.attachmentBar.hidden = true;
     this.chatForm.before(this.attachmentBar);
+    this.sentAttachments = document.createElement('div');
+    this.sentAttachments.className = 'panel__attachments panel__sent-attachments chat-attachment-list';
+    this.sentAttachments.hidden = true;
+    this.quote.after(this.sentAttachments);
     const attach = document.createElement('button');
     attach.type = 'button';
     attach.className = 'panel__action panel__attach';
@@ -434,6 +438,10 @@ export class Panel {
     this.setFace(msg.face || KIND_FACE[msg.kind] || 'grin');
     this.tag.textContent = msg.tag || '';
     this.state.textContent = msg.badge || this.labels.state[msg.kind] || '';
+    if (this.sentAttachments) {
+      this.sentAttachments.hidden = true;
+      this.sentAttachments.replaceChildren();
+    }
     this.quote.textContent = msg.quote || '';
     this.quote.hidden = !msg.quote;
     this.setProgress(msg.progress);
@@ -781,8 +789,7 @@ export class Panel {
   // Files as cards under her line: what each is, and buttons — what is it?, open (run), in folder, delete, and for a
   // program, remove the program it belongs to. Deleting asks "sure?" first.
   attachFiles(infos) {
-    for (const file of infos || []) if (file?.path && !this.attachments.some(f => f.path === file.path)) this.attachments.push(file);
-    this.attachments = this.attachments.slice(-10);
+    this.attachments = mergeAttachments(this.attachments, infos);
     this.renderAttachments();
     window.host.focusOverlay?.(true);
     this.chatInput.focus();
@@ -793,12 +800,8 @@ export class Panel {
 
   renderAttachments() {
     this.attachmentBar.replaceChildren(...this.attachments.map(file => {
-      const chip = document.createElement('div');
-      chip.className = 'panel__attachment';
-      chip.title = file.name;
-      const glyph = fileGlyph(file.path, file.dir);
-      const name = Object.assign(document.createElement('span'), {textContent:file.name});
-      const remove = Object.assign(document.createElement('button'), {type:'button',textContent:'×',title:'Убрать вложение'});
+      const remove = Object.assign(document.createElement('button'), {type:'button',className:'filechip-remove',textContent:'×',title:'Убрать вложение'});
+      remove.setAttribute('aria-label', remove.title);
       remove.onclick = event => {event.stopPropagation();this.attachments=this.attachments.filter(f=>f.path!==file.path);this.renderAttachments();};
       const save = Object.assign(document.createElement('button'), {type:'button',className:'panel__attachment-save',title:'В рюкзак'});
       save.setAttribute('aria-label', `Сохранить ${file.name} в рюкзак`);
@@ -818,14 +821,19 @@ export class Panel {
           save.textContent = '!'; save.title = error.message; save.disabled = false;
         }
       };
-      chip.append(glyph,name,save,remove);
-      if (file.kind === 'image') window.host.fileThumbnail(file.path).then(src => {
-        if (src) glyph.replaceWith(Object.assign(document.createElement('img'), {src,alt:file.name}));
-      }).catch(()=>{});
+      const chip = this.attachmentCard(file, [save, remove]);
+      chip.classList.add('panel__attachment');
       return chip;
     }));
     this.attachmentBar.hidden = !this.attachments.length;
     this.place();
+  }
+
+  attachmentCard(file, actions) {
+    const ru = !document.documentElement.lang || document.documentElement.lang === 'ru';
+    return attachmentCard(file, window.host, ru
+      ? {open:'Открыть медиа', show:'Показать в папке', file:'Файл'}
+      : {open:'Open media', show:'Show in folder', file:'File'}, actions);
   }
 
 
@@ -842,8 +850,11 @@ export class Panel {
     this.setSpeaking('stream', false);
     // no log here: your new message replaces the last one, her answer replaces hers
     this.setFace(face);
-    this.quote.textContent = quote;
-    this.quote.hidden = !quote;
+    const {text, files} = splitFiles(quote);
+    this.quote.textContent = text;
+    this.quote.hidden = !text;
+    this.sentAttachments.replaceChildren(...files.map(file => this.attachmentCard(file)));
+    this.sentAttachments.hidden = !files.length;
     this.line.textContent = '';
     this.lineText = '';
     this.line.classList.add('is-streaming');
@@ -854,10 +865,17 @@ export class Panel {
   // The conversation before the turn on screen: short bubbles, yours on the right, hers on the left.
   renderHistory() {
     this.historyEl.replaceChildren(...this.turns.map(({ role, text }) => {
-      const p = document.createElement('p');
-      p.className = `panel__msg is-${role}`;
-      p.append(renderInline(text));
-      return p;
+      const message = document.createElement('div');
+      message.className = `panel__msg is-${role}`;
+      const parsed = role === 'user' ? splitFiles(text) : {text, files:[]};
+      if (parsed.text) message.append(renderInline(parsed.text));
+      if (parsed.files.length) {
+        const cards = document.createElement('div');
+        cards.className = 'chat-attachment-list';
+        cards.append(...parsed.files.map(file => this.attachmentCard(file)));
+        message.append(cards);
+      }
+      return message;
     }));
     this.historyEl.hidden = !this.turns.length;
   }

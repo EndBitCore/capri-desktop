@@ -1,4 +1,5 @@
 import { attachmentContext } from './attachment-context.mjs';
+import { selectDialogue } from './dialogue-context.mjs';
 import { memoryCapture } from './memory-capture.mjs';
 import { youtubeHome } from './site-target.mjs';
 // Talking to her: you type in her panel, and a model (setup.js picks which) answers as her, in
@@ -226,8 +227,8 @@ const LENGTH = {
   // (v83) said as counts: a small model keeps to "one or two sentences" only when it's that plain (and "normal" used to
   // say "don't cut short", which she read as "go on") — her answer's ceiling in tokens (main.js) backs each one up
   short: 'Answer in ONE or TWO short sentences, under 30 words in all. No preamble, no list, no follow-up offers.',
-  normal: 'For ordinary chat answer in one or two natural spoken sentences. For a practical or complex request give a useful written answer with necessary explanations and steps, up to 500 words. No preamble or filler.',
-  long: 'Give a detailed written answer with clear paragraphs or lists, within 900 words. Multi-page documents and extensive research belong in the separate large-task mode.',
+  normal: 'For substantive questions use 3 to 5 concise sentences with a useful explanation or example. Simple exchanges can be shorter. Preserve requested formats and complete work.',
+  long: 'For substantive questions give 2 to 4 paragraphs with reasoning and relevant examples. Aim for 150 to 350 words. Multi-page documents and extensive research belong in the separate large-task mode.',
 };
 const CHAT_IDLE_MS = 45 * 1000; // silence after which her chat closes
 const TIMER_ASK = /minuteur|\btimer\b|temporizador|cron[oó]metro|таймер/i;
@@ -530,6 +531,15 @@ export class Chat {
     capri.wake();
     const status = await host.chatStatus();
     if (session !== this.startSession) return;
+    if (!status.ok && status.code === 'nomodel') {
+      const ru = this.brain.lang === 'ru';
+      const line = ru ? 'Сейчас нет доступной модели. Выбери модель в настройках «Мозг и LLM».' :
+        'No model is available. Choose a model in Brain & LLM settings.';
+      this.panel.say({kind:'info', face:'aside', guide:true, line, hold:null,
+        actions:[{id:'choose', label:ru ? 'Выбрать модель' : 'Choose model', primary:true}, {id:'ok', label:t.ok}],
+        onAction:id => { this.panel.hide(); if (id === 'choose') host.chooseChatModel(); }});
+      return {error:'nomodel', line};
+    }
     if (!status.ok && this.onSetup) {
       this.onSetup(status); // nothing to talk with yet: she sets it up with you, with buttons (setup.js)
       return;
@@ -545,11 +555,8 @@ export class Chat {
         guide: true,
         line: other ? t.failed : offline ? t.offline : t.noModel,
         quote: other ? status.error : offline ? t.offlineHow : t.noModelHow,
-        actions: offline
-          ? [{ id: 'get', label: t.getOllama, primary: true }, { id: 'ok', label: t.ok }]
-          : [{ id: 'ok', label: t.ok, primary: true }],
-        onAction: (id) => {
-          if (id === 'get') host.ownBrain(); // her own brain (Gemma 4), fetched: no Ollama anymore
+        actions: [{ id: 'ok', label: t.ok, primary: true }],
+        onAction: () => {
           this.panel.hide();
         },
         hold: null,
@@ -632,7 +639,7 @@ export class Chat {
     // the limit is on her talk, never on the work: a program, a document, a file is written whole
     const work = this.hands ? ' Use tools when the user requests an action or when facts need checking. Ordinary conversation needs a direct answer, not an action on the PC. Only say something was done when a tool result confirms it.' : '';
     const chosen = [DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri']].filter(Boolean).join(' ');
-    return `${how}${work} The length above is guidance, not a minimum: for an exact repetition or quotation output only the requested wording, even one word. Never let teasing or a preamble replace the requested answer. Speak as one person. Use earlier messages to understand follow-ups. If the meaning is unclear, ask a brief question instead of inventing it. ${chosen ? `For THIS reply follow the user's selected tone over the default character tone: ${chosen}` : ''}`;
+    return `${how}${work} Follow the selected length over competing style or effort instructions: for an exact repetition or quotation output only the requested wording, even one word. Never let teasing or a preamble replace the requested answer. Speak as one person. Use earlier messages to understand follow-ups. If the meaning is unclear, ask a brief question instead of inventing it. ${chosen ? `For THIS reply follow the user's selected tone over the default character tone: ${chosen}` : ''}`;
   }
 
   // What her brain reads: her prompt, then the conversation. Older long messages cut short (her window is not
@@ -642,10 +649,11 @@ export class Chat {
     // Scripted status lines, reactions and error notices are displayed in the chat,
     // but are not replies to the user. Feeding them back as assistant turns makes
     // a small model answer those lines instead of the user's latest message.
-    const dialogue = history.filter((m) => !m.scripted).flatMap(message => message.commandResult?.ok === true
+    const expanded = history.filter((m) => !m.scripted).flatMap(message => message.commandResult?.ok === true
       ? [message, { role: 'assistant', content: `Observed direct command result (completed silently): ${message.commandResult.summary}` }]
       : [message]);
-    let start = Math.max(0, dialogue.length - this.window);
+    const dialogue = selectDialogue(expanded, this.window);
+    let start = 0;
 
     while (start < dialogue.length - 1 && dialogue[start].role !== 'user') start++; // it starts with you (Gemma insists)
     // Consecutive assistant fragments form one reply. User messages stay separate, even after an interrupted reply.
@@ -756,7 +764,10 @@ export class Chat {
     const list = files.filter((f) => f?.path).map((f) => `${f.path} (${f.kind}${f.size ? `, ${f.size}` : ''})`);
     const said = [text, list.length ? `(Files: ${list.join('; ')})` : ''].filter(Boolean).join('\n\n');
     if (!said || this.turn) return this.live('', { done: true, error: this.turn ? 'busy' : 'empty' });
-    if (!this.open) await this.start({ quiet: true });
+    if (!this.open) {
+      const status = await this.start({ quiet: true });
+      if (status?.error === 'nomodel') return this.live(status.line, {done:true, error:'nomodel'});
+    }
     if (!this.open) return this.live('', { done: true, error: 'closed' });
     return this.send(said);
   }
@@ -2126,19 +2137,10 @@ export class Chat {
 let sentenceCap = 0;
 export const setSentenceCap = (n) => { sentenceCap = n; };
 // (v49) "она забывает последнее предложение": her cut dropped the end of her answer — most often the question back that
-// carries the talk on. Now an interjection ("Ой!", "Хм.") doesn't count as a sentence, and a question right after the
-// cut is kept.
 function capped(text) {
-  if (!sentenceCap || /\n\s*[-•\d]/.test(text) || text.length < 40) return text; // a list or a written text isn't cut
+  if (!sentenceCap || /\n\s*[-•\d]/.test(text)) return text;
   const parts = text.split(/(?<=[.!?])\s+/);
-  let real = 0;
-  let end = parts.length;
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i].split(/\s+/).filter(Boolean).length >= 3) real++;
-    if (real >= sentenceCap) { end = i + 1; break; }
-  }
-  if (end < parts.length && /\?\s*$/.test(parts[end])) end++;
-  return parts.slice(0, end).join(' ');
+  return parts.slice(0, sentenceCap).join(' ');
 }
 
 export function clean(text, expectedLanguage = '', preserveFull = false) {

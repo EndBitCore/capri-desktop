@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('snip', {
   onDetached: callback => ipcRenderer.on('snip:detached', () => callback()),
   onResultVisible: callback => ipcRenderer.on('snip:result-visible', () => callback()),
   detach: height => ipcRenderer.invoke('snip:detach', height),
+  expand: expanded => ipcRenderer.invoke('snip:expand', expanded),
   restart: () => ipcRenderer.send('snip:restart'),
   analyze: request => ipcRenderer.invoke('snip:analyze', request),
   cancelAnalysis: () => ipcRenderer.send('snip:cancel-analysis'),

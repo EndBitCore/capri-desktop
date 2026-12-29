@@ -10,29 +10,50 @@ function hash(x, y) {
 let density = 0;
 let timer;
 let canvas;
-function draw() {
+let frame;
+let baseAlpha;
+let sparkleRows;
+
+// The stars stay fixed until the size or density changes. Only the sparks move.
+function prepareFrame() {
   const { width, height } = canvas;
-  const ctx = canvas.getContext('2d');
-  const frame = ctx.createImageData(width, height);
-  const seed = Math.random() * 137;
+  frame = canvas.getContext('2d').createImageData(width, height);
+  baseAlpha = new Uint8ClampedArray(width * height);
+  sparkleRows = [];
+  const b = Math.max(0, density - 1);
+  const body = .046 * b * b * (3 - 2 * b);
   for (let y = 0; y < height; y++) {
     const t = Math.max(0, (116 * y / height - 25) / 91);
     const crown = 1 - t * t * (3 - 2 * t);
-    const b = Math.max(0, density - 1);
-    const body = .046 * b * b * (3 - 2 * b);
     const chance = Math.max(body, .175 * crown * density);
+    const intensity = 255 * Math.min(1, crown * 4 + body * 16);
+    if (crown > 0) sparkleRows.push({ y, threshold: 1 - .02 * crown * density, alpha: .96 * intensity });
     for (let x = 0; x < width; x++) {
-      const star = hash(x + 3.1, y + 3.1) >= 1 - chance ? .63 + .25 * crown : 0;
-      const tw = hash(x + seed, y + seed) >= 1 - .02 * crown * density ? .96 : 0;
-      if (!star && !tw) continue;
-      const i = (y * width + x) * 4;
+      const index = y * width + x;
+      const i = index * 4;
       frame.data[i] = 255;
       frame.data[i + 1] = 242;
       frame.data[i + 2] = 247;
-      frame.data[i + 3] = 255 * (star + tw) * Math.min(1, crown * 4 + body * 16);
+      if (hash(x + 3.1, y + 3.1) >= 1 - chance) {
+        baseAlpha[index] = (.63 + .25 * crown) * intensity;
+      }
+      frame.data[i + 3] = baseAlpha[index];
     }
   }
-  ctx.putImageData(frame, 0, 0);
+}
+
+function draw() {
+  if (!frame) prepareFrame();
+  const seed = Math.random() * 137;
+  const { width, data } = frame;
+  for (const { y, threshold, alpha } of sparkleRows) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      const spark = hash(x + seed, y + seed) >= threshold ? alpha : 0;
+      data[index * 4 + 3] = baseAlpha[index] + spark;
+    }
+  }
+  canvas.getContext('2d').putImageData(frame, 0, 0);
 }
 
 function animate() {
@@ -44,15 +65,21 @@ function animate() {
   }
 }
 document.addEventListener('visibilitychange', animate);
+new MutationObserver(animate).observe(document.documentElement, {
+  attributes: true, attributeFilter: ['data-motion'],
+});
 const resize = new ResizeObserver(() => {
   if (!canvas) return;
+  frame = null;
   canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
   canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
   animate();
 });
 
 export function setBrandGlitter(brand, amount) {
+  if (canvas && density === amount) return;
   density = amount;
+  frame = baseAlpha = sparkleRows = null;
   if (!density) {
     clearInterval(timer);
     resize.disconnect();

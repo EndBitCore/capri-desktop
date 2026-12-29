@@ -23,14 +23,14 @@ const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const main = read('src/main/main.js');
 const renderer = read('src/renderer/js/mainframe.js');
 
-test('developer dance buttons pass the selected dance to the overlay', () => {
-  const html = read('src/renderer/mainframe.html');
+test('developer dance switch persists and controls automatic music playback', () => {
   const overlay = read('src/renderer/js/app.js');
-  assert.deepEqual([...html.matchAll(/data-dance="(\d+)"/g)].map(match => Number(match[1])), [1, 2]);
-  assert.match(main, /\[1, 2\]\.includes\(dance\)/);
-  assert.match(main, /sendCommand\('dancePreview', \{ request, dance,/);
-  assert.match(renderer, /act\('dancePreview', \{ dance, on,/);
-  assert.match(overlay, /capri\.previewDance\(cmd,/);
+  assert.match(renderer, /set\('danceEnabled'\)/);
+  assert.match(main, /danceEnabled: cfg.danceEnabled === true/);
+  assert.match(overlay, /capri.setDanceEnabled\(config.danceEnabled === true\)/);
+  assert.match(overlay, /capri.setDanceEnabled\(cfg.danceEnabled === true\)/);
+  assert.match(overlay, /pc.enabled \|\| capri.danceEnabled/);
+  assert.doesNotMatch(renderer, /dancePreview/);
 });
 
 test('old search settings are discarded and the quiet migration runs only once', () => {
@@ -170,4 +170,5 @@ test('fewer confirmations applies to routine work without overriding risky confi
     assert.equal(autoConfirm({ fullAccess: true }, { kind }), false, kind);
   }
   assert.equal(autoConfirm({}, { kind: 'command', text: 'Get-Date' }, text => text === 'Get-Date'), true);
+  assert.equal(autoConfirm({ pcControl: false }, { kind: 'command', text: 'Get-Date' }, () => true), false);
 });

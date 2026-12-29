@@ -18,15 +18,17 @@ const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const calm = () => motion === 'reduced' || (motion === 'auto' && systemMotion.matches);
 export function setMotion(m) {
   motion = ['full', 'reduced'].includes(m) ? m : 'auto';
-  document.documentElement.dataset.motion = calm() ? 'reduced' : 'full';
+  const next = calm() ? 'reduced' : 'full';
+  if (document.documentElement.dataset.motion !== next) document.documentElement.dataset.motion = next;
   schedule();
 }
 systemMotion.addEventListener?.('change', () => setMotion(motion));
 
-// Use the same drawing cadence as Capri.
+// The character's frame rate controls particle effects, not interactive transitions.
 let menuFps = 60;
 const actionLayers=new Set();
 function quantize() {
+  if (isCapriTheme()) return;
   for (const animation of document.getAnimations()) {
     if(animation.id==='capri-window-expand')continue;
     if(animation.constructor.name==='CSSTransition'||animation.animationName?.startsWith('native-switch-')||animation.effect?.target?.closest?.('.effort-panel'))continue;
@@ -73,6 +75,7 @@ class Sfx {
   toggle(on) { if (this.on) interfaceAudio.play(on ? 'toggle-on' : 'toggle-off'); }
   step(dir = 1) { if (this.on) interfaceAudio.play(dir > 0 ? 'toggle-on' : 'toggle-off'); }
   tick() { if (this.on) interfaceAudio.play('tick'); }
+  timerStep() { if (this.on) interfaceAudio.play('timer-step'); }
   tab() { if (this.on) interfaceAudio.play('tab'); }
   windowTone(opening, volume) { if (this.windowOn && volume > 0) interfaceAudio.play(opening ? 'open' : 'close', { power: volume }); }
   open() { if (this.windowOn) interfaceAudio.play('open'); }
@@ -346,7 +349,7 @@ export function install(frame) {
   frame.addEventListener('pointerleave', () => { over = null; });
   frame.addEventListener('click', (e) => {
     const t = e.target;
-    if (t.closest('.cp-arr, .tabs, .switch, select, #file-search-open, #browser-open, #explorer-close, #browser-close, #close, #x')) return; // their own sounds
+    if (t.closest('.timer-dial-step, .cp-arr, .tabs, .switch, select, #file-search-open, #browser-open, #explorer-close, #browser-close, #close, #x')) return; // their own sounds
     const radio = t.closest('.radio');
     if (radio && !t.closest('button')) {
       if (radio.classList.contains('on')) return;

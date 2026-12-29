@@ -38,6 +38,7 @@ function close() {
   sharpExit(panel, () => host.close(), { sound: false });
 }
 document.getElementById('result-close').onclick = close;
+host.onShut?.(close);
 copy.onclick = async () => {
   const ok = await host.copy().catch(() => false);
   status.textContent = ok ? tr('Скопировано') : tr('Не удалось скопировать');

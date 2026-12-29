@@ -1,0 +1,56 @@
+/* Shared Capri control motion. Windows keep their hand-drawn 24 fps arrival. */
+html[data-theme] {
+  --capri-control-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+html[data-theme] :is(button, [role="button"], [role="tab"], summary):not(:disabled) {
+  transition: background-color 200ms var(--capri-control-ease),
+    color 170ms ease, border-color 180ms ease,
+    transform 220ms var(--capri-control-ease),
+    scale 220ms var(--capri-control-ease) !important;
+}
+
+html[data-theme] :is(button, [role="button"], [role="tab"], summary):not(:disabled):active {
+  scale: .975;
+  transition-duration: 85ms !important;
+}
+
+html[data-theme] .capri-listbox:not(.is-closing),
+html[data-theme] .capri-popup-surface:not([hidden]):not(.capri-listbox),
+html[data-theme] [popover]:popover-open:not(.capri-listbox),
+html[data-theme] :is(.quick-panel, .topic-menu, .vault-popup, .vault-dots-menu, #player-menu):not([hidden]) {
+  animation: capri-solid-menu-in 220ms var(--capri-control-ease) both;
+}
+
+html[data-theme] .capri-listbox [role="option"],
+html[data-theme] .capri-popup-surface :is(button, [role="option"]) {
+  transition: background-color 170ms ease, color 170ms ease,
+    transform 200ms var(--capri-control-ease) !important;
+}
+
+@keyframes capri-solid-menu-in {
+  from { transform: translateY(-4px); }
+  to { transform: translateY(0); }
+}
+
+html[data-theme="capri"] :is(.cp-hit > span, .cp-hit > b, .switch.cp-flip .seg, .cp-press, .tab-ink.jolt) {
+  animation: none !important;
+}
+
+html[data-motion="reduced"] :is(button, [role="button"], [role="tab"], summary,
+  .capri-listbox, .capri-popup-surface, [popover], .quick-panel, .topic-menu,
+  .vault-popup, .vault-dots-menu, #player-menu):not(#sprite) {
+  animation: none !important;
+  transition: none !important;
+  scale: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme]:not([data-motion="full"]) :is(button, [role="button"], [role="tab"], summary,
+    .capri-listbox, .capri-popup-surface, [popover], .quick-panel, .topic-menu,
+    .vault-popup, .vault-dots-menu, #player-menu):not(#sprite) {
+    animation: none !important;
+    transition: none !important;
+    scale: none !important;
+  }
+}

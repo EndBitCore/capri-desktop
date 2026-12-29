@@ -103,7 +103,6 @@ export
         toggleExpandLabel.textContent = expand ? 'СВЕРНУТЬ ←' : 'ОТКРЫТЬ →';
         minOrCloseBtn.title = expand ? 'Закрыть редактор' : (isMinimized ? 'Развернуть' : 'Свернуть');
         closeContextMenu();
-        triggerScan();
         if (expand) {
           audio.open();
           renderEditor();

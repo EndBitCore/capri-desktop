@@ -46,6 +46,10 @@ const out = a[a.indexOf('-o') + 1];
 require('fs').writeFileSync(out, 'Hello from Codex');
 `);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+// Always use the fixture even if a real codex.exe takes precedence over a .cmd shim.
+require('../src/main/codex-launch').codexCommand = async args => ({
+  file:process.execPath, args:[path.join(bin,'codex'), ...args], options:{}
+});
 const llm = require('../src/main/llm');
 test.after(() => { fs.rmSync(bin, { recursive: true, force: true }); fs.rmSync(process.env.LOCALAPPDATA, { recursive: true, force: true }); });
 
@@ -76,14 +80,27 @@ test('a Claude plan: her hands go through tool calls in words', async () => {
 
 test('a ChatGPT plan answers through Codex', async () => {
   assert.deepEqual(await llm.models('chatgptplan', {}), ['ChatGPT plan']);
-  const text = await llm.chat('chatgptplan', {}, { model: 'ChatGPT plan', messages: [{ role: 'system', content: 'You are Capri.' }, { role: 'user', content: 'hi' }] }, () => {}, new AbortController().signal);
+  const cfg = {provider:'chatgptplan', chatModel:'test-model', confirmedCodexModel:'test-model'};
+  const text = await llm.chat('chatgptplan', cfg, { model: 'test-model', messages: [{ role: 'system', content: 'You are Capri.' }, { role: 'user', content: 'hi' }] }, () => {}, new AbortController().signal);
   assert.equal(text, 'Hello from Codex');
+  const args = JSON.parse(fs.readFileSync(path.join(bin,'codex-args.jsonl'),'utf8').trim().split('\n').at(-1));
+  assert.equal(args[args.indexOf('--model')+1], 'test-model');
+});
+
+test('no Codex process is started for an unconfirmed, missing or different model', async () => {
+  const log = path.join(bin,'codex-args.jsonl');
+  const before = fs.existsSync(log) ? fs.readFileSync(log,'utf8') : '';
+  for (const [confirmedCodexModel, model] of [[null,'test-model'],['test-model',null],['test-model',undefined],['test-model','other'],['ChatGPT plan','ChatGPT plan']]) {
+    const cfg = {provider:'chatgptplan', chatModel:'test-model', confirmedCodexModel};
+    await assert.rejects(llm.chat('chatgptplan', cfg, {model, messages:[]}, ()=>{}), {code:'nomodel'});
+  }
+  assert.equal(fs.existsSync(log) ? fs.readFileSync(log,'utf8') : '', before);
 });
 
 test('all five levels reach the actual Claude and Codex process arguments', async () => {
   for (const [mode, effort] of Object.entries({fast:'low',basic:'medium',heavy:'high',extra:'xhigh',max:'max'})) {
     for (const [provider, cli] of [['claudeplan','claude'],['chatgptplan','codex']]) {
-      await llm.chat(provider, {chatEffort:mode}, {model:'Plan',messages:[{role:'system',content:'Test'},{role:'user',content:'Tool result: hello'}]}, ()=>{},new AbortController().signal);
+      await llm.chat(provider, {provider,chatModel:'Plan',confirmedCodexModel:'Plan',chatEffort:mode}, {model:'Plan',messages:[{role:'system',content:'Test'},{role:'user',content:'Tool result: hello'}]}, ()=>{},new AbortController().signal);
       const args = JSON.parse(fs.readFileSync(path.join(bin,`${cli}-args.jsonl`),'utf8').trim().split('\n').at(-1));
       if (cli === 'claude') assert.equal(args[args.indexOf('--effort')+1],effort);
       else { assert.ok(args.includes(`model_reasoning_effort=${effort}`)); assert.equal(args[args.indexOf('-s')+1],'read-only'); }

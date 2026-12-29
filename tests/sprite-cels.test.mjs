@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CEL, bodyCel, DEFAULT_SCALE, faceCel } from '../src/renderer/js/cels.js';
+import { CEL, celUrl, bodyCel, DEFAULT_SCALE, faceCel } from '../src/renderer/js/cels.js';
 import { dancePose, strikeCycleMs } from '../src/renderer/js/dance-preview.js';
 import { MusicDance } from '../src/renderer/js/music-dance.js';
 
@@ -34,7 +34,7 @@ test('second dance plays intermediate drawings in both directions and loops afte
         assert.ok(Math.abs(rect[2] / width - rect[3] / height) < 1e-10);
       }
       assert.equal(fixed, true);
-      assert.ok(existsSync(new URL('../assets/capri/poses/' + name + '.webp', import.meta.url)));
+      assert.ok(existsSync(celUrl(name)));
     }
   }
 });
@@ -64,7 +64,7 @@ test('dance styles hold the centre and use distinct drawings on both sides', () 
     assert.equal(poses[100].danceHop, 0);
     for (const cel of cels) {
       assert.equal(CEL[cel].fixed, true);
-      assert.ok(existsSync(new URL('../assets/capri/poses/' + cel + '.webp', import.meta.url)));
+      assert.ok(existsSync(celUrl(cel)));
     }
   }
 });
@@ -154,7 +154,12 @@ test('all motion keys resolve in both directions and finish or loop without drop
 const standing = () => ({ stance: 'stand', mode: 'idle', p: {}, nextBlink: 2000 });
 
 test('all body and portrait references resolve to the packaged artwork', () => {
-  for (const file of [...Object.keys(CEL).map(k => k + '.webp'), ...Object.values(FACES)]) {
+  for (const name of Object.keys(CEL)) {
+    const url = celUrl(name);
+    assert.ok(existsSync(url), name);
+    if (/^(dance|strike)-/.test(name)) assert.match(url.pathname, /\/capri\/dances\//);
+  }
+  for (const file of Object.values(FACES)) {
     assert.ok(existsSync(new URL('../assets/capri/poses/' + file, import.meta.url)), file);
   }
 });
@@ -430,4 +435,47 @@ test('petting holds each arm drawing for a resting frame and releases in reverse
   draw(850);
   assert.equal(c.p.cel, 'stand');
   assert.equal(c.p.longL, 1);
+});
+
+test('dance preparation and drawing honour interaction priority', async () => {
+  const {canPrepareDance, canShowDance} = await import('../src/renderer/js/activity-policy.mjs');
+  const idle = {musicDance:{manual:true}, stance:'stand', mode:'idle'};
+  assert.ok(canShowDance(idle, 0, true));
+  assert.ok(canShowDance({...idle, pet:{since:0}}, 500, false));
+  assert.ok(canShowDance({...idle, pet:{since:0}, musicDance:{manual:false}}, 500, false));
+  assert.equal(canShowDance({...idle, pet:{since:100}}, 500, false), false);
+  for (const blocker of ['dragging','gameActive','braking','memeEyes','speaking','crossing','hidden']) {
+    const busy = {...idle, [blocker]:true};
+    assert.equal(canPrepareDance(busy, false), false, blocker);
+    assert.equal(canShowDance(busy, 0, false), false, blocker);
+  }
+  assert.equal(canShowDance({...idle, musicDance:{manual:false}}, 0, true), false);
+  assert.equal(canShowDance({...idle, mode:'work'}, 0, false), true);
+  assert.equal(canShowDance({...idle, mode:'work', busy:true}, 0, false), false);
+  assert.equal(canShowDance({...idle, mode:'work', musicDance:{manual:false}}, 0, false), false);
+});
+
+test('missing dance textures trigger a reload instead of a phrase break', () => {
+  const sprite = {textureLimit:15,textures:new Map(),trimTextures(){}};
+  const dance = new MusicDance(sprite, 0, {manual:true});
+  dance.active = {start:0, period:750, limit:4};
+  dance.request = new AbortController();
+  assert.equal(dance.pose(200, true), null);
+  assert.equal(dance.due, 200);
+  assert.equal(dance.request, null);
+  assert.equal(sprite.textureLimit, 4);
+});
+
+test('stopping a dance mid-preparation releases its texture reservation', async () => {
+  const sprite = {textureLimit:4, textures:{has:()=>true}, gl:{isContextLost:()=>false},
+    trimTextures(){ this.trimmed = true; }};
+  const dance = new MusicDance(sprite, 0, {manual:true});
+  const pending = dance.prepare();
+  assert.ok(sprite.textureLimit > 4);
+  dance.stop(1);
+  await pending;
+  assert.equal(sprite.textureLimit, 4);
+  assert.equal(sprite.trimmed, true);
+  assert.equal(dance.active, null);
+  assert.equal(dance.request, null);
 });

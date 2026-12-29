@@ -1,7 +1,24 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { learnNotes, notesPrompt } = require('../src/main/personal-notes');
+const { learnNotes, notesPrompt, relevantNotes } = require('../src/main/personal-notes');
+test('chat only recalls concrete personal topics, including manual notes', () => {
+  const cat = {text:'Моего кота зовут Барсик',source:'manual'};
+  const color = {text:'Мой любимый цвет синий',source:'manual'};
+  const memory = {factRecords:({excludeThreads}) => {
+    assert.deepEqual(excludeThreads,['hidden']);
+    return [cat,color,{text:'Моя любимая игра — Apex'}, {subject:'capri',text:'Мой любимый цвет красный'}];
+  }};
+  const recall = question => relevantNotes(memory,question,['hidden']);
+  for (const q of ['Привет!', 'Как дела?', 'Почему коты мурлыкают?', 'Как мне поменять цвет кнопки?', 'Где скачать игру?', 'Что ты помнишь про музыку?']) {
+    assert.deepEqual(recall(q), [], q);
+  }
+  assert.deepEqual(recall('Как зовут моего кота?'), [cat]);
+  assert.deepEqual(recall('Какой мой любимый цвет?'), [color]);
+  assert.deepEqual(recall('Как меня зовут?'), []);
+  assert.equal(recall('Какой твой любимый цвет?')[0].subject, 'capri');
+  assert.equal(recall('Что ты помнишь обо мне?').length, 3);
+});
 test('user and Capri retain distinct preferences; Capri does not silently change her taste', () => {
   let notes = learnNotes([], [{ role: 'user', content: 'Мой любимый цвет — синий.' }, { role: 'assistant', content: 'Мой любимый цвет — красный.' }]);
   assert.equal(notes.length, 2);

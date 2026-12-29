@@ -76,7 +76,6 @@ export class Pc {
     this.drives = null;
     this.plugs = null; // count of plug events seen (windows.ps1)
     this.plugAt = -Infinity;
-    this.problem = false;
     this.game = null;
     this.windowEntries = new Map();
     this.gameChatter = () => true;
@@ -162,12 +161,16 @@ export class Pc {
 
   async checkCpu() {
     if (!this.enabled || this.capri.gameActive) {
+      this.capri.gpuLag = false;
       this.hotSince=0;
       this.hot=this.capri.underLoad=false;
       return;
     }
     const result=await this.host.cpu().catch(()=>null);
-    if (result==null || !this.enabled || this.capri.gameActive) return;
+    if (result==null || !this.enabled || this.capri.gameActive) {
+      this.capri.gpuLag = false;
+      return;
+    }
     const sample=typeof result==='number'?{cpu:result}:result;
     const now=Date.now();
     if(sample.at && sample.at!==this.networkSample){
@@ -181,6 +184,13 @@ export class Pc {
       }
     }
     const reason=loadReason(sample);
+    this.capri.gpuLag = sample.gpu >= 99;
+    if (reason === 'gpu' || this.capri.gpuLag) {
+      this.hotSince = 0;
+      this.hot = this.capri.underLoad = false;
+      this.announced = false;
+      return;
+    }
     if (!reason) {
       this.hotSince=0;
       if(this.hot && sample.cpu<75 && !(sample.ram>=88 || sample.gpu>=85 || sample.temp>=84)){
@@ -268,7 +278,7 @@ export class Pc {
   }
 
   // what windows.ps1 sees: USB sticks by letter, devices plugged in or out, the game in front
-  onWindows({ usb = [], plug = null, game = null, foregroundApp = null, fg = null, destroyed = [], problem = false }) {
+  onWindows({ usb = [], plug = null, game = null, foregroundApp = null, fg = null, destroyed = [] }) {
     const g = this.game;
     const now = Date.now();
     for (const id of destroyed) {
@@ -288,7 +298,6 @@ export class Pc {
     if (!this.enabled) {
       this.drives = usb;
       this.plugs = plug?.n ?? 0;
-      this.problem = Boolean(problem);
       return;
     }
     const appLines = foregroundApp && this.t.appEntry?.[foregroundApp];
@@ -297,8 +306,6 @@ export class Pc {
       this.windowEntries.set(fg, now);
       this.say(pick(appLines), 'look', 5000, '', { ambient: false, windowTransition: true });
     }
-    if (problem && !this.problem) this.windowsProblem();
-    this.problem = Boolean(problem);
     if (this.drives) {
       const added = usb.find((d) => !this.drives.includes(d));
       const removed = this.drives.find((d) => !usb.includes(d));
@@ -348,24 +355,6 @@ export class Pc {
       },
     });
     if (kind === 'crash' && this.capri.free) this.capri.hurt?.();
-  }
-
-  windowsProblem() {
-    if (!this.quiet || this.winErrors === false) return;
-    this.capri.wake();
-    const ru = this.brain.lang === 'ru';
-    this.panel.say({
-      kind: 'info', badge: 'WINDOWS', face: 'aside', hold: 9000,
-      line: ru ? 'Поймала окно ошибки Windows. Прочитать и объяснить?' : 'A Windows error window just appeared. Want me to read it?',
-      actions: [
-        { id: 'read', label: ru ? 'Прочитать ошибку' : 'Read the error', primary: true },
-        { id: 'later', label: ru ? 'Потом' : 'Later' },
-      ],
-      onAction: (id) => {
-        this.panel.setActions([]);
-        if (id === 'read') this.look?.readWindowsError?.();
-      },
-    });
   }
 
   // a USB stick: she dives into it to have a look

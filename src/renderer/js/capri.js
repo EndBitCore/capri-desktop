@@ -9,6 +9,7 @@
 
 import { SpriteRenderer, SPRITE, crouchSources } from './sprite.js';
 import { MusicDance } from './music-dance.js';
+import { occupied, canPrepareDance, canShowDance, canRest } from './activity-policy.mjs';
 import { CEL, HANDS, bodyCel, DEFAULT_SCALE, faceCel, mouthFrame } from './cels.js';
 import { ACTS, NEUTRAL, Player } from './acting.js';
 import { REST_CYCLE, LEDGE_POSES, STRETCH_REST } from './rest-poses.js';
@@ -779,46 +780,46 @@ export class Capri {
 
   // ---------- frame loop ----------
 
+  setDanceEnabled(enabled) {
+    if (this.danceEnabled === enabled) return;
+    this.danceEnabled = enabled;
+    this.syncMusicDance(true);
+  }
+
   setMusic(state) {
     const key = state.playing ? JSON.stringify([state.app, state.title, state.artist]) : null;
     if (key === this.trackKey) return;
+    if (!key && this.trackKey) this.pausedTrack = this.trackKey;
+    const resumed = key && key === this.pausedTrack;
+    if (key) this.pausedTrack = null;
     this.trackKey = key;
     const alreadyPlaying = this.music;
     this.music = Boolean(key);
-    if (key) this.trackDance = this.trackDance ? 3 - this.trackDance : (Math.random() < .5 ? 1 : 2);
-    if (this.musicDance?.manual) return;
+    if (key && !resumed) this.trackDance = this.trackDance ? 3 - this.trackDance : (Math.random() < .5 ? 1 : 2);
     // Track/metadata updates must not reset the phrase or skip its break.
     if (alreadyPlaying && key && this.musicDance) {
       this.musicDance.nextDance = this.trackDance;
       return;
     }
-    const now = performance.now();
-    this.musicDance?.stop(now);
-    this.musicDance = key ? new MusicDance(this.sprite, now, { dance: this.trackDance }) : null;
-    this.dancing = false;
-    if (key && !this.stowed && (this.dormant || this.mode === 'sleep')) this.wake();
+    this.syncMusicDance(resumed);
   }
 
-  previewDance({ on, bpm = 72, fps = 30, dance = 1 }, ready) {
+  syncMusicDance(quickStart) {
     const now = performance.now();
-    // The settings window can be destroyed before it sends its stop command.
-    clearTimeout(this.previewFallback);
-    if (on) this.previewFallback = setTimeout(() => this.previewDance({ on: false }), 18000);
     this.musicDance?.stop(now);
+    this.musicDance = null;
     this.dancing = false;
-    this.musicDance = on ? new MusicDance(this.sprite, now, { manual: true, bpm, fps, dance }) :
-      (this.music ? new MusicDance(this.sprite, now, { dance: this.trackDance }) : null);
-    this.previewDanceReady = on ? ready : null;
-    if (!on) ready?.();
-    if (on) {
-      if (this.stowed || this.stowing) this.unstow();
-      else this.wake();
-      if (this.mode === 'alert' && !this.busy) this.setMode('idle');
-      this.calmUntil = 0;
-    }
+    if (!this.music || !this.danceEnabled) return;
+    this.musicDance = new MusicDance(this.sprite, now, { dance: this.trackDance });
+    if (quickStart) this.musicDance.due = now + 1200;
+    if (!this.stowed && (this.dormant || this.mode === 'sleep')) this.wake();
   }
 
   interval() {
+    if (this.gpuLag && !reducedMotion.matches && this.stance === 'stand' &&
+        !this.busy && !this.dragging && !this.pressed && !this.air && !this.gameActive) {
+      return Math.max(125, this.frameMs || 0);
+    }
     if (this.dancing) return 1000 / this.musicDance.fps;
     if (!this.frameMs) return ON_ONES;
     const interactive = this.dragging || this.seatMotionAt != null || this.stance === 'held' || this.stance === 'fly' ||
@@ -890,12 +891,7 @@ export class Capri {
     }
     const lag = this.underLoad && !this.busy && !this.dragging && this.stance === 'stand' && !reducedMotion.matches;
     this.animate(lag && !this.act && !this.armBridge ? Math.max(this.base.start, Math.floor(now / 110) * 110) : now);
-    const dance = this.musicDance?.pose(now, !this.memeEyes && this.mode === 'idle' && this.stance === 'stand' &&
-      !this.busy && !this.dragging && !this.act && !this.thinking && !this.speaking &&
-      !this.pointing && !this.override && !this.stowing && (!reducedMotion.matches || this.musicDance.manual) &&
-      !this.pressed && !this.pet?.since && !this.recovery && !this.air &&
-      !this.hidden && !this.stowed && !this.dormant && !this.debug &&
-      (this.musicDance.manual || (!this.calm?.() && now >= (this.calmUntil || 0))));
+    const dance = this.musicDance?.pose(now, canShowDance(this, now, reducedMotion.matches));
     this.dancing = Boolean(dance);
     // Reveal the new pose behind the lightning without stretching either sprite.
     const canFlash = !reducedMotion.matches && this.stance === 'stand' &&
@@ -947,10 +943,6 @@ export class Capri {
     this.displayPose = drawing;
     this.heldCanvas = this.stance === 'held';
     this.sprite.draw(drawing, this.heldCanvas ? 0 : this.turn * DEG, this.facing * this.sx, this.sy);
-    if (dance && this.sprite.current === dance.cel && drawing.alpha > .5 && this.previewDanceReady) {
-      this.previewDanceReady();
-      this.previewDanceReady = null;
-    }
     // (v97) her window's icon copies her only while her face is where it should be: lying on a ledge, held, flying or
     // knocked down it showed a piece of her body instead — then her last good face (or her still portrait) stays
     const faceOk = !this.lounge && !this.restFig && !this.restHidden && !this.lying && !SPUN.has(this.stance) && drawing.alpha > 0.6 && !(drawing.silAmount > 0.3);
@@ -1148,12 +1140,7 @@ export class Capri {
   }
 
   behave(now) {
-    const occupied = this.busy || this.act || this.speaking || this.thinking || this.pointing ||
-      this.override || this.pressed || this.dragging || this.stowing || this.crossing ||
-      this.pet?.since != null || this.air || this.recovery || this.braking || this.gameActive ||
-      this.seatMotionAt != null ||
-      ['held', 'fall', 'fly'].includes(this.stance);
-    if (occupied || this.music || this.musicDance?.manual) {
+    if (occupied(this) || this.music || this.musicDance?.manual) {
       if (this.mode === 'sleep') this.setMode('idle');
       this.lastActivity = now;
     }
@@ -1225,9 +1212,7 @@ export class Capri {
     }
     if (!this.musicDance?.manual && now < (this.calmUntil || 0)) return;
 
-    if (!this.memeEyes && this.musicDance && now >= this.musicDance.prepareAt && !this.act &&
-        !this.speaking && !this.thinking && !this.pointing && !this.pet?.since &&
-        (!reducedMotion.matches || this.musicDance.manual)) {
+    if (canPrepareDance(this, reducedMotion.matches) && now >= this.musicDance.prepareAt) {
       if (this.mode === 'sleep') this.wake();
       if (['sit', 'peek', 'down'].includes(this.stance) && !this.musicDance.gettingUp) {
         const dance = this.musicDance;
@@ -1300,9 +1285,7 @@ export class Capri {
   // Count from landing. A short action delays a change of pose without
   // starting the wait all over again. The frame loop already pauses for chat.
   restWhenFree(now) {
-    if (this.lounge || this.busy || this.dragging || this.air || this.act ||
-        this.pointing || this.speaking || this.thinking || this.pet?.since || this.override ||
-        this.hidden || this.stowed || this.dormant || this.crossing || this.systemIdle < 12000) return false;
+    if (!canRest(this)) return false;
     if (this.stance === 'sit' && this.perch && now >= this.restAt) {
       this.restAt = now + 1000; // retry if the pose changed during image decoding
       this.lieDown();

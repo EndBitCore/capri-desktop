@@ -54,6 +54,15 @@ test('natural requests activate PC tools while local questions use observation',
  }
 });
 
+test('a refusal cannot reactivate a previous command or notebook tools',()=>{
+  const history = [{role:'user',content:'Открой блокнот'}, {role:'assistant',content:'Какой блокнот?'}];
+  for (const text of ['Не открывай блокнот', 'Пожалуйста, не удаляй заметку', "Don't delete notes"]) {
+    const intent = taskIntent(text,history);
+    assert.equal(intent.actionRequired,false);
+    assert.equal(shouldUseAgent(intent,{tools:true}),false);
+  }
+});
+
 test('tool rounds retain the prior assistant answer that resolves a short request',()=>{
  const {compact}=require('../src/main/agent-context');
  const dialogue=[

@@ -39,7 +39,12 @@ function notifySettings(){
 }
 function dismiss(){
  config.save({browserMiniPlayer:false});
- hide();
+ if (win?.isVisible() && ready && !quitting && !closing && config.load().motion !== 'reduced') {
+   closing = true;
+   const ticket = ++handoffVersion;
+   win.webContents.send('mini-player:shut', {keepPlaying:true});
+   closeTimer = setTimeout(() => { if (ticket === handoffVersion) hide(); }, 600);
+ } else if (!closing) hide();
  notifySettings();
 }
 function protect(){
@@ -121,7 +126,7 @@ function register(callbacks){
  }
  if(action==='restore'){if(!island)hide();controller.restore();return {ok:true};}if(!['stop','source','toggle','pause','play','previous','next','seek','volume','disc-boost','disc-hold','disc-drive','disc-release','repeat','shuffle'].includes(action))throw Error('Неизвестная команда');if(['seek','volume','disc-boost','disc-drive','disc-release'].includes(action)&&!Number.isFinite(value))throw Error('Некорректное значение');await controller.control(action,value,target);if(action!=='seek'&&action!=='volume'&&action!=='disc-drive')void push();return {ok:true};}catch(error){return {ok:false,error:error.message};}});
  ipcMain.on(channel('window'),async(e,action)=>{guard(e);if(island && (action==='expand'||action==='collapse'))layout(config.load(),action==='expand');
- if(action==='closing')closing=true;if(action==='ready'){lastArtwork=null;ready=true;readyResolve?.();show();}if(action==='capture-ready'){captureUntil=0;captureActive=true;}if(action==='capture-failed'){captureUntil=0;captureActive=false;}if(action==='closed')hide();if(action==='pause-close')await pauseAndHide();});
+ if(action==='closing')closing=true;if(action==='ready'){lastArtwork=null;ready=true;readyResolve?.();show();}if(action==='capture-ready'){captureUntil=0;captureActive=true;}if(action==='capture-failed'){captureUntil=0;captureActive=false;}if(action==='closed'||(action==='hide-after-animation'&&closing))hide();if(action==='pause-close')await pauseAndHide();});
  ipcMain.handle(channel('screen'),async e=>{
    guard(e);
    if(!island||!win.isVisible())throw Error('Недоступно');

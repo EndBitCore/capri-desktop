@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('dl', {
   cancel: () => ipcRenderer.send('dl:cancel'),
   folder: () => ipcRenderer.send('dl:folder'),
   later: () => ipcRenderer.send('dl:later'),
+  close: () => ipcRenderer.send('dl:close'),
+  onShut: (fn) => ipcRenderer.on('dl:shut', () => fn()),
   onProgress: (fn) => ipcRenderer.on('dl:progress', (_e, p) => fn(p)),
   onChanged: (fn) => ipcRenderer.on('dl:changed', (_e, d) => fn(d)),
 });

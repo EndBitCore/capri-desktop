@@ -168,7 +168,7 @@ function createDropdown(select, sounds) {
     trigger.disabled = select.matches(':disabled') || !choices.some(enabled);
     box.classList.toggle('is-off', trigger.disabled);
     box.hidden = select.hidden;
-    const short = choices.length >= 2 && choices.length <= 8;
+    const short = select.id !== 'api-provider' && !select.closest('.engine-controls') && choices.length >= 2 && choices.length <= 8;
     box.classList.toggle('has-pips', short);
     const canStep = choices.filter(enabled).length >= 2;
     for (const button of arrows) button.disabled = trigger.disabled || !canStep;
@@ -178,13 +178,19 @@ function createDropdown(select, sounds) {
     if (openControl !== controller) return;
     if (box.hidden || trigger.disabled || !trigger.getClientRects().length) return close();
     list.setAttribute('aria-label', trigger.getAttribute('aria-label'));
-    const key = JSON.stringify(choices.map(option => [option.label, enabled(option), option.selected]));
+    const key = JSON.stringify(choices.map(option => [option.label, enabled(option), option.selected, option.dataset.access]));
     if (key === optionsKey) return;
     optionsKey = key;
     list.replaceChildren(...choices.map((option, index) => {
       const row = document.createElement('div');
       row.id = `${list.id}-${index}`;
       row.textContent = option.label;
+      if (option.dataset.access) row.dataset.access = option.dataset.access;
+      if (option.dataset.meta) {
+        const detail = document.createElement('small');
+        detail.textContent = option.dataset.meta;
+        row.append(detail);
+      }
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(option.selected));
       row.setAttribute('aria-disabled', String(!enabled(option)));

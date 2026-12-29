@@ -73,6 +73,24 @@ function init(options) {
   ipcMain.on('snip:closed-ready', event => { if (own(event) && closing) win.destroy(); });
   ipcMain.on('snip:cancel-analysis', event => { if (own(event)) analysis?.abort(); });
   ipcMain.handle('snip:detach', (event, height) => { if (own(event) && deps.resultWindow !== false) return detach(height); });
+  let resizeTimer;
+  ipcMain.handle('snip:expand', (event, expanded) => {
+    if (!own(event) || !detached) return;
+    clearInterval(resizeTimer);
+    const target = win, from = target.getBounds(), area = display.workArea;
+    const height = Math.min(area.height - 24, expanded ? 750 : 420);
+    const width = Math.min(area.width - 24, expanded ? 864 : 576);
+    const end = { x: Math.max(area.x + 12, Math.min(from.x, area.x + area.width - width - 12)),
+      y: Math.max(area.y + 12, Math.min(from.y, area.y + area.height - height - 12)), width, height };
+    const started = Date.now(), duration = deps.motion() === 'reduced' ? 0 : 240;
+    resizeTimer = setInterval(() => {
+      if (target.isDestroyed() || closing) { clearInterval(resizeTimer); return; }
+      const progress = duration ? Math.min(1, (Date.now() - started) / duration) : 1;
+      const amount = 1 - Math.pow(1 - progress, 3);
+      target.setBounds(Object.fromEntries(Object.keys(end).map(key => [key, Math.round(from[key] + (end[key] - from[key]) * amount)])));
+      if (progress === 1) clearInterval(resizeTimer);
+    }, 16);
+  });
   ipcMain.on('snip:restart', event => {
     if (!own(event)) return;
     const point = screen.getCursorScreenPoint(), current = win;

@@ -1,4 +1,5 @@
 import {windowArrival,sharpExit} from './window-effects.mjs';
+import {setMotion} from './cpfx.js';
 // Windows' animations off: this window stays still too (cp77.css)
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.motion = 'reduced'; } catch { /* fine */ }
 // Her setup window (dlwin.js): what she needs on this PC, and a button for each thing that's missing.
@@ -7,6 +8,16 @@ import { applyTheme } from './themes.mjs';
 
 const dl = window.dl;
 const $ = (id) => document.getElementById(id);
+let closing = false;
+function closeDownloads(later = false) {
+  if (closing) return;
+  closing = true;
+  sharpExit(document.querySelector('.dlframe'), () => {
+    if (later) dl.later();
+    else dl.close();
+  }, {sound:false});
+}
+dl.onShut?.(() => closeDownloads());
 
 const T = {
   en: {
@@ -144,13 +155,17 @@ async function get(id) {
 
 async function boot() {
   s = await dl.state();
+  setMotion(s.motion);
   applyTheme(s.theme);
-  windowArrival(document.querySelector('.dlframe'),{sound:false});
-  dl.onChanged?.((d) => { if (d?.theme) applyTheme(d.theme); });
+  dl.onChanged?.((d) => {
+    if (d?.theme) applyTheme(d.theme);
+    if (d?.motion) setMotion(d.motion);
+  });
   t = { ...T.en, ...(T[s.lang] || {}) };
   document.documentElement.lang = s.lang;
   document.title = `Capri — ${t.title}`;
   render();
+  if (!closing) windowArrival(document.querySelector('.dlframe'),{sound:false});
   let last = null; // { id, at, done, rate }: for the speed and the time left
   const hex = () => Array.from({ length: 6 }, () => Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0')).join(' ');
   const clock = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}` : `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`);
@@ -191,9 +206,9 @@ async function boot() {
       if (!(await get(item.id))) break;
     }
   };
-  $('later').onclick = () => dl.later();
+  $('later').onclick = () => closeDownloads(true);
   $('folder').onclick = () => dl.folder();
 }
 
-$('x').onclick = () => sharpExit(document.querySelector('.dlframe'), () => window.close(), {sound:false});
+$('x').onclick = () => closeDownloads();
 boot();

@@ -27,6 +27,23 @@ test('load sources require actual readings',()=>{
   for(const [sample,result] of [[{cpu:94},'cpu'],[{gpu:96},'gpu'],[{ram:93},'ram'],[{temp:92},'heat'],
     [{cpu:42,gpu:-1,temp:-1,ram:52},null]])assert.equal(loadReason(sample),result);
 });
+test('GPU saturation only slows the drawing clock and clears on recovery', async () => {
+  const pc = fixture();
+  const { Capri } = await import('../src/renderer/js/capri.js');
+  Object.assign(pc.capri, { stance:'stand', frameMs:1000/60, perform:()=>assert.fail('unexpected gesture') });
+  let gpu = 99;
+  pc.host = { cpu:async()=>({cpu:40, gpu}) };
+  pc.hotSince = Date.now() - 30000;
+  await pc.checkCpu();
+  assert.equal(Capri.prototype.interval.call(pc.capri), 125);
+  assert.deepEqual(pc.lines, []);
+  pc.capri.dragging = true;
+  assert.equal(Capri.prototype.interval.call(pc.capri), 1000/60);
+  pc.capri.dragging = false;
+  gpu = 70;
+  await pc.checkCpu();
+  assert.equal(Capri.prototype.interval.call(pc.capri), 1000/60);
+});
 test('a spike is quiet, sustained pressure slows idle only, recovery resets it',async()=>{
   const pc=fixture();
   pc.host={cpu:async()=>({cpu:88,ram:40})};

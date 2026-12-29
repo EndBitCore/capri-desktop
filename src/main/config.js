@@ -19,6 +19,7 @@ const DEFAULTS = {
   snipEnabled: true,
   displayId: null,   // null = primary display
   clickEffect: true,
+  danceEnabled: false,
   glitterEnabled: true,
   glitterAmount: 100,
   wander: true,      // random teleports when idle
@@ -27,6 +28,7 @@ const DEFAULTS = {
   screenHidden: false,
   welcomed: false,   // she has introduced herself (her welcome panel)
   chatModel: null,   // the model she talks with (null: the provider's first one)
+  confirmedCodexModel: null, // set only after confirming the account dialog
   provider: 'capri', // her local model and built-in agent
   browserOnlySearch: true,
   browserAdblock: true,
@@ -35,6 +37,7 @@ const DEFAULTS = {
   convertWheel: true,
   backpackAlwaysOnTop: true,
   ambientChatter: 'rare',
+  glowEnabled: false,
   quietDialogueV1: true,
   gameQuietV1: true,
   browserZoom: 80,

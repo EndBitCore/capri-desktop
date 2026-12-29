@@ -41,6 +41,7 @@ const history = [
   { role: 'assistant', content: 'Быстрый — краткий ответ. Базовый — баланс. Тяжёлый — больше контекста и проверка. Мат и 18+ настраиваются независимо.', t: 2 },
 ];
 ipcMain.handle('mf:state', () => state);
+ipcMain.handle('mf:codexAccount', () => ({ status: 'signedOut' }));
 ipcMain.handle('mf:act', (_event, action, arg) => {
   if(action==='quickBind'){if(arg.remove)state.more.quickBinds.splice(arg.slot,1);else state.more.quickBinds[arg.slot]={key:arg.key,type:arg.type,value:arg.value};}
   if (action === 'set') {
@@ -69,6 +70,7 @@ async function checkCapriControls(win, js, wait) {
  await js(`document.querySelector('#settings-layout-toggle').click()`);
  assert.equal(await js(`document.querySelector('#settings-h-secondary .on').dataset.sub`), 'dl');
  await js(`document.querySelector('#settings-layout-toggle').click(); document.querySelector(${JSON.stringify(selector)}).click()`);
+ await wait(350);
  const bounds = win.getBounds();
  const shape = () => js(`getComputedStyle(document.querySelector('.frame')).clipPath`);
  const nightCity = await shape();
@@ -76,6 +78,7 @@ async function checkCapriControls(win, js, wait) {
  await js(`${theme}.focus(); ${theme}.click()`);
  assert.equal(await js(`document.querySelector('[role=listbox]:popover-open').children.length`), 2);
  await js(`${theme}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+ await wait(200);
  assert.equal(await js(`document.activeElement === ${theme} && !document.querySelector(':popover-open')`), true);
  for (const id of ['capri', 'nightcity']) {
   await js(`${theme}.click(); document.querySelector('[role=listbox]:popover-open').children[${id === 'capri' ? 0 : 1}].click()`);
@@ -83,6 +86,23 @@ async function checkCapriControls(win, js, wait) {
   assert.equal(await js(`document.documentElement.dataset.theme`), id);
   assert.equal((await shape()) === nightCity, id === 'nightcity');
   assert.deepEqual(win.getBounds(), bounds);
+  if (id === 'capri') {
+   await js(`document.querySelector('#settings-sections button[data-group="brain"]').click()`);
+   await wait(280);
+   await js(`document.querySelector('#device .engine-controls .capri-select-trigger').focus({preventScroll:true})`);
+   await wait(260);
+   await capture(win,'source-focus.png');
+   await js(`document.querySelector('#reply .capri-select-trigger').focus({preventScroll:true})`);
+   await wait(240);
+   await capture(win,'reply-focus.png');
+   await js(`document.querySelector('#reply .capri-select-trigger').click()`);
+   await wait(260);
+   await capture(win,'reply-menu.png');
+   await js(`document.querySelector('#reply .capri-select-trigger').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+   await wait(200);
+   await js(`document.querySelector('#settings-sections button[data-group="look"]').click()`);
+   await wait(280);
+  }
  }
  win.setSize(680, 540);
  await wait(100);
@@ -94,7 +114,7 @@ async function checkCapriControls(win, js, wait) {
  await wait(100);
  assert.equal(await js(`document.querySelector('[data-page="timers"]').hidden`), false);
  assert.equal(await js(`(() => {
-   const dial = document.querySelector('.timer-dial'); dial.focus();
+   const dial = document.querySelector('#timer-dials .timer-dial'); dial.focus();
    const value = dial.querySelector('.timer-dial-value');
    const [previous, next] = dial.querySelectorAll('.timer-dial-step');
    const initial = value.textContent;
@@ -356,7 +376,7 @@ app.whenReady().then(async()=>{
   await checkCapriControls(win, js, wait);
   assert.deepEqual(errors, []);
   win.destroy();
-  console.log('Capri controls passed.');
+  console.log('Capri controls passed. Screenshots: ' + temp);
   app.quit();
   return;
  }

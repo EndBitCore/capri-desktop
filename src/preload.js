@@ -31,7 +31,6 @@ contextBridge.exposeInMainWorld('host', {
     } catch { return []; }
   },
   onCommand: on('capri:command'),
-  dancePreviewReady: request => ipcRenderer.send('capri:dance-preview-ready', request),
   onConfig: on('capri:config'),
   mood: (kind, source = 'dialogue') => ipcRenderer.send('capri:mood', { kind, source }),
   emotionalState: () => ipcRenderer.invoke('mf:mood'),
@@ -51,6 +50,7 @@ contextBridge.exposeInMainWorld('host', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   openMenu: () => ipcRenderer.send('menu:open'),
+  chooseChatModel: () => ipcRenderer.send('chat:choose-model'),
   windowsNow: () => ipcRenderer.invoke('windows:get'),
   copyImage: (rect) => ipcRenderer.invoke('panel:copy', rect),
   dictateType: (text) => ipcRenderer.invoke('dictate:type', String(text || '')), // (v95) a dictated phrase, typed where your cursor is

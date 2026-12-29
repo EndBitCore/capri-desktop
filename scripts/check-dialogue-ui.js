@@ -10,6 +10,7 @@ app.whenReady().then(async()=>{
  const result=await win.webContents.executeJavaScript(`(async()=>{
   const {Panel}=await import('./js/panel.js');
   document.documentElement.dataset.theme='nightcity';
+  document.documentElement.classList.remove('starting');
   const el=document.getElementById('panel');el.hidden=false;el.classList.add('is-chat');
   el.style.cssText='position:absolute;left:90px;top:70px;width:400px;transform:none;opacity:1;visibility:visible';
   el.querySelector('.panel__line').textContent='Открыла страницу. Проверяю результат.';
@@ -25,13 +26,18 @@ app.whenReady().then(async()=>{
   let focusRequested=false;window.host={fileThumbnail:async()=>'',fileIcon:async()=>'',focusOverlay:on=>{focusRequested=on;}};
   panel.attachments=[];panel.found=document.createElement('div');panel.chatInput=el.querySelector('.panel__input');panel.attachmentBar=document.createElement('div');panel.attachmentBar.className='panel__attachments';el.querySelector('.panel__chat').before(panel.attachmentBar);
   panel.renderAttachments=()=>Panel.prototype.renderAttachments.call(panel);
-  Panel.prototype.attachFiles.call(panel,[{path:'C:/notes.txt',name:'notes.txt',kind:'text'},{path:'C:/photo.jpg',name:'photo.jpg',kind:'image'}]);
+  panel.attachmentCard=Panel.prototype.attachmentCard.bind(panel);
+  Panel.prototype.attachFiles.call(panel,[{path:'C:/notes.txt',name:'notes.txt',kind:'text'},{path:'C:/photo.jpg',name:'photo.jpg',kind:'image'},{path:'C:/clip.mp4',name:'clip.mp4',kind:'video'}]);
   if(!focusRequested)throw Error('Native keyboard focus not requested after attachment');
   panel.chatInput.disabled=false;panel.chatInput.focus();
   if(document.activeElement!==panel.chatInput)throw Error('Input focus lost after attachment');
-  if(panel.attachmentBar.querySelectorAll('.panel__attachment').length!==2)throw Error('Attachments missing');
+  if(panel.attachmentBar.querySelectorAll('.chat-attachment').length!==3)throw Error('Attachments missing');
   if(panel.attachmentBar.querySelector('.panel__file-btns'))throw Error('Legacy actions present');
-  panel.attachmentBar.querySelector('button').click();if(panel.attachments.length!==1)throw Error('Remove attachment failed');
+  panel.attachmentBar.querySelector('.filechip-remove').click();if(panel.attachments.length!==2)throw Error('Remove attachment failed');
+  Object.assign(panel,{current:{chat:true},quote:el.querySelector('.panel__quote'),line:el.querySelector('.panel__line'),
+    sentAttachments:document.createElement('div'),setSources(){},setTaskProgress(){},stopStream(){},setSpeaking(){},setFace(){},scrollDown(){}});
+  Panel.prototype.chatTurn.call(panel,{quote:'Сравни'+String.fromCharCode(10,10)+'(Files: C:/photo.jpg (image); C:/clip.mp4 (video))',face:'aside'});
+  if(panel.quote.textContent!=='Сравни'||panel.sentAttachments.children.length!==2||panel.sentAttachments.hidden)throw Error('Sent attachments missing');
   await document.fonts.ready;
   return {initiallyClosed,opened,closed,toggleVisible,url,percent:el.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'),width:el.getBoundingClientRect().width};
  })()`);
@@ -39,9 +45,9 @@ app.whenReady().then(async()=>{
  assert.equal(result.percent,'50');assert.equal(result.url,'https://example.com/result');assert.ok(result.width<=420);
  await win.webContents.insertText('Опиши вложенный файл');
  assert.equal(await win.webContents.executeJavaScript(`document.querySelector('.panel__input').value`),'Опиши вложенный файл','Typing after attaching must reach the input');
- const output=path.join(__dirname,'../.codex/dialogue-progress.png');fs.mkdirSync(path.dirname(output),{recursive:true});
- fs.writeFileSync(output,(await win.webContents.capturePage()).toPNG());
- console.log('Dialogue UI passed: progress 50%, source expand/collapse, visible toggle and URL. Screenshot: '+output);
+ const output=process.argv[2];
+ if (output) fs.writeFileSync(output,(await win.webContents.capturePage()).toPNG());
+ console.log('Dialogue UI passed: mixed attachments, removal, keyboard focus, progress and sources.');
  win.destroy();app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1);});
 setTimeout(()=>{console.error('Dialogue UI timed out');app.exit(1);},15000).unref();

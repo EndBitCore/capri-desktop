@@ -1,6 +1,7 @@
 'use strict';
 
 const pinned = new Map();
+let edgeTimer;
 let api;
 function native() {
   if (api || process.platform !== 'win32') return api;
@@ -129,10 +130,33 @@ function release(handle) {
   const saved = pinned.get(handle);
   if (!saved) return;
   pinned.delete(handle);
+  saved.edge?.destroy();
+  if (!pinned.size) {
+    clearInterval(edgeTimer);
+    edgeTimer = undefined;
+  }
   if (owner(handle) !== saved.pid) return;
   const win = native();
   win.position(handle, saved.top ? -1 : -2, 0, 0, 0, 0, 0x13);
   win.write(handle, 34, [saved.border], 4);
+}
+function refreshPinnedWindows() {
+  const win = native();
+  for (const [handle, saved] of pinned) {
+    if (owner(handle) !== saved.pid) {
+      release(handle);
+      continue;
+    }
+    if (!saved.edge) continue;
+    try {
+      if (win.visible(handle)) saved.edge.refresh();
+      else saved.edge.hide();
+    } catch (error) {
+      saved.edge.destroy();
+      saved.edge = null;
+      console.warn('[capri] Pin edge unavailable:', error.message);
+    }
+  }
 }
 function toggle() {
   const win = native();
@@ -145,8 +169,18 @@ function toggle() {
   if (win.read(handle, 34, border, 4) !== 0) border[0] = 0xffffffff;
   const top = Boolean(win.style(handle, -20) & 8);
   if (!win.position(handle, -1, 0, 0, 0, 0, 0x13)) return;
-  pinned.set(handle, {pid, top, border:border[0]});
+  const saved = {pid, top, border:border[0]};
+  pinned.set(handle, saved);
   win.write(handle, 34, [0xff2b6e], 4);
+  try {
+    saved.edge = require('./pin-edge').createPinEdge(handle);
+  } catch (error) {
+    console.warn('[capri] Pin edge unavailable:', error.message);
+  }
+  if (!edgeTimer) {
+    edgeTimer = setInterval(refreshPinnedWindows, 40);
+    edgeTimer.unref();
+  }
   return true;
 }
 let listening = false;

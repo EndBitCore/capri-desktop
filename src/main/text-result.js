@@ -1,23 +1,25 @@
 'use strict';
 const { uiLanguage } = require('./ui-language');
 const path = require('node:path');
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const { writeClipboardText } = require('./pctools');
 
 let panel = null;
 let currentText = '';
 let registered = false;
 let arrivalEffect = null;
+let quitting = false;
 
 function register() {
   if (registered) return;
   registered = true;
+  app.on('before-quit', () => { quitting = true; });
   ipcMain.handle('text-result:copy', event => {
     if (!panel || event.sender !== panel.webContents) return false;
     return writeClipboardText(currentText);
   });
   ipcMain.on('text-result:close', event => {
-    if (panel && event.sender === panel.webContents) panel.close();
+    if (panel && event.sender === panel.webContents) panel.destroy();
   });
 }
 
@@ -39,7 +41,7 @@ function placement({ anchor, bottom, text }) {
 
 async function show(result) {
   register();
-  if (panel && !panel.isDestroyed()) panel.close();
+  if (panel && !panel.isDestroyed()) panel.destroy();
   const window = new BrowserWindow({
     ...placement(result), show: false, frame: false, transparent: true,
     backgroundColor: '#00000000', hasShadow: false, resizable: false,
@@ -53,7 +55,16 @@ async function show(result) {
   currentText = result.error ? '' : result.text;
   window.setMenu(null);
   window.setAlwaysOnTop(true, 'screen-saver', 1);
+  let closeTimer;
+  window.on('close', event => {
+    if (quitting || !window.isVisible()) return;
+    event.preventDefault();
+    if (closeTimer) return;
+    window.webContents.send('text-result:shut');
+    closeTimer = setTimeout(() => { if (!window.isDestroyed()) window.destroy(); }, 600);
+  });
   window.on('closed', () => {
+    clearTimeout(closeTimer);
     if (panel === window) { panel = null; currentText = ''; }
   });
   try {

@@ -42,7 +42,7 @@ const SNOOZE_MS = 10 * 60 * 1000;
 // what you made her, from the config (custom.js)
 // (v89) her sounds (blips, lightning, steps): Settings › Look › Sounds, 0…100 %
 const sounds = (cfg) => ({ ...cfg, volume: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : cfg.volume });
-const CAPS = { short: 2, normal: 0, long: 0 };
+const CAPS = { short: 2, normal: 5, long: 0 };
 const mine = (cfg) => (setSentenceCap(CAPS[cfg.replyLen || 'normal'] ?? 5), { userName: cfg.userName || '', persona: cfg.persona || '', myLines: cfg.myLines || [], memories: cfg.memories || [], replyLen: cfg.replyLen || 'normal', chatEffort: cfg.chatEffort || 'basic', chatMemory: cfg.chatMemory || 20, chatIdle: cfg.chatIdle ?? 60, role: cfg.role || '', character: cfg.character || '', dialogStyle: cfg.dialogStyle || 'capri', adultMode: cfg.adultMode === true, seeScreen: cfg.seeScreen || 'asked', allowSwearing: cfg.allowSwearing !== false, pcControl: cfg.pcControl !== false, fullAccess: Boolean(cfg.fullAccess) && cfg.pcControl !== false });
 
 // (v55) her splash's drawings (22 of them, 3840x2880, lossless): kept compressed (≈20 MB), each one decoded only a
@@ -490,6 +490,8 @@ async function boot() {
   // your PC as she feels it (pc.js): the processor, the battery, the network, a USB stick, a game
   const pc = new Pc({ capri, panel, brain, host, voice, chat, guide, look, chip });
   pc.enabled = config.pcReact !== false;
+  capri.setDanceEnabled(config.danceEnabled === true);
+  const listensForMusic = () => pc.enabled || capri.danceEnabled;
   pc.winErrors = config.winErrors !== false;
   let wantsOut = config.visible !== false; // not put away in your settings (Ctrl+Alt+C, her menu)
   pc.wantsOut = () => wantsOut;
@@ -893,7 +895,9 @@ async function boot() {
       reactQuietly({ ambient: true, kind: 'info', line: lastDvdLine, face: 'smug', hold: 4000 });
     }
     pc.enabled = cfg.pcReact !== false;
-    if (!pc.enabled) {
+    capri.setDanceEnabled(cfg.danceEnabled === true);
+    if (!listensForMusic()) {
+      clearTimeout(musicHeartbeat);
       musicRecognition?.abort();
       musicSource = null;
       capri.setMusic({ playing: false });
@@ -958,7 +962,7 @@ async function boot() {
         pc.onWinError(cmd);
         break;
       case 'music': {
-        const playing = pc.enabled && cmd.playing;
+        const playing = listensForMusic() && cmd.playing;
         // The watcher refreshes playback every 1.5 s. Don't keep an orphaned track alive.
         clearTimeout(musicHeartbeat);
         if (playing) musicHeartbeat = setTimeout(() => {
@@ -983,7 +987,7 @@ async function boot() {
           const request = musicRecognition = new AbortController();
           import('./music-recognition.js').then(({ hasMusicalPulse }) => hasMusicalPulse(request.signal))
             .then(recognized => {
-              if (request.signal.aborted || !pc.enabled) return;
+              if (request.signal.aborted || !listensForMusic()) return;
               // A long video may continue with speech or silence under the same title.
               retryMusicAt = performance.now() + (recognized ? 20000 : 30000);
               if (capri.music === recognized) return;
@@ -996,9 +1000,6 @@ async function boot() {
       }
       case 'skeletonMeme':
         setSkeletonMeme(cmd.on).catch(error => console.warn('Skeleton meme media failed to load', error));
-        break;
-      case 'dancePreview':
-        capri.previewDance(cmd, () => host.dancePreviewReady(cmd.request));
         break;
       case 'teleport':
         capri.teleport(capri.spot('random'));

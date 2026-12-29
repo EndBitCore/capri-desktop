@@ -1,0 +1,140 @@
+
+html[data-theme="capri"] {
+  --surface-ease: cubic-bezier(.22, 1, .36, 1);
+  --surface-press: cubic-bezier(.32, 0, .24, 1);
+  --capri-stepper-fill: #0E0916;
+}
+
+/* The open trigger matches the menu surface. */
+html[data-theme="capri"] body.native-settings .cp-sel {
+  background: var(--capri-stepper-fill) !important;
+  border: 0 !important;
+  transition: background-color 240ms ease-in-out, scale 200ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel:is(:hover, :focus-within) {
+  background: var(--capri-stepper-fill) !important;
+  border: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel:has(> .capri-select-trigger[aria-expanded="true"]) {
+  --capri-stepper-fill: #120B1C;
+}
+html[data-theme="capri"] body.native-settings .cp-sel > .capri-select-trigger,
+html[data-theme="capri"] body.native-settings .cp-sel > .capri-select-trigger:hover,
+html[data-theme="capri"] body.native-settings .cp-sel > .capri-select-trigger:focus-visible {
+  outline: none !important;
+  background: transparent !important;
+  clip-path: none !important;
+  box-shadow: none !important;
+  min-width: 0;
+  padding-inline: 12px !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel > .capri-select-trigger > i {
+  transition: transform 230ms var(--surface-ease), color 150ms ease;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-arr {
+  clip-path: none !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-arr:hover {
+  background: transparent !important;
+  color: var(--c-pink-hot) !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-arr {
+  color: var(--c-pink) !important;
+  transition: color 160ms ease, scale 200ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-arr:hover::before {
+  scale: 1.16;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-arr::before {
+  transition: scale 200ms var(--surface-ease), transform 200ms var(--surface-ease);
+}
+html[data-theme="capri"] body.native-settings .cp-sel:has(.capri-select-trigger:active) {
+  scale: .985;
+}
+html[data-theme="capri"] body.native-settings .cp-sel > .capri-select-trigger:active {
+  scale: none;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-pips i {
+  background: #452b65 !important;
+  transition: background-color 200ms ease, opacity 180ms ease;
+}
+html[data-theme="capri"] body.native-settings .cp-sel .cp-pips i.on {
+  background: var(--c-green) !important;
+}
+
+/* Move the existing controls without changing their painted colors. */
+html[data-theme="capri"] :is(button, [role="button"], summary, .switch .seg i, .radio) {
+  transition: background-color 180ms ease, color 160ms ease, border-color 180ms ease,
+    scale 220ms var(--surface-ease), transform 220ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] :is(button, [role="button"], summary):not(:disabled):active {
+  scale: .975;
+  transition-duration: 85ms !important;
+  transition-timing-function: var(--surface-press) !important;
+}
+html[data-theme="capri"] body.native-settings .tabs button.tab {
+  transition: color 190ms ease, scale 210ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] body.native-settings .tabs__pill {
+  transition: transform 290ms var(--surface-ease), width 290ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] body.native-settings .settings-nav-ico {
+  transition: color 170ms ease, transform 220ms var(--surface-ease);
+}
+html[data-theme="capri"] body.native-settings .settings-nav-btn:hover .settings-nav-ico {
+  transform: translateX(2px);
+}
+html[data-theme="capri"] body.native-settings .switch .seg i {
+  transition: background-color 220ms ease, color 180ms ease, transform 210ms var(--surface-ease) !important;
+}
+html[data-theme="capri"] body.native-settings main > .page:not([hidden]) {
+  animation: none !important;
+}
+html[data-theme="capri"] body.native-settings .capri-listbox {
+  transform-origin: top center;
+  animation: surface-menu-in 220ms var(--surface-ease) both;
+}
+html[data-theme="capri"] body.native-settings .capri-listbox.is-closing {
+  animation: surface-menu-out 150ms ease-in both;
+}
+html[data-theme="capri"] body.native-settings .capri-listbox [role="option"] {
+  transition: background-color 150ms ease, color 150ms ease, translate 180ms var(--surface-ease);
+}
+html[data-theme="capri"] body.native-settings .capri-listbox [data-access]::after {
+  flex: 0 0 7px;
+}
+html[data-theme="capri"] body.native-settings :is(.topic-menu, #capri-ctx, .cp-search-modal__box) {
+  animation: surface-menu-in 220ms var(--surface-ease) both;
+}
+@keyframes surface-menu-in {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(-4px); }
+  to { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+@keyframes surface-menu-out {
+  from { clip-path: inset(0 0 0 0); transform: translateY(0); }
+  to { clip-path: inset(0 0 100% 0); transform: translateY(-4px); }
+}
+
+/* The existing glow preference drives both the character and the interface. */
+html[data-theme="capri"][data-glow] body.native-settings :is(.tabs__pill, .settings-nav-btn.on,
+    .brain-connect > button[aria-expanded="true"], .hot:not(:disabled)) {
+  filter: drop-shadow(0 0 5px #ff175e45) !important;
+}
+html[data-theme="capri"][data-glow] body.native-settings :is(.switch input:checked ~ .seg i:last-child,
+    .cp-sel:has(.capri-select-trigger[aria-expanded="true"])) {
+  filter: drop-shadow(0 0 4px #00f06e40) !important;
+}
+html[data-theme="capri"][data-glow] .panel :is(.panel__send, .game-choice.choice-selected) {
+  filter: drop-shadow(0 0 5px #ff175e55) !important;
+}
+html[data-motion="reduced"] :is(button, [role="button"], summary, .switch .seg i, .radio,
+    .tabs__pill, .cp-sel, .capri-select-trigger > i, .capri-listbox, .capri-listbox [role="option"],
+    .settings-nav-ico, .topic-menu, #capri-ctx, .cp-search-modal__box) {
+  animation: none !important;
+  transition: none !important;
+  scale: none !important;
+  translate: none !important;
+}
+

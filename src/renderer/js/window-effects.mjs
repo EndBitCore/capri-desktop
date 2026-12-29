@@ -47,14 +47,14 @@ export function revealWhenVisible(frame) {
   windowArrival(frame,{sound:false});
 }
 
-export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null,duration=650,fade=false}={}) {
+export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,ready=null,duration=650}={}) {
   departures.get(frame)?.();
   surfaces.set(frame, reduced);
   arrivals.get(frame)?.();
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
-  return redReveal(frame, onReady, ready, duration, fade);
+  return redReveal(frame, onReady, ready, duration);
 }
 
 export function revealContent(frame) {
@@ -92,21 +92,8 @@ function tintSilhouette(frame, closing=false, duration=320) {
   };
 }
 
-function fadeSilhouette(frame, duration) {
-  const layer = document.createElement('div');
-  layer.className = 'window-arrival-silhouette';
-  layer.setAttribute('aria-hidden', 'true');
-  layer.style.opacity = '0';
-  frame.append(layer);
-  let animation;
-  return {
-    play: () => { animation = layer.animate([{ opacity: 0.76 }, { opacity: 0 }], { duration, easing: 'cubic-bezier(.25,.55,.3,1)', fill: 'both' }); },
-    remove: () => { animation?.cancel(); layer.remove(); },
-  };
-}
-
-function redReveal(frame, onReady, ready = null, duration = 650, fade = false) {
-  const {play, remove} = fade ? fadeSilhouette(frame, duration) : tintSilhouette(frame, false, duration);
+function redReveal(frame, onReady, ready = null, duration = 650) {
+  const {play, remove} = tintSilhouette(frame, false, duration);
   let timer, frameRequest, started = false, surfaceReady = !ready;
   const cancel = () => {
     if (arrivals.get(frame) !== cancel) return false;

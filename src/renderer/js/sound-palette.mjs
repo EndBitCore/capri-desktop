@@ -1,6 +1,6 @@
 // Capri's quiet electronic vocabulary. All UI surfaces share one bounded audio bus.
 const pulse = (f0, f1 = f0, dur = .12, vol = .05, at = 0) => ({ f0, f1, dur, vol, at });
-const OUTPUT_GAIN = 1.15; // A modest lift, without changing the saved volume slider.
+const OUTPUT_GAIN = 3.2;
 export const PALETTE = Object.freeze({
   hover: [pulse(410, 430, .065, .016)],
   click: [pulse(380, 300, .09, .045)],
@@ -9,6 +9,7 @@ export const PALETTE = Object.freeze({
   'toggle-on': [pulse(330, 490, .15, .045)],
   'toggle-off': [pulse(440, 300, .15, .042)],
   tick: [pulse(330, 290, .065, .021)],
+  'timer-step': [pulse(680, 420, .035, .012)],
   blip: [pulse(275, 190, .05, .017)],
   open: [pulse(270, 420, .24, .055), pulse(540, 560, .19, .018, .055)],
   close: [pulse(400, 250, .23, .052)],
@@ -30,7 +31,7 @@ export const PALETTE = Object.freeze({
   purr: [pulse(58, 58, 1.15, .065)],
 });
 
-const quiet = new Set(['hover', 'tick', 'blip']);
+const quiet = new Set(['hover', 'tick', 'blip', 'timer-step']);
 const movement = new Set(['land', 'rise', 'bolt', 'charge', 'possess', 'throw', 'crash', 'teleport-in', 'teleport-out']);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -119,9 +120,10 @@ export class InterfaceAudio {
   reserve(cue, opts = {}) {
     if (this.muted || this.volume <= 0 || !PALETTE[cue] || (quiet.has(cue) && this.isSpeaking())) return null;
     const now = this.clock();
-    const group = quiet.has(cue) ? 'detail' : movement.has(cue) ? 'movement' : 'action';
-    const wait = cue === 'purr' ? 1200 : cue === 'blip' ? 140 : cue === 'hover' ? 180 : quiet.has(cue) ? 95 : movement.has(cue) ? 125 : 100;
-    if (now - (this.last.get(cue) ?? -Infinity) < wait || now - (this.last.get(group) ?? -Infinity) < 65 || this.active.size >= 6) return null;
+    const timerStep = cue === 'timer-step';
+    const group = timerStep ? cue : quiet.has(cue) ? 'detail' : movement.has(cue) ? 'movement' : 'action';
+    const wait = timerStep ? 35 : cue === 'purr' ? 1200 : cue === 'blip' ? 140 : cue === 'hover' ? 180 : quiet.has(cue) ? 95 : movement.has(cue) ? 125 : 100;
+    if (now - (this.last.get(cue) ?? -Infinity) < wait || (!timerStep && now - (this.last.get(group) ?? -Infinity) < 65) || this.active.size >= 6) return null;
     const ctx = this.ensure();
     if (!ctx) return null;
     this.last.set(cue, now);
@@ -151,7 +153,8 @@ export class InterfaceAudio {
     oscillator.type = 'sine';
     oscillator.frequency.setValueAtTime(clamp(f0, 65, 900), start);
     oscillator.frequency.exponentialRampToValueAtTime(clamp(f1, 65, 900), start + dur);
-    const attack = Math.min(.025, dur * .28), end = start + dur;
+    const attack = item.cue === 'timer-step' ? .002 : Math.min(.025, dur * .28);
+    const end = start + dur;
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(clamp(vol, 0, .08) * item.strength, start + attack);
     envelope.gain.exponentialRampToValueAtTime(.0001, end - .01);

@@ -151,7 +151,6 @@ export
         toggleExpandLabel.textContent = expand ? 'СВЕРНУТЬ ←' : 'ОТКРЫТЬ →';
         updateMinimizeButton();
         closeContextMenu();
-        triggerScan();
         if (expand) {
           audio.open();
           renderAll();

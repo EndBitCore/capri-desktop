@@ -17,6 +17,7 @@ const hands = cel(692, 1438, 360, 494, 274 / (1434 - 494));
 // The extra transparent margins accommodate the lean and the raised hair.
 const danceScale = hands.rect[3] / hands.height;
 const danceCel = {
+  folder: 'dances',
   width: 1100, height: 1502, fixed: true, faceY: hands.faceY,
   rect: [120 - 550 * danceScale, hands.rect[1] - 64 * danceScale, 1100 * danceScale, 1502 * danceScale],
 };
@@ -128,10 +129,15 @@ async function speechSheet(name, image) {
 // Images are shared by the desktop and portrait contexts. A missing optional
 // drawing leaves the standing rig available, including during GPU recovery.
 const images = new Map();
+export function celUrl(name) {
+  const folder = CEL[name]?.folder ?? 'poses';
+  return new URL(`../../../assets/capri/${folder}/${name}.webp`, import.meta.url);
+}
+
 export function loadCel(name) {
   if (!images.has(name)) {
     const image = new Image();
-    image.src = new URL('../../../assets/capri/poses/' + name + '.webp', import.meta.url).href;
+    image.src = celUrl(name).href;
     if (images.size >= 3) {
       const oldest = [...images.keys()].find(key => key !== 'stand');
       images.delete(oldest);

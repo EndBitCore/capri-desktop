@@ -122,34 +122,11 @@ public static class CapriWindows {
 
   // Only a yes/no signal leaves this helper; titles and message text stay on the PC.
   // Cache by foreground handle/title to avoid querying process metadata on every 15 ms tick.
-  static IntPtr problemHwnd = IntPtr.Zero;
-  static string problemTitle = "";
-  static bool problemValue = false;
   static bool slowForeground = false;
   static bool windowDragActive = false;
   static IntPtr trackedForeground = IntPtr.Zero;
   static RECT trackedForegroundBounds;
   static DateTime foregroundMovedAt = DateTime.MinValue;
-  static bool Problem(IntPtr hwnd) {
-    var title = new StringBuilder(512);
-    GetWindowText(hwnd, title, 512);
-    string t = title.ToString();
-    if (hwnd == problemHwnd && t == problemTitle) return problemValue;
-    problemHwnd = hwnd;
-    problemTitle = t;
-    string process = ProcName(hwnd);
-    // (v82) A dialog box (Windows' own class for message boxes) whose title says error, Windows' crash reporter, or
-    // a window Windows itself marked "(Not Responding)". Before, any window in front with "error" or "warning"
-    // somewhere in its title counted - a web page about errors, a log file in an editor.
-    var cls = new StringBuilder(64);
-    GetClassName(hwnd, cls, 64);
-    bool dialog = cls.ToString() == "#32770";
-    problemValue = process == "werfault" || process == "werfaultsecure"
-      || Regex.IsMatch(t, @"(?i)\((not responding|\u043d\u0435 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442)\)\s*$")
-      || (dialog && (Regex.IsMatch(t, @"(?i)\b(error|problem|has stopped working|application error|fatal error|runtime error|exception|crash)\b")
-        || Regex.IsMatch(t, @"(?i)\u043e\u0448\u0438\u0431\u043a|\u0441\u0431\u043e\u0439|\u043f\u0440\u0435\u043a\u0440\u0430\u0449\u0435\u043d\u0430 \u0440\u0430\u0431\u043e\u0442\u0430|\u043f\u0440\u0435\u043a\u0440\u0430\u0442\u0438\u043b\u0430? \u0440\u0430\u0431\u043e\u0442\u0443")));
-    return problemValue;
-  }
 
   // Use slower window-position refreshes while a game or fullscreen window is in front.
   // Keep the expensive snapshot interval, but wake immediately on a desktop transition.
@@ -381,7 +358,6 @@ public static class CapriWindows {
     bool taskbar = IsTaskbar(fgClass.ToString());
     Foreground(fg);
     sb.Append("{\"fg\":").Append(fg.ToInt64()).Append(",\"taskbar\":").Append(taskbar ? "true" : "false")
-      .Append(",\"problem\":").Append(Problem(fg) ? "true" : "false")
       .Append(",\"game\":").Append(game == "" ? "null" : Json(game))
       .Append(",\"foregroundApp\":").Append(foregroundApp == "" ? "null" : Json(foregroundApp))
       .Append(",\"usb\":").Append(Usb());

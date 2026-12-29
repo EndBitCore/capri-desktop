@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Project Capri</title>
   <link rel="stylesheet" href="styles/mainframe.css">
+  <link rel="stylesheet" href="styles/chat-attachments.css">
   <link rel="stylesheet" href="styles/vpn.css">
   <link rel="stylesheet" href="styles/program-map.css">
   <link rel="stylesheet" href="styles/icons.css">
@@ -33,7 +34,8 @@
 <link rel="stylesheet" href="styles/widget-menu.css">
   <link rel="stylesheet" href="styles/theme-nightcity-mainframe.css">
   <link rel="stylesheet" href="styles/api-dialog.css">
-</head>
+  <link rel="stylesheet" href="styles/capri-interface.css">
+<link rel="stylesheet" href="styles/capri-motion.css"></head>
 <body class="native-settings">
   <div class="capri-window-offset" aria-hidden="true"></div>
   <div class="frame cp-pre" id="capri-shell"><i class="scan"></i>
@@ -155,6 +157,7 @@
             </div>
             <div class="composer__tools">
               <div class="composer__group composer__group--left">
+                <button type="button" id="c-pick-files" class="composer-btn" aria-label="Прикрепить файлы" title="Прикрепить файлы"></button>
                 <button type="button" id="c-attach" class="composer-btn" aria-label="Чип данных" title="Чип данных">+</button>
 
                 <button type="button" id="c-web" class="composer-btn" aria-label="Поиск в сети" title="Поиск в сети" aria-pressed="true"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 12h17.6M12 2.9c2.4 2.4 3.6 5.4 3.6 9.1s-1.2 6.7-3.6 9.1c-2.4-2.4-3.6-5.4-3.6-9.1S9.6 5.3 12 2.9Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.4 7c1.7.7 3.7.9 6 .3 1.6-.4 3-.3 4.3.2M5.1 16.6c1.3-.7 2.9-1 4.8-.9 1.6.1 3 .6 4.1 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
@@ -198,7 +201,53 @@
         <!-- 1. Мозг и LLM -->
         <section data-cat="brain">
           <h2 id="h-device"></h2>
-          <div class="brain-connect"><button type="button" id="settings-api-open" aria-haspopup="dialog" aria-controls="api-key-modal">◇ API-КЛЮЧИ И МОДЕЛИ</button></div>
+          <div class="brain-connect"><button type="button" id="settings-api-open" aria-expanded="false" aria-controls="api-key-modal">API-КЛЮЧИ</button>
+            <button type="button" id="settings-chatgpt-login" aria-expanded="false" aria-controls="chatgpt-connect-dialog">Войти через ChatGPT</button>
+            <small id="settings-chatgpt-status" role="status"></small>
+          </div>
+          <div class="chatgpt-quota" id="settings-chatgpt-plan" hidden></div>
+    <div class="connection-panel">
+    <div class="api-modal" id="api-key-modal" role="region" aria-labelledby="api-modal-title" hidden>
+      <div class="api-modal__card">
+        <header><div><small>CAPRI / CONNECTION</small><h2 id="api-modal-title">API-ключи и модели</h2></div><button type="button" id="api-modal-close" aria-label="Закрыть" hidden>✕</button></header>
+        <label id="api-provider-row"><span id="api-provider-label">Источник мозга</span><select id="api-provider"></select></label>
+        <div class="api-entry-row">
+        <div class="api-entry-key">
+        <label id="api-key-label" for="api-key-input">API-ключ</label>
+        <div class="api-modal__key">
+          <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="api-hint">
+          <button type="button" id="api-key-reveal" aria-label="Показать ключ" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
+          <button type="button" id="api-paste"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 3h8v5H8zM9 12h6M9 16h6"/></svg><span id="api-paste-label">Вставить</span></button>
+        </div>
+        </div>
+        <button type="button" id="api-key-connect" class="hot">Подключить</button>
+        </div>
+        <p id="api-hint"></p>
+        <label id="api-url-row" hidden>Адрес сервера<input id="api-url" type="url" autocomplete="url" placeholder="https://example.com/v1"></label>
+        <div class="api-modal__actions"><button type="button" id="api-key-page" hidden>Где взять ключ</button><button type="button" id="api-clear" hidden>Очистить</button></div>
+        <p id="api-modal-status" role="status"></p>
+      </div>
+    </div>
+    </div>
+    <div class="connection-panel">
+    <section hidden class="chatgpt-connect-dialog" id="chatgpt-connect-dialog" aria-labelledby="chatgpt-connect-title">
+      <header><h2 id="chatgpt-connect-title">Подключение ChatGPT</h2><button type="button" id="chatgpt-connect-close" aria-label="Закрыть" hidden>×</button></header>
+      <div class="chatgpt-connect-body">
+        <div class="account-summary">
+          <span class="account-symbol" aria-hidden="true">CG</span>
+          <div><b id="account-summary-title">Вход не выполнен</b><p id="chatgpt-connect-status" role="status"></p></div>
+        </div>
+        <div class="chatgpt-quota" id="chatgpt-connect-quota" hidden></div>
+        <p id="chatgpt-connect-notice"></p>
+      </div>
+      <div class="chatgpt-connect-actions">
+        <button type="button" id="chatgpt-connect-change" hidden>Сменить аккаунт</button>
+        <button type="button" id="chatgpt-connect-logout" hidden>Выйти</button>
+        <button type="button" id="chatgpt-connect-retry" hidden>Обновить список</button>
+        <button type="button" id="chatgpt-connect-next" class="hot">Открыть вход OpenAI</button>
+      </div>
+    </section>
+    </div>
           <div class="radios" id="device"></div>
           <p class="hint" id="device-now"></p>
           <p class="hint" id="device-vision"></p>
@@ -290,24 +339,12 @@
           <h2>Мемный режим</h2>
           <div id="dev-skeleton-meme"></div>
           <h2 id="h-dev-dance">Танец Капри</h2>
-          <div class="row" id="dev-dance-buttons"><button type="button" data-dance="1" aria-controls="dev-dance" aria-pressed="false" aria-label="Танец 1">1</button><button type="button" data-dance="2" aria-controls="dev-dance" aria-pressed="false" aria-label="Танец 2">2</button></div>
-          <div id="dev-dance" hidden>
-            <label class="field" for="dev-dance-fps">
-              <span id="dev-dance-style">Стиль танца</span>
-              <select id="dev-dance-fps">
-                <option value="24">24 FPS · Резкий</option>
-                <option value="30" selected>30 FPS · Классический</option>
-                <option value="60">60 FPS · Детальный</option>
-              </select>
-            </label>
-            <label class="field" for="dev-dance-bpm">
-              <span>BPM</span>
-              <input id="dev-dance-bpm" type="range" min="48" max="96" step="1" value="72">
-              <output id="dev-dance-tempo" for="dev-dance-bpm">72</output>
-            </label>
-
-            <p id="dev-dance-status" class="hint" role="status" hidden></p>
-          </div>
+          <div id="dev-dance-switch"></div>
+          <h2>Диагностика агента</h2>
+          <div class="field"><span>Последняя задача</span><output id="dev-agent-state"></output></div>
+          <div class="field"><span>Подзадачи</span><output id="dev-agent-roles"></output></div>
+          <div class="field"><span>Вход до и после сокращения</span><output id="dev-context-size"></output></div>
+          <p class="hint" id="dev-context-info"></p>
           <h2>Разработчику · память</h2>
           <p class="hint">Архив диалогов и важные факты хранятся в SQLite. Краткие выжимки и заметки доступны во вкладке «Память».</p>
           <div class="field"><span>Каталог данных</span><output id="dev-memory-path"></output></div>
@@ -467,24 +504,7 @@
         </div>
       </div>
     </main>
-    <div class="api-modal" id="api-key-modal" role="dialog" aria-modal="true" aria-labelledby="api-modal-title" hidden>
-      <div class="api-modal__scrim"></div>
-      <div class="api-modal__card">
-        <header><div><small>CAPRI / CONNECTION</small><h2 id="api-modal-title">API-ключи и модели</h2></div><button type="button" id="api-modal-close" aria-label="Закрыть">✕</button></header>
-        <label id="api-key-label" for="api-key-input">API-ключ</label>
-        <div class="api-modal__key">
-          <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="api-hint">
-          <button type="button" id="api-key-reveal" aria-label="Показать ключ" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
-          <button type="button" id="api-paste"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 3h8v5H8zM9 12h6M9 16h6"/></svg><span id="api-paste-label">Вставить</span></button>
-        </div>
-        <label id="api-provider-row"><span id="api-provider-label">Сервис</span><select id="api-provider"></select></label>
-        <p id="api-hint"></p>
-        <label id="api-url-row" hidden>Адрес сервера<input id="api-url" type="url" autocomplete="url" placeholder="https://example.com/v1"></label>
-        <div class="api-modal__actions"><button type="button" id="api-key-page" hidden>Где взять ключ</button><button type="button" id="api-key-connect" class="hot">Подключить</button></div>
-        <p id="api-modal-status" role="status"></p>
-        <div id="api-models-box" hidden><div class="api-modal__models-head"><b>Доступные модели</b><span id="api-model-count"></span></div><input id="api-model-search" type="search" placeholder="Поиск модели" autocomplete="off"><div id="api-model-list" class="api-modal__models"></div></div>
-      </div>
-    </div>
+
     <div class="cp-search-modal" id="search-modal" role="dialog" aria-modal="true" aria-labelledby="search-modal-title" hidden>
       <div class="cp-search-modal__scrim" id="search-modal-scrim"></div>
       <div class="cp-search-modal__box">
@@ -546,7 +566,6 @@
           </div>
           <div class="row" id="local-model-row"><select id="model"></select><button type="button" id="brain-folder" aria-label="Open model folder" title="Open model folder" data-icon="folder"></button><button type="button" id="refresh"></button></div>
           <p class="hint" id="brain-hint"></p>
-          <p class="hint" id="brain-dl" hidden></p>
           <div class="row" id="prov-row" hidden><select id="provider" aria-label="Источник модели"></select></div>
         </section>
         <section class="capri-home-plate capri-home-ears">

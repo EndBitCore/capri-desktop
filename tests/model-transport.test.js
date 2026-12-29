@@ -123,6 +123,7 @@ test('a provider error after a tool call ends the request without replaying the 
   });
   const context = vm.createContext({
     llm: { chat, textOf: llm.textOf },
+    mainframe: {chat() {}},
     fitToWindow: (_cfg, messages) => messages,
     pickModel: () => 'first',
     chatModels: ['first', 'second'],
@@ -145,7 +146,7 @@ test('context overflow retries with compact tool schemas without executing or re
  const start=source.indexOf('async function chatWithFallback('),end=source.indexOf('\n// She looks at your screen',start);
  const calls=[];const tools=[{type:'function',function:{name:'delete_file',description:'Target and consent. '+ 'detail '.repeat(400)+' Require confirmation.',parameters:{type:'object',required:['path'],properties:{path:{type:'string'}}}}}];
  const chat=async(_provider,_cfg,request)=>{calls.push(request);if(calls.length===1)throw Error('maximum context length exceeded');return 'Уточни путь.';};
- const context=vm.createContext({llm:{chat,textOf:llm.textOf},fitToWindow:(_cfg,m)=>m,pickModel:()=> 'fixture',chatModels:[],llmConfig:c=>c,SCREEN_WORDS:/screen/,OVERFLOW:/maximum context/,shrinkMessages:m=>m,thoughts:{add(){}},require:name=>require('../src/main/'+name),withoutPictures:m=>m});
+ const context=vm.createContext({mainframe:{chat(){}},llm:{chat,textOf:llm.textOf},fitToWindow:(_cfg,m)=>m,pickModel:()=> 'fixture',chatModels:[],llmConfig:c=>c,SCREEN_WORDS:/screen/,OVERFLOW:/maximum context/,shrinkMessages:m=>m,thoughts:{add(){}},require:name=>require('../src/main/'+name),withoutPictures:m=>m});
  const run=vm.runInContext('('+source.slice(start,end).trim()+')',context);
  assert.equal(await run({provider:'custom'},[user],()=>{},new AbortController().signal,()=>false,{tools,runTool:()=>assert.fail('Unexpected deletion')}),'Уточни путь.');
  assert.equal(calls.length,2);assert.ok(JSON.stringify(calls[1].tools).length<JSON.stringify(calls[0].tools).length);

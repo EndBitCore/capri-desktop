@@ -69,11 +69,15 @@ function createMoodState(saved = []) {
     }
     const weights = {};
     let strongest = 0;
+    const recentDialogue = events.some(other => ['user', 'dialogue'].includes(other.source) &&
+      now - other.at < 10000 && now >= other.at);
     for (const event of events) {
       const age = Math.max(0, now - event.at);
       const halfLife = Math.max(5000, behavior.moodRecovery * 60000) * (event.source === 'event' ? 1 : .5);
-      const strength = event.source === 'screen' ? .55 : 1;
-      const onset = 1 - Math.exp(-(age + 1000) / Math.max(1, behavior.moodSmoothness * 150));
+      const strength = event.source === 'screen' ? (recentDialogue ? .25 : .55) : 1;
+      // Even at maximum smoothing, a fresh direct exchange should be recognizable.
+      const gradual = 1 - Math.exp(-(age + 1000) / Math.max(1, behavior.moodSmoothness * 150));
+      const onset = ['user', 'dialogue'].includes(event.source) ? Math.max(.85, gradual) : gradual;
       const value = strength * onset * Math.exp(-Math.LN2 * age / halfLife);
       if (value <= .02) continue;
       weights[event.kind] = Math.max(weights[event.kind] || 0, value);

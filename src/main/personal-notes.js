@@ -84,6 +84,31 @@ function learnNotes(notes, messages, { threadId = '' } = {}) {
   return next;
 }
 
+// FTS also expands broad categories ("like", "work", "pets"). Keep only
+// concrete topics in a personal question, never the entire notebook by default.
+function relevantNotes(memory, request, excludeThreads = []) {
+  const query = String(request || '').split('\n\n(Files:')[0].trim().toLowerCase().replaceAll('ё', 'е');
+  if (/^(?:капри[,\s]+)?(?:что (?:ты )?(?:обо мне (?:знаешь|помнишь)|(?:знаешь|помнишь|запомнила) обо мне|запомнила|(?:есть|сохранено|лежит) в памяти)|(?:покажи|перечисли) (?:все )?мои заметки|what do you (?:know|remember) about me)[.!? ]*$/u.test(query)) {
+    return memory.factRecords({limit:10, excludeThreads}).filter(note => note.subject !== 'capri');
+  }
+  if (!/(?:^|[^\p{L}])(?:мой|мо[еия]х?|моего|моей|моем|моему|мою|моя|меня|я|наш[аиу]?|тво[йеяи]|помнишь|вспомни|запомнила|my|mine|remember|i|our|your)(?!\p{L})/u.test(query)) return [];
+  const generic = /^(?:как(?:ой|ая|ое|ие|ого|ую)?|что|где|когда|почему|для|это|мой|мо[еия]х?|моего|моей|моем|моему|мою|моя|меня|мне|наш[аиу]?|тво[йеяи]|тебя|тебе|капри|про|обо|помнишь|вспомни|напомни|запомнила|знаешь|расскажи|скажи|давай|сейчас|есть|был[аио]?|очень|можешь|можно|хочу|люблю|нравится|любим\p{L}*|просто|the|and|what|where|when|your|you|about|remember|favorite|like|can|tell|have)$/u;
+  const topics = text => (text.toLowerCase().replaceAll('ё','е').match(/[\p{L}\p{N}]{3,}/gu) || [])
+    .filter(word => !generic.test(word))
+    .map(word => word.replace(/(?<=.{3})(?:ом|ам|ами|ого|ой|ия|а|у|е|ы|и|я|ю)$/u, ''));
+  const keys = new Set(topics(query));
+  const wantsName = /как меня зовут|мо[её] имя|my name/u.test(query);
+  if (!wantsName) keys.delete('зовут');
+  if (!keys.size) return [];
+  const aboutCapri = /(?:^|\s)(?:тво[йеяи]|your)(?!\p{L})/u.test(query);
+  return memory.factRecords({query:[...keys].join(' '), matchedOnly:true, limit:16, excludeThreads})
+    .filter(note => {
+      if ((note.subject === 'capri') !== aboutCapri) return false;
+      if (wantsName) return note.key === 'identity:name' || /^(?:меня зовут|мо[её] имя|my name is)\s/iu.test(note.text);
+      return topics(note.text || '').some(word => keys.has(word));
+    }).slice(0, 3);
+}
+
 function notesPrompt(notes) {
   const facts = (notes || []).filter((n) => n && String(n.text || '').trim());
   if (!facts.length) return '';
@@ -98,4 +123,4 @@ function notesPrompt(notes) {
   }
   return lines.join('\n');
 }
-module.exports = { learnNotes, notesPrompt, rememberNote, categoryOf, SLOTS };
+module.exports = { learnNotes, notesPrompt, relevantNotes, rememberNote, categoryOf, SLOTS };

@@ -151,7 +151,7 @@ function warm(id, model) {
 // OpenAI-style streaming (server-sent events): onDelta(piece) as it comes. With `tools`, the model can ask
 // for some instead of (or after) talking: resolves with { text, calls: [{ id, name, arguments }] }.
 async function openaiTurn(p, { model, messages, tools, maxTokens, extra }, onDelta, signal) {
-  if (p.kind === 'plan') return planTurn(p, { messages }, onDelta, signal); // Claude Code / Codex on your plan
+  if (p.kind === 'plan') return planTurn(p, { model, messages }, onDelta, signal); // Claude Code / Codex on your plan
   if (p.kind === 'capri' && /gemma/i.test(String(model || ''))) messages = require('./gemma-messages').gemmaMessages(messages);
   if (tools?.length) tools = require('./request-budget').compactTools(tools);
   if (p.deepseek) messages = messages.map(message => message.role === 'assistant' && message.reasoning_content === undefined
@@ -884,9 +884,12 @@ function planFail(cli, text) {
 }
 
 // One run of the program: its prompt on stdin (never on the command line), what it prints streamed to onOut.
-function cliRun(cmd, args, input, { signal, onOut, cwd } = {}) {
+async function cliRun(cmd, args, input, { signal, onOut, cwd } = {}) {
+  const command = cmd === 'codex' ? await require('./codex-launch').codexCommand(args)
+    : {file:cmd, args, options:{shell:process.platform === 'win32'}};
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd: cwd || os.homedir(), shell: process.platform === 'win32', windowsHide: true });
+    const child = spawn(command.file, command.args, { ...command.options, cwd:cwd || os.homedir(), windowsHide:true });
     const kill = () => (process.platform === 'win32'
       ? execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => {})
       : child.kill());
@@ -906,9 +909,14 @@ function cliRun(cmd, args, input, { signal, onOut, cwd } = {}) {
 
 // Is it there, and signed in (as far as it can say): the model list of a plan brain is just its name.
 async function planCheck(cli) {
-  const ask = (args) => new Promise((resolve) => {
-    execFile(cli, args, { shell: process.platform === 'win32', timeout: 20000, windowsHide: true }, (err, out, errOut) => resolve({ err, text: `${out || ''}${errOut || ''}` }));
-  });
+  const ask = async args => {
+    const command = cli === 'codex' ? await require('./codex-launch').codexCommand(args)
+      : {file:cli, args, options:{shell:process.platform === 'win32'}};
+    return new Promise(resolve => {
+      execFile(command.file, command.args, {...command.options, timeout:20000, windowsHide:true},
+        (err, out, errOut) => resolve({err, text:`${out || ''}${errOut || ''}`}));
+    });
+  };
   const v = await ask(['--version']);
   if (v.err) throw Object.assign(new Error(PLAN_HOW[cli]), { code: 'nocli' });
   const who = await ask(cli === 'claude' ? ['auth', 'status'] : ['login', 'status']);
@@ -958,10 +966,12 @@ async function planClaude(system, prompt, onDelta, signal, effort = 'medium') {
   throw planFail('claude', last.err || last.out);
 }
 
-async function planCodex(system, prompt, onDelta, signal, effort = 'medium') {
+async function planCodex(system, prompt, onDelta, signal, effort, model) {
   const file = path.join(os.tmpdir(), `capri-codex-${process.pid}-${Date.now()}.txt`);
   const input = `${system}\n\n---\nThe conversation so far:\n\n${prompt}`;
-  const base = ['exec', '--skip-git-repo-check', '-s', 'read-only', '--color', 'never', '-c', `model_reasoning_effort=${effort}`, '-o', quote(file)];
+  const base = ['exec', '--skip-git-repo-check', '-s', 'read-only', '--color', 'never', '-c', `model_reasoning_effort=${effort}`, '-o', file];
+  if (typeof model !== 'string' || !/^[a-z0-9][a-z0-9._:-]{0,119}$/i.test(model)) throw Error('Выберите модель Codex.');
+  base.push('--model', model);
   const tries = [[...base, '--ephemeral', '-'], [...base, '-']];
   let last = { err: '', out: '' };
   for (const args of tries) {
@@ -978,7 +988,7 @@ async function planCodex(system, prompt, onDelta, signal, effort = 'medium') {
 }
 
 // One turn of a plan brain, the shape agentChat takes ({ text, calls }): her tool calls come back in the text.
-async function planTurn(p, { messages }, onDelta, signal) {
+async function planTurn(p, { model, messages }, onDelta, signal) {
   const own = (m) => textOf(m).trim();
   const system = `${messages.filter((m) => m.role === 'system').map(own).join('\n\n')}\n\n${PLAN_RULES}`;
   const who = { assistant: 'Capri', tool: 'Tool result', user: 'User' };
@@ -987,7 +997,7 @@ async function planTurn(p, { messages }, onDelta, signal) {
   const both = signal ? AbortSignal.any([signal, limit]) : limit;
   try {
     const effort = p.response?.effort || 'medium';
-    const text = p.cli === 'codex' ? await planCodex(system, prompt, onDelta, both, effort) : await planClaude(system, prompt, onDelta, both, effort);
+    const text = p.cli === 'codex' ? await planCodex(system, prompt, onDelta, both, effort, model) : await planClaude(system, prompt, onDelta, both, effort);
     return { text: text.replace(/^\s*Capri:\s*/, ''), calls: [] };
   } catch (err) {
     if (limit.aborted && !signal?.aborted) throw Object.assign(new Error(`${PLAN_NAME[p.cli]} took too long to answer`), { code: 'busy' });
@@ -1027,6 +1037,9 @@ function agent(p, request, onDelta, signal) {
 async function chat(id, cfg, { model, messages, tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish, singleTask, toolResultLimit, fullControl, maxTokens, maxSteps, extra, capabilities, installCapability, choose, session }, onDelta, signal) {
   signal ??= new AbortController().signal;
   signal.throwIfAborted();
+  if (id === 'chatgptplan' && !require('./codex-account').confirmedModel(cfg, model ?? null)) {
+    throw Object.assign(Error('Сейчас модель не выбрана. Подтвердите модель в настройках ChatGPT.'), {code:'nomodel'});
+  }
   const p = endpoint(id, cfg);
   p.onReasoning = piece => onNote?.('think', piece);
   p.response = require('./response-profile').responseProfile({ ...cfg, provider: id }, model);

@@ -32,7 +32,7 @@ function startWindowWatch({ overlay, onUpdate }) {
     const { wins, allWins } = project(last.wins, bounds, refresh);
     onUpdate({
       fg: last.fg, destroyed: last.destroyed || [], taskbar: Boolean(last.taskbar), taskbarCovering: Boolean(last.taskbarCovering),
-      game: last.game || null, foregroundApp: last.foregroundApp || null, problem: Boolean(last.problem), usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
+      game: last.game || null, foregroundApp: last.foregroundApp || null, usb: Array.isArray(last.usb) ? last.usb : [], plug: last.plug || null,
       wins, allWins,
     });
   };

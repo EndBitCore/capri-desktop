@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module'),{EventEmitter}=require('node:events');
 test('floating widgets remember position and pinning, and load the grid only for dragging',async t=>{
- const cfg={},instances=[],handlers=new Map(),app=new EventEmitter(),sender={};
+ const cfg={lang:'ru'},instances=[],handlers=new Map(),app=new EventEmitter(),sender={};
  class Window extends EventEmitter{
   constructor(options){super();instances.push(this);this.options=options;this.pinned=options.alwaysOnTop;this.webContents={setWindowOpenHandler(){},send:(...args)=>this.emit('ipc',...args)};}
   setAlwaysOnTop(p){this.pinned=p;}isAlwaysOnTop(){return this.pinned;}

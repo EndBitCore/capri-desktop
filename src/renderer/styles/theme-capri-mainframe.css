@@ -2572,7 +2572,6 @@ html[data-theme="capri"] body.native-settings .cp-search-modal__scrim {
   backdrop-filter: none !important;
 }
 
-html[data-theme="capri"] body.native-settings .api-modal__card,
 html[data-theme="capri"] body.native-settings .cp-search-modal__box {
   background: var(--c-ink) !important;
   border: 0 !important;
@@ -2580,14 +2579,6 @@ html[data-theme="capri"] body.native-settings .cp-search-modal__box {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), inset 0 5px 0 var(--c-pink) !important;
 }
 
-html[data-theme="capri"] body.native-settings #api-modal-close {
-  width: 40px !important;
-  height: 36px !important;
-  background: var(--c-slab-hi) !important;
-  border: 0 !important;
-  color: var(--c-pink-hot) !important;
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%) !important;
-}
 
 /* --------------------------------------------------------------------------
    9. Responsive Collapse at Narrow Window Widths (e.g. 900px / 720px)

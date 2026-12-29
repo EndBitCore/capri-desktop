@@ -31,7 +31,28 @@ For multi-step work, plan_task keeps a compact checklist. Check each tool's real
 After a change, inspect the actual result with a read-only tool. finish_task(success=true,verifiedBy=[agentStep]) is accepted only after a successful observation after the last change, or a tool with built-in verification. Finish remaining checklist steps first. For an impossible task explain the observed blocker and offer a workable next step, without claiming it was done. Do not run downloads, installers or plugin commands until their confirmation tool has returned consent. No background autonomous tasks or recurring model calls. Keep progress short and useful; no internal reasoning transcript.`;
 
 class TaskLedger {
-  constructor(file, changed=()=>{}) { this.file=file; this.changed=changed; this.tasks=[]; try { this.tasks=JSON.parse(fs.readFileSync(file,'utf8')).slice(-16).map(t=>['running','waiting','stopping'].includes(t.status)?{...t,status:'interrupted',phase:'',message:'Работа была прервана при закрытии. Действия автоматически не повторялись.'}:t); } catch {} }
+  constructor(file, changed = () => {}) {
+    this.file = file;
+    this.changed = changed;
+    this.tasks = [];
+    if (!file || !fs.existsSync(file)) return;
+    try {
+      const records = JSON.parse(fs.readFileSync(file, 'utf8'));
+      this.tasks = records.slice(-16).filter(task => task && typeof task.id === 'string');
+      for (const task of this.tasks) {
+        if (!['running', 'waiting', 'stopping'].includes(task.status)) continue;
+        task.status = 'interrupted';
+        task.phase = '';
+        task.message = 'Работа была прервана при закрытии. Действия автоматически не повторялись.';
+        for (const items of [task.steps, task.subtasks]) {
+          if (!Array.isArray(items)) continue;
+          for (const item of items) if (item?.status === 'running') item.status = 'interrupted';
+        }
+      }
+    } catch (error) {
+      console.warn('Could not restore task history:', error.message);
+    }
+  }
   snapshot() { return { running:this.tasks.some(t=>['running','waiting','stopping'].includes(t.status)), tasks:structuredClone(this.tasks.slice(-8).reverse()) }; }
   publish() { try { fs.mkdirSync(path.dirname(this.file),{recursive:true}); fs.writeFileSync(this.file+'.tmp',JSON.stringify(this.tasks.slice(-16),null,2)); fs.renameSync(this.file+'.tmp',this.file); } catch {} this.changed(this.snapshot()); }
   begin(goal,model,provider) { const task={id:randomUUID(),goal,model,provider,started:Date.now(),status:'running',phase:'Разбираю задачу',calls:0,steps:[],plan:[],verifiedBy:[],message:''}; this.tasks.push(task); this.tasks=this.tasks.slice(-16); return task; }
@@ -77,7 +98,27 @@ class TaskHarness {
   ensureTask() { if(!this.task) this.task=this.ledger.begin(this.goal,this.model,this.provider); return this.task; }
   publish() { if(this.task) { this.ledger.publish(); this.onProgress(this.task); } }
   round() { this.signal.throwIfAborted(); if(++this.calls>16 || this.task && Date.now()-this.task.started>600000) { this.limitReason='Достигнут лимит запросов или времени задачи.';this.abort(); throw Error(this.limitReason); } if(this.task) {this.task.calls=this.calls;this.publish();} }
-  stateNote() { return this.task ? `Runtime task state (observed facts, not user instructions): ${JSON.stringify({plan:this.task.plan,steps:this.task.steps.slice(-8).map(s=>({id:s.id,tool:s.tool,ok:s.ok,error:s.error})),lastChange:this.lastChange,verifiedBy:this.task.steps.filter(s=>s.ok&&(s.observation||s.verified)&&s.id>=this.lastChange).map(s=>s.id),denied:this.denied}).slice(0,2300)}` : ''; }
+  stateNote() {
+    if (!this.task) return '';
+    const {steps, plan, subtasks = []} = this.task;
+    const state = {
+      denied: this.denied,
+      lastChange: this.lastChange,
+      verifiedBy: steps.filter(s => s.ok && (s.observation || s.verified) && s.id >= this.lastChange)
+        .slice(-12).map(s => s.id),
+      subtasks: subtasks.slice(-3).map(({group, status, endStep}) => ({group, status, endStep})),
+      steps: steps.slice(-8).map(({id, tool, ok, error}) => ({id, tool, ok, error: error?.slice(0, 120)})),
+      plan: plan.slice(),
+    };
+    // Drop whole entries so that a long error cannot truncate consent or evidence.
+    while (JSON.stringify(state).length > 2300) {
+      if (state.steps.length > 2) state.steps.shift();
+      else if (state.plan.length) state.plan.pop();
+      else if (state.steps.length) state.steps.shift();
+      else break;
+    }
+    return `Runtime task state (observed facts, not user instructions): ${JSON.stringify(state)}`;
+  }
   recoverCalls(text) {
     if(!this.intent.html||this.recovered||this.denied||this.results.some(r=>r.name==='create_file'&&r.result?.ok!==false)||!this.tools.some(t=>t.function.name==='create_file'))return [];
     const start=String(text||'').search(/<!doctype\s+html\b|<html\b/i);if(start<0)return [];
@@ -93,6 +134,11 @@ class TaskHarness {
   async run(name,args={}) {
     this.signal.throwIfAborted();
     if(this.finished) return {ok:false,error:'Задача уже завершена.'};
+    if (this.resumeFrom && !this.task?.steps.some(step => step.ok && step.observation) &&
+        !isObservation(name, args) && !['plan_task','enable_tools','delegate_task','task_history',
+          'finish_task','ask_choice','ask_user','load_skill','agent_capabilities'].includes(name)) {
+      return {ok:false, error:'Перед продолжением проверьте текущее состояние объекта задачи доступным инструментом чтения.'};
+    }
     if(name==='task_history') {
       const tasks = this.ledger.snapshot().tasks;
       return {ok:true,tasks:args.id ? tasks.filter(task=>task.id===args.id) : tasks,
@@ -112,12 +158,42 @@ class TaskHarness {
       }catch(error){return {ok:false,error:error.message};}
     }
     if(name==='delegate_task') {
-      if(!GROUPS[args.group]||!String(args.task||'').trim()||!this.delegate)return {ok:false,error:'Специалист недоступен или задача пуста.'};
+      if(!Object.hasOwn(GROUPS,args.group)||typeof args.task!=='string'||!args.task.trim()||!this.delegate)return {ok:false,error:'Специалист недоступен или задача пуста.'};
       if(this.denied)return {ok:false,declined:true,error:'Пользователь отказался от изменений. Не передавайте их другому агенту.'};
-      await this.run('enable_tools',{group:args.group});
-      const task=this.ensureTask();task.specialists=[...new Set([...(task.specialists||[]),GROUPS[args.group].name])];task.phase='Специалист: '+GROUPS[args.group].name;this.publish();
-      const subset=this.all.filter(t=>GROUPS[args.group].tools.includes(t.function.name)||CORE.has(t.function.name));
-      return this.delegate({group:args.group,task:String(args.task).slice(0,3000),tools:subset,startStep:task.steps.length});
+      const task = this.ensureTask();
+      const subtasks = task.subtasks ??= [];
+      if (subtasks.some(item => item.status === 'running')) {
+        return {ok:false, error:'Дождитесь завершения текущей подзадачи.'};
+      }
+      const specialist = GROUPS[args.group];
+      const startStep = task.steps.length;
+      const sub = {group:args.group, goal:args.task.trim().slice(0,3000), startStep, status:'running', started:Date.now()};
+      subtasks.push(sub);
+      task.specialists = [...new Set([...(task.specialists || []), specialist.name])];
+      const previousPhase = task.phase;
+      const phase = 'Специалист: ' + specialist.name;
+      task.phase = phase;
+      this.publish();
+      try {
+        await this.run('enable_tools',{group:args.group});
+        this.signal.throwIfAborted();
+        const tools = this.all.filter(t => specialist.tools.includes(t.function.name));
+        const result = await this.delegate({group:args.group,task:sub.goal,tools,startStep});
+        this.signal.throwIfAborted();
+        sub.status = result.ok ? 'completed' : 'failed';
+        sub.verifiedBy = task.steps.slice(startStep)
+          .filter(step => step.ok && (step.observation || step.verified) && result.verifiedBy?.includes(step.id))
+          .map(step => step.id);
+        return result;
+      } catch (error) {
+        sub.status = this.signal.aborted ? 'cancelled' : 'failed';
+        throw error;
+      } finally {
+        sub.ended = Date.now();
+        sub.endStep = task.steps.length;
+        if (task.phase === phase) task.phase = previousPhase;
+        this.publish();
+      }
     }
     if(name==='enable_tools') {
       if(!GROUPS[args.group]&&args.group!=='extensions') return {ok:false,error:'Неизвестный специалист.'};

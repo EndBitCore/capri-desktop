@@ -46,7 +46,11 @@ export function skeletonMeme(canvas, capri) {
     const request = ++generation;
     cancelAnimationFrame(animation);
     canvas.hidden = true;
+    canvas.style.transform = '';
+    canvas.style.width = '';
+    canvas.style.height = '';
     if (!enabled) {
+      canvas.width = canvas.height = 1;
       capri.memeEyes = false;
       return;
     }
@@ -58,12 +62,39 @@ export function skeletonMeme(canvas, capri) {
     canvas.hidden = false;
     const start = performance.now();
     let passedCapri = false;
+    let eyeSize = '';
 
     function draw(now) {
       if (request !== generation) return;
       const width = innerWidth;
       const height = innerHeight;
       const dpr = Math.min(devicePixelRatio || 1, 2);
+      const age = now - start;
+      const head = capri.head();
+      const visible = !capri.hidden && !capri.root.hidden && (capri.displayPose?.alpha ?? capri.p.alpha) > .5;
+      const eyeWidth = 30 * capri.scale;
+      const eyeHeight = 15 * capri.scale;
+      // Once the runner leaves, retain just the small eye bitmap and move it with CSS.
+      if (age >= RUN_MS) {
+        capri.memeEyes = true;
+        canvas.hidden = !visible;
+        if (visible) {
+          const size = eyeWidth + '/' + dpr;
+          if (size !== eyeSize) {
+            eyeSize = size;
+            canvas.width = Math.ceil(eyeWidth * dpr);
+            canvas.height = Math.ceil(eyeHeight * dpr);
+            canvas.style.width = eyeWidth + 'px';
+            canvas.style.height = eyeHeight + 'px';
+            ctx.setTransform(-1, 0, 0, 1, canvas.width, 0);
+            ctx.drawImage(eyes, 0, 0, canvas.width, canvas.height);
+          }
+          const anchor = eyeAnchor(capri, head);
+          canvas.style.transform = `translate(${anchor.x - eyeWidth / 2}px, ${anchor.y - eyeHeight / 2}px)`;
+        }
+        animation = requestAnimationFrame(draw);
+        return;
+      }
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
@@ -73,9 +104,7 @@ export function skeletonMeme(canvas, capri) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      const age = now - start;
-      const head = capri.head();
-      if (age < RUN_MS) {
+      {
         const h = Math.max(100, Math.min(196, height * .21));
         const w = h * FRAME_WIDTH / FRAME_HEIGHT;
         const x = -w + (width + w) * age / RUN_MS;
@@ -91,19 +120,15 @@ export function skeletonMeme(canvas, capri) {
         ctx.fillStyle = '#fff';
         ctx.strokeText('Shutterstock', x + w / 2, y + h * .75);
         ctx.fillText('Shutterstock', x + w / 2, y + h * .75);
-      } else {
-        passedCapri = true;
       }
       if (passedCapri) capri.memeEyes = true;
-      if (passedCapri && !capri.hidden && !capri.root.hidden && (capri.displayPose?.alpha ?? capri.p.alpha) > .5) {
+      if (passedCapri && visible) {
         // Match the visor's eye spacing and keep both pupils level.
-        const w = 30 * capri.scale;
-        const h = 15 * capri.scale;
         ctx.save();
         const anchor = eyeAnchor(capri, head);
         ctx.translate(anchor.x, anchor.y);
         ctx.scale(-1, 1); // The source looks left. The runner exits to screen right.
-        ctx.drawImage(eyes, -w / 2, -h / 2, w, h);
+        ctx.drawImage(eyes, -eyeWidth / 2, -eyeHeight / 2, eyeWidth, eyeHeight);
         ctx.restore();
       }
       animation = requestAnimationFrame(draw);

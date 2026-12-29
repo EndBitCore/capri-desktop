@@ -83,15 +83,15 @@ export class Setup {
     const id = await this.guide.ask({
       face: 'smug',
       line: t.who,
-      quote: [why, t.whoHow].filter(Boolean).join('\n'),
+      quote: [why, this.brain.lang === 'ru'
+        ? 'Выбери способ подключения или открой настройки Капри.'
+        : 'Choose a connection method or open Capri settings.'].filter(Boolean).join('\n'),
       actions: [
-        { id: 'local', label: t.local, primary: true },
         { id: 'online', label: t.online },
-        { id: 'key', label: t.key },
+        { id: 'key', label: t.key, primary: true },
         { id: 'later', label: t.later },
       ],
     });
-    if (id === 'local') return this.own();
     if (id === 'online') return this.use('pollinations');
     if (id === 'key') return this.pickKeyed();
     return false;

@@ -9,6 +9,7 @@ import {fitWidgetLayout} from './widget-layout.mjs';
 import {dockOffset,joinedCorners} from './widget-docking.mjs';
 import {createNotesController} from './notes-widget.mjs';
 import {renderTimerDials} from './timer-dials.mjs';
+import {sfx as menuSounds} from './cpfx.js';
 import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} from './window-effects.mjs';
 
     (function () {
@@ -55,7 +56,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
         const elements=[...parent.querySelectorAll(selector)];elements.forEach(el=>el.getAnimations().forEach(a=>a.cancel()));
         const frames=elements.map(el=>({el,a:before.get(el.dataset.wid||el.dataset.entry),b:el.getBoundingClientRect()}));
-        for(const {el,a,b} of frames)if(!el.classList.contains('widget-drag-source') && a && (a.x!==b.x||a.y!==b.y))el.animate([{transform:`translate(${a.x-b.x}px,${a.y-b.y}px)`},{transform:'none'}],{duration,easing:'cubic-bezier(.2,.8,.2,1)'});
+        for(const {el,a,b} of frames)if(!el.classList.contains('widget-drag-source') && a && (a.x!==b.x||a.y!==b.y))el.animate([{transform:`translate(${a.x-b.x}px,${a.y-b.y}px)`},{transform:'none'}],{id:'widget-position',duration,easing:'cubic-bezier(.2,.8,.2,1)'});
       }
 
       let system = null;
@@ -141,6 +142,8 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       let noteText = '';
       let layoutMode='normal';
       let widgetExpansion=null;
+      const openWidgets = new Map();
+      let widgetMotion = [];
       let responsiveLayout=new Map(),layoutWidth=0;
       let layoutScroll={normal:{x:0,y:0},expanded:{x:0,y:0}};
       let tasks = [];
@@ -213,7 +216,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         if(dragWidgetId){document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true}));}
         layoutScroll[layoutMode]={x:pane.scrollLeft,y:pane.scrollTop};
         for(const w of widgets){const preferred=preferredWidget(w);w.layouts ||= {};if(Number.isFinite(preferred.x)&&Number.isFinite(preferred.y))w.layouts[layoutMode]={x:preferred.x,y:preferred.y};const target=w.layouts[next] || w.layouts[layoutMode];Object.assign(w,preferred);if(target){w.x=target.x;w.y=target.y;}}
-        layoutMode=next;widgetExpansion=null;commitWidgetLayout();fitDesktop(grid);reflowExpandedWidgets(grid);save();
+        layoutMode=next;widgetExpansion=null;commitWidgetLayout();fitDesktop(grid);if(openWidgets.size)updateWidgetLayout(grid);save();
         const target=layoutScroll[next]||{x:0,y:0};
         pane.scrollTo({left:target.x||0,top:target.y||0,behavior:'instant'});
         if(before)animatePositions(grid,'.w-card',before,160);
@@ -237,7 +240,94 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         fitDesktop(grid);commitMissingPositions();
       }
       function commitMissingPositions(){for(const w of widgets){const preferred=responsiveLayout.get(w.id);if(!Number.isFinite(preferred?.x)||!Number.isFinite(preferred?.y))responsiveLayout.set(w.id,{x:w.x,y:w.y,width:w.width,height:w.height});}}
-      function reflowExpandedWidgets(grid){for(const root of grid.querySelectorAll('.imported-notes-expanded')){const card=root.closest('.w-card');card.dispatchEvent(new Event('notes:viewport'));root.dispatchEvent(new CustomEvent('notes:resize',{bubbles:true,detail:{expanded:true,minimized:false}}));}}
+      function updateWidgetLayout(grid) {
+        const reduced = document.documentElement.dataset.motion === 'reduced'
+          || matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const before = positions(grid, '.w-card');
+        const oldHeight = grid.getBoundingClientRect().height;
+        widgetMotion.forEach(animation => animation.cancel());
+        widgetMotion = [];
+        const cards = [...grid.querySelectorAll(':scope > .w-card')];
+        for (const card of cards) {
+          for (const animation of card.getAnimations()) {
+            if (animation.id === 'widget-position') animation.cancel();
+          }
+        }
+        if (!widgetExpansion) widgetExpansion = new Map(widgets.map(w => [w.id, {...w}]));
+        const available = Math.max(1, $('pane-desktop').clientWidth - 6);
+        const active = [];
+        for (const w of widgets) {
+          const original = widgetExpansion.get(w.id);
+          Object.assign(w, original);
+          const mode = openWidgets.get(w.id);
+          if (!mode) continue;
+          if (mode === 'expanded') {
+            w.width = Math.max(original.width, Math.min(w.type === 'tasks' ? 880 : 920, available));
+            w.height = w.type === 'tasks' ? 565 : 560;
+            w.x = Math.max(0, Math.min(original.x, available - w.width));
+          } else {
+            w.height = 46;
+          }
+          active.push(w);
+        }
+        if (active.length) {
+          const rest = widgets.filter(w => !openWidgets.has(w.id));
+          const fitted = fitWidgetLayout([...active, ...rest], available, widgetGap);
+          for (const w of widgets) Object.assign(w, fitted.get(w.id));
+        }
+        for (const card of cards) {
+          const w = widgets.find(item => item.id === card.dataset.wid);
+          if (!w || !card.classList.contains('imported-notes-card')) continue;
+          const limits = widgetLimits[w.type];
+          card.style.minHeight = openWidgets.get(w.id) === 'minimized' ? '46px' : limits.minH + 'px';
+          card.style.maxWidth = openWidgets.has(w.id) ? 'none' : limits.maxW + 'px';
+          card.style.maxHeight = openWidgets.has(w.id) ? 'none' : limits.maxH + 'px';
+          card.style.width = w.width + 'px';
+          card.style.height = w.height + 'px';
+        }
+        applyWidgetPositions(grid);
+        const finish = () => {
+          if (openWidgets.size) return;
+          widgetExpansion = null;
+          requestFit();
+          save();
+          document.dispatchEvent(new Event('notes:collapsed'));
+        };
+        if (reduced) { finish(); return; }
+        const timing = {duration: 340, easing: 'cubic-bezier(.3,.1,.25,1)'};
+        const newHeight = grid.getBoundingClientRect().height;
+        const frames = cards.map(card => ({
+          card, start: before.get(card.dataset.wid), end: card.getBoundingClientRect(),
+        }));
+        for (const {card, start, end} of frames) {
+          if (!start) continue;
+          const dx = start.x - end.x, dy = start.y - end.y;
+          const from = {}, to = {};
+          if (dx || dy) {
+            from.transform = `translate(${dx}px, ${dy}px)`;
+            to.transform = 'none';
+          }
+          if (start.width !== end.width || start.height !== end.height) {
+            from.minHeight = to.minHeight = '0px';
+            from.maxWidth = to.maxWidth = 'none';
+            from.maxHeight = to.maxHeight = 'none';
+            from.width = start.width + 'px';
+            from.height = start.height + 'px';
+            to.width = end.width + 'px';
+            to.height = end.height + 'px';
+          }
+          if (Object.keys(from).length) widgetMotion.push(card.animate([from, to], timing));
+        }
+        if (oldHeight !== newHeight) {
+          widgetMotion.push(grid.animate([{height: oldHeight + 'px'}, {height: newHeight + 'px'}], timing));
+        }
+        const running = widgetMotion;
+        Promise.allSettled(running.map(animation => animation.finished)).then(() => {
+          if (widgetMotion !== running) return;
+          widgetMotion = [];
+          finish();
+        });
+      }
       function fitDesktop(grid){
         const width=$('pane-desktop').clientWidth-6;if(width<=0){layoutWidth=0;applyWidgetPositions(grid);return;}
         const fitted=fitWidgetLayout(widgets.map(w=>({...w,...responsiveLayout.get(w.id)})),width,widgetGap);
@@ -246,7 +336,25 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       }
       /* Layout changes only positions and available width; card DOM stays intact. */
       let fitFrame=0;
-      const requestFit=()=>{if(floating||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(floating||activeMode!=='desktop'||dragWidgetId||widgetExpansion||document.body.classList.contains('resizing-widget'))return;const grid=$('widgets-grid');if(!grid?.children.length)return;const width=$('pane-desktop').clientWidth-6;if(width>0&&width!==layoutWidth)fitDesktop(grid);});};
+      function requestFit() {
+        if (floating || fitFrame) return;
+        fitFrame = requestAnimationFrame(() => {
+          fitFrame = 0;
+          if (activeMode !== 'desktop' || dragWidgetId || document.body.classList.contains('resizing-widget')) return;
+          const grid = $('widgets-grid');
+          if (!grid?.children.length) return;
+          const width = $('pane-desktop').clientWidth - 6;
+          if (width <= 0 || width === layoutWidth) return;
+          if (widgetExpansion) {
+            if (!openWidgets.size) return;
+            widgetExpansion = null;
+            fitDesktop(grid);
+            updateWidgetLayout(grid);
+          } else {
+            fitDesktop(grid);
+          }
+        });
+      }
       new ResizeObserver(requestFit).observe($('pane-desktop'));
       document.addEventListener('capri:workspace-transition-end',requestFit);
       document.addEventListener('capri:workspace-transition-end',()=>{if(pendingWidgetRender&&!widgetExpansion){pendingWidgetRender=false;renderWidgets();}requestFit();});
@@ -437,47 +545,23 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
                 wireWidgetDrag(card,w,grid,head);
               }else wireWidgetDrag(card,w,grid,e.detail.head);
             });
-            let restore=null,finishTimer=0;
-            card.addEventListener('notes:viewport',()=>{clearTimeout(finishTimer);restore=null;});
-            card.addEventListener('notes:resize',e=>{
-              const {expanded,minimized}=e.detail;
-              if(floating){
+            card.addEventListener('notes:resize', event => {
+              const {expanded, minimized} = event.detail;
+              if (floating) {
                 resizeFloating(expanded);
                 return;
               }
-              clearTimeout(finishTimer);
-              const before=positions(grid,'.w-card'),oldWidth=card.offsetWidth,oldHeight=card.offsetHeight;
-              if(!restore)restore=new Map(widgets.map(item=>[item.id,JSON.parse(JSON.stringify(item))]));
-              widgetExpansion=restore;
-              if(expanded){
-                const original=restore.get(w.id),available=$('pane-desktop').clientWidth-6;
-                w.width=Math.max(original.width,Math.min(w.type==='tasks'?880:920,available));w.height=w.type==='tasks'?565:560;
-                w.x=Math.max(0,Math.min(original.x,available-w.width));
-                w.y=original.y;
-                resolveWidgetCollisions(w,grid,restore);
-              }else{
-                for(const item of widgets){const original=restore.get(item.id);if(original)Object.assign(item,JSON.parse(JSON.stringify(original)));}
-                if(minimized){w.height=46;resolveWidgetCollisions(w,grid,restore);}else applyWidgetPositions(grid);
-              }
-              card.style.maxWidth='none';card.style.maxHeight='none';card.style.minHeight=minimized?'46px':widgetLimits[w.type].minH+'px';
-              card.style.width=w.width+'px';card.style.height=w.height+'px';
-              animatePositions(grid,'.w-card',before,460);
-              card.getAnimations().find(animation => animation.id === 'widget-size')?.cancel();
-              const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-              if (!reducedMotion && oldWidth && oldHeight) {
-                const animation = card.animate([
-                  {maskImage:'linear-gradient(#000,#000)',maskRepeat:'no-repeat',maskSize:`${Math.min(100,oldWidth/w.width*100)}% ${Math.min(100,oldHeight/w.height*100)}%`},
-                  {maskImage:'linear-gradient(#000,#000)',maskRepeat:'no-repeat',maskSize:'100% 100%'},
-                ], {duration:280,easing:'cubic-bezier(.16,1,.3,1)'});
-                animation.id = 'widget-size';
-              }
-              finishTimer=setTimeout(()=>{if(!expanded&&!minimized){widgetExpansion=null;restore=null;sizeWidget(w,card);save();document.dispatchEvent(new Event('notes:collapsed'));}},reducedMotion ? 0 : 470);
+              if (expanded || minimized) openWidgets.set(w.id, expanded ? 'expanded' : 'minimized');
+              else openWidgets.delete(w.id);
+              updateWidgetLayout(grid);
             });
             if(w.type==='note')notes.mount(card.querySelector('[data-notes-widget]'));
             else mountTasksWidget(card.querySelector('[data-tasks-widget]'),{getTasks:()=>tasks,saveTasks:items=>{tasks=items;save();}});
           }
           if(w.type==='timer'){
-            renderTimerDials(card.querySelector('.timer-dials-widget'),timerForm,()=>{});
+            renderTimerDials(card.querySelector('.timer-dials-widget'), timerForm, () => {
+              if (soundOn) menuSounds.timerStep();
+            });
             const input=card.querySelector('[data-role="timer-note"]');
             input.value=timerDraft;
             input.addEventListener('input',()=>{timerDraft=input.value;});

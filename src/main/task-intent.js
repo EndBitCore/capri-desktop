@@ -3,6 +3,11 @@
 function taskIntent(goal,context=[]) {
   let text=String(goal||'').split('\n\n(Note for you')[0];
   let followUp=false;
+  // A refusal must not inherit the previous command as a clarification.
+  const refusal = /^\s*(?:пожалуйста[, ]+|please\s+)?(?:не\s+(?:открывай|запускай|удаляй|трогай|создавай|сохраняй|включай|выключай|надо|нужно)|(?:do not|don['’]t)\s+(?:open|run|delete|create|save|launch))(?![\p{L}])/iu;
+  if (refusal.test(text) && !/[,;.!?]\s*\p{L}|\s(?:а|затем|вместо этого|instead|then)\s/iu.test(text.replace(/^\s*пожалуйста[, ]+/iu, ''))) {
+    return {...taskIntent(''), request:text};
+  }
   if(context.length&&!taskIntent(text).actionRequired&&!taskIntent(text).research){
     const reply=require('./dialogue-context').clarificationReply(text,context);
     if(reply){

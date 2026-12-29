@@ -38,11 +38,13 @@ app.whenReady().then(async () => {
     return { report, preview };
   })()`);
   for (const row of result.report) {
-    assert.ok(row.peak > .001 && row.peak < .12, `${row.cue}: unexpected peak ${row.peak}`);
-    assert.ok(row.jump < .008, `${row.cue}: abrupt waveform jump ${row.jump}`);
+    assert.ok(row.peak > .001 && row.peak < .35, `${row.cue}: unexpected peak ${row.peak}`);
+    assert.ok(row.jump < .02, `${row.cue}: abrupt waveform jump ${row.jump}`);
     assert.ok(row.tail < .00001, `${row.cue}: truncated tail ${row.tail}`);
     assert.equal(row.active, 0, `${row.cue}: nodes not released`);
   }
+  const peak = cue => result.report.find(row => row.cue === cue).peak;
+  assert.ok(peak('click') > .1 && peak('timer-step') < peak('click') / 3);
   const wav = Buffer.alloc(44 + result.preview.length * 2);
   wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);

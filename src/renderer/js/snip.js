@@ -177,6 +177,7 @@ async function analyze(action = 'search', question = '') {
   $('ai-output-stats').textContent = lastText ? `${lastText.trim().split(/\s+/).length} СЛОВ · ${[...lastText].length} СИМВ.` : '';
   positionPanel(); tone(result.ok ? 980 : 280, 0.09);
   if (!detached && result.ok) await host.detach(panel.scrollHeight + 20);
+  if (detached && lastText.length > 700 && !resultExpanded) expandResult.click();
 
 }
 
@@ -214,6 +215,22 @@ host.onResultVisible(async () => {
   cancelResultAnimation = effects.windowArrival($('ai-panel'), { sound: false });
 });
 $('result-close').addEventListener('click', () => host.close());
+let resultExpanded = false;
+const expandResult = document.createElement('button');
+expandResult.type = 'button';
+expandResult.className = 'result-close';
+expandResult.textContent = '↗';
+expandResult.title = 'Развернуть';
+expandResult.setAttribute('aria-label', 'Развернуть');
+expandResult.onclick = () => {
+  resultExpanded = !resultExpanded;
+  expandResult.textContent = resultExpanded ? '↙' : '↗';
+  expandResult.title = resultExpanded ? 'Свернуть' : 'Развернуть';
+  expandResult.setAttribute('aria-label', expandResult.title);
+  expandResult.setAttribute('aria-expanded', String(resultExpanded));
+  host.expand(resultExpanded);
+};
+$('result-close').before(expandResult);
 
 host.onReveal(() => {
   overlay.classList.add('is-active', 'is-entering');

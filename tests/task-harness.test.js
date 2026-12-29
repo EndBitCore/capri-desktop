@@ -286,3 +286,51 @@ test('opening search is verified from navigation, duplicate calls reuse the resu
  const summary=h.finish([{name:'web_search',result:first}]);assert.equal(summary,'Открыла поиск: «рецепты приготовления говядины».');assert.equal(h.complete('Задача не выполнена'),summary);assert.equal(h.task.status,'completed');
  const multi=make({goal:'открой сайт и прочитай статью',runTool:async()=>({ok:true,opened_url:'https://example.test',navigation_verified:true})});multi.configure([{type:'function',function:{name:'open_website'}}]);await multi.run('enable_tools',{group:'web'});await multi.run('open_website',{url:'https://example.test'});assert.equal(multi.finish([]),null);
 });
+
+test('delegation is sequential and restores interrupted work without replay', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-ledger-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const file = path.join(dir, 'tasks.json');
+  let calls = 0;
+  const h = make({ledger:new TaskLedger(file), delegate:async () => {
+    calls++;
+    const recovered = new TaskLedger(file).snapshot();
+    assert.equal(recovered.running, false);
+    assert.equal(recovered.tasks[0].subtasks[0].status, 'interrupted');
+    return {ok:false};
+  }});
+  const args = {group:'files', task:'Read report'};
+  const first = h.run('delegate_task', args);
+  assert.equal((await h.run('delegate_task', args)).ok, false);
+  await first;
+  assert.equal(calls, 1);
+  assert.equal(new TaskLedger(file).snapshot().tasks[0].subtasks[0].status, 'failed');
+});
+
+test('long plans and errors preserve consent and verification in task context', () => {
+  const h = make();
+  const task = h.ensureTask();
+  task.plan = Array.from({length:10}, () => ({text:'x'.repeat(250)}));
+  task.steps = Array.from({length:8}, (_, i) => ({id:i+1, tool:'read_file', error:'!'.repeat(450)}));
+  task.steps.push({id:9, tool:'read_file', observation:true, ok:true});
+  h.denied = true;
+  const note = h.stateNote();
+  const json = note.slice(note.indexOf('{'));
+  assert.ok(json.length <= 2300);
+  const state = JSON.parse(json);
+  assert.equal(state.denied, true);
+  assert.deepEqual(state.verifiedBy, [9]);
+  assert.equal(state.steps.at(-1).id, 9);
+});
+
+test('resumed task must inspect before editing and specialist tools stay scoped', async () => {
+  const h = make({delegate:async ({tools}) => {
+    assert.ok(tools.every(t => !['open_app','read_file'].includes(t.function.name)));
+    return {ok:false};
+  }});
+  h.resumeFrom = 'old';
+  assert.equal((await h.run('create_file',{path:'report.txt'})).ok,false);
+  await h.run('delegate_task',{group:'web',task:'Find documentation'});
+  await h.run('read_file',{path:'report.txt'});
+  assert.equal((await h.run('create_file',{path:'report.txt'})).ok,true);
+});

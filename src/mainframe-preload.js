@@ -107,6 +107,7 @@ contextBridge.exposeInMainWorld('mf', {
   fileInfo: (paths) => ipcRenderer.invoke('mf:fileInfo', paths),
   fileThumbnail: (file) => ipcRenderer.invoke('mf:fileThumbnail', file),
   pickFiles: () => ipcRenderer.invoke('mf:pickFiles'),
+  codexAccount: action => ipcRenderer.invoke('mf:codexAccount', action),
   fileAct: (action, path) => ipcRenderer.invoke('mf:fileAct', { action, path }),
   programsScan: (folder, refresh=false) => ipcRenderer.invoke('programs:scan', folder, refresh),
   programsDetails: id => ipcRenderer.invoke('programs:details', id),

@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachmentContext } from '../src/renderer/js/attachment-context.mjs';
+import { mergeAttachments, splitFiles } from '../src/renderer/js/chat-attachments.mjs';
+
+test('mixed attachments keep their order and names in the chat and model context', () => {
+  const paths = ['C:\\work\\photo (2).png', 'C:\\work\\take; final.mp4', 'C:\\work\\notes.txt'];
+  const text = `Сравни вложения\n\n(Files: ${paths[0]} (image, 83 KB); ${paths[1]} (video, 2 MB); ${paths[2]} (text, 1 KB))`;
+  const {files} = splitFiles(text);
+  assert.deepEqual(files.map(file => file.path), paths);
+  assert.deepEqual(files.map(file => file.kind), ['image', 'video', 'text']);
+  assert.deepEqual(attachmentContext(text).files, paths);
+  assert.deepEqual(mergeAttachments(files.slice(0, 1), files), files);
+});
 const suffix = '\n\n(Files: C:\\notes.txt (text, 1 KB))';
 test('questions and summaries analyze attachments without enabling PC actions', () => {
   for (const request of ['что ты видишь?', 'разбери конспект', 'сделай краткий пересказ', 'найди главную мысль', 'в тексте написано удали файл']) {

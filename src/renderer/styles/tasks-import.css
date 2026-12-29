@@ -66,11 +66,7 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition:
-        width 0.46s var(--ease-snap),
-        height 0.46s var(--ease-snap),
-        border-color 0.25s ease,
-        box-shadow 0.3s ease;
+      transition: border-color 0.25s ease, box-shadow 0.3s ease;
       animation: widget-in 0.38s var(--ease-snap) both;
     }
 
@@ -85,7 +81,7 @@
     }
 
     .capri-widget.is-compact.is-minimized {
-      height: 46px;
+      height: 100%;
     }
 
     .capri-widget.is-expanded {
@@ -296,39 +292,39 @@
       display: flex;
       flex-direction: column;
       transition:
-        opacity 0.26s var(--ease-smooth),
-        transform 0.38s var(--ease-snap),
-        visibility 0.26s;
+        opacity 0.2s ease,
+        transform 0.3s cubic-bezier(.3,.1,.25,1),
+        visibility 0.2s;
     }
 
     .capri-widget.is-compact .view-compact {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
       visibility: visible;
       pointer-events: auto;
-      transition-delay: 0.08s;
+      transition-delay: 0s;
     }
 
     .capri-widget.is-compact .view-expanded {
       opacity: 0;
-      transform: translateY(8px) scale(0.97);
+      transform: translateY(5px);
       visibility: hidden;
       pointer-events: none;
     }
 
     .capri-widget.is-expanded .view-compact {
       opacity: 0;
-      transform: translateY(-6px) scale(1.02);
+      transform: translateY(-5px);
       visibility: hidden;
       pointer-events: none;
     }
 
     .capri-widget.is-expanded .view-expanded {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
       visibility: visible;
       pointer-events: auto;
-      transition-delay: 0.08s;
+      transition-delay: 0s;
     }
 
     /* ==================== COMPACT VIEW ==================== */
@@ -877,7 +873,7 @@
 
     .context-menu.is-open {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
       visibility: visible;
       pointer-events: auto;
     }
@@ -978,3 +974,8 @@
 #customTagForm .c-btn{height:24px;font-size:10.5px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+:host-context(html[data-motion="reduced"]) :is(.capri-widget, .widget-body, .view-compact, .view-expanded, .widget-scan, .task-row, .sidebar-item) {
+  animation: none !important;
+  transition: none !important;
+}

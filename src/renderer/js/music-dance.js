@@ -18,15 +18,17 @@ export class MusicDance {
     return this.due - PREPARE_MS;
   }
 
-  stop(now) {
+  stop(now, delay = 30000 + Math.random() * 15000) {
     this.request?.abort();
     this.request = null;
-    if (this.active) {
-      this.sprite.textureLimit = this.active.limit;
+    const limit = this.active?.limit ?? this.loadingLimit;
+    if (limit != null) {
+      this.sprite.textureLimit = limit;
       this.sprite.trimTextures();
-      this.active = null;
     }
-    this.due = now + 30000 + Math.random() * 15000;
+    this.loadingLimit = null;
+    this.active = null;
+    this.due = now + delay;
   }
 
   async prepare() {
@@ -34,30 +36,39 @@ export class MusicDance {
     if (request.signal.aborted) return;
     this.dance = this.nextDance ?? this.dance;
     const drawings = this.dance === 2 ? strikeDrawings : danceDrawings;
-    const images = await Promise.all(drawings.map(loadCel));
-    if (request.signal.aborted) return;
-    const now = performance.now();
     const sprite = this.sprite;
-    if (images.some(image => !image) || sprite.gl.isContextLost()) return this.stop(now);
+    const limit = this.loadingLimit = sprite.textureLimit;
+    sprite.textureLimit += drawings.length;
+    // Bound concurrent WebP decodes and give input a chance to cancel between pairs.
+    for (let i = 0; i < drawings.length; i += 2) {
+      const pair = drawings.slice(i, i + 2).filter(name => !sprite.textures.has(name));
+      const images = await Promise.all(pair.map(loadCel));
+      if (request.signal.aborted) return;
+      if (images.some(image => !image) || sprite.gl.isContextLost()) return this.stop(performance.now(), 3000);
+      pair.forEach((name, j) => sprite.upload(name, images[j]));
+    }
+    const now = performance.now();
     const period = this.dance === 2 ? strikeCycleMs / 2 * (72 / this.bpm) : 60000 / this.bpm;
     const start = Math.max(now, this.due);
-    this.active = { start, period, limit: sprite.textureLimit };
-    sprite.textureLimit += drawings.length;
-    drawings.forEach((name, i) => {
-      if (!sprite.textures.has(name)) sprite.upload(name, images[i]);
-    });
+    this.active = { start, period, limit };
+    this.loadingLimit = null;
   }
 
   pose(now, eligible) {
     if (!eligible) {
       if (this.active && now >= this.active.start) {
-        this.stop(now);
-        this.due = this.manual ? now : now + 2000;
+        this.stop(now, this.manual ? 0 : 2000);
       }
       return null;
     }
     if (!this.request && now >= this.prepareAt) {
-      this.prepare().catch(() => this.stop(performance.now()));
+      const pending = this.prepare();
+      const request = this.request;
+      pending.catch(error => {
+        if (request.signal.aborted) return;
+        console.warn('Capri could not prepare the dance', error);
+        this.stop(performance.now(), 3000);
+      });
     }
     if (!this.active || now < this.active.start) return null;
     const beats = (now - this.active.start) / this.active.period;
@@ -67,7 +78,7 @@ export class MusicDance {
     }
     const pose = dancePose(beats, this.fps, this.dance);
     if (!this.sprite.textures.has(pose.cel)) {
-      this.stop(now);
+      this.stop(now, 0);
       return null;
     }
     return pose;

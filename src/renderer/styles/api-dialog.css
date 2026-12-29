@@ -56,3 +56,592 @@
   #api-paste svg { display: none; }
   #api-key-modal #api-paste { padding-inline: 8px !important; }
 }
+
+html[data-theme="capri"] #settings-api-open.has-key::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 10px;
+  background: var(--c-green);
+  box-shadow: 0 0 8px #00ff8055;
+}
+html[data-theme="capri"] #api-key-modal .api-modal__card,
+html[data-theme="capri"] #chatgpt-connect-dialog {
+  width: min(520px, calc(100vw - 32px));
+  background: #120d1c;
+  color: var(--c-paper);
+  border: 1px solid #30233e;
+  border-left: 3px solid var(--c-pink);
+  box-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
+}
+html[data-theme="capri"] #api-key-modal .api-modal__card { padding: 16px; }
+html[data-theme="capri"] #api-key-modal header,
+html[data-theme="capri"] #chatgpt-connect-dialog header {
+  align-items: center;
+  margin: 0;
+  padding: 0 0 10px;
+  border-bottom: 1px solid #30233e;
+}
+html[data-theme="capri"] #chatgpt-connect-dialog header { padding: 12px 14px; }
+html[data-theme="capri"] #api-key-modal header small { display: none; }
+html[data-theme="capri"] #api-key-modal h2,
+html[data-theme="capri"] #chatgpt-connect-title {
+  color: var(--c-paper);
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: 700 16px/1.35 var(--font-display);
+  text-transform: uppercase;
+  clip-path: none;
+}
+html[data-theme="capri"] #api-key-modal #api-modal-close,
+html[data-theme="capri"] #chatgpt-connect-dialog #chatgpt-connect-close {
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: var(--c-slab-hi);
+  color: var(--c-pink-hot);
+  font: 400 22px/1 sans-serif;
+  clip-path: var(--win-close-poly);
+}
+html[data-theme="capri"] #api-key-modal #api-modal-close:hover,
+html[data-theme="capri"] #chatgpt-connect-dialog #chatgpt-connect-close:hover {
+  background: var(--c-pink);
+  color: var(--c-void);
+}
+html[data-theme="capri"] #api-key-modal #api-modal-status,
+html[data-theme="capri"] #chatgpt-connect-status { color: var(--c-paper); }
+html[data-theme="capri"] #api-key-modal #api-modal-status.saved { color: var(--c-green); }
+html[data-theme="capri"] #chatgpt-connect-status.saved { color: var(--c-green); }
+html[data-theme="capri"] #api-key-modal #api-model-list button,
+html[data-theme="capri"] #chatgpt-connect-model span {
+  clip-path: none !important;
+  text-align: left;
+  background: transparent;
+  color: var(--c-paper);
+  transition: background-color 140ms, color 140ms;
+}
+html[data-theme="capri"] #api-key-modal #api-model-list button:hover,
+html[data-theme="capri"] #chatgpt-connect-model label:hover span { background: var(--c-slab-hi); }
+html[data-theme="capri"] #api-key-modal #api-model-list button.on,
+html[data-theme="capri"] #chatgpt-connect-model input:checked + span {
+  background: #102b28;
+  color: var(--c-green);
+}
+html[data-theme="capri"] #api-key-modal #api-model-list,
+html[data-theme="capri"] #chatgpt-connect-model {
+  border-left: 3px solid var(--c-pink);
+  background: var(--c-void);
+  padding: 4px;
+  scrollbar-color: var(--c-green) var(--c-void);
+}
+html[data-theme="capri"] #api-key-modal #api-key-connect.hot,
+html[data-theme="capri"] #chatgpt-connect-dialog button.hot:enabled {
+  background: var(--c-pink) !important;
+  color: white !important;
+}
+html[data-theme="capri"] #api-key-modal #api-key-connect.hot:hover:enabled,
+html[data-theme="capri"] #chatgpt-connect-dialog button.hot:hover:enabled { background: var(--c-pink-hot) !important; }
+html[data-theme="capri"] #api-key-modal #api-key-connect:disabled { opacity: .5; }
+html[data-theme="capri"] #chatgpt-connect-dialog .chatgpt-connect-actions { background: transparent; }
+html[data-theme="capri"] #api-key-modal .api-modal__card { animation: chatgpt-reveal 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="capri"] #api-key-modal .api-modal__card { animation: none; }
+}
+
+/* Connection panels follow the settings page scroll. */
+#api-key-modal:not([hidden]), #chatgpt-connect-dialog:not([hidden]) {
+  display: block;
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  padding: 0;
+  margin: 0 0 14px;
+  width: 100% !important;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  animation: settings-dropdown-in 180ms ease-out;
+}
+#api-key-modal .api-modal__card {
+  width: 100% !important;
+  max-height: none;
+  overflow: visible;
+  animation: none !important;
+}
+html[data-theme="capri"] #api-key-modal .api-modal__card,
+html[data-theme="capri"] #chatgpt-connect-dialog {
+  clip-path: none;
+}
+#chatgpt-connect-dialog .chatgpt-connect-body { overflow: visible; }
+#chatgpt-connect-dialog .chatgpt-connect-actions { flex-wrap: wrap; }
+#chatgpt-connect-dialog:not([hidden]) .chatgpt-connect-actions { display: flex; }
+#chatgpt-connect-dialog[hidden], #api-key-modal[hidden] { display: none !important; }
+#settings-api-open[aria-expanded="true"], #settings-chatgpt-login[aria-expanded="true"] {
+  box-shadow: inset 0 -2px var(--c-green) !important;
+}
+html[data-theme="capri"] #api-key-modal #api-modal-close,
+html[data-theme="capri"] #chatgpt-connect-dialog #chatgpt-connect-close {
+  background: transparent;
+  color: #a796b9;
+  clip-path: none;
+  font-size: 18px;
+}
+html[data-theme="capri"] #api-key-modal header,
+html[data-theme="capri"] #chatgpt-connect-dialog header { border: none; }
+html[data-theme="capri"] #api-key-modal h2::before,
+html[data-theme="capri"] #chatgpt-connect-title::before {
+  content: "";
+  display: inline-block;
+  margin-right: 10px;
+  width: 7px;
+  height: 7px;
+  background: var(--c-pink);
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  #api-key-modal:not([hidden]), #chatgpt-connect-dialog:not([hidden]) { animation: none; }
+}
+
+/* Expanded settings sections share the page width and ordinary page scroll. */
+html[data-theme] body.native-settings #api-key-modal,
+html[data-theme] body.native-settings #chatgpt-connect-dialog {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-height: none !important;
+  margin: 10px 0 18px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  clip-path: none !important;
+  box-shadow: none !important;
+  background: var(--c-slab, #151021);
+}
+html[data-theme] body.native-settings #api-key-modal .api-modal__card {
+  width: 100% !important;
+  max-height: none !important;
+  padding: 18px !important;
+  border: 0 !important;
+  border-left: 3px solid var(--c-pink, #f51657) !important;
+  clip-path: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+html[data-theme] body.native-settings #chatgpt-connect-dialog {
+  border-left: 3px solid var(--c-pink, #f51657) !important;
+}
+html[data-theme] body.native-settings #api-key-modal #api-key-connect.hot,
+html[data-theme] body.native-settings #chatgpt-connect-dialog button.hot:enabled {
+  background: var(--c-green, #26ff7a) !important;
+  color: var(--c-void, #09060f) !important;
+}
+html[data-theme] body.native-settings #api-key-modal #api-key-connect.hot:hover:enabled,
+html[data-theme] body.native-settings #chatgpt-connect-dialog button.hot:hover:enabled {
+  background: var(--c-green-hot, #7dffa9) !important;
+}
+
+/* Connection controls follow the colors and motion of the supplied prototype. */
+html[data-theme="capri"] body.native-settings :is(#api-key-modal, #chatgpt-connect-dialog) {
+  --connection-card: #150e20;
+  --connection-inner: #100a19;
+  --connection-control: #08040d;
+  --connection-button: #211631;
+  --connection-border: #2a1e3d;
+  --connection-pink: #ff175e;
+  --connection-green: #00f06e;
+  background: var(--connection-card) !important;
+  border: 1px solid var(--connection-border) !important;
+  border-left: 3px solid var(--connection-pink) !important;
+  color: #f3effa;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__card {
+  border: 0 !important;
+}
+html[data-theme="capri"] body.native-settings :is(#api-key-modal, #chatgpt-connect-dialog) :is(input, select) {
+  background: #08040d !important;
+  border-color: #2a1e3d !important;
+}
+html[data-theme="capri"] body.native-settings :is(#api-key-modal, #chatgpt-connect-dialog) button {
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease,
+    scale 220ms var(--capri-control-ease), transform 220ms var(--capri-control-ease) !important;
+}
+html[data-theme="capri"] body.native-settings :is(#api-key-modal, #chatgpt-connect-dialog) button.hot {
+  background: #00f06e !important;
+  color: #08040d !important;
+}
+html[data-theme="capri"] body.native-settings :is(#api-key-modal, #chatgpt-connect-dialog) button.hot:hover:enabled {
+  background: #38ff8b !important;
+}
+html[data-theme="capri"] .capri-listbox {
+  background: #120b1c;
+  border: 1px solid #2a1e3d;
+  border-left: 3px solid #ff175e;
+  box-shadow: 0 16px 32px rgba(0,0,0,.55);
+  transform-origin: top center;
+  animation: prototype-dropdown-in .2s cubic-bezier(.22,1,.36,1) both;
+}
+html[data-theme="capri"] .capri-listbox [role="option"] {
+  padding: 10px 12px;
+  color: #b6abca;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  transition: background .14s ease, color .14s ease;
+}
+html[data-theme="capri"] .capri-listbox [aria-disabled="false"]:hover,
+html[data-theme="capri"] .capri-listbox .is-active {
+  background: #211631;
+  color: #f3effa;
+}
+html[data-theme="capri"] .capri-listbox [aria-selected="true"] {
+  background: rgba(0,240,110,.14);
+  color: #00f06e;
+}
+html[data-theme="capri"] .capri-listbox.is-closing {
+  animation: prototype-dropdown-out .16s ease both;
+}
+@keyframes prototype-dropdown-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes prototype-dropdown-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="capri"] .capri-listbox { animation: none !important; }
+}
+
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__card {
+  padding: 20px !important;
+  background: #150e20 !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-list {
+  background: #08040d !important;
+  border-left: 3px solid #ff175e !important;
+  padding: 4px !important;
+  gap: 4px;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-list button {
+  background: #211631 !important;
+  color: #f3effa !important;
+  border: 0 !important;
+  padding: 10px 12px !important;
+  clip-path: none !important;
+  font: 700 13px/1.3 var(--font-ui, "Segoe UI", sans-serif) !important;
+  text-transform: uppercase;
+  transition: background-color .18s ease, color .18s ease !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-list button:hover {
+  background: #2c1e42 !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-list button.on {
+  background: #00f06e !important;
+  color: #08040d !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-search {
+  background: #08040d !important;
+  color: #f3effa !important;
+  border: 1px solid #2a1e3d !important;
+  padding: 10px 12px !important;
+}
+
+/* Keep the panel's margins inside its animated height. */
+.connection-panel {
+  display: flow-root;
+  min-height: 0;
+  overflow-anchor: none;
+}
+.connection-panel.is-moving { overflow: clip; }
+.connection-panel:has(> [hidden]) { display: none; }
+html[data-theme] body.native-settings #api-key-modal:not([hidden]),
+html[data-theme] body.native-settings #chatgpt-connect-dialog:not([hidden]) {
+  animation: none !important;
+  transition: none;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__card {
+  padding: 18px 20px !important;
+  background: #150e20 !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__key {
+  background: #211631 !important;
+  border: 1px solid #ff175e !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__key input {
+  background: transparent !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .cp-sel {
+  background: #211631 !important;
+  border: 1px solid #2a1e3d !important;
+  clip-path: none !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-key-connect {
+  min-height: 44px;
+  background: #00f06e !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal #api-model-list button {
+  will-change: auto;
+}
+
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__card {
+  padding: 18px !important;
+  font-family: var(--font-ui, "Segoe UI", sans-serif);
+}
+#api-key-modal .api-entry-row { margin: 10px 0; }
+#api-key-modal .api-entry-key > label { margin-top: 6px !important; }
+#api-key-modal .api-modal__actions { display: flex; justify-content: flex-end; gap: 8px; }
+#api-key-modal .api-modal__models { max-height: 180px; }
+
+#api-key-modal .api-entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+#api-key-modal .api-entry-key { min-width: 0; }
+#api-key-modal #api-key-connect { min-height: 44px; margin: 0 !important; }
+#api-key-modal #api-hint { margin: 8px 0; }
+#api-key-modal #api-modal-status { margin: 8px 0; }
+#api-key-modal .api-modal__actions:empty { display: none; }
+@media (max-width: 560px) {
+  #api-key-modal .api-entry-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Model choices stay within the expanded connection panels. */
+html[data-theme] body.native-settings #api-key-modal #api-model-list,
+html[data-theme] body.native-settings #chatgpt-connect-dialog #chatgpt-connect-model {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 6px !important;
+  scrollbar-width: thin;
+}
+html[data-theme] body.native-settings #api-key-modal #api-model-list button,
+html[data-theme] body.native-settings #chatgpt-connect-dialog #chatgpt-connect-model label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+html[data-theme] body.native-settings #chatgpt-connect-dialog #chatgpt-connect-model span {
+  min-height: 30px;
+  padding: 6px 12px;
+}
+html[data-theme] body.native-settings #api-key-modal #api-model-list button {
+  padding: 6px 12px !important;
+  min-height: 30px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="capri"] body.native-settings #chatgpt-connect-dialog {
+  background: #150e20 !important;
+  border: 1px solid #2a1e3d !important;
+  border-left: 3px solid #ff175e !important;
+  padding: 14px 18px !important;
+}
+html[data-theme="capri"] #chatgpt-connect-dialog header {
+  padding: 0 0 10px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+}
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.account-symbol {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  font: 800 13px/1 "Segoe UI", sans-serif;
+  color: #ff175e;
+  background: #211631;
+  border: 1px solid #2a1e3d;
+}
+.account-summary b { font-size: 14px; }
+#chatgpt-connect-status { margin-top: 4px; font-size: 13px; }
+html[data-theme="capri"] #chatgpt-connect-dialog .chatgpt-connect-actions {
+  padding: 8px 0 0;
+  justify-content: flex-end;
+  gap: 8px;
+}
+html[data-theme="capri"] #chatgpt-connect-dialog .chatgpt-connect-body {
+  padding: 4px 0 8px;
+}
+html[data-theme="capri"] #chatgpt-connect-dialog #chatgpt-connect-notice {
+  font-size: 12px;
+  margin-top: 10px;
+  color: #b6abca;
+}
+html[data-theme="capri"] #chatgpt-connect-dialog #chatgpt-connect-model span {
+  transition: background-color .15s ease, color .15s ease;
+}
+
+/* Local engine controls */
+html[data-theme="capri"] body.native-settings #device .field {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+  grid-template-rows: auto auto;
+  gap: 5px 16px;
+  padding: 18px 22px !important;
+  margin: 0 0 12px;
+  background: #150e20 !important;
+  border: 0 !important;
+  clip-path: none !important;
+}
+#device .field > span { grid-column: 1; grid-row: 1; }
+#device .field > small { grid-column: 1; grid-row: 2; }
+#device .field > :last-child { grid-column: 2; grid-row: 1 / 3; align-self: center; min-width: 0; }
+#device .engine-controls { display: grid; grid-template-columns: 44% minmax(0, 1fr); gap: 12px; }
+html[data-theme="capri"] body.native-settings #device .cp-sel {
+  min-width: 0 !important;
+  width: 100% !important;
+  min-height: 44px;
+  background: var(--capri-stepper-fill, #0E0916) !important;
+  border: 0 !important;
+}
+#device .engine-controls > :last-child .capri-select-trigger { font-family: var(--font-mono, monospace); text-transform: none; }
+#device .engine-source > small { color: #00f06e !important; }
+#device .engine-source.missing-key > small { color: #ff175e !important; }
+#device .engine-source > small::before, .capri-listbox [data-access]::after, #settings-chatgpt-login.has-key::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+.capri-listbox [data-access="ready"]::after, #settings-chatgpt-login.has-key::after { color: #00f06e; }
+.capri-listbox [data-access="missing"]::after { color: #ff175e; }
+html[data-theme="capri"] body.native-settings #api-key-modal #api-key-connect.hot,
+html[data-theme="capri"] body.native-settings #chatgpt-connect-dialog button.hot:enabled {
+  background: #ff175e !important;
+  color: #fff !important;
+}
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__card,
+html[data-theme="capri"] body.native-settings #chatgpt-connect-dialog { background: #100a19 !important; }
+html[data-theme="capri"] body.native-settings #api-key-modal .api-modal__key { background: #08040d !important; border-color: #2a1e3d !important; }
+#api-key-modal .api-modal__actions { float: right; margin: 0; }
+#api-key-modal #api-hint { font-size: 12px; color: #a397b8; }
+#api-key-modal #api-modal-status { font-size: 12px; text-transform: uppercase; }
+#api-key-modal .api-entry-row { grid-template-columns: minmax(0, 1fr) auto; }
+#api-key-modal .api-entry-key { min-width: 0; }
+#api-key-modal #api-key-connect { width: auto !important; padding-inline: 24px !important; }
+#chatgpt-connect-dialog .chatgpt-connect-body { min-width: 0; }
+#chatgpt-connect-dialog .chatgpt-connect-actions { align-items: center; }
+#chatgpt-connect-dialog:not(:has(.account-summary .saved)) .chatgpt-connect-body { padding-right: 0; }
+#chatgpt-connect-dialog:not(:has(.account-summary .saved)) .chatgpt-connect-actions { margin-top: 0; }
+#settings-chatgpt-status, #settings-chatgpt-plan { display: none !important; }
+html[data-theme="capri"] body.native-settings .brain-connect > button[aria-expanded="true"] {
+  background-color: #120B1C !important;
+  box-shadow: inset 0 -2px #ff175e !important;
+  border-color: #ff175e !important;
+}
+html[data-theme="capri"] body.native-settings .brain-connect > button[aria-controls] {
+  min-height: 44px;
+  transition: background-color .24s ease-in-out, box-shadow .15s ease, border-color .15s ease,
+    scale 220ms var(--capri-control-ease), transform 220ms var(--capri-control-ease) !important;
+}
+html[data-theme] body.native-settings #settings-api-open.has-key::after { box-shadow: none; }
+html[data-theme] body.native-settings #device .cp-pips i,
+html[data-theme] body.native-settings .capri-listbox,
+html[data-theme] body.native-settings #api-key-modal button,
+html[data-theme] body.native-settings #chatgpt-connect-dialog button { text-shadow: none !important; }
+html[data-theme] body.native-settings #device .cp-pips i { box-shadow: none !important; }
+html[data-glow] body.native-settings #device .cp-pips i.on,
+html[data-glow] body.native-settings #settings-api-open.has-key::after,
+html[data-glow] body.native-settings #settings-chatgpt-login.has-key::after { box-shadow: 0 0 7px #00f06e66 !important; }
+html[data-glow] body.native-settings .brain-connect button[aria-expanded="true"] {
+  box-shadow: inset 0 -2px #ff175e, 0 0 12px #ff175e30 !important;
+}
+html[data-glow] body.native-settings #device .engine-source > small::before,
+html[data-glow] body.native-settings .capri-listbox [data-access]::after { box-shadow: 0 0 6px currentColor; }
+@media (max-width: 720px) {
+  html[data-theme="capri"] body.native-settings #device .field,
+  #api-key-modal .api-entry-row { grid-template-columns: minmax(0, 1fr); }
+  #device .field > :last-child { grid-column: 1; grid-row: 3; }
+  #device .engine-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+html[data-theme="capri"] body.native-settings #h-device {
+  font-size: 22px;
+  font-weight: 850;
+  border-left: 5px solid #ff175e;
+  padding-left: 12px;
+}
+html[data-theme="capri"] body.native-settings #chatgpt-connect-dialog:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+#chatgpt-connect-dialog > header { grid-column: 1 / -1; }
+#chatgpt-connect-dialog .chatgpt-connect-actions { padding: 0; }
+#chatgpt-connect-dialog #chatgpt-connect-notice { margin-top: 8px; }
+#chatgpt-connect-dialog .account-symbol {
+  font-size: 0;
+  position: relative;
+}
+#chatgpt-connect-dialog .account-symbol::before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: 10px;
+  border: 2px solid currentColor;
+}
+#chatgpt-connect-dialog .account-symbol::after {
+  content: "";
+  width: 14px;
+  height: 6px;
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  margin-top: 14px;
+}
+#chatgpt-connect-dialog:has(.saved) .account-symbol { color: #00f06e; }
+#chatgpt-connect-dialog:has(.saved) .chatgpt-connect-body { grid-column: 1 / -1; }
+#chatgpt-connect-dialog:has(.saved) .chatgpt-connect-actions { grid-column: 1 / -1; }
+#api-key-modal .api-modal__card { display: flow-root; }
+#api-key-modal #api-key-label { font-size: 12px !important; text-transform: uppercase; }
+#api-key-modal #api-key-input { font-family: ui-monospace, Consolas, monospace; }
+#api-key-modal #api-modal-status { color: #8a7fa0; }
+#api-key-modal #api-modal-status.saved { color: #00f06e; }
+#api-key-modal #api-key-connect.hot:hover:enabled,
+#chatgpt-connect-dialog #chatgpt-connect-next.hot:hover:enabled { background: #ff3977 !important; }
+@media (max-width: 720px) {
+  html[data-theme="capri"] body.native-settings #chatgpt-connect-dialog:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-theme="capri"] body.native-settings #api-key-modal #api-provider-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 50%);
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 !important;
+}
+html[data-theme="capri"] body.native-settings #api-provider-row .cp-sel {
+  min-width: 0 !important;
+  width: 100% !important;
+  background: var(--capri-stepper-fill, #0E0916) !important;
+  border: 1px solid #221734 !important;
+  min-height: 42px;
+}
+@media (max-width: 560px) {
+  html[data-theme="capri"] body.native-settings #api-key-modal #api-provider-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Connection panels are toggled from their tabs. */
+#api-modal-close[hidden], #chatgpt-connect-close[hidden] { display: none !important; }

@@ -31,7 +31,7 @@ app.whenReady().then(async()=>{
   if(document.activeElement!==panel.chatInput)throw Error('Input focus lost after attachment');
   if(panel.attachmentBar.querySelectorAll('.panel__attachment').length!==2)throw Error('Attachments missing');
   if(panel.attachmentBar.querySelector('.panel__file-btns'))throw Error('Legacy actions present');
-  panel.attachmentBar.querySelector('button').click();if(panel.attachments.length!==1)throw Error('Remove attachment failed');
+  panel.attachmentBar.querySelector('.filechip-remove').click();if(panel.attachments.length!==1)throw Error('Remove attachment failed');
   const {icon}=await import('./js/icons.js');
   el.querySelector('.panel__send').replaceChildren(icon('sendUp'));
   el.querySelector('.panel__close').replaceChildren(icon('close'));

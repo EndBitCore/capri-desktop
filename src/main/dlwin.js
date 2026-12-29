@@ -4,19 +4,20 @@
 // what isn't (downloads.js). Opens by itself at a launch that finds her brain missing, and from her menu.
 
 const path = require('node:path');
-const { BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const config = require('./config');
 const downloads = require('./downloads');
 const sibling = require('./sibling');
 const { resolveTheme } = require('./themes');
 
 let win = null;
+let quitting = false;
 let inUse = () => []; // the ids she's using right now (main.js): her brain and her ears
 
 function state(resolveLang) {
   const used = inUse();
   const cfg = config.load();
-  return { lang: resolveLang(cfg.lang), theme: resolveTheme(cfg.theme), items: downloads.list().map((i) => ({ ...i, inUse: used.includes(i.id) })), root: sibling.root(), provider: cfg.provider };
+  return { lang: resolveLang(cfg.lang), theme: resolveTheme(cfg.theme), motion: cfg.motion, items: downloads.list().map((i) => ({ ...i, inUse: used.includes(i.id) })), root: sibling.root(), provider: cfg.provider };
 }
 
 /** A download going on elsewhere (her own setup at launch): the window shows it too. */
@@ -50,9 +51,14 @@ function register({ resolveLang, updateConfig, onInstalled, using }) {
   });
   ipcMain.on('dl:cancel', () => downloads.cancel());
   ipcMain.on('dl:folder', () => shell.openPath(sibling.root()));
-  ipcMain.on('dl:later', () => {
+  app.on('before-quit', () => { quitting = true; });
+  ipcMain.on('dl:close', event => {
+    if (win && event.sender === win.webContents) win.destroy();
+  });
+  ipcMain.on('dl:later', event => {
+    if (!win || event.sender !== win.webContents) return;
     config.save({ setupSeen: true });
-    win?.close();
+    win.destroy();
   });
 }
 
@@ -68,12 +74,25 @@ function open() {
     webPreferences: { preload: path.join(__dirname, '..', 'dl-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenu(null);
+  const current = win;
+  let closeTimer;
+  current.on('close', event => {
+    if (quitting || !current.isVisible()) return;
+    event.preventDefault();
+    if (closeTimer) return;
+    current.webContents.send('dl:shut');
+    closeTimer = setTimeout(() => { if (!current.isDestroyed()) current.destroy(); }, 600);
+  });
+  current.once('closed', () => clearTimeout(closeTimer));
   win.loadURL('capri://app/src/renderer/downloads.html');
   win.on('closed', () => { win = null; });
 }
 
 function changed() {
-  if (win && !win.isDestroyed()) win.webContents.send('dl:changed', { theme: resolveTheme(config.load().theme) });
+  if (win && !win.isDestroyed()) {
+    const cfg = config.load();
+    win.webContents.send('dl:changed', { theme: resolveTheme(cfg.theme), motion: cfg.motion });
+  }
 }
 
 module.exports = { register, open, progress, changed };

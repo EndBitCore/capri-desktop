@@ -8,8 +8,9 @@ function settingRules({ LANGS = require('./labels').LANGS, MEMORY_STEPS = [10,20
   return {
         moodIntensity: 'pct', moodSmoothness: 'pct', moodContext: 'pct',
         moodMemory: Array.from({length:31},(_,i)=>i), moodCooldown: Array.from({length:601},(_,i)=>i), moodRecovery: Array.from({length:31},(_,i)=>i),
-        glitterEnabled: 'bool', glitterAmount: Array.from({length: 201}, (_, i) => i),
+        danceEnabled: 'bool', glitterEnabled: 'bool', glitterAmount: Array.from({length: 201}, (_, i) => i),
         ambientChatter: ['off','rare'],
+        glowEnabled: 'bool',
         scale: [0.45, 0.6, 0.8], theme: THEME_IDS, fps: ['60', '30', '20', '6'], smoothWindowMotion: 'bool', motion: ['auto', 'full', 'reduced'], rest: ['auto', 'corner', 'taskbar'],
         lang: ['auto', ...LANGS], selectionTranslateEnabled: 'bool', translateTo: ['auto','ru','en','fr','de','es','ja','zh'], follow: 'bool', clickEffect: 'bool', pcReact: 'bool', fileReact: 'bool', browserMiniPlayer: 'bool', playerPinned: 'bool', pinShortcut: 'bool', playerStyle: ['classic','vinyl'], miniPlayerView: ['normal','island','both'], islandPosition: ['left','center','right'], browserOnlySearch: 'bool', chatWeb: 'bool', chatEffort: ['fast','basic','heavy','extra','max'], webAlways: 'bool', allowSwearing: 'bool', adultMode: 'bool',
         snipEnabled: 'bool', wakeWords: 'wakeWords',

@@ -8,6 +8,8 @@ app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'capri-sprites-'))
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 async function checkSprites(baseURL, renderOnly) {
+  // The fixture omits app.js, including its startup completion callback.
+  document.documentElement.classList.remove('starting');
   const { CEL, loadCel } = await import(baseURL + 'cels.js');
   const { SpriteRenderer } = await import(baseURL + 'sprite.js');
   const { NEUTRAL } = await import(baseURL + 'acting.js');
@@ -95,10 +97,19 @@ async function checkSprites(baseURL, renderOnly) {
   open();
   if (tint().length !== 1 || reveals) throw Error('Overlapping browser tints');
   release();
-  await new Promise(resolve=>setTimeout(resolve,450));
-  if (shell.style.filter || tint().length || reveals !== 1) throw Error('Opening tint stuck');
-  open();
-  window.dispatchEvent(new Event('pagehide'));
+  // The default reveal takes 650 ms plus two paint frames and its cleanup.
+  const revealDeadline = performance.now() + 1800;
+  while (!reveals && performance.now() < revealDeadline) await new Promise(resolve=>setTimeout(resolve,30));
+  if (shell.style.filter || tint().length || reveals !== 1) throw Error('Opening tint stuck ' + [shell.style.filter, tint().length, reveals]);
+  // Exercise the reveal handler without shutting down the live audio channel.
+  const pagehide = window.addEventListener;
+  let finishReveal;
+  window.addEventListener = function (type, handler, ...args) {
+    if (type === 'pagehide') finishReveal = handler;
+    return pagehide.call(this, type, handler, ...args);
+  };
+  try { open(); } finally { window.addEventListener = pagehide; }
+  finishReveal();
   if (tint().length || reveals !== 2) throw Error('Opening tint survived pagehide');
   let closed = false;
   sharpExit(shell,()=>{closed=true;},{sound:false});
@@ -110,6 +121,21 @@ async function checkSprites(baseURL, renderOnly) {
   fx.resize(900, 750);
   Object.assign(fx, { crackle() {}, burst() {}, bolt() {} });
   const pet = new Capri({ root, canvas: live, image: await loadCel('stand'), fx, voice: { play() {} } });
+  for (const [name, art] of Object.entries(CEL)) {
+    const drawing = await loadCel(name);
+    if (!drawing) throw Error('Missing ' + name);
+    const mask = pet.buildAlphaMap(drawing, art);
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 420;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(drawing, 0, 0, art.width, art.height, ...art.rect);
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < rgba.length / 4; i++) {
+      if (Boolean(mask[i >>> 3] & (1 << (i & 7))) !== (rgba[i * 4 + 3] > 40)) throw Error('Mask mismatch: ' + name);
+    }
+  }
+  console.log('Verified masks for', Object.keys(CEL).length, 'cels');
   pet.wander = false;
   pet.frameMs = 1000 / 60;
   pet.restOn = 'corner';
@@ -300,7 +326,7 @@ async function checkSprites(baseURL, renderOnly) {
   chip.dragTo(850, 520);
   chip.updateDrag(performance.now());
   const zaps = fx.items.filter(i => i.type === 'miniInterference');
-  if (zaps.map(z => z.contact.kind).join() !== 'entry,exit' || zaps.some(z => z.rect()?.id !== target.id)) throw Error('Wrong mini window contact: ' + JSON.stringify(zaps.map(z => [z.id, z.contact])));
+  if (zaps.length !== 1 || zaps[0].rect()?.id !== target.id) throw Error('Expected one combined mini window effect');
   fx.jolt(() => target);
   fx.windowOpen(pet, target.id);
   fx.windowClose(target);
@@ -424,12 +450,17 @@ async function checkSprites(baseURL, renderOnly) {
   pet.setWindows({ wins: [win] });
   for (const [view, ledge] of [pet.ledge(), win].entries()) {
     if (view === 0) {
+      pet.restOn = 'taskbar';
+      pet.systemIdle = 15000;
+      pet.nextHome = 0;
+      pet.nextTwitch = Infinity;
+      pet.idleSince = null;
       pet.pos = { x: 390, y: pet.floor };
       pet.manuallyPlaced = true;
       pet.lastActivity = pet.restAt = performance.now() - 15000;
       pet.behave(performance.now());
       for (let i = 0; i < 250 && pet.busy; i++) await new Promise(resolve => setTimeout(resolve, 20));
-      if (pet.stance !== 'sit' || pet.pos.x !== 390) throw Error('Manual placement lost');
+      if (pet.stance !== 'sit' || pet.pos.x !== 390) throw Error('Manual placement lost: ' + [pet.stance, pet.pos.x, pet.mode, pet.systemIdle, pet.busy, pet.act?.name]);
     } else {
       pet.pos = pet.seat(win, 390);
       pet.drop();
@@ -463,6 +494,10 @@ async function checkSprites(baseURL, renderOnly) {
     fig.talkLoop = false;
     if (view === 1) {
       pet.setWindows({ wins: [{ ...win, x: win.x + 14, y: win.y + 25 }] });
+      for (let i = 0; i < 30 && pet.seatMotionAt != null; i++) {
+        pet.advanceSeat(pet.seatMotionAt + 16);
+      }
+      pet.place();
       if (fig.y !== win.y + 26) throw Error('Resting figure lost the moving window');
       const ledgeY = fig.y, oldScale = fig.k;
       for (const pose of ['stretch', 'long', 'knees']) {
@@ -524,7 +559,9 @@ async function checkSprites(baseURL, renderOnly) {
   let opening;
   brain.onTalk = () => { opening = chat.start({ quiet: true }); };
   pet.onClick = () => brain.status();
+  pet.drawFrame();
   const here = pet.head();
+  if (!pet.hit(here.x, here.y)) throw Error('Head is not clickable after mini mode');
   fire('mousedown', here.x, here.y, 1);
   fire('mouseup', here.x, here.y, 0);
   await opening;
@@ -536,7 +573,7 @@ async function checkSprites(baseURL, renderOnly) {
 }
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
+  const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true, backgroundThrottling: false } });
   setTimeout(() => { console.error('Sprite check timed out'); app.exit(1); }, 60000);
   win.webContents.on('console-message', event => { if (event.level === 'error') console.error(event.message); });
   win.webContents.on('render-process-gone', (_, details) => { console.error(details); app.exit(1); });

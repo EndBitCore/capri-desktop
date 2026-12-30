@@ -11,6 +11,29 @@ const { Capri } = await import('../src/renderer/js/capri.js');
 const { SPRITE } = await import('../src/renderer/js/sprite.js');
 const { ACTS, Player, SHEET_FPS } = await import('../src/renderer/js/acting.js');
 
+test('packed hit masks preserve the original alpha cutoff, including row and byte boundaries', t => {
+  const { width, height } = SPRITE;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) rgba[i * 4 + 3] = [40, 0, 41, 255, 1, 39, 40][i % 7];
+  const ctx = { drawImage() {}, getImageData: () => ({ data: rgba }) };
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  const pet = Object.assign(Object.create(Capri.prototype), {
+    p: { alpha: 1 }, spritePoint: (x, y) => ({ x, y }), lyingOn: () => null,
+  });
+  pet.alphaMap = pet.buildAlphaMap({}, CEL.stand);
+  assert.equal(pet.alphaMap.byteLength, Math.ceil(width * height / 8));
+  const offsets = [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const expected = offsets.some(([dx, dy]) => {
+      const px = x + dx, py = y + dy;
+      return px >= 0 && py >= 0 && px < width && py < height && rgba[(py * width + px) * 4 + 3] > 40;
+    });
+    assert.equal(pet.hit(x, y), expected);
+  }
+});
+
 test('second dance plays intermediate drawings in both directions and loops after both sides', () => {
   for (const fps of [24, 30, 60]) {
     const poses = Array.from({ length: 200 }, (_, i) => dancePose(i / 100, fps, 2));

@@ -138,3 +138,19 @@ html[data-motion="reduced"] :is(button, [role="button"], summary, .switch .seg i
   translate: none !important;
 }
 
+html[data-theme] .ticker[data-countdown="true"] {
+  filter: drop-shadow(4px 4px 0 #6e2bff) !important;
+}
+html[data-theme] .ticker[data-countdown="true"] .ticker__plate {
+  background: #e91246 !important;
+  padding: 5px 16px !important;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%) !important;
+}
+html[data-theme] .ticker[data-countdown="true"] :is(.ticker__verb, .ticker__dot) {
+  display: none !important;
+}
+html[data-theme] .ticker[data-countdown="true"] .ticker__target {
+  color: #fff !important;
+  font: 700 18px/1.2 var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}

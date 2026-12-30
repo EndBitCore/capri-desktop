@@ -4,7 +4,7 @@
 // main thread so she stays quick.
 //
 // Memory: only the lower-case copy of the list stays in memory (what searches look through), in blocks of
-// ~16 MB. The paths as they are live in the saved file (allfiles.txt), byte for byte at the same offsets, and the
+// ~1 MB. The paths as they are live in the saved file (allfiles.txt), byte for byte at the same offsets, and the
 // few that a search returns are read back from it. The listing is turned into those blocks as it streams in from
 // Windows, so there's never a second or third copy of millions of paths in memory at once (before: ~1.4 GB at the
 // peak of a rebuild and ~0.7 GB kept for 1.5 million files; now about a quarter of that).
@@ -17,7 +17,7 @@ const os = require('node:os');
 
 const WIN = process.platform === 'win32';
 const MAX_BYTES = 400 * 1024 ** 2; // a PC with more than that in paths: the rest isn't listed
-const BLOCK = 16 * 1024 ** 2;      // the lower-case list is kept in blocks this big (a line never spans two)
+const BLOCK = 1024 ** 2;          // a line never spans two blocks
 const NL = 10;
 
 let blocks = [];        // [{ low: Buffer, at: offset of its first byte in the saved file }]
@@ -54,7 +54,7 @@ function collector(writeOrig, keepOrig) {
 
   const flush = () => {
     if (!pendSize) return;
-    out.blocks.push({ low: Buffer.concat(pendLow, pendSize), at: blockAt });
+    out.blocks.push({ low: pendLow.length === 1 ? pendLow[0] : Buffer.concat(pendLow, pendSize), at: blockAt });
     if (out.orig) out.orig.push(Buffer.concat(pendOrig, pendSize));
     blockAt += pendSize;
     pendLow = []; pendOrig = []; pendSize = 0;
@@ -62,27 +62,34 @@ function collector(writeOrig, keepOrig) {
 
   const take = (text) => {
     if (full || !text) return;
-    const kept = text.split(/\r?\n/).map((l) => l.replace(/\r$/, '')).filter((l) => l && !l.startsWith('File Not Found'));
-    if (!kept.length) return;
-    let joined = `${kept.join('\n')}\n`;
-    let orig = Buffer.from(joined, 'utf8');
-    if (size + orig.length > MAX_BYTES) {
-      const room = orig.lastIndexOf(NL, MAX_BYTES - size - 1);
+    // Files written by this worker already contain one clean path per line.
+    if (/\r|^\n|\n\n|\n$|(?:^|\n)File Not Found/.test(text)) {
+      text = text.split(/\r?\n/).map(l => l.replace(/\r$/, '')).filter(l => l && !l.startsWith('File Not Found')).join('\n');
+      if (!text) return;
+    }
+    let joined = text + '\n';
+    let bytes = Buffer.byteLength(joined);
+    if (size + bytes > MAX_BYTES) {
+      const orig = Buffer.from(joined);
+      const room = size === MAX_BYTES ? -1 : orig.lastIndexOf(NL, MAX_BYTES - size - 1);
       if (room < 0) { full = true; return; }
-      orig = orig.subarray(0, room + 1);
-      joined = orig.toString('utf8');
+      bytes = room + 1;
+      joined = orig.toString('utf8', 0, bytes);
       full = true;
     }
     // the lower case at once; line by line only if some letter changed its size (offsets must match)
     // (lower case, and ё as е: "отчет" finds "Отчёт"; both are two bytes, so the offsets still match)
     let low = Buffer.from(joined.toLowerCase().replace(/ё/g, 'е'), 'utf8');
-    if (low.length !== orig.length) low = Buffer.from(joined.split('\n').map(lower).join('\n'), 'utf8');
-    writeOrig(orig);
+    if (low.length !== bytes) low = Buffer.from(joined.split('\n').map(lower).join('\n'), 'utf8');
+    if (writeOrig || out.orig) {
+      const orig = Buffer.from(joined);
+      writeOrig?.(orig);
+      if (out.orig) pendOrig.push(orig);
+    }
     pendLow.push(low);
-    if (out.orig) pendOrig.push(orig);
-    pendSize += orig.length;
-    size += orig.length;
-    lines += joined.split('\n').length - 1;
+    pendSize += bytes;
+    size += bytes;
+    for (let i = joined.indexOf('\n'); i >= 0; i = joined.indexOf('\n', i + 1)) lines++;
     if (pendSize >= BLOCK) flush();
   };
 
@@ -128,42 +135,6 @@ function install(res, file) {
   origMem = res.orig;
   origFile = file || '';
   count = res.count;
-  asleep = false;
-  rest();
-}
-
-// (v82) Memory: the list (100–400 MB on a full PC) is only held while it's being searched. A few minutes after the
-// last search it's let go of — the saved file has all of it — and read back in at the next search (a second or two).
-// Before, it stayed in memory for as long as she ran, searched or not.
-const IDLE_MS = 5 * 60 * 1000;
-let asleep = false;
-let idleTimer = null;
-function rest() {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    if (building || !origFile || origMem || !blocks.length) return; // nothing saved to read it back from: kept
-    blocks = [];
-    asleep = true;
-  }, IDLE_MS);
-  idleTimer.unref?.();
-}
-function wake() {
-  if (!asleep) return;
-  asleep = false;
-  try {
-    const st = fs.statSync(origFile);
-    const col = collector(() => {}, false);
-    const fd = fs.openSync(origFile, 'r');
-    try {
-      const decoder = new StringDecoder('utf8');
-      const buf = Buffer.allocUnsafe(4 * 1024 ** 2);
-      let n;
-      while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) col.push(decoder.write(buf.subarray(0, n)));
-      col.push(`${decoder.end()}\n`);
-    } finally { fs.closeSync(fd); }
-    const res = col.end();
-    if (res.size === st.size) { blocks = res.blocks; count = res.count; }
-  } catch { /* the file is gone: the next listing brings it back */ }
 }
 
 async function build({ roots, save }) {
@@ -196,42 +167,45 @@ async function build({ roots, save }) {
   } finally {
     building = false;
   }
-  parentPort.postMessage({ type: 'built', count, builtAt });
+  parentPort.postMessage({ type: 'built', count, builtAt, saved: !!origFile });
 }
 
 // a buffer cut at the same places as the blocks
 const splitLike = (buf, bl) => bl.map((b) => buf.subarray(b.at, b.at + b.low.length));
 
+function readListing(file, writeOrig = null) {
+  const col = collector(writeOrig, false);
+  const fd = fs.openSync(file, 'r');
+  try {
+    const decoder = new StringDecoder('utf8');
+    const buf = Buffer.allocUnsafe(BLOCK);
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) col.push(decoder.write(buf.subarray(0, n)));
+    col.push(decoder.end());
+    return col.end();
+  } finally { fs.closeSync(fd); }
+}
+
 function load(file) {
   try {
     const st = fs.statSync(file);
-    const col = collector(() => {}, false);
-    const fd = fs.openSync(file, 'r');
-    try {
-      const decoder = new StringDecoder('utf8');
-      const buf = Buffer.allocUnsafe(4 * 1024 ** 2);
-      let n;
-      while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) col.push(decoder.write(buf.subarray(0, n)));
-      col.push(`${decoder.end()}\n`);
-    } finally { fs.closeSync(fd); }
-    const res = col.end();
+    const res = readListing(file);
     // the saved list was written by build() in this same form: its offsets are the blocks' offsets
     if (res.size === st.size) install(res, file);
     else {
       // written by an older version (lines kept as they were): rewrite it in this form, then use it
       const tmp = `${file}.new`;
+      res.blocks.length = 0;
       const fd2 = fs.openSync(tmp, 'w');
-      const again = collector((b) => fs.writeSync(fd2, b), false);
-      again.push(fs.readFileSync(file, 'utf8'));
-      again.push('\n');
-      const res2 = again.end();
-      fs.closeSync(fd2);
+      let res2;
+      try { res2 = readListing(file, b => fs.writeSync(fd2, b)); }
+      finally { fs.closeSync(fd2); }
       fs.renameSync(tmp, file);
       install(res2, file);
     }
     builtAt = st.mtimeMs;
   } catch { /* none yet */ }
-  parentPort.postMessage({ type: 'loaded', count, builtAt });
+  parentPort.postMessage({ type: 'loaded', count, builtAt, saved: !!origFile });
 }
 
 /** The paths as they are, for these [blockIndex, start, end] spans. */
@@ -316,9 +290,7 @@ parentPort.on('message', (msg) => {
   if (msg.type === 'build') build(msg).catch(() => { building = false; });
   else if (msg.type === 'load') load(msg.file);
   else if (msg.type === 'search') {
-    wake();
     parentPort.postMessage({ type: 'found', id: msg.id, paths: search(msg) });
-    rest();
   }
   else if (msg.type === 'status') parentPort.postMessage({ type: 'status', id: msg.id, count, builtAt, building });
 });

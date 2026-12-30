@@ -461,7 +461,7 @@ export class Panel {
     // Sources belong to this message, never to the panel's previous reply.
     this.setSources(msg.sources || []);
 
-    this.tickerEl.hidden = true;
+    if (!this.tickerAction?.countdown) this.tickerEl.hidden = true;
     this.leaving = false;
     this.el.hidden = false;
     this.el.classList.remove('is-leaving');
@@ -1245,7 +1245,7 @@ export class Panel {
   setTicker(action) {
     this.tickerAction = action;
     clearTimeout(this.tickerTimer);
-    if (!action || this.visible) {
+    if (!action || (this.visible && !action.countdown)) {
       this.tickerEl.hidden = true;
       return;
     }
@@ -1258,6 +1258,7 @@ export class Panel {
       this.tickerTarget.textContent = action.target || '';
       this.tickerEl.dataset.error = action.error ? 'true' : 'false';
       this.tickerEl.dataset.thinking = action.thinking ? 'true' : 'false';
+      this.tickerEl.dataset.countdown = String(Boolean(action.countdown));
       this.tickerEl.hidden = false;
       if (!counting) {
         this.tickerEl.classList.remove('is-flash');

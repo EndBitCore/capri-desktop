@@ -171,7 +171,8 @@ function toggle() {
   if (!win.position(handle, -1, 0, 0, 0, 0, 0x13)) return;
   const saved = {pid, top, border:border[0]};
   pinned.set(handle, saved);
-  win.write(handle, 34, [0xff2b6e], 4);
+  // DWMWA_COLOR_NONE suppresses the system border while the two strips are visible.
+  win.write(handle, 34, [0xfffffffe], 4);
   try {
     saved.edge = require('./pin-edge').createPinEdge(handle);
   } catch (error) {

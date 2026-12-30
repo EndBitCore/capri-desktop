@@ -143,8 +143,9 @@ const TOOLS = [
   fn('check_code', 'Check code for syntax errors with a real parser (JavaScript, JSON, Python, PowerShell). Give a file path, or the code and its language. Then read it yourself for logic mistakes.', {
     path: str('code file'), code: str('or the code itself'), language: str('javascript, json, python, powershell…'),
   }),
-  fn('power', 'Lock, sleep, restart or shut down the PC (restart/shutdown in 60 s, can be cancelled). The user is asked first, except lock/cancel.', {
+  fn('power', 'Use for PC shutdown/restart and cancellation instead of shell or scheduled tasks. Pass the requested delay in seconds (30 minutes = 1800). Windows confirms scheduling, not future execution. Cancel only aborts a pending Windows shutdown/restart.', {
     action: { type: 'string', enum: ['lock', 'sleep', 'restart', 'shutdown', 'cancel'] },
+    seconds: { type:'integer', minimum:1, maximum:315360000, description:'Delay for shutdown/restart. Default 60 only if no time was requested.' },
   }, ['action']),
   fn('diagnose_pc', 'Find out what is wrong with this PC, as its technician: "overview" (Windows, uptime, CPU, RAM, disks, reboot pending), "errors" (Windows error logs, last 24 h), "crashes" (app crashes, blue screens, sudden shutdowns), "network" (adapter, IP, gateway, internet and DNS working?), "disk" (free space, drive health, temp files), "drivers" (devices with problems), "startup" (what starts with Windows), "processes" (what uses the CPU and memory), "updates", "audio", "services" (automatic services that are stopped), "bsod" (blue screens: stop codes with their usual cause, hardware errors, drivers changed lately), "boot" (slow or failing start: boot times and what slowed it, dirty shutdowns, fast startup, pending restart), "security" (viruses: antivirus state, threats found, firewall, hosts file, proxy, busy unsigned programs), "hardware" (disk health and wear, disk errors, memory test, temperatures, throttling, battery, RAM), "wifi" (the Wi-Fi connection: network, signal, speed, channel, networks around, airplane mode, adapter driver), or "all" (overview, errors, crashes, drivers, disk and security at once: the first look for any problem).', {
     area: { type: 'string', enum: ['overview', 'errors', 'crashes', 'network', 'disk', 'drivers', 'startup', 'processes', 'updates', 'audio', 'services', 'bsod', 'boot', 'security', 'hardware', 'wifi', 'all'] },
@@ -546,7 +547,13 @@ async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCo
   });
 }
 
-async function probeSelection(hwnd) {
+async function probeSelection(hwnd, current = () => true) {
+  // Ctrl+A / Shift+arrow can reach the watcher before the modifier is released.
+  if (nativeKeys.isAvailable()) {
+    for (let n=0; n<12 && nativeKeys.modifiersHeld() && current(); n++)
+      await new Promise(resolve => setTimeout(resolve, 40));
+  }
+  if (!current()) return false;
   if (!nativeKeys.isAvailable() || nativeKeys.modifiersHeld() || nativeKeys.foregroundWindow() !== hwnd) return false;
   const result = await grabSelection('', { hwnd, copyWait: 300, fallbackWait: 0, maxChars: 12001 });
   return result.ok && result.text?.trim() ? result.text : false;
@@ -893,7 +900,13 @@ async function findFiles(args = {}) {
 
 async function run(name, args = {}, ctx = {}) {
   try {
-    return await act(name, args, ctx);
+    // Tool progress must never become a completed action in conversation memory.
+    const effects = [];
+    const result = await act(name, args, {...ctx, did: (...event) => effects.push(event)});
+    if (result?.ok === true && !result.exitCode && result.installed !== false && result.removed !== false) {
+      for (const event of effects) ctx.did?.(...event);
+    }
+    return result;
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
   }
@@ -1369,9 +1382,16 @@ async function act(name, args = {}, ctx = {}) {
     }
     case 'power': {
       const action = String(args.action);
-      if (!['lock', 'cancel'].includes(action) && !(await ctx.confirm?.({ kind: 'power', text: action }))) return { ok: false, error: 'the user said no' };
-      did(action);
-      return { ok: Boolean(await system.act({ action: 'power', what: action, seconds: 60 })) };
+      const timed = ['shutdown','restart'].includes(action);
+      const seconds = timed ? (args.seconds ?? 60) : 0;
+      if (timed && (!Number.isInteger(seconds) || seconds < 1 || seconds > 315360000))
+        return {ok:false,error:'Invalid shutdown delay in seconds.'};
+      const text = timed ? (action === 'shutdown' ? 'Выключить' : 'Перезагрузить') + ' через ' + seconds + ' с' : action;
+      if (!['lock', 'cancel'].includes(action) && !(await ctx.confirm?.({ kind: 'power', text }))) return { ok: false, error: 'the user said no' };
+      const ok = await system.act({ action: 'power', what: action, seconds });
+      if (ok !== true) return {ok:false,error:action === 'cancel' ? 'Windows не подтвердила отмену. Выключение может остаться запланированным.' : 'Windows не подтвердила команду питания.'};
+      did(timed ? action + ' scheduled in ' + seconds + 's' : action);
+      return {ok:true, action, seconds, windowsAccepted:true};
     }
     case 'radio': {
       const device = String(args.device || '').toLowerCase();
@@ -1406,6 +1426,8 @@ async function act(name, args = {}, ctx = {}) {
     case 'run_command': {
       const command = String(args.command || '').trim();
       if (!command) return { ok: false, error: 'empty command' };
+      if (/\bshutdown(?:\.exe)?\b\s*["']?\s+[\/-](?:s|r|a|p|g)\b|\b(?:Stop|Restart)-Computer\b|\bCapri_(?:Shutdown|Restart)\b|\bCapri_(?:Shutdown|Restart)_/i.test(command))
+        return {ok:false,error:'Use power with action and exact seconds for PC shutdown/restart or cancel. Do not create a scheduled task or use the shell.'};
       if (!(await ctx.confirm?.({ kind: args.admin ? 'admin' : 'command', text: command, why: String(args.why || '') }))) return { ok: false, error: 'the user said no' };
       did(command.slice(0, 60));
       const minutes = Math.min(60, Math.max(1, Number(args.timeout_minutes) || (args.admin ? 10 : 1)));

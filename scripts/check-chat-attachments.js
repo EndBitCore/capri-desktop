@@ -52,7 +52,7 @@ ipcMain.on('mf:ready', event => event.sender.send('mf:visible'));
 ipcMain.handle('browser:action',()=>({url:'',title:'Browser',downloads:'C:/Users/Test/Downloads'}));
 
 let browserOpens=0,explorerOpens=0;ipcMain.handle('browser:open',()=>{browserOpens++;return true;});ipcMain.handle('explorer:open',()=>{explorerOpens++;return true;});
-ipcMain.handle('backpack:state',()=>({items:[{id:'prompt',kind:'text',name:'Запись.txt',text:'Проверь этот промпт',tags:[],created:Date.now(),bytes:36}],watch:true}));
+ipcMain.handle('backpack:state',()=>({tabs:[],items:[{id:'prompt',kind:'text',name:'Запись.txt',text:'Проверь этот промпт',tags:[],created:Date.now(),bytes:36}],watch:true}));
 let backpackOpens = 0;
 ipcMain.handle('backpack:openWindow',()=>{backpackOpens++;return true;});
 ipcMain.handle('backpack:timer',()=>[]);
@@ -73,10 +73,42 @@ ipcMain.handle('mf:fileThumbnail',()=> 'data:image/png;base64,iVBORw0KGgoAAAANSU
 history.push({role:'user',content:'Фото\n\n(Files: C:/fixture/photo.png (image, 83 KB))',t:3});
 app.whenReady().then(async()=>{
  const win=new BrowserWindow({width:1120,height:880,show:false,webPreferences:{preload:path.join(__dirname,'../src/mainframe-preload.js'),contextIsolation:true,sandbox:true,backgroundThrottling:false}});
+ win.webContents.on('console-message',event=>{if(event.level==='error')console.error(event.message,event.sourceId,event.lineNumber);});
  await win.loadFile(path.join(__dirname,'../src/renderer/mainframe.html'));
  const js=c=>win.webContents.executeJavaScript(c),wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(900);
+ const mic=await js(`(async()=>{
+   const original=window.AudioContext, devices=navigator.mediaDevices;
+   const test=document.getElementById('mic-test');
+   let stopped=0,closed=0,resolve;
+   const stream={getTracks:()=>[{stop(){stopped++;}}]};
+   const node={connect(){return node},gain:{},frequency:{},fftSize:8,getFloatTimeDomainData(){}};
+   window.AudioContext=class {
+     createAnalyser(){return node} createGain(){return node} createBiquadFilter(){return node}
+     createMediaStreamSource(){return node} async close(){closed++}
+   };
+   try {
+     devices.getUserMedia=async()=>stream;
+     await test.onclick();
+     await test.onclick();
+     devices.getUserMedia=()=>new Promise(r=>{resolve=r});
+     const pending=test.onclick();
+     Object.defineProperty(document,'hidden',{value:true,configurable:true});
+     document.dispatchEvent(new Event('visibilitychange'));
+     resolve(stream);
+     await pending;
+     return {stopped,closed,hidden:document.getElementById('meter').hidden};
+   } finally {delete document.hidden;delete devices.getUserMedia;window.AudioContext=original;}
+ })()`);
+ assert.deepEqual(mic,{stopped:3,closed:2,hidden:true});
  for(let i=0;i<8;i++){if(await js(`Boolean(document.querySelector('#tabs button[data-page="chat"]'))`)){await js(`document.querySelector('#tabs button[data-page="chat"]').click()`);break;}await js(`document.querySelector('#tabs .next').click()`);await wait(100);}
- await wait(400);await js(`document.querySelector('#c-attach').click()`);await wait(100);
+ await wait(400);
+ await js(`window.firstTopic=document.querySelector('#c-topics .chat-topic')`);
+ win.webContents.send('mf:chat',{live:{text:'Тест потока'}});
+ for(let i=0;i<30 && !await js(`document.querySelector('#c-log').textContent.includes('Тест потока')`);i++)await wait(100);
+ assert.deepEqual(await js(`({topic:!!firstTopic,reused:firstTopic===document.querySelector('#c-topics .chat-topic'),text:document.querySelector('#c-log').textContent.includes('Тест потока')})`),{topic:true,reused:true,text:true},'streamed text must reuse the conversation list');
+ win.webContents.send('mf:chat',{live:{done:true}});
+ await wait(150);
+ await js(`document.querySelector('#c-attach').click()`);await wait(100);
  assert.equal(backpackOpens,1);assert.equal(explorerOpens,0);
  await js(`document.querySelector('#c-input').value=''`);
  // Native file inputs give Electron real file paths, just like an external drop.
@@ -99,7 +131,9 @@ app.whenReady().then(async()=>{
  await js(`document.querySelector('.msg.is-user .msg-actions button[title="Изменить с этого сообщения"]').click()`);await wait(100);
  assert.equal(await js(`document.querySelector('#c-input').value`),'Проверь режимы и настройки ответа.');assert.equal(rewinds,0,'Editing must not truncate history before sending');
  await js(`document.querySelector('.msg.is-user .msg-actions button[title="Вернуться к этому сообщению"]').click()`);await wait(100);assert.equal(await js(`document.querySelector('#c-input').value`),'Проверь режимы и настройки ответа.');
- await js(`document.querySelector('#c-input').value='Исправленный вопрос';document.querySelector('#c-form').requestSubmit()`);await wait(200);assert.equal(rewinds,1);assert(history.some(m=>m.content==='Исправленный вопрос'));
+ await js(`document.querySelector('#c-input').value='Исправленный вопрос';document.querySelector('#c-form').requestSubmit()`);
+ for(let i=0;i<30 && !history.some(m=>m.content==='Исправленный вопрос');i++)await wait(100);
+ assert.equal(rewinds,1);assert(history.some(m=>m.content==='Исправленный вопрос'));
  win.webContents.send('mf:chat',{localAgent:{running:true,tasks:[{id:'fixture-task',approval:{id:'fixture-approval',text:'Confirm operation'}}]}});await wait(200);
  assert.equal(await js(`document.querySelector('.chatpage').classList.contains('agent-mode')`),false,'Agent event must not replace the chat');
  assert(await js(`document.querySelector('#c-form').getBoundingClientRect().width>400`),'Chat composer must keep its normal width');
@@ -131,7 +165,7 @@ app.whenReady().then(async()=>{
  await capture('capri');await capture('nightcity');
  win.setSize(740, 330);await wait(150);
  assert.ok(await js(`(() => {const button=document.querySelector('#chatgpt-connect-retry');button.scrollIntoView({block:'center'});return button.getBoundingClientRect().bottom<=innerHeight;})()`),'Short windows must scroll to the inline controls');
- await js(`document.querySelector('#chatgpt-connect-close').click();document.querySelector('#chatgpt-connect-dialog').getAnimations().forEach(a=>a.finish())`);await wait(300);
+ await js(`document.querySelector('#chatgpt-connect-close').click();document.querySelector('#chatgpt-connect-dialog').parentElement.connectionAnimation?.finish()`);await wait(300);
  await js(`const source=document.querySelector('.engine-controls select');source.value='chatgptplan';source.dispatchEvent(new Event('change'))`);await wait(100);
  await js(`const model=document.querySelectorAll('.engine-controls select')[1];model.value='two';model.dispatchEvent(new Event('change'))`);await wait(150);
  assert.equal(chosenCodexModel,'two');

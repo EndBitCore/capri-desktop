@@ -16,6 +16,49 @@ Module._load = function (req, ...rest) {
 const all = require('../src/main/everything');
 Module._load = load;
 
+test('idle release preserves shown paths and reloads the disk index on the next search', async t => {
+  const file = path.join(data, 'allfiles.txt');
+  const first = path.join(data, 'Отчёт-один.txt');
+  const next = path.join(data, 'Отчёт-два.txt');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    fs.writeFileSync(file, first + '\n');
+    assert.equal((await all.search('отчет'))[0]?.path, first);
+    t.mock.timers.tick(4 * 60_000);
+    assert.equal((await all.search('отчет'))[0]?.path, first);
+    fs.appendFileSync(file, next + '\n');
+    t.mock.timers.tick(2 * 60_000);
+    assert.equal((await all.search('отчет')).length, 1, 'a search extends the idle deadline');
+    t.mock.timers.tick(6 * 60_000);
+    assert.equal(all.gave(first), true);
+    assert.equal(all.status().count, 1);
+    assert.deepEqual((await all.search('отчет')).map(h => h.path), [next, first], 'shorter match first');
+  } finally {
+    all.stop();
+    fs.unlinkSync(file);
+  }
+});
+
+test('saved listings preserve UTF-8 at block boundaries, line endings and original casing', async () => {
+  const file = path.join(data, 'allfiles.txt');
+  const line = 'C:/demo/noise-0000.bin\r\n';
+  const start = 'D:/';
+  const size = 1024 ** 2 - 1 - start.length;
+  const prefix = line.repeat(Math.floor(size / line.length));
+  const target = start + 'a'.repeat(size % line.length) + 'Ёжик-🎵.txt';
+  try {
+    fs.writeFileSync(file, prefix + target + '\r\n\r\nFile Not Found\r\nD:/Final.TxT');
+    assert.equal((await all.search('ежик'))[0]?.path, target);
+    assert.equal((await all.search('final'))[0]?.path, 'D:/Final.TxT');
+    assert.equal(all.status().count, Math.floor(size / line.length) + 2);
+    all.stop();
+    assert.equal((await all.search('ёжик'))[0]?.path, target);
+  } finally {
+    all.stop();
+    fs.unlinkSync(file);
+  }
+});
+
 test('every file by name: programs, deep folders, any language', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-drive-'));
   const put = (p) => { fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true }); fs.writeFileSync(path.join(root, p), ''); };

@@ -30,11 +30,12 @@ function native() {
 
 function edgeBounds(rect, dpi) {
   const offset = Math.max(1, Math.round(6 * dpi / 96));
+  const inset = Math.max(1, Math.round(3 * dpi / 96));
   const width = rect.right - rect.left;
   const height = rect.bottom - rect.top;
   return [
-    { x: rect.right, y: rect.top + offset, width: offset, height },
-    { x: rect.left + offset, y: rect.bottom, width: width - offset, height: offset },
+    { x: rect.right - inset, y: rect.top + offset, width: offset + inset, height },
+    { x: rect.left + offset, y: rect.bottom - inset, width: width - offset - inset, height: offset + inset },
   ];
 }
 
@@ -105,7 +106,7 @@ function createPinEdge(handle) {
     edges.forEach((area, index) => {
       const strip = strips[index];
       if (strip.width !== area.width || strip.height !== area.height) paint(win, strip, area);
-      // Outside the visible bounds, just above the target's DWM shadow.
+      // Overlap the visible edge so the shadow cannot leave a gap.
       if (!win.position(strip.hwnd, above || -1, area.x, area.y, 0, 0, 0x251)) throw Error('Cannot position pin edge');
       above = strip.hwnd;
     });

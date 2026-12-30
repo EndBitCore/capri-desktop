@@ -2,6 +2,20 @@
 const {contextBridge,ipcRenderer}=require('electron');
 // The page is a native child view above the browser controls.
 if (process.isMainFrame) {
+ // Short gestures can finish between two samples of the desktop mouse watcher.
+ const signalSelection = event => {
+   if (!event.isTrusted || !document.hasFocus()) return;
+   let field = document.activeElement;
+   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+   if (field?.matches('input[type=password]')) return;
+   const selection = window.getSelection();
+   if ((selection && !selection.isCollapsed) || field?.selectionEnd > field?.selectionStart)
+     ipcRenderer.send('browser:selection');
+ };
+ window.addEventListener('mouseup', e => { if (e.button === 0) signalSelection(e); }, true);
+ window.addEventListener('keyup', e => {
+   if (e.shiftKey || e.key === 'Shift' || (e.ctrlKey && e.code === 'KeyA')) signalSelection(e);
+ }, true);
  let lastEdge = '';
  window.addEventListener('pointermove', e => {
    if (!e.isTrusted || e.buttons) return;

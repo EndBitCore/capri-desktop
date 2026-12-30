@@ -482,6 +482,8 @@ async function boot() {
   capri.fondness = bond.stage;
   const reminders = new Reminders({ host, list: config.reminders || [] });
   chat.reminders = reminders;
+  chat.shutdown = config.powerTimer;
+  chat.countdown();
   chat.onMessage = () => bond.add('chat', 2);
   // looking at your screen (look.js): only when you ask
   const look = new Look({ capri, panel, brain, chat, host, fx, voice });
@@ -905,6 +907,8 @@ async function boot() {
     pc.winErrors = cfg.winErrors !== false;
     wantsOut = cfg.visible !== false;
     reminders.sync(cfg.reminders); // one may have been cancelled from her menu
+    chat.shutdown = cfg.powerTimer;
+    chat.countdown();
     capri.wander = cfg.wander;
     capri.possessWindows = cfg.possess;
     const restMode = cfg.rest || 'auto';

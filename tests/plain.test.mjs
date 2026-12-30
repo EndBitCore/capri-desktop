@@ -27,6 +27,29 @@ function quietFixture(extraHost={}) {
  return {instance,events};
 }
 
+test('power requests use Windows directly, with visible cancellation and no false success', async () => {
+  for (const result of [true,false,{ok:false}]) {
+    const {instance,events}=quietFixture({pcDo:async req=>{events.actions.push(req);return result;}});
+    instance.reminders={upcoming:[]};
+    instance.panel.setTicker=()=>{};
+    let accept;
+    instance.panel.setActions=(actions,callback)=>{if(actions.length)accept=callback;};
+    instance.addLine=(_,line)=>events.stream.push(line);
+    await instance.send('выключи комп через 30 минут');
+    assert.equal(events.actions.length,0);
+    await accept('yes');
+    clearInterval(instance.counting);
+    assert.deepEqual(events.actions[0],{action:'power',what:'shutdown',seconds:1800});
+    assert.equal(Boolean(instance.shutdown),result===true);
+    instance.shutdown={at:Date.now()+1800000,what:'shutdown'};
+    await instance.send('отмени выключение пк');
+    assert.equal(events.model,0);
+    assert.equal(events.actions[1].what,'cancel');
+    assert.equal(Boolean(instance.shutdown),result!==true);
+    assert.match(events.stream.at(-1),result===true?/отменено|отменена/i:/не подтвердила/);
+  }
+});
+
 test('explicit memory saves full text without PC control or a model and links the user message', async () => {
   const saved = [];
   const { instance, events } = quietFixture({

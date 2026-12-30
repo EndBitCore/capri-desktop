@@ -246,7 +246,7 @@ const SIDE = [
 const DARK_ASK = /mode sombre|th[eè]me sombre|mode nuit|dark mode|dark theme|modo oscuro|tema oscuro|modo escuro|tema escuro|т[её]мн(?:ая|ую) тем|т[её]мный режим/i;
 const LIGHT_ASK = /mode clair|th[eè]me clair|light mode|light theme|modo claro|tema claro|светл(?:ая|ую) тем|светлый режим/i;
 // its power: always behind a button of hers but the cancel
-const PC_WORD = /(?<![\p{L}])(?:pc|ordi\p{L}*|computer|ordenador|computador|компьютер\p{L}*|пк)(?![\p{L}])/iu;
+const PC_WORD = /(?<![\p{L}])(?:pc|ordi\p{L}*|computer|ordenador|computador|комп(?:ьютер\p{L}*)?|пк)(?![\p{L}])/iu;
 const POWER_ASK = [
   ['cancel', /annule (?:l['’])?(?:extinction|arr[êe]t|red[ée]marrage)|cancel (?:the )?(?:shut ?down|restart)|cancela (?:el |o )?(?:apagado|desligamento|reinicio)|отмени (?:выключение|перезагрузку)/i],
   ['restart', /red[ée]marre|reboot|restart|reinicia|reinicie|перезагру/i],
@@ -892,7 +892,9 @@ export class Chat {
         const done = await this.doNow(step).catch(error => ({ ok: false, line: `${this.t.failed} ${error.message}`, face: 'aside' }));
         if (this.turn !== id) return;
         const target = step.kind === 'open' ? OPENING.exec(step.text)?.[1]?.replace(/[.!?\s]+$/, '') : null;
-        const failure = target ? fmt(this.t.notInstalled, { app: target })
+        const failure = step.what === 'power' && step.power === 'cancel'
+          ? (this.brain.lang === 'ru' ? 'Windows не подтвердила отмену. Выключение может остаться запланированным.' : 'Windows did not confirm cancellation. Shutdown may still be pending.')
+          : target ? fmt(this.t.notInstalled, { app: target })
           : this.brain.lang === 'ru' ? 'Не удалось выполнить команду. Уточни название или действие.' : 'The command failed. Please clarify the target or action.';
         return this.quickDone(text, step, done || { ok: false, line: failure, face: 'aside' });
       } else if (steps) {
@@ -1217,7 +1219,7 @@ export class Chat {
   // Done without her brain: her line about it is her answer (buttons too, for a power or a file).
   quickDone(text, asked, done) {
     this.turn = 0;
-    const silent = done.ok === true && !done.speak && asked.kind !== 'open' && asked.kind !== 'read' && !(asked.kind === 'pc' && asked.what === 'info') && !done.offer && !done.confirm && !done.files;
+    const silent = done.ok === true && !done.speak && asked.kind !== 'open' && asked.kind !== 'read' && !(asked.kind === 'pc' && ['info','power'].includes(asked.what)) && !done.offer && !done.confirm && !done.files;
     if (silent) {
       const request = this.history.findLast(message => message.role === 'user' && message.content === text);
       if (request) {
@@ -1241,7 +1243,7 @@ export class Chat {
     this.panel.setFace(faceOf(feeling) || done.face || 'smug');
     this.panel.setChatBusy(false);
     // the buttons it may come with (a power, a reminder, files, a program to run): as after any answer
-    if (done.offer || done.confirm || done.files || done.reminder) this.after('', '…', asked, done, text);
+    if (done.offer || done.confirm || done.files || done.reminder) this.after('', done.confirm ? line : '…', asked, done, text);
   }
 
   // an answer of hers, kept with your message before it
@@ -1482,12 +1484,16 @@ export class Chat {
         return (await run({ action: 'theme', dark: asked.dark })) ? { ok: true, line: asked.dark ? t.dark : t.light, face: 'smug' } : null;
       case 'power': {
         if (asked.power === 'cancel') {
-          if (!await run({ action: 'power', what: 'cancel' })) return null;
+          if (await run({ action: 'power', what: 'cancel' }) !== true) return null;
           this.shutdown = null;
+          this.countdown();
           return { ok: true, line: t.cancelled, face: 'look' };
         }
         const timed = ['shutdown', 'restart'].includes(asked.power);
-        const when = timed && asked.seconds > 35 ? fmt(t.in, { time: span(asked.seconds * 1000) }) : t.now;
+        const time = this.brain.lang === 'ru' && asked.seconds % 60 === 0
+          ? new Intl.NumberFormat('ru', { style: 'unit', unit: 'minute', unitDisplay: 'long' }).format(asked.seconds / 60)
+          : span(asked.seconds * 1000);
+        const when = timed && asked.seconds > 35 ? fmt(t.in, { time }) : t.now;
         return { line: fmt(t.ask[asked.power], { when }), face: 'many', confirm: { ...asked, seconds: timed ? Math.max(30, asked.seconds) : 0, when } };
       }
       default:
@@ -1499,11 +1505,17 @@ export class Chat {
   async powerNow(confirm, answer) {
     const t = this.t.pc;
     this.panel.setActions([]);
-    if (!(await this.host.pcDo({ action: 'power', what: confirm.power, seconds: confirm.seconds }))) return;
+    if (await this.host.pcDo({ action: 'power', what: confirm.power, seconds: confirm.seconds }).catch(() => false) !== true) {
+      this.addLine(answer, this.brain.lang === 'ru' ? 'Windows не выполнила команду.' : 'Windows could not complete the action.', 'aside');
+      return;
+    }
     if (['shutdown', 'restart'].includes(confirm.power)) {
       this.shutdown = { at: Date.now() + confirm.seconds * 1000, what: confirm.power };
       this.countdown();
-      this.addLine(answer, fmt(t.planned[confirm.power], { when: confirm.when }), 'smug');
+      const message = this.brain.lang === 'ru'
+        ? `Windows приняла команду. ${confirm.power === 'shutdown' ? 'Выключение' : 'Перезагрузка'} через ${confirm.seconds % 60 === 0 ? confirm.seconds / 60 + ' мин' : confirm.seconds + ' с'}.`
+        : fmt(t.planned[confirm.power], { when: confirm.when });
+      this.addLine(answer, message, 'smug');
     }
   }
 
@@ -1514,22 +1526,23 @@ export class Chat {
     const tick = () => {
       const t = this.t.pc;
       const now = Date.now();
-      const timer = this.reminders?.upcoming.find((r) => r.timer && r.at > now);
+      const timer = this.reminders?.upcoming.find(r => r.at > now);
       const items = [
-        timer && { at: timer.at, verb: t.timerVerb },
+        timer && { at: timer.at, verb: timer.timer ? t.timerVerb : (this.brain.lang === 'ru' ? 'Напоминание' : 'Reminder') },
         this.shutdown?.at > now && { at: this.shutdown.at, verb: t.powerVerb[this.shutdown.what] },
       ].filter(Boolean).sort((a, b) => a.at - b.at);
       const shown = this.panel.tickerAction;
       if (!items.length) {
         clearInterval(this.counting);
         if (shown?.countdown) this.panel.setTicker(null);
-        return;
+        return false;
       }
-      if (shown && !shown.countdown) return; // Claude at work comes first
-      this.panel.setTicker({ verb: items[0].verb, target: left(items[0].at - now), thinking: true, countdown: true });
+      if (!shown || shown.countdown) {
+        this.panel.setTicker({ verb: items[0].verb, target: left(items[0].at - now), thinking: true, countdown: true });
+      }
+      return true;
     };
-    tick();
-    this.counting = setInterval(tick, 1000);
+    if (tick()) this.counting = setInterval(tick, 1000);
   }
 
   // Doing it now. Resolves with her line about it ({ line, face }), or null if there was nothing to do.
@@ -1759,12 +1772,12 @@ export class Chat {
     if (done?.offer) return this.launch(done.offer, answer); // it would run something: your click first
     if (done?.confirm) {
       // your PC's power: her two buttons
-      this.addLine(answer, done.line, done.face);
+      if (answer !== done.line) this.addLine(answer, done.line, done.face);
       const t = this.t.pc;
       this.panel.setActions([{ id: 'yes', label: t.yes[done.confirm.power], primary: true }, { id: 'no', label: t.no }], (id) => {
-        if (id === 'yes') return this.powerNow(done.confirm, answer);
+        if (id === 'yes') return this.powerNow(done.confirm, '…');
         this.panel.setActions([]);
-        return this.addLine(answer, t.kept, 'look');
+        return this.addLine('…', t.kept, 'look');
       });
       return undefined;
     }

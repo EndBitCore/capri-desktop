@@ -59,6 +59,27 @@ test('an error rejects; a stuck script is killed and the next one still runs', a
   apps.stopPowershell();
 });
 
+test('only the spare idle host exits and concurrent jobs can start another', async t => {
+  delete require.cache[require.resolve('../src/main/apps')];
+  const isolated = require('../src/main/apps');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const [first, spare] = await Promise.all([isolated.powershell('one'), isolated.powershell('two')]);
+    const pid = output => output.split(':')[2];
+    assert.notEqual(pid(first), pid(spare));
+    t.mock.timers.tick(5 * 60_000);
+    const [warm, next] = await Promise.all([isolated.powershell('three'), isolated.powershell('four')]);
+    assert.equal(pid(warm), pid(first));
+    assert.notEqual(pid(next), pid(spare));
+    t.mock.timers.tick(5 * 60_000 - 1);
+    const active = Promise.all([isolated.powershell('five'), isolated.powershell('six')]);
+    t.mock.timers.tick(1);
+    assert.deepEqual((await active).map(pid), [pid(warm), pid(next)]);
+  } finally {
+    isolated.stopPowershell();
+  }
+});
+
 test('a broken PowerShell startup cannot launch a process per queued command', async () => {
   delete require.cache[require.resolve('../src/main/apps')];
   const isolated = require('../src/main/apps');

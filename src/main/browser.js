@@ -83,6 +83,46 @@ function register({ owner, restore, controlOwner }) {
   }}));
   const containers=new Map(),floats=new Map();
   module.exports.detachedWindows = () => [...floats.values()].map(entry=>entry.popup);
+  module.exports.readSelection = async () => {
+    const current = [...floats].find(([,entry]) => entry.popup.isFocused())?.[0] || view;
+    const wc = current?.webContents;
+    if (!wc || wc.isDestroyed() || !wc.isFocused()) return null;
+    // Keep page scripts out of the selection read. Embedded frames use Windows UIA.
+    const result = await deadline(require('./browser-selection')(wc), 450);
+    if (wc.isDestroyed() || !wc.isFocused()) return {selected:false};
+    return result;
+  };
+  ipcMain.on?.('browser:selection', event => {
+    const wc = event.sender;
+    if (wc.isDestroyed() || !wc.isFocused() || event.senderFrame !== wc.mainFrame) return;
+    const current = [...floats.keys()].find(item => item.webContents === wc) || view;
+    if (wc !== current?.webContents) return;
+    const parent = floats.get(current)?.popup || owner();
+    const focused = () => !wc.isDestroyed() && wc.isFocused() && current.getVisible() &&
+      parent && !parent.isDestroyed() && parent.isVisible() && parent.isFocused();
+    if (!focused()) return;
+    const h = parent.getNativeWindowHandle();
+    const sourceWindow = h.length >= 8 ? Number(h.readBigUInt64LE()) : h.readUInt32LE();
+    const origin = parent.getContentBounds(), clip = containers.get(current).getBounds(), page = current.getBounds();
+    const point = screen.dipToScreenPoint(screen.getCursorScreenPoint());
+    require('./selection-translate').selection(point, null, {
+      sourceWindow, focused, wc, parent,
+      read: async () => {
+        const info = await deadline(require('./browser-selection')(wc, true), 450);
+        if (info?.rect) {
+          const zoom = wc.getZoomFactor();
+          const pos = screen.dipToScreenPoint({
+            x: Math.round(origin.x + clip.x + page.x + info.rect.right * zoom),
+            y: Math.round(origin.y + clip.y + page.y + info.rect.top * zoom),
+          });
+          info.right = pos.x;
+          info.y = pos.y;
+          info.bottom = pos.y + Math.round(info.rect.height * zoom * screen.getDisplayMatching(origin).scaleFactor);
+        }
+        return info;
+      },
+    });
+  });
   function attach(current,focus=true){
     const entry=floats.get(current);
     if(!entry)return;

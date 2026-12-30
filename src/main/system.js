@@ -193,8 +193,46 @@ async function power(action, seconds = 60) {
   }
   if (action === 'shutdown') return run('shutdown.exe', ['/s', '/t', s]);
   if (action === 'restart') return run('shutdown.exe', ['/r', '/t', s]);
-  if (action === 'cancel') return run('shutdown.exe', ['/a']);
+  if (action === 'cancel') {
+    // /a cannot cancel a future Task Scheduler trigger. Only disable pending
+    // legacy Capri entries with one known action. Keep completed history intact.
+    const code = await new Promise(resolve => execFile('shutdown.exe', ['/a'],
+      {windowsHide:true, timeout:15000}, err => resolve(err ? err.code ?? -1 : 0)));
+    const status = await apps.powershell(String.raw`
+      $ErrorActionPreference = 'Stop'
+      $scheduler = New-Object -ComObject Schedule.Service
+      $scheduler.Connect()
+      $folder = $scheduler.GetFolder('\')
+      $cancelled = 0
+      foreach ($job in $folder.GetTasks(1)) {
+        if ($job.Name -notmatch '^Capri_(Shutdown|Restart)(_[0-9]+)?$' -or !$job.Enabled -or $job.NextRunTime -le (Get-Date)) { continue }
+        $actions = $job.Definition.Actions
+        $a = $actions.Item(1)
+        if ($actions.Count -ne 1 -or $a.Type -ne 0 -or [IO.Path]::GetFileName($a.Path) -ine 'shutdown.exe' -or $a.Arguments -notmatch '(?i)(^|\s)/[sr](\s|$)') { throw 'Unexpected scheduled action' }
+        $job.Enabled = $false
+        if ($folder.GetTask($job.Name).Enabled) { throw 'Task still enabled' }
+        $cancelled++
+      }
+      if ($cancelled) { 'cancelled' } else { 'none' }
+    `, 5000, { interactive:true }).catch(() => '');
+    // 1116 = no native shutdown in progress. Only a verified scheduler
+    // cancellation can then count as success.
+    return (code === 0 && ['cancelled','none'].includes(status.trim())) ||
+      (code === 1116 && status.trim() === 'cancelled');
+  }
   return false;
+}
+
+let onPowerTimer;
+async function runPower(what, seconds) {
+  const made = Date.now();
+  const ok = await power(what, seconds);
+  if (ok && onPowerTimer && ['shutdown','restart','cancel'].includes(what)) {
+    const duration = Math.min(315360000, Math.max(0, Math.round(seconds)));
+    onPowerTimer(what === 'cancel' || !duration ? null :
+      {id:'power-' + made, what, made, at:made + duration * 1000});
+  }
+  return ok;
 }
 
 // One way in, from her chat (main.js): only these, with only what each takes.
@@ -208,9 +246,9 @@ function act(req = {}, { display } = {}) {
     case 'tidy': return tidy(Boolean(req.back));
     case 'arrange': return arrange(String(req.name || '').slice(0, 80), req.side, display);
     case 'theme': return theme(Boolean(req.dark));
-    case 'power': return power(String(req.what), Number(req.seconds) || 0);
+    case 'power': return runPower(String(req.what), Number(req.seconds) || 0);
     default: return null;
   }
 }
 
-module.exports = { act, SETTINGS, volume };
+module.exports = { act, SETTINGS, volume, onPowerTimer: handler => { onPowerTimer = handler; } };

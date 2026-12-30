@@ -106,7 +106,7 @@ test('an observed successful change is preserved when the model omits finish_tas
    return 'Действий не выполнено.';
  }});
  start(agent);await agent.wait();const task=agent.snapshot().tasks[0];
- assert.equal(task.status,'unverified');assert.match(task.message,/Изменения внесены/);
+ assert.equal(task.status,'unverified');assert.match(task.message,/Не удалось подтвердить результат/);
 });
 
 test('local discovery loads command tools on demand; denial blocks alternative mutations',async()=>{

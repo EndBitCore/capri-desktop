@@ -517,8 +517,9 @@ function register({ react, chat, updateConfig } = {}) {
   ipcMain.handle('backpack:timer', (event, command, input) => {
     guard(event);
     const save = patch => typeof updateConfig === 'function' ? updateConfig(patch) : config.save(patch);
-    const reminders = config.load().reminders || [];
-    if (command === 'list') return reminders.filter(r => r?.source === 'desktop' && r.timer === true);
+    const cfg = config.load();
+    const reminders = cfg.reminders || [];
+    if (command === 'list') return require('./timer-queue').list(cfg);
     if (command === 'add') {
       const at = Number(input?.at), text = typeof input?.text === 'string' ? input.text.trim() : '';
       if (!Number.isFinite(at) || at <= Date.now() || at > Date.now() + 7 * 86400000) throw Error('Timer must be within the next 7 days.');
@@ -529,8 +530,8 @@ function register({ react, chat, updateConfig } = {}) {
     }
     if (command === 'remove') {
       const id = typeof input === 'string' ? input : input?.id;
-      save({ reminders: reminders.filter(r => !(r?.id === id && r?.source === 'desktop' && r.timer === true)) });
-      return { ok: true };
+      return require('./timer-queue').remove(cfg, id, save,
+        () => require('./system').act({action:'power', what:'cancel'}));
     }
     throw Error('Unknown timer command.');
   });

@@ -80,7 +80,7 @@ export class Pc {
     this.windowEntries = new Map();
     this.gameChatter = () => true;
     setInterval(() => this.checkCpu(), 3000);
-    setInterval(() => this.checkGame(), 1000);
+    this.gameTimer = null;
     this.watchBattery();
     window.addEventListener('offline', () => this.offline());
     window.addEventListener('online', () => this.online());
@@ -286,6 +286,7 @@ export class Pc {
       this.windowEntries.delete(id);
     }
     if (game) {
+      this.gameTimer ??= setInterval(() => this.checkGame(), 1000);
       if (g?.name === game && g.id === fg) {
         g.gone = 0;
       } else {
@@ -410,6 +411,8 @@ export class Pc {
     // done playing: she comes back, if she's the one who left
     if (g.gone && now - g.gone >= GAME_OVER) {
       this.game = null;
+      clearInterval(this.gameTimer);
+      this.gameTimer = null;
       if (g.put && this.capri.stowed && this.wantsOut()) {
         this.capri.unstow().then(() => {
           if (!g.closedAt || this.game) return;

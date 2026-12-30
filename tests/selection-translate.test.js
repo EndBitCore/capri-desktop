@@ -9,6 +9,7 @@ test('a browser drag must confirm selected text before it can offer a single tra
   let hasText = false;
   let browserContext = true;
   let ownWindow = false;
+  let browser = false, direct = null, probes = 0;
   const timers = new Map();
   class BrowserWindow {
     constructor() { panel = this; this.webContents = { send() {} }; }
@@ -38,7 +39,8 @@ test('a browser drag must confirm selected text before it can offer a single tra
   translator.init({
     enabled: () => true, foreground: async () => 'browser', isOwnWindow: () => ownWindow,
     selectionBounds: async () => ({ selected: false, textContext: !browserContext, browserContext }),
-    probeSelection: async () => hasText,
+    isBrowserWindow: () => browser, browserSelection: async () => direct,
+    probeSelection: async () => { probes++; return hasText; },
     translate: () => { requests++; return new Promise(resolve => { finish = resolve; }); },
   });
   translator.selection({ x: 100, y: 100 }, { x: 40, y: 100 });
@@ -56,6 +58,21 @@ test('a browser drag must confirm selected text before it can offer a single tra
   finish({ ok: true });
   await pending;
   assert.equal(panel.isVisible(), false);
+  const point = {x: 210, y: 170};
+  translator.selection(point, point);
+  await timers.get(125)();
+  assert.equal(panel.isVisible(), true, 'browser double-click');
+  browser = true;
+  const before = probes;
+  for (const result of [{password:true}, {selected:false}, {selected:true,text:'selected in Capri'}]) {
+    direct = result;
+    translator.selection(point);
+    await timers.get(125)();
+    assert.equal(panel.isVisible(), Boolean(result.selected));
+  }
+  assert.equal(translator.current('browser').selectedText, 'selected in Capri');
+  assert.equal(probes, before, 'no clipboard probe for a direct browser result');
+  browser = false;
   browserContext = false;
   translator.selection({ x: 100, y: 100 }, { x: 40, y: 100 });
   await timers.get(125)();

@@ -15,7 +15,7 @@ const KEEP = new Set([
 
 // --- PowerShell, kept running ----------------------------------------------------------------------
 // Starting powershell.exe and compiling her bits of Windows code (Add-Type) took 1-2 s for every key she pressed,
-// every click, every look at the Recycle Bin. Two PowerShells now stay open and take her scripts one after the
+// every click, every look at the Recycle Bin. Up to two PowerShells take her scripts one after the
 // other: Windows code is compiled once, a script runs in milliseconds. One stuck past its time is killed and
 // a fresh one takes its place.
 
@@ -38,6 +38,7 @@ while ($true) {
   [Console]::Out.Flush()
 }`;
 const POOL = 2;
+const EXTRA_HOST_IDLE_MS = 5 * 60_000;
 const hosts = []; // { child, busy, buffer, waiting: { id, resolve, reject, timer } }
 const queue = [];
 let nextId = 1;
@@ -47,6 +48,19 @@ let stopping = false;
 
 function rejectQueued(error) {
   for (const job of queue.splice(0)) job.reject(error);
+}
+
+// Keep one warm host for input and periodic checks. The extra process is only
+// needed for overlapping jobs and can exit cleanly at the next stdin read.
+function releaseExtraHostLater(host) {
+  if (hosts.length < 2 || hosts[0] === host || stopping) return;
+  host.idleTimer = setTimeout(() => {
+    const index = hosts.indexOf(host);
+    if (index <= 0 || host.busy || host.waiting || queue.length || stopping) return;
+    hosts.splice(index, 1);
+    host.child.stdin.end();
+  }, EXTRA_HOST_IDLE_MS);
+  host.idleTimer.unref();
 }
 
 function startHost() {
@@ -71,11 +85,13 @@ function startHost() {
       const out = Buffer.from(m[3] || '', 'base64').toString('utf8').trim();
       if (m[2] === '1') w.resolve(out); else w.reject(Object.assign(new Error(out || 'PowerShell error'), { output: out }));
       pump();
+      if (!host.busy) releaseExtraHostLater(host);
     }
   });
   child.stderr.on('data', () => {}); // errors of a script: not ours to show
   child.stdin.on('error', () => {});
   const ended = (error) => {
+    clearTimeout(host.idleTimer);
     const i = hosts.indexOf(host);
     if (i < 0) return;
     hosts.splice(i, 1);
@@ -103,6 +119,7 @@ function pump() {
     if (!host && hosts.length < POOL) host = startHost();
     if (!host) return;
     const job = queue.shift();
+    clearTimeout(host.idleTimer);
     host.busy = true;
     host.waiting = job;
     job.timer = setTimeout(() => {

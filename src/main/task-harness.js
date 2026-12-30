@@ -222,6 +222,10 @@ class TaskHarness {
       if(this.denied)return {ok:false,declined:true,error:'Пользователь отменил задачу.'};
       const task=this.ensureTask();
       if((task.clarifications?.length||0)>=4)return {ok:false,error:'Лимит уточнений исчерпан. Объясните конкретное препятствие.'};
+      if(task.clarifications?.some(item=>item.question===request.text))
+        return {ok:false,error:'Этот вопрос уже задан. Учитывай предыдущий ответ без повторного запроса.'};
+      if(require('./confirmation-policy').redundantQuestion(request.text))
+        return {ok:false,error:'Вызови профильный инструмент. Он сам спросит разрешение. Согласие ещё не получено.'};
       this.waiting(true);
       try {
         const answer=questionAnswer(request,await this.choose(request,this.signal));
@@ -235,6 +239,9 @@ class TaskHarness {
     if(!this.tools.some(t=>t.function.name===name)) return {ok:false,error:'Инструмент не загружен. Вызовите enable_tools для нужного специалиста.'};
     if(this.denied && !isObservation(name,args) && !['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name)) return {ok:false,declined:true,error:'После отказа пользователя изменения запрещены в этой задаче. Объясните итог; не обходите отказ.'};
     if(['web_search','open_website'].includes(name)){const signature=value=>String(value||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/\/$/,'');const previous=this.results.find(r=>r.name===name&&r.result?.ok===true&&signature(r.args.query||r.args.url)===signature(args.query||args.url));if(previous)return {...previous.result,agentStep:previous.step,reused:true};}
+    this.guardAction ??= require('./confirmation-policy').actionGuard();
+    const duplicate=this.guardAction(name,args);
+    if(duplicate)return duplicate;
     const task=this.ensureTask();task.calls=this.calls;
     const observation=isObservation(name,args)||['agent_capabilities','search_internet','read_webpage','recall_conversation','recall_heard'].includes(name);
     const key=name+JSON.stringify(args)+(observation?'@'+this.lastChange:''); const n=(this.seen.get(key)||0)+1;this.seen.set(key,n);
@@ -279,7 +286,7 @@ class TaskHarness {
     catch(error){step.recoveryError=error.message;}
     step.ok=result!=null&&result!==false&&result.ok!==false;step.status=step.ok?'done':'failed';step.error=step.ok?'':String(result?.error||'Не выполнено').slice(0,450);
     // Only explicit backend checks count as self verification, never arbitrary plugin output.
-    step.verified=!name.startsWith('ext_')&&step.ok&&((['web_search','open_website'].includes(name)&&result.navigation_verified===true)||(name==='install_app'&&result.installed===true)||(name==='uninstall_app'&&result.removed===true)||(name==='install_capability'&&result.ready===true)||(name==='create_file'&&result.verification?.syntax_ok===true));
+    step.verified=!name.startsWith('ext_')&&step.ok&&((name==='power'&&result.windowsAccepted===true)||(['web_search','open_website'].includes(name)&&result.navigation_verified===true)||(name==='install_app'&&result.installed===true)||(name==='uninstall_app'&&result.removed===true)||(name==='install_capability'&&result.ready===true)||(name==='create_file'&&result.verification?.syntax_ok===true));
     if(!observation)this.lastChange=step.id;
     if(result?.declined||/user said no|user declined|пользователь отказ/i.test(result?.error||''))this.denied=true;
     this.results.push({name,args,result,step:step.id});
@@ -367,9 +374,9 @@ class TaskHarness {
     }
     const final=this.finished?.success?String(this.finished.summary||'').trim():'';
     if (unverified) {
-      t.message = 'Часть действий выполнена. Итог задачи требует проверки.';
+      t.message = 'Итог задачи не подтверждён.';
       if (!error && !this.signal.aborted && !this.denied && !this.finished) {
-        t.message = 'Изменения внесены, но результат ещё не подтверждён. Нужно проверить последнее действие.';
+        t.message = 'Не удалось подтвердить результат. Не считай задачу выполненной.';
       }
       const failed = t.steps.findLast(step => step.ok === false);
       const reason = this.limitReason || (this.signal.aborted ? 'Задача остановлена.'

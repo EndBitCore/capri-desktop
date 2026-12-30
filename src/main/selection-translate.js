@@ -12,6 +12,7 @@ let version = 0;
 let busy = false;
 let inspection = null;
 let clipboardProbe = null;
+let tab = null;
 const SIZE = 32;
 
 function init(options) {
@@ -53,6 +54,13 @@ function contains(point) {
 
 function dismiss() {
   ++version;
+  if (tab) {
+    tab.parent.off('blur', dismiss);
+    tab.wc.off('blur', dismiss);
+    tab.wc.off('did-start-navigation', dismiss);
+    tab.wc.off('destroyed', dismiss);
+    tab = null;
+  }
   clearTimeout(timer);
   clearTimeout(expiry);
   active = null;
@@ -64,6 +72,7 @@ function pointerDown(point) {
 }
 
 function foregroundChanged(id) {
+  if (tab && tab.focused()) return;
   if (id && active && String(id) !== String(active.sourceWindow)) dismiss();
 }
 
@@ -100,21 +109,32 @@ function position(info, point) {
   };
 }
 
-async function inspect(point, start, ticket) {
+async function inspect(point, start, ticket, origin) {
   if (!deps?.enabled() || busy || version !== ticket) return;
-  const sourceWindow = await deps.foreground();
+  const sourceWindow = origin?.sourceWindow ?? await deps.foreground();
+  const focused = async () => origin ? origin.focused() : String(await deps.foreground()) === String(sourceWindow);
   if (!sourceWindow || deps.isOwnWindow(sourceWindow) || version !== ticket) return;
-  const info = await deps.selectionBounds(point, false, { readText: true });
+  const browser = deps.isBrowserWindow?.(sourceWindow);
+  let direct;
+  if (origin) {
+    if (!origin.focused()) return;
+    direct = await origin.read();
+    if (!direct?.selected || version !== ticket) return;
+  } else if (browser && deps.browserSelection) {
+    try { direct = await deps.browserSelection(); } catch { /* use Windows accessibility */ }
+    if (version !== ticket || (direct && !direct.selected)) return;
+  }
+  const info = direct || await deps.selectionBounds(point, false, { readText: true });
   if (version !== ticket || !deps.enabled()) return;
-  if (String(await deps.foreground()) !== String(sourceWindow) || version !== ticket) return;
+  if (!await focused() || version !== ticket) return;
   if (info?.password) return;
   let selectedText = info?.text;
   if (!info?.selected) {
     // Chromium can omit the selected range. Confirm the copy locally before showing the button.
     const dragged = start && Math.abs(start.x - point.x) + Math.abs(start.y - point.y) > 5;
-    const textContext = info?.browserContext || info?.textContext || deps.isBrowserWindow?.(sourceWindow);
-    if (!dragged || !textContext || !deps.probeSelection) return;
-    const probe = Promise.resolve().then(() => deps.probeSelection(sourceWindow));
+    // The watcher also reports double-clicks and keyboard selection without a drag.
+    if (!(browser || info?.browserContext || (dragged && info?.textContext)) || !deps.probeSelection) return;
+    const probe = Promise.resolve().then(() => deps.probeSelection(sourceWindow, () => version === ticket && deps.enabled()));
     clipboardProbe = probe;
     let found;
     try { found = await probe; }
@@ -126,7 +146,7 @@ async function inspect(point, start, ticket) {
   const rect = position(info || {}, fallback);
   const anchor = Number.isFinite(info?.right) && Number.isFinite(info?.y)
     ? screen.screenToDipPoint({ x: info.right, y: info.y }) : screen.screenToDipPoint(fallback);
-  if (String(await deps.foreground()) !== String(sourceWindow) || version !== ticket) return;
+  if (!await focused() || version !== ticket) return;
   const selectionBottom = Number.isFinite(info?.bottom) && Number.isFinite(info?.right)
     ? screen.screenToDipPoint({ x: info.right, y: info.bottom }).y : anchor.y;
   const source = { sourceWindow, selectionAnchor: anchor, selectionBottom, selectedText, sourceControlId: info?.controlId };
@@ -135,24 +155,36 @@ async function inspect(point, start, ticket) {
   expiry.unref?.();
   await ready();
   if (active !== source || version !== ticket || !deps.enabled() || !window || window.isDestroyed()) return;
-  if (String(await deps.foreground()) !== String(sourceWindow) || active !== source) return;
+  if (!await focused() || active !== source) return;
   window.setBounds(rect);
   window.webContents.send('selection-translate:busy', false);
   window.showInactive();
   window.moveTop();
 }
 
-function selection(point, start) {
+function selection(point, start, origin = null) {
   if (!deps?.enabled() || busy || contains(point)) return;
+  // The same gesture can also arrive a few ms later from the Windows watcher.
+  if (!origin && tab?.focused()) return;
   dismiss();
+  if (origin) {
+    tab = origin;
+    tab.parent.once('blur', dismiss);
+    tab.wc.once('blur', dismiss);
+    tab.wc.once('did-start-navigation', dismiss);
+    tab.wc.once('destroyed', dismiss);
+  }
   const ticket = version;
   timer = setTimeout(async () => {
     while (inspection) await inspection;
     if (version !== ticket) return;
-    const current = inspect(point, start, ticket).catch(() => {});
+    const current = inspect(point, start, ticket, origin).catch(error => {
+      console.warn('[selection-translate]', error.message);
+    });
     inspection = current;
     await current;
     if (inspection === current) inspection = null;
+    if (version === ticket && !active && origin) dismiss();
   }, 125);
   timer.unref?.();
 }

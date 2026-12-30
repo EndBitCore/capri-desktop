@@ -242,6 +242,17 @@ test('key combinations become virtual keys, unknown ones are refused', () => {
   assert.equal(pctools.keyCodes('ctrl+banana'), null);
 });
 
+test('power effects require Windows acceptance and preserve requested seconds',{skip:process.platform!=='win32'},async t=>{
+  const system=require('../src/main/system');
+  const calls=[],effects=[];
+  t.mock.method(system,'act',async request=>{calls.push(request);return request.what==='shutdown';});
+  const ctx={confirm:async()=>true,did:(...args)=>effects.push(args)};
+  assert.equal((await pctools.run('power',{action:'shutdown',seconds:1800},ctx)).windowsAccepted,true);
+  assert.equal(calls[0].seconds,1800);
+  assert.equal((await pctools.run('power',{action:'cancel'},ctx)).ok,false);
+  assert.equal(effects.length,1);
+});
+
 test('risky tools wait for a yes, and a no stops them', async () => {
   const asked = [];
   const no = { confirm: async (a) => { asked.push(a.kind); return false; } };

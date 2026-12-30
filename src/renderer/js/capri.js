@@ -259,7 +259,14 @@ export class Capri {
     c.height = height;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(image, 0, 0, art.width, art.height, x - left, y - top, w, h);
-    return ctx.getImageData(0, 0, c.width, c.height).data;
+    // Clicks and collision hulls both use exactly the same alpha threshold.
+    // Cache one bit per logical pixel, independent of the drawing's resolution.
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+    const mask = new Uint8Array(Math.ceil(width * height / 8));
+    for (let i = 0; i < width * height; i++) {
+      if (rgba[i * 4 + 3] > 40) mask[i >>> 3] |= 1 << (i & 7);
+    }
+    return mask;
   }
 
   setScale(scale = DEFAULT_SCALE) {
@@ -463,7 +470,7 @@ export class Capri {
         for (const pt of crouchSources(sx + dx, sy + dy, this.p)) {
           const px = Math.round(pt.x), py = Math.round(pt.y);
           if (px < 0 || py < 0 || px >= SPRITE.width || py >= SPRITE.height) continue;
-          if (this.alphaMap[(py * SPRITE.width + px) * 4 + 3] > 40) return true;
+          if (inSilhouette(this.alphaMap, py * SPRITE.width + px)) return true;
         }
       }
       return false;
@@ -496,7 +503,7 @@ export class Capri {
     for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
       const px = Math.round(sx + dx - left), py = Math.round(sy + dy - top);
       if (px < 0 || py < 0 || px >= width || py >= height) continue;
-      if (alpha[(py * width + px) * 4 + 3] > 40) return true;
+      if (inSilhouette(alpha, py * width + px)) return true;
     }
     return false;
   }
@@ -3764,12 +3771,16 @@ const spinBounds = (() => {
   return [left, top, Math.ceil(x + w) - left, Math.ceil(y + h) - top];
 })();
 
+function inSilhouette(mask, pixel) {
+  return (mask[pixel >>> 3] & (1 << (pixel & 7))) !== 0;
+}
+
 function buildHull(alpha, [left, top, w, h] = [0, 0, SPRITE.width, SPRITE.height]) {
   const pts = [];
   for (let y = 0; y < h; y += 3) {
     let a = -1, b = -1;
     for (let x = 0; x < w; x++) {
-      if (alpha[(y * w + x) * 4 + 3] > 40) {
+      if (inSilhouette(alpha, y * w + x)) {
         if (a < 0) a = x;
         b = x;
       }

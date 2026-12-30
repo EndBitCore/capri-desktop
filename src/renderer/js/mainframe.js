@@ -669,7 +669,7 @@ function wireChatgptAccount() {
         void audio.resume().catch(() => {});
       }
     } catch { /* sign-in works without sound */ }
-    if (!dialog.inert && !dialog.hidden) return close();
+    if (login.getAttribute('aria-expanded') === 'true') return close();
     if ($('settings-api-open').getAttribute('aria-expanded') === 'true') closeApiModal();
     show(account);
     revealConnection(dialog, true);
@@ -810,8 +810,19 @@ function bindApiDialog() {
   };
 }
 
-function revealConnection(panel, open) {
+// A pending panel stays hidden until its sibling has fully collapsed.
+let connectionRevision = 0;
+async function revealConnection(panel, open) {
   const wrapper = panel.parentElement;
+  const revision = ++connectionRevision;
+  if (open) {
+    const sibling = panel.id === 'api-key-modal' ? $('chatgpt-connect-dialog') : $('api-key-modal');
+    const closing = sibling.parentElement.connectionAnimation;
+    if (closing) await closing.finished.catch(() => {});
+    if (connectionRevision !== revision) return;
+  } else {
+    if (panel.hidden) return;
+  }
   const previous = wrapper.connectionAnimation;
   const start = wrapper.getBoundingClientRect().height;
   previous?.cancel();
@@ -819,6 +830,7 @@ function revealConnection(panel, open) {
   wrapper.classList.remove('is-moving');
   panel.inert = !open;
   panel.hidden = false;
+  if (open && panel.id === 'api-key-modal') $('api-key-input').focus({preventScroll:true});
   const end = open ? wrapper.getBoundingClientRect().height : 0;
   if (cp.calm() || document.hidden || start === end) {
     panel.hidden = !open;
@@ -828,7 +840,7 @@ function revealConnection(panel, open) {
   const animation = wrapper.animate([
     { height: start + 'px' },
     { height: end + 'px' },
-  ], { duration: 320, easing: 'cubic-bezier(.32,.08,.28,1)', fill: 'both' });
+  ], { duration: open ? 220 : 135, easing: 'cubic-bezier(.32,.08,.28,1)', fill: 'both' });
   wrapper.connectionAnimation = animation;
   animation.finished.then(() => {
     if (wrapper.connectionAnimation !== animation) return;
@@ -840,8 +852,8 @@ function revealConnection(panel, open) {
 }
 
 function openApiModal() {
-  if ($('settings-chatgpt-login').getAttribute('aria-expanded') === 'true') $('chatgpt-connect-close').click();
   apiOpener = document.activeElement;
+  if ($('settings-chatgpt-login').getAttribute('aria-expanded') === 'true') $('chatgpt-connect-close').click();
   const modal = $('api-key-modal');
   const providers = s.providers.filter(p => p.keyed || p.id === 'custom');
   fill($('api-provider'), [['', s.lang === 'ru' ? 'Автоопределение' : 'Auto-detect'], ...providers.map(p => [p.id, p.label])], '');
@@ -872,7 +884,6 @@ function openApiModal() {
   showSavedKey();
   revealConnection(modal, true);
   $('settings-api-open').setAttribute('aria-expanded', 'true');
-  $('api-key-input').focus({preventScroll:true});
 }
 
 function closeApiModal() {
@@ -1057,6 +1068,7 @@ function gateSlider(h) {
 // the level bar under the threshold slider, live while the Hearing section is on screen
 let meter = null; // { stream, ctx, raf }
 function liveMeter() {
+  if (document.hidden || page !== 'main') stopMicTest();
   const want = page === 'settings' && isHearingSettingsVisible() && !document.hidden && $('gate-level');
   if (!want) { stopMeter(); return; }
   const signature = JSON.stringify([s.hearing.clean, s.hearing.micId]);
@@ -1092,14 +1104,17 @@ function liveMeter() {
       mine.raf = requestAnimationFrame(tick);
     };
     tick();
-  }).catch(() => { stopMeter(); });
+  }).catch(() => { if (meter === mine) stopMeter(); });
+}
+function disposeMeter(session) {
+  session.gone = true;
+  clearTimeout(session.timer);
+  cancelAnimationFrame(session.raf);
+  session.stream?.getTracks().forEach(tr => tr.stop());
+  session.ctx?.close().catch(() => {});
 }
 function stopMeter() {
-  if (!meter) return;
-  meter.gone = true;
-  cancelAnimationFrame(meter.raf);
-  meter.stream?.getTracks().forEach((tr) => tr.stop());
-  meter.ctx?.close().catch(() => {});
+  if (meter) disposeMeter(meter);
   meter = null;
 }
 
@@ -1131,28 +1146,41 @@ async function mics() {
 }
 
 // a few seconds of the mic picked, as a level bar
+let testMeter = null;
+function stopMicTest() {
+  if (!testMeter) return;
+  disposeMeter(testMeter);
+  testMeter = null;
+  $('meter').hidden = true;
+}
 async function micTest() {
-  let stream;
+  stopMicTest();
+  const mine = testMeter = { raf: 0 };
   try {
-    stream = await openMicrophone(s.hearing.micId, s.hearing.clean);
-  } catch (err) { status(err.message, 'bad'); return; }
-  mics();
-  const ctx = new AudioContext();
-  const an = ctx.createAnalyser();
-  const amp = ctx.createGain(); amp.gain.value = Math.max(.5, Math.min(4, (s.hearing.boost || 100) / 100));
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85;
-  ctx.createMediaStreamSource(stream).connect(amp).connect(hp).connect(an);
-  const data = new Float32Array(an.fftSize);
-  $('meter').hidden = false;
-  const end = Date.now() + 4000;
-  const tick = () => {
-    an.getFloatTimeDomainData(data);
-    const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length);
-    $('meter').firstElementChild.style.width = `${Math.min(100, rms * 400).toFixed(0)}%`;
-    if (Date.now() < end) requestAnimationFrame(tick);
-    else { stream.getTracks().forEach((tr) => tr.stop()); ctx.close(); $('meter').hidden = true; }
-  };
-  tick();
+    const stream = await openMicrophone(s.hearing.micId, s.hearing.clean);
+    if (mine.gone) { stream.getTracks().forEach(tr => tr.stop()); return; }
+    mine.stream = stream;
+    mics();
+    const ctx = mine.ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    const amp = ctx.createGain(); amp.gain.value = Math.max(.5, Math.min(4, (s.hearing.boost || 100) / 100));
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85;
+    ctx.createMediaStreamSource(stream).connect(amp).connect(hp).connect(an);
+    const data = new Float32Array(an.fftSize);
+    $('meter').hidden = false;
+    // Hidden windows can stop receiving animation frames entirely.
+    mine.timer = setTimeout(stopMicTest, 4000);
+    const tick = () => {
+      if (mine.gone) return;
+      an.getFloatTimeDomainData(data);
+      const rms = Math.sqrt(data.reduce((a, x) => a + x * x, 0) / data.length);
+      $('meter').firstElementChild.style.width = `${Math.min(100, rms * 400).toFixed(0)}%`;
+      mine.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (err) {
+    if (!mine.gone) { stopMicTest(); status(err.message, 'bad'); }
+  }
 }
 
 // ---- the Settings page ----
@@ -1870,7 +1898,9 @@ async function loadThreads() {
     status(s?.lang === 'ru' ? `Не удалось загрузить диалоги: ${error.message}` : `Couldn't load conversations: ${error.message}`, 'bad');
   }
 }
+let topicsLanguage;
 function renderTopics() {
+  topicsLanguage = s.lang;
   renderSidebar();
   const ru = s?.lang === 'ru';
   $('c-new').textContent = ru ? '＋ Новый диалог' : '＋ New chat';
@@ -2113,13 +2143,20 @@ async function rewindMessage(message, text) {
   } catch (error) { chat.error = error.message; renderChat(); }
   finally { rewinding = false; }
 }
+const chatDay = {
+  ru: new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }),
+  en: new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }),
+};
 function renderChat(toBottom = false) {
   const agentMode = chatMode === 'agent';
   document.querySelector('.chatpage').classList.toggle('agent-mode', agentMode);
   $('c-agent-info').hidden = !agentMode;
   if (agentMode) { renderAgent(); return; }
   const log = $('c-log');
-  renderTopics();
+  // Thread changes, search and sorting already refresh the sidebar. A streamed
+  // token should not rebuild every thread and its event handlers.
+  if (topicsLanguage !== s.lang) renderTopics();
+  const day = s.lang === 'ru' ? chatDay.ru : chatDay.en;
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const items = [];
   const used = new Set();
@@ -2136,7 +2173,8 @@ function renderChat(toBottom = false) {
   chat.log
     .filter((m) => !m.scripted && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .forEach((m, i) => {
-      const currentDay = Number(m.t) > 0 ? new Date(m.t).toLocaleDateString(s.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'long' }) : '';
+      const date = Number(m.t) > 0 ? new Date(m.t) : null;
+      const currentDay = date && Number.isFinite(date.getTime()) ? day.format(date) : '';
       if (currentDay && currentDay !== logDay) {
         items.push(keep(`day|${conversations.active}|${i}`, currentDay, () =>
           el('div', { className: 'chat-day-divider', textContent: currentDay })));
@@ -2175,7 +2213,7 @@ function renderChat(toBottom = false) {
       return node;
       }));
     });
-  const lastUser=[...chat.log].reverse().find(m=>m.role==='user');
+  const lastUser = chat.log.findLast(m => m.role === 'user');
   const traceAt=tl.log.findLastIndex(entry=>entry.kind==='you'&&entry.text.trim()===lastUser?.content?.trim());
   const trace=traceAt>=0?tl.log.slice(traceAt+1).filter(entry=>!['you','say','think'].includes(entry.kind)):[];
   const draft=tl.live?.text?.trim()||(traceAt>=0?tl.log.slice(traceAt+1).findLast(entry=>entry.kind==='think')?.text:'')||'';
@@ -2185,8 +2223,7 @@ function renderChat(toBottom = false) {
       for(const entry of trace)details.append(el('div',{className:'chat-thought-step'},el('b',{textContent:(t.logKinds?.[entry.kind]||entry.kind)+': '}),el('span',{textContent:entry.text})));
       if(draft)details.append(el('small',{textContent:s.lang==='ru'?'Черновик модели — может содержать ошибки, это не итоговый ответ':'Model draft — may contain errors; not the final answer'}),el('pre',{textContent:untag(draft)}));return details;}));
   }
-  const lastYou = [...chat.log].reverse().find((e) => e.role === 'user');
-  if (chat.pending && !(lastYou && lastYou.content.startsWith(chat.pending.slice(0, 40)))) {
+  if (chat.pending && !lastUser?.content.startsWith(chat.pending.slice(0, 40))) {
     const sent = chat.pending + (chat.sentFiles.length ? `\n\n(Files: ${chat.sentFiles.map((f) => `${f.path} (${f.kind}${f.size ? `, ${f.size}` : ''})`).join('; ')})` : '');
     items.push(keep('pending', sent, () => bubble('user', sent)));
   }
@@ -4127,6 +4164,7 @@ function wire() {
   $('mic').onchange = () => act('set', { key: 'micId', value: $('mic').value });
   $('mic-test').onclick = micTest;
   document.addEventListener('visibilitychange', liveMeter);
+  window.addEventListener('beforeunload', () => { stopMicTest(); stopMeter(); });
   $('dl-all').onclick = () => act('dlRecommended');
   $('dl-folder').onclick = () => act('dlFolder');
   $('dl-live-stop').onclick = () => act('dlCancel');

@@ -52,6 +52,7 @@ class LocalAgent {
     const ctl = new AbortController();
     this.tasks.push(task); this.tasks = this.tasks.slice(-12); this.active = { task, ctl, reason: '', questions: 0 }; this.publish(true);
     const state = this.active; const seen = new Map(); let lastChange = 0;
+    const guardAction = require('./confirmation-policy').actionGuard();
     const intent = require('./task-intent').taskIntent(goal, context);
     const stop = reason => { state.reason = reason; ctl.abort(); };
     const timer = setTimeout(() => stop('Истёк лимит времени задачи.'), this.timeout);
@@ -78,6 +79,9 @@ class LocalAgent {
         if (name === 'finish_task') return finish(args);
         if (name === 'enable_tools') return run();
         if (name === 'ask_user') {
+          if (state.denied) return {ok:false,declined:true};
+          if (require('./confirmation-policy').redundantQuestion(args.question))
+            return {ok:false,error:'Вызови профильный инструмент. Он сам спросит разрешение. Согласие ещё не получено.'};
           if (!String(args.question || '').trim() || String(args.question).length > 1500) return { ok: false, error: 'Задайте один короткий вопрос.' };
           if (++state.questions > 4) return { ok: false, error: 'Лимит уточнений исчерпан. Объясните, что мешает закончить задачу.' };
           const result = await run();
@@ -86,6 +90,8 @@ class LocalAgent {
         }
         if (!ALLOWED.has(name)) return { ok: false, error: 'Инструмент не входит в локальный режим.' };
         const observation = isObservation(name, args);
+        const duplicate = guardAction(name,args);
+        if (duplicate) return duplicate;
         if (state.denied && !observation) return { ok: false, declined: true, error: 'Пользователь отменил действие. Не обходите отказ другим инструментом.' };
         const key = name + JSON.stringify(args) + (observation ? `@${lastChange}` : ''); const attempts = (seen.get(key) || 0) + 1; seen.set(key, attempts);
         if (attempts > 2 || task.steps.length >= this.maxActions) { stop(attempts > 2 ? 'Остановлено повторение одного и того же действия.' : 'Достигнут лимит действий.'); ctl.signal.throwIfAborted(); }
@@ -108,7 +114,7 @@ class LocalAgent {
       const changed = task.steps.filter(step => step.ok && !step.observation);
       task.status = state.finished?.success ? 'completed' : !state.finished && changed.length ? 'unverified' : 'failed';
       task.message = state.finished?.summary || (changed.length
-        ? 'Изменения внесены, но результат ещё не подтверждён. Нужно проверить последнее действие.'
+        ? 'Не удалось подтвердить результат. Не считай задачу выполненной.'
         : `Выполнение не подтверждено. ${String(text || '').slice(0, 500)}`);
     }).catch(error => { task.status = ctl.signal.aborted ? 'cancelled' : 'failed'; task.message = state.reason || String(error.message || error); }).finally(() => {
       clearTimeout(timer); task.ended = Date.now(); task.phase = ''; if (this.active === state) this.active = null; this.publish(true);

@@ -41,6 +41,36 @@ app.whenReady().then(async () => {
       ({visible:!$('api-key-modal').hidden,provider:$('api-provider').value});
     `);
     if (!result.visible || result.provider !== 'openrouter') throw Error(JSON.stringify(result));
+    await win.webContents.executeJavaScript(`(async()=>{
+      const api=$('api-key-modal'), account=$('chatgpt-connect-dialog');
+      Object.defineProperty(document,'hidden',{value:false,configurable:true});
+      cp.calm=()=>false;
+      const finish=async panel=>{
+        const animation=panel.parentElement.connectionAnimation;
+        if(!animation)throw Error('Missing panel animation');
+        animation.finish();
+        await animation.finished;
+        await Promise.resolve();
+      };
+      for (const [from,to] of [[api,account],[account,api]]) {
+        revealConnection(from,false);
+        const pending=revealConnection(to,true);
+        if(from.hidden || !to.hidden)throw Error('Panels overlap during collapse');
+        await finish(from);
+        await pending;
+        if(!from.hidden || to.hidden)throw Error('Panel did not switch');
+        await finish(to);
+      }
+      revealConnection(api,false);
+      const stale=revealConnection(account,true);
+      revealConnection(account,false);
+      revealConnection(api,true);
+      await stale;
+      if(api.hidden || !account.hidden)throw Error('Stale click reopened a panel');
+      if(api.parentElement.connectionAnimation)await finish(api);
+      cp.calm=()=>true;
+      delete document.hidden;
+    })()`);
     await win.webContents.executeJavaScript(`closeApiModal();openApiModal();`);
     await win.webContents.executeJavaScript(`(async()=>{
       Object.defineProperty(navigator,'clipboard',{value:{readText:async()=> '  sk-or-test  '}});

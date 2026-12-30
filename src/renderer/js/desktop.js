@@ -204,7 +204,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           }
           return;
         }
-        const savedWidgets=widgets.map(preferredWidget);for(const w of savedWidgets)if(Number.isFinite(w.x)&&Number.isFinite(w.y)){w.layouts ||= {};w.layouts[layoutMode]={x:w.x,y:w.y};}localStorage.setItem('capri.desktop.v1',JSON.stringify({widgets:savedWidgets,timers,noteText,tasks,soundOn,layoutScroll}));} catch {}}
+        const savedWidgets=widgets.map(preferredWidget);for(const w of savedWidgets)if(Number.isFinite(w.x)&&Number.isFinite(w.y)){w.layouts ||= {};w.layouts[layoutMode]={x:w.x,y:w.y};}localStorage.setItem('capri.desktop.v1',JSON.stringify({widgets:savedWidgets,timers:timers.filter(t=>!t.native),noteText,tasks,soundOn,layoutScroll}));} catch {}}
       window.addEventListener('beforeunload',()=>{const pane=$('pane-desktop');if(pane)layoutScroll[layoutMode]={x:pane.scrollLeft,y:pane.scrollTop};save();});
       let dragWidgetId = null,pendingWidgetRender=false;
       document.addEventListener('notes:collapsed',()=>{if(pendingWidgetRender){pendingWidgetRender=false;renderWidgets();}});
@@ -508,13 +508,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
               </div>
             `;
           } else if (w.type === 'queue') {
-            const listHtml = timers.length
-              ? timers.map((t) => {
-                  const h = Math.floor(t.rem / 3600), m = Math.floor((t.rem % 3600) / 60), s = t.rem % 60;
-                  return `<div class="queue-item"><span>${escape(t.label)}</span><span class="queue-item__time" data-timer="${t.id}">${pad(h)}:${pad(m)}:${pad(s)}</span><button class="item-delete" data-delete-timer="${t.id}" title="${tx('Удалить таймер')}"><i data-lucide="trash-2"></i></button></div>`;
-                }).join('')
-              : `<div>${tx('Активных таймеров нет.')}</div>`;
-            bodyHtml = `<div class="queue-list">${listHtml}</div>`;
+            bodyHtml = '<div class="queue-list"></div>';
           } else if (w.type === 'note') {
             bodyHtml = '<div class="notes-widget" data-notes-widget></div>';
           } else if (w.type === 'tasks') {
@@ -567,7 +561,22 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
             input.addEventListener('input',()=>{timerDraft=input.value;});
           }
           card.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>{if(b.dataset.home==='quick')document.getElementById('workspace-quick-settings')?.showModal();else if(b.dataset.home==='chat')document.dispatchEvent(new CustomEvent('capri:navigate',{detail:'chat'}));else document.getElementById('home-quick-'+b.dataset.home)?.click();});
-          card.querySelectorAll('[data-delete-timer]').forEach(b=>b.onclick=e=>{e.stopPropagation();run(async()=>{await host.timer('remove',{id:b.dataset.deleteTimer});await syncTimers();});});
+          if (w.type === 'queue') {
+            const list = card.querySelector('.queue-list');
+            list.innerHTML = timerRows();
+            list.onclick = e => {
+              const button = e.target.closest('[data-delete-timer]');
+              if (!button || button.disabled) return;
+              e.stopPropagation();
+              button.disabled = true;
+              run(async () => {
+                try {
+                  await host.timer('remove', {id:button.dataset.deleteTimer});
+                  await syncTimers();
+                } finally { button.disabled = false; }
+              });
+            };
+          }
           card.querySelectorAll('[data-delete-task]').forEach(b=>b.onclick=e=>{e.stopPropagation();tasks=tasks.filter(t=>t.id!==b.dataset.deleteTask);renderWidgets();});
           card.querySelectorAll('[data-edge]').forEach(handle=>handle.onpointerdown=e=>{
             e.preventDefault();e.stopPropagation();handle.setPointerCapture(e.pointerId);
@@ -630,25 +639,54 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
         layoutWidgets(grid);save();animatePositions(grid,'.w-card',before);icons();renderSystem();
       }
 
+      function timerRows(){
+        return timers.length
+          ? timers.map((t) => {
+              const h = Math.floor(t.rem / 3600), m = Math.floor((t.rem % 3600) / 60), s = t.rem % 60;
+              const cancel = tx(t.kind==='shutdown'?'Отменить выключение':t.kind==='restart'?'Отменить перезагрузку':t.kind==='reminder'?'Удалить напоминание':'Удалить таймер');
+              return `<div class="queue-item"><span title="${escape(t.label)}">${escape(t.label)}</span><span class="queue-item__time" data-timer="${escape(t.id)}">${pad(h)}:${pad(m)}:${pad(s)}</span><button class="item-delete" data-delete-timer="${escape(t.id)}" title="${escape(cancel)}" aria-label="${escape(cancel)}"><i data-lucide="trash-2"></i></button></div>`;
+            }).join('')
+          : `<div>${tx('Активных таймеров нет.')}</div>`;
+      }
       let syncingTimers=false;
       async function syncTimers(){
         if(syncingTimers)return;syncingTimers=true;
         try{
           const list=await host.timer('list');
-          const upcoming=list.filter(t=>t.at>Date.now()).map(t=>({id:t.id,label:t.text,deadline:t.at,rem:Math.max(0,Math.ceil((t.at-Date.now())/1000)),native:true}));
-          const changed=timers.map(t=>t.id).join(',')!==upcoming.map(t=>t.id).join(',');
-          timers=upcoming;if(changed)save();
-          if(changed && activeMode==='desktop')renderWidgets();
-          document.querySelectorAll('[data-timer]').forEach(el=>{const t=timers.find(t=>t.id===el.dataset.timer);el.textContent=t?[Math.floor(t.rem/3600),Math.floor(t.rem%3600/60),t.rem%60].map(pad).join(':'):tx('Готово');});
+          const now=Date.now();
+          const labels={shutdown:tx('Выключение ПК'),restart:tx('Перезагрузка ПК')};
+          const upcoming=list.filter(t=>t.at>now).map(t=>({
+            id:t.id, kind:t.kind, deadline:t.at, rem:Math.ceil((t.at-now)/1000), native:true,
+            label:labels[t.kind] || (t.kind==='reminder'?tx('Напоминание')+' · ':'') + t.text,
+          }));
+          const changed=timers.length!==upcoming.length || upcoming.some((t,i)=>
+            t.id!==timers[i].id || t.label!==timers[i].label || t.deadline!==timers[i].deadline);
+          timers=upcoming;
+          if(changed)document.querySelectorAll('.queue-list').forEach(list=>{
+            list.innerHTML=timerRows();
+            icons(list);
+          });
+          if(!changed){
+            const remaining = new Map(timers.map(t=>[String(t.id),t.rem]));
+            document.querySelectorAll('.queue-list [data-timer]').forEach(el=>{
+              const rem=remaining.get(el.dataset.timer);
+              if(rem!=null)el.textContent=[Math.floor(rem/3600),Math.floor(rem%3600/60),rem%60].map(pad).join(':');
+            });
+          }
         }finally{syncingTimers=false;}
       }
       async function initializeTimers(){
-        for(const t of timers.filter(t=>!t.native)){
+        const legacy=timers.filter(t=>!t.native);
+        for(const t of legacy){
           await host.timer('add',{at:Math.max(Date.now()+1500,t.deadline||Date.now()),text:tx('Таймер завершён. ')+t.label});
         }
         await syncTimers();
+        if(legacy.length)save();
       }
-      run(initializeTimers);setInterval(()=>run(syncTimers),1000);
+      run(initializeTimers);
+      setInterval(()=>{
+        if(!document.hidden && activeMode==='desktop' && (!floating || floating==='queue'))run(syncTimers);
+      },1000);
 
       // ---------- Рендер Хранилища (Дерево как на Фото 1 + сетка) ----------
       function getFolder(id) { return id ? folders.find((f) => f.id === id) || null : null; }
@@ -1892,7 +1930,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
           closeFolderPreview();
           if ($('crown-status')) $('crown-status').textContent = tx('рабочий стол · ') + chipCount();
         }
-        if (mode === 'desktop') requestFit();
+        if (mode === 'desktop') { requestFit(); run(syncTimers); }
       }
 
       document.querySelectorAll('.top-tab').forEach((t) => t.addEventListener('click', () => switchMode(t.dataset.mode)));
@@ -2043,6 +2081,7 @@ import {playPinSound,revealWhenVisible,revealContent,sharpExit,windowArrival} fr
       run(updateSystem);setInterval(()=>run(updateSystem),2000);
       document.addEventListener('visibilitychange',()=>{
         if(document.hidden)return;
+        if(activeMode==='desktop')run(syncTimers);
         run(updateDisk);
         run(updateSystem);
       });

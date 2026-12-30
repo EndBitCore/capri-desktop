@@ -193,7 +193,7 @@ test('successful actions without finish report unverified work instead of no act
  const h=make({goal:'Открой приложение'});
  await h.run('open_app',{name:'Notepad'});
  const line=h.complete('Действий не выполнено.');
- assert.equal(h.task.status,'unverified');assert.match(line,/Изменения внесены/);assert.doesNotMatch(line,/Действий не выполнено/);
+ assert.equal(h.task.status,'unverified');assert.match(line,/Не удалось подтвердить результат/);assert.doesNotMatch(line,/Действий не выполнено/);
 });
 
 test('a provider failure preserves the fact that some actions already ran', async () => {
@@ -201,7 +201,7 @@ test('a provider failure preserves the fact that some actions already ran', asyn
   await harness.run('open_app', { name: 'Notepad' });
   const message = harness.complete('', new Error('Провайдер перегружен.'));
   assert.equal(harness.task.status, 'unverified');
-  assert.match(message, /Часть действий выполнена/);
+  assert.match(message, /Итог задачи не подтверждён/);
   assert.match(message, /Провайдер перегружен/);
 });
 
@@ -333,4 +333,26 @@ test('resumed task must inspect before editing and specialist tools stay scoped'
   await h.run('delegate_task',{group:'web',task:'Find documentation'});
   await h.run('read_file',{path:'report.txt'});
   assert.equal((await h.run('create_file',{path:'report.txt'})).ok,true);
+});
+test('one sensitive action per task, including concurrent attempts and changed explanations',async()=>{
+ for(const [name,args] of [['install_app',{name:'VLC'}],['uninstall_app',{id:'demo',name:'VLC'}],['delete_file',{path:'fixture.txt'}],['run_command',{command:'example.exe /demo'}]]){
+  let calls=0;
+  const h=make({goal:'Установи VLC',runTool:async()=>{calls++;return {ok:true};}});
+  h.configure(require('../src/main/pctools').TOOLS);
+  await h.run('enable_tools',{group:'system'});
+  await h.run('enable_tools',{group:'files'});
+  await Promise.all(Array.from({length:5},(_,i)=>h.run(name,{...args,why:String(i)})));
+  assert.equal(calls,1,name);
+ }
+});
+
+test('permission questions are handled by tools, different targets still require separate actions',async()=>{
+ let questions=0;
+ const h=make({choose:async()=>{questions++;return 'Да';}});
+ await h.run('ask_user',{question:'Можно удалить программу?'});
+ assert.equal(questions,0);
+ const guard=require('../src/main/confirmation-policy').actionGuard();
+ for(const path of ['a','b'])assert.equal(guard('delete_file',{path}),undefined);
+ assert.equal(guard('delete_file',{path:'a',permanent:true}),undefined);
+ assert.equal(guard('delete_file',{path:'a'}).duplicate,true);
 });

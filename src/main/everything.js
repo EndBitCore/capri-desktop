@@ -12,6 +12,7 @@ const { app } = require('electron');
 const WIN = process.platform === 'win32';
 const BUILD_WAIT_MS = 15000;
 const LOAD_WAIT_MS = 20000;
+const IDLE_MS = 5 * 60_000;
 
 let worker = null;
 let seq = 0;
@@ -26,6 +27,7 @@ let loadTimer = null;
 let buildPromise = null;
 let resolveBuild = null;
 let generation = 0;
+let idleTimer = null;
 
 // portable (on a stick that goes from PC to PC): a list for each PC, or another PC's files would be found here
 const store = () => path.join(app.getPath('userData'), process.env.CAPRI_PORTABLE
@@ -37,9 +39,24 @@ function start() {
   const file = path.join(__dirname, 'everything-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   const instance = new Worker(file);
   worker = instance;
+  let saved = false;
   instance.unref();
   instance.on('message', (msg) => {
     if (worker !== instance) return;
+    if (msg.type === 'built' || msg.type === 'loaded') saved = msg.saved;
+    // Drop the worker heap and native buffers together. Keep the results already
+    // shown (including permission to open them) and any RAM-only index.
+    clearTimeout(idleTimer);
+    if (saved) {
+      idleTimer = setTimeout(() => {
+        if (worker !== instance || state.building || waiting.size || !loaded) return;
+        worker = null;
+        loaded = false;
+        loadPromise = null;
+        instance.terminate();
+      }, IDLE_MS);
+      idleTimer.unref();
+    }
     if (msg.type === 'built' || msg.type === 'loaded') {
       state = { ...state, count: msg.count, builtAt: msg.builtAt, building: msg.type === 'built' ? false : state.building };
       loaded = true;
@@ -62,6 +79,7 @@ function start() {
 
 function ask(msg, timeout = 5000) {
   if (!worker) return Promise.resolve(null);
+  clearTimeout(idleTimer);
   const id = ++seq;
   return new Promise((resolve) => {
     const t = setTimeout(() => { waiting.delete(id); resolve(null); }, timeout);
@@ -86,6 +104,7 @@ function drives() {
 function rebuild(roots = rootsNow.length ? rootsNow : drives()) {
   start();
   if (!worker || state.building) return;
+  clearTimeout(idleTimer);
   state.building = true;
   buildPromise = new Promise((resolve) => { resolveBuild = resolve; });
   worker.postMessage({ type: 'build', roots, save: store() });
@@ -140,6 +159,7 @@ const gave = (file) => given.has(file);
 
 function stop() {
   generation++;
+  clearTimeout(idleTimer);
   const old = worker;
   worker = null;
   old?.terminate();

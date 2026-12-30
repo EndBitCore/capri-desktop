@@ -855,6 +855,7 @@ function toggleScreenHidden(force) {
 // What the overlay gets: `lang` is the resolved one, `langSetting` what the user picked.
 function rendererConfig() {
   const { apiKeys, voiceKeys, ...cfg } = config.load(); // the keys stay here: the overlay only learns which ones are set
+  cfg.powerTimer = require('./timer-queue').activePower(cfg);
   return { ...cfg, speak: false, keys: Object.keys(apiKeys || {}), lang: resolveLang(cfg.lang), langSetting: cfg.lang, floorGap: overlayArea().gap, desktopRegions: overlayArea().regions, spanning: overlayArea().spanning };
 }
 
@@ -869,7 +870,10 @@ async function scanLocal() {
   const cfg = llmConfig();
   const found = [];
   await Promise.all(Object.keys(LOCAL_TAG).map(async (provider) => {
-    const list = provider === 'capri' ? sibling.ggufs() : await llm.models(provider, cfg).catch(() => null);
+    // Opening Settings must not start a dormant Ollama server or its GPU probes.
+    const list = provider === 'capri' ? sibling.ggufs()
+      : provider === 'ollama' ? await ollama.models().catch(() => null)
+      : await llm.models(provider, cfg).catch(() => null);
     const noEngine = provider === 'capri' && !sibling.engine();
     for (const model of list || []) if (!(provider === 'ollama' && ollama.isCloud(model))) found.push({ provider, model, tag: LOCAL_TAG[provider] + (noEngine ? ' ⚠' : '') });
   }));
@@ -887,6 +891,7 @@ function currentMood() {
   return moodState;
 }
 function mainframeState() {
+  require('./startup-processes')('interface', app.getPath('userData'));
   const cfg = config.load();
   const state = readMemory();
   if (Date.now() - localScan > 5000) scanLocal().catch(() => {});
@@ -3177,7 +3182,7 @@ function registerIpc() {
           extensions:extensions(), capabilities:agentCapabilities, installCapability:installAgentCapability,
           openPluginView: plugin => openPluginViewInBrowser(plugin.id),
           onProgress:task=>overlay?.webContents.send('chat:task-progress',{id,task:{status:task.status,phase:task.phase,plan:task.plan}}),
-          ledger:agentLedger(), onAction:(tool,label)=>overlay?.webContents.send('chat:action',{id,tool,label}),prepareScreen:async()=>{mainframe.hide();await yieldFocus();},
+          ledger:agentLedger(), onAction:tool=>overlay?.webContents.send('chat:action',{id,tool,label:''}),prepareScreen:async()=>{mainframe.hide();await yieldFocus();},
           delegate:request=>require('./specialist').runSpecialist({llm,cfg:llmConfig(cfg),provider:cfg.provider,model:pickModel(cfg),harness:agentRun,signal:abort.signal,...request}),
           preview:(file,signal)=>require('./web-preview').preview(file,signal),
           repair:request=>require('./artifact-repair').repairPatch({llm,cfg:llmConfig(cfg),provider:cfg.provider,model:pickModel(cfg),onRound:()=>agentRun.round(),...request}),
@@ -3653,6 +3658,7 @@ function registerIpc() {
     foreground: pctools.foreground,
     isOwnWindow: isCapriControlHwnd,
     isBrowserWindow: isBrowserHwnd,
+    browserSelection: () => require('./browser').readSelection?.(),
     selectionBounds: pctools.selectionBounds,
     probeSelection: pctools.probeSelection,
     translate: source => textfix.direct({ ...source, mode: 'translate', presentation: 'popup' }),
@@ -4365,6 +4371,7 @@ function main() {
   if (process.platform === 'win32') app.setAppUserModelId('capri.desktop');
 
   app.whenReady().then(async () => {
+    require('./startup-processes')('startup', app.getPath('userData'));
     try { loginStartup.repair(); }
     catch (error) { console.warn('[capri] startup registration:', error.message); }
     if (config.load().visible === false) config.save({ visible: true, screenHidden: true }); // migrate the old hide flag
@@ -4394,6 +4401,7 @@ function main() {
         .catch(() => callback({}));
     });
     session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => (permission === 'media' ? ownPage(origin) || ownPage(`${origin}/`) : true));
+    system.onPowerTimer(powerTimer => updateConfig({powerTimer}));
     registerIpc();
     backpack.register({
       react: kind => sendCommand('chipReaction', { kind }),

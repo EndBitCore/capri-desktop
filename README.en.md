@@ -10,7 +10,9 @@ A character with personality, local and cloud AI chat, Windows tools, and a desk
 
 **2.0 · Windows 10/11 x64 · Electron · Local models and APIs**
 
-[Download source ZIP](https://github.com/EndBitCore/capri-desktop/archive/refs/heads/main.zip) · [Releases](https://github.com/EndBitCore/capri-desktop/releases) · [Русский](README.md)
+**[Download Capri for Windows (.exe)](https://github.com/EndBitCore/capri-desktop/releases/latest/download/Capri-desktop.exe)**
+
+[Releases](https://github.com/EndBitCore/capri-desktop/releases) · [Download source ZIP](https://github.com/EndBitCore/capri-desktop/archive/refs/heads/main.zip) · [Русский](README.md)
 
 </div>
 

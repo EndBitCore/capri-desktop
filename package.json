@@ -106,7 +106,7 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "shortcutName": "Capri",
-      "artifactName": "Capri-Setup-${version}.${ext}"
+      "artifactName": "Capri-desktop.${ext}"
     }
   }
 }

@@ -85,6 +85,7 @@ public static class CapriDrag {
     bool desktopDown = false, desktopClick = false, desktopDouble = false; int desktopX = 0, desktopY = 0; long desktopPressedAt = 0;
     int clickX = 0, clickY = 0;
     int lastSelectionX = 0, lastSelectionY = 0; long lastSelectionClick = -GetDoubleClickTime() - 1L;
+    bool spaceDown = false;
     bool selectionDouble = false, selectionShift = false, selectionKeysDown = false;
     int toleranceX = Math.Max(2, GetSystemMetrics(36) / 2);
     int toleranceY = Math.Max(2, GetSystemMetrics(37) / 2);
@@ -94,6 +95,10 @@ public static class CapriDrag {
       short left = GetAsyncKeyState(1);
       bool lb = (left & 0x8000) != 0, ct = (GetAsyncKeyState(0x11) & 0x8000) != 0, sp = (GetAsyncKeyState(0x20) & 0x8000) != 0;
       bool tab = (GetAsyncKeyState(0x09) & 0x8000) != 0, shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
+      if (spaceDown && !sp && !ct && !shift && GetAsyncKeyState(0x12) >= 0 && !lb) {
+        Console.Out.WriteLine("word-boundary"); Console.Out.Flush();
+      }
+      spaceDown = sp;
       P p; GetCursorPos(out p);
       for (int i = 0; i < mouseKeys.Length; i++) {
         short state = i == 0 ? left : GetAsyncKeyState(mouseKeys[i]);
@@ -165,7 +170,7 @@ public static class CapriDrag {
 }
 [CapriDrag]::Run()`;
 
-function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onClickEffect = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {}, onSelection = () => {} }) {
+function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClick = () => {}, onClickEffect = () => {}, onDesktopDoubleClick = () => {}, onMouseBinding = () => {}, onWordBoundary = () => {}, onSelection = () => {} }) {
   if (process.platform !== 'win32') return { stop() {} };
   let child = null;
   let stopped = false;
@@ -179,6 +184,7 @@ function watchDrags({ onDrag, onUp, onFlip = () => {}, onPage = () => {}, onClic
       while ((at = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, at).trim();
         buf = buf.slice(at + 1);
+        if (line === "word-boundary") { onWordBoundary(); continue; }
         const mouse = /^mouse\s+(MouseLeft|MouseRight|MouseMiddle|Mouse4|Mouse5)\s+(-|[\w+]+)$/.exec(line);
         if (mouse) { onMouseBinding(`${mouse[2] === '-' ? '' : mouse[2] + '+'}${mouse[1]}`); continue; }
         const selected = /^select\s+(-?\d+)\s+(-?\d+)(?:\s+(-?\d+)\s+(-?\d+))?$/.exec(line);

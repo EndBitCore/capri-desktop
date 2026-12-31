@@ -79,6 +79,8 @@ button { font-family: inherit; }
 .petal-sub { fill: var(--green); font: 700 10px var(--wheel-mono); letter-spacing: .08em; text-anchor: middle; pointer-events: none; }
 .sector.accent-pink .petal-sub { fill: var(--pink); }
 .sector.hot :is(.petal-title,.petal-sub) { fill: #07050c; transition: fill .06s .13s; }
+.sector.enabled .petal-shape { fill: var(--green); stroke: var(--green); }
+.sector.enabled :is(.petal-title,.petal-sub,.petal-strip) { fill: #07050c; }
 
 .core { pointer-events: auto; cursor: pointer; }
 .core text, .core .progress { pointer-events: none; }

@@ -390,7 +390,7 @@ const selectionInput = `
     `;
 
 // UI Automation returns physical screen coordinates, including negative monitor offsets.
-async function selectionBounds(point, capture = false, { readText = false, replacement, copiedText } = {}) {
+async function selectionBounds(point, capture = false, { readText = false, replacement, copiedText, precedingWord = false } = {}) {
   const replacing = Boolean(replacement);
   const encoded = value => Buffer.from(String(value), 'utf16le').toString('base64');
   const startReplace = replacing ? `
@@ -413,6 +413,7 @@ async function selectionBounds(point, capture = false, { readText = false, repla
     if ([Capri.Fw]::GetForegroundWindow() -ne $target -or $inputStamp -lt 0 -or [Capri.SelectionInput]::Stamp() -ne $inputStamp) { return }
     foreach ($key in 0x10,0x11,0x12,0x5B,0x5C,0x01) { if ([Capri.SelectionInput]::GetAsyncKeyState($key) -lt 0) { return } }
     ${replacement.sequence != null ? `if ([Capri.SelectionInput]::GetClipboardSequenceNumber() -ne ${Number(replacement.sequence)}) { return }` : ''}
+    ${precedingWord ? '$range.Select()' : ''}
     ${keyEvent(0x11, false)}; ${keyEvent(0x56, false)}; ${keyEvent(0x56, true)}; ${keyEvent(0x11, true)}
     '{"replaced":true}'; return
   ` : '';
@@ -423,6 +424,9 @@ async function selectionBounds(point, capture = false, { readText = false, repla
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
     ${startReplace}
     $info = @{ editable = $null; selected = $false; textContext = $false }
+    ${precedingWord && !replacing ? `${FGW} ${selectionInput}
+      $info.stamp = [Capri.SelectionInput]::Stamp()
+      $info.hwnd = [Capri.Fw]::GetForegroundWindow().ToInt64()` : ''}
     $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
     $cases = @($focused)
     ${fallback}
@@ -467,6 +471,23 @@ async function selectionBounds(point, capture = false, { readText = false, repla
                 }
               }` : ''}
             }
+            ${precedingWord ? `
+              if ($depth -ne 0 -or $type -ne [System.Windows.Automation.ControlType]::Edit -or $ranges.Count -ne 1) { return }
+              $caret = $ranges[0]
+              $start = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start
+              $end = [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End
+              if ($caret.CompareEndpoints($start, $caret, $end) -ne 0) { return }
+              $prefix = $caret.Clone()
+              $moved = $prefix.MoveEndpointByUnit($start, [System.Windows.Automation.Text.TextUnit]::Character, -65)
+              $tail = $prefix.GetText(65)
+              if ($tail -notmatch '([a-zA-Zа-яА-ЯёЁ]{4,48}) $') { return }
+              $word = $Matches[1] + ' '
+              if ($tail.Length -gt $word.Length -and $tail[$tail.Length - $word.Length - 1] -notmatch '\\s') { return }
+              if ($tail.Length -eq $word.Length -and $moved -eq -65) { return }
+              $last = $prefix.FindText($word, $true, $false)
+              if (!$last -or $last.CompareEndpoints($end, $caret, $end) -ne 0) { return }
+              $ranges = @($last)
+            ` : ''}
             foreach ($range in $ranges) {
               if ($range.CompareEndpoints([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::End) -eq 0) { continue }
               $info.selected = $true
@@ -523,10 +544,10 @@ async function selectionBounds(point, capture = false, { readText = false, repla
   catch { return null; }
 }
 
-async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCopy }) {
+async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCopy, precedingWord=false, inputStamp, current }) {
   if (!WIN || !hwnd || !controlId) return { ok: false };
   await waitKeysUp();
-  let stamp;
+  let stamp = inputStamp;
   if (verifyCopy) {
     const field = await selectionBounds(undefined, false, { readText:true });
     if (!field?.editField || field.password || field.controlId !== controlId || field.editable !== true) return {ok:false};
@@ -539,7 +560,9 @@ async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCo
     stamp = Number(raw);
   }
   return withPasteClipboard(text, async sequence => {
+    if (current && !current()) return {ok:false};
     const status = await selectionBounds(undefined, false, {
+      precedingWord,
       copiedText: verifyCopy ? sourceText : undefined,
       replacement: { hwnd, controlId, stamp, sequence, text: sourceText.replace(/\r\n/g, '\n') },
     });

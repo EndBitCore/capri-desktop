@@ -1490,6 +1490,7 @@ function updateConfig(patch) {
   return cfg;
 }
 
+let dictationActive = false;
 const SHORTCUTS = {
   visible: ['Control+Alt+C', 'Control+Alt+B'],
   chat: [''],
@@ -3620,6 +3621,8 @@ function registerIpc() {
     volume: () => config.load().muted ? 0 : (Number.isInteger(config.load().sfxVol) ? config.load().sfxVol / 100 : Number(config.load().volume ?? 0.7)),
   });
   wheel.init({
+    automaticLayout: () => config.load().automaticLayout === true,
+    dictationActive: () => dictationActive,
     sourceWindow: async () => {
       const foreground = await pctools.foreground().catch(() => 0);
       return foreground && !isCapriControlHwnd(foreground) ? foreground : lastUserWindow;
@@ -3657,6 +3660,12 @@ function registerIpc() {
       return cfg.muted ? 0 : (Number.isInteger(cfg.sfxVol) ? cfg.sfxVol / 100 : Number(cfg.volume ?? 0.7));
     },
     run: (id, sourceWindow, selectionAnchor, sourceSelection) => {
+      if (id === 'auto-layout') {
+        const enabled = !config.load().automaticLayout;
+        updateConfig({automaticLayout:enabled});
+        sendCommand('textEditNotice', {line: 'Автоматическая раскладка ' + (enabled ? 'включена' : 'выключена')});
+        return;
+      }
       if (id.startsWith('text:')) {
         const [, mode, lang] = id.split(':');
         return textfix.direct({ mode, lang, sourceWindow, selectionAnchor, ...sourceSelection, presentation: 'editor' }).then(result => {
@@ -4271,7 +4280,10 @@ function registerIpc() {
     else overlay.blur();
   });
   // (v95) dictation (Ctrl+Alt+D): each phrase typed into the window in front, where your cursor is
-  ipcMain.on('dictate:state', (_e, on) => { thoughts.add('note', on ? 'диктовка включена' : 'диктовка выключена'); });
+  ipcMain.on('dictate:state', (_e, on) => {
+    dictationActive = Boolean(on);
+    thoughts.add('note', on ? 'диктовка включена' : 'диктовка выключена');
+  });
   ipcMain.handle('dictate:type', async (_e, text) => {
     const t = String(text || '').slice(0, 4000);
     if (!t.trim()) return { ok: true };
@@ -4564,7 +4576,13 @@ function main() {
       if (point.x < bounds.x || point.y < bounds.y || point.x >= bounds.x + bounds.width || point.y >= bounds.y + bounds.height) return;
       sendCommand(name, { x: point.x - bounds.x, y: point.y - bounds.y });
     };
-    dragWatch = desktopWatch.watchDrags({ onSelection: (pt, start) => selectionTranslate.selection(pt, start), onClick: (pt) => {
+    dragWatch = desktopWatch.watchDrags({
+      onWordBoundary: () => {
+        const enabled = () => config.load().automaticLayout === true && !quitting() &&
+          !lastWindows?.gameActive && !wheel.visible() && !snip.active() && !textfix.isBusy();
+        if (enabled()) textfix.correctTyping(enabled).catch(() => {});
+      },
+      onSelection: (pt, start) => selectionTranslate.selection(pt, start), onClick: (pt) => {
       selectionTranslate.pointerDown(pt);
       showCursorClick('cursorClick', pt);
     }, onClickEffect: pt => showCursorClick('cursorEffect', pt), onDesktopDoubleClick: () => {

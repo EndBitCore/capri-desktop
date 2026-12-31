@@ -17,6 +17,7 @@ const DEFAULTS = {
   lang: 'ru',      // 'auto' follows the system language, or 'fr' / 'en'
   translateTo: 'ru', // use the source and Capri's current language to choose a target
   snipEnabled: true,
+  automaticLayout: false,
   displayId: null,   // null = primary display
   clickEffect: true,
   danceEnabled: false,

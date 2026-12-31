@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const bridge = window.tf;
 const source = $('src-input');
 const output = $('dst-output');
-const labels = { fix: tr('Исправить'), layout: tr('Автоматическая раскладка'), formal: tr('Деловой'), better: tr('Больше'), short: tr('Кратко'), translate: tr('Перевод') };
+const labels = { fix: tr('Исправить'), layout: tr('Поменять раскладку'), formal: tr('Деловой'), better: tr('Больше'), short: tr('Кратко'), translate: tr('Перевод') };
 const names = { ru: 'Русский', en: 'English', ja: '日本語', de: 'Deutsch', fr: 'Français', es: 'Español', zh: '中文', ko: '한국어' };
 const local = { layout: switchLayout };
 const state = { from: 'ru', to: 'en', tone: 'fix', history: [] };

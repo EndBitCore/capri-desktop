@@ -338,3 +338,33 @@ test('losing focus during editing copies the result, and a denied clipboard writ
       : {ok:false,error:'clipboard',text:'Хорошо!'});
   }
 });
+
+test('automatic layout only edits a completed word in the same editable field', async () => {
+  let enabled = true;
+  const field = {editable:true, hwnd:42, stamp:123, text:'ghbdtn '};
+  const edits = [];
+  const service = fixture({
+    selectionBounds: async () => ({...field}),
+    replaceSelectedText: async (text, target) => { edits.push([text, target]); return {ok:true}; },
+    chat: async () => assert.fail('Unexpected model request'),
+  });
+  const run = () => service.correctTyping(() => enabled);
+  assert.equal(await run(), true);
+  assert.equal(edits[0][0], 'привет ');
+  assert.equal(edits[0][1].inputStamp, 123);
+  assert.equal(edits[0][1].precedingWord, true);
+  field.text = 'руддщ ';
+  assert.equal(await run(), true);
+  assert.equal(edits[1][0], 'hello ');
+  for (const text of ['hello ', 'привет ', 'ghbdtn', 'ghbdtn  ', 'a1b2c3 ', 'ghbdtn.ru ']) {
+    field.text = text;
+    assert.equal(await run(), false);
+  }
+  field.text = 'ghbdtn ';
+  field.password = true;
+  assert.equal(await run(), false);
+  field.password = false;
+  enabled = false;
+  assert.equal(await run(), false);
+  assert.equal(edits.length, 2);
+});

@@ -17,7 +17,9 @@ app.whenReady().then(async () => {
   };
   let theme = 'capri';
   let stall = false;
-  wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', run: id => { ran = id; },
+  let automaticLayout = false;
+  wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', automaticLayout: () => automaticLayout,
+    run: id => { ran = id; if (id === 'auto-layout') automaticLayout = !automaticLayout; },
     captureSelection: () => stall ? new Promise(()=>{}) : null });
   wheel.open({x:400,y:350});
   const win = BrowserWindow.getAllWindows()[0];
@@ -36,6 +38,18 @@ app.whenReady().then(async () => {
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('wheel-mode').textContent"), 'ФАЙЛЫ ⇄ ДЕЙСТВИЯ');
   assert.equal(await win.webContents.executeJavaScript("getComputedStyle(document.getElementById('stage')).backgroundColor"), 'rgba(0, 0, 0, 0)');
   await new Promise(resolve => setTimeout(resolve, 450));
+  assert.ok(await win.webContents.executeJavaScript(`(() => {
+    const sector = document.querySelector('[data-id="auto-layout"]');
+    if (!sector) return false;
+    const shape = sector.querySelector('.petal-shape');
+    if (!shape?.isPointInFill) return false;
+    return sector.getAttribute('aria-pressed') === 'false' &&
+      [...sector.querySelectorAll('text')].every(line => {
+        const box = line.getBBox();
+        return [box.x,box.x+box.width].every(x => [box.y,box.y+box.height].every(y =>
+          shape.isPointInFill(new DOMPoint(x,y))));
+      });
+  })()`));
   assert.deepEqual(await win.webContents.executeJavaScript(`(() => {
     const move = (x,y) => {
       document.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y}));
@@ -50,7 +64,7 @@ app.whenReady().then(async () => {
     translate.click();
     const languages=document.querySelectorAll('.lang-fan.open button').length;
     const buttons=[...document.querySelectorAll('.sub-blade')];
-    const referenceLayout = !openedOnFocus && buttons.length === 8 && buttons.every((button,index) => button.querySelector('.blade-idx').textContent === String(index+1).padStart(2,'0'))
+    const referenceLayout = !openedOnFocus && buttons.length === 9 && buttons.every((button,index) => button.querySelector('.blade-idx').textContent === String(index+1).padStart(2,'0'))
       && getComputedStyle(buttons[0].parentElement).flexDirection === 'column'
       && getComputedStyle(document.getElementById('fan')).backgroundColor === 'rgba(0, 0, 0, 0)'
       && !document.querySelector('.lang-chip.selected') && !document.querySelector('.petal-arrow, .petal-outer-notch') && document.querySelectorAll('.sub-blade .blade-icon svg').length === 6
@@ -125,11 +139,12 @@ app.whenReady().then(async () => {
   assert.equal(ran, 'backpack');
   assert.equal(win.isVisible(), false);
   await reopen();
-  await win.webContents.executeJavaScript("document.querySelector('.sector[data-id=\"text:layout\"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+  await win.webContents.executeJavaScript("document.querySelector('.sector[data-id=\"auto-layout\"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
   for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
-  assert.equal(ran,'text:layout');
+  assert.equal(ran,'auto-layout');
   assert.equal(win.isVisible(),false);
-  for (const [sector, key, expected] of [['snip','region','snip'],['snip','snip-translate','snip-translate'],['translator','text:translate:de','text:translate:de']]) {
+  assert.equal(automaticLayout,true);
+  for (const [sector, key, expected] of [['translator','text:layout','text:layout'],['snip','region','snip'],['snip','snip-translate','snip-translate'],['translator','text:translate:de','text:translate:de']]) {
     await reopen();
     await win.webContents.executeJavaScript(`(() => {
       document.querySelector('.sector[data-id="${sector}"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}));

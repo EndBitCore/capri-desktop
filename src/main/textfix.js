@@ -330,6 +330,35 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
 }
 
 
+let checkingWord = false;
+async function correctTyping(enabled) {
+  if (checkingWord || busy || !enabled()) return false;
+  checkingWord = true;
+  try {
+    const {wrongLayout} = await import('../renderer/js/layout.js');
+    const field = await deps.pctools.selectionBounds(undefined, false, {readText:true, precedingWord:true});
+    if (!enabled() || !field?.editable || field.password || !field.controlId || !field.hwnd ||
+        deps.isOwnWindow?.(field.hwnd) || !Number.isSafeInteger(field.stamp) || field.stamp < 0) return false;
+    const word = field.text?.match(/^([a-zA-Zа-яА-ЯёЁ]{4,48}) $/u)?.[1];
+    if (!word) return false;
+    const corrected = wrongLayout(word);
+    if (!corrected || !/^[a-zA-Zа-яА-ЯёЁ]+$/u.test(corrected.text)) return false;
+    const result = await deps.pctools.replaceSelectedText(corrected.text + ' ', {
+      hwnd:field.hwnd, controlId:field.controlId, sourceText:field.text,
+      precedingWord:true, inputStamp:field.stamp, current:enabled,
+    });
+    if (!result.ok) return false;
+    if (deps.motion?.() !== 'reduced' && field.width && Number.isFinite(field.x) && Number.isFinite(field.y)) {
+      const anchor = screen.screenToDipPoint({x:field.x, y:field.y});
+      const bottom = screen.screenToDipPoint({x:field.x, y:field.bottom}).y;
+      deps.onReplace?.({...anchor, bottom, width:field.width / screen.getDisplayNearestPoint(anchor).scaleFactor});
+    }
+    return true;
+  } finally {
+    checkingWord = false;
+  }
+}
+
 function init(options) { deps = options; }
 function stop() { directAbort?.abort(); }
-module.exports = { init, stop, isBusy: () => busy, ask: direct, direct, transform, tidy, budget, translationTarget, translationMatches, TRANSLATION_LANGUAGES };
+module.exports = { init, correctTyping, stop, isBusy: () => busy, ask: direct, direct, transform, tidy, budget, translationTarget, translationMatches, TRANSLATION_LANGUAGES };

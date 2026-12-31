@@ -27,7 +27,7 @@ function discard(panel) {
   if (!panel.isDestroyed()) panel.destroy();
 }
 const actions = [
-  { id: 'text:layout', label: 'АВТОМАТИЧЕСКАЯ', sub: 'РАСКЛАДКА' },
+  { id: 'auto-layout', label: 'АВТОМАТИЧЕСКАЯ', sub: 'РАСКЛАДКА' },
   { id: 'translator', label: 'ПЕРЕВОДЧИК', sub: 'ИИ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
   { id: 'snip', label: 'ВЗГЛЯД', sub: 'ОБЛАСТЬ' },
@@ -94,7 +94,12 @@ async function show(point) {
   raise();
   win.webContents.send('wheel:open', {
     ticket, origin: { x: point.x - x, y: point.y - y },
-    actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false),
+    actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false)
+      .map(action => {
+        if (action.id === 'auto-layout') return {...action, enabled: deps.automaticLayout?.() === true};
+        if (action.id === 'dictate') return {...action, enabled: deps.dictationActive?.() === true};
+        return action;
+      }),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 });
 }
 function open(point = screen.getCursorScreenPoint()) {

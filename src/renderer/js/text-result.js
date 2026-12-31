@@ -11,7 +11,7 @@ const languages = document.getElementById('result-languages');
 const stats = document.getElementById('result-stats');
 const copy = document.getElementById('result-copy');
 let copyTimer;
-const labels = { translate:'Перевод', proofread:'Исправить', fix:'Исправить', improve:'Улучшить текст', reply:'Черновик ответа', rephrase:'Перефразировать', natural:'Естественно', formal:'По-деловому', short:'Кратко', expand:'Больше', layout:'Автоматическая раскладка' };
+const labels = { translate:'Перевод', proofread:'Исправить', fix:'Исправить', improve:'Улучшить текст', reply:'Черновик ответа', rephrase:'Перефразировать', natural:'Естественно', formal:'По-деловому', short:'Кратко', expand:'Больше', layout:'Поменять раскладку' };
 let closing = false;
 
 host.onShow(({ text, mode, lang, sourceLang, motion, error, uiLang }) => {

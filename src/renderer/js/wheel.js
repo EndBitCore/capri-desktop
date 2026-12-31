@@ -91,7 +91,7 @@ function draw() {
     const rotation = angle * 180 / Math.PI;
     const hasMenu = !fileMode && ['translator', 'snip'].includes(action.id);
     const group = svgElement('g', {
-      class: `sector${action.id === 'translator' ? ' accent-pink' : ''}`,
+      class: `sector${action.id === 'translator' ? ' accent-pink' : ''}${action.enabled ? ' enabled' : ''}`,
       'data-id': action.id, 'data-label': action.label, role: 'button',
       'aria-label': [action.label, action.sub].filter(Boolean).join(' '),
       ...(hasMenu ? { 'aria-haspopup': 'true' } : {}),
@@ -123,6 +123,15 @@ function draw() {
     label.textContent = action.label;
     const sub = svgElement('text', { class: 'petal-sub', x: tx, y: ty + 15 });
     sub.textContent = action.id === 'translator' ? 'ИИ · ТЕКСТ' : action.sub;
+    if (action.id === 'auto-layout') {
+      label.style.fontSize = '10px';
+      label.setAttribute('y', ty - 12);
+      sub.setAttribute('y', ty + 2);
+      const status = svgElement('text', { class: 'petal-sub', x: tx, y: ty + 17 });
+      status.textContent = action.enabled ? 'ВКЛ' : 'ВЫКЛ';
+      group.setAttribute('aria-pressed', String(action.enabled));
+      group.append(status);
+    }
     group.append(label, sub);
     sectors.append(group);
   });
@@ -277,7 +286,7 @@ const commands = [
   ['text:rephrase', 'Перефразировать', 'Смысл в новых словах', '⇄'],
   ['text:natural', 'Естественно', 'Живой язык', '≈'],
   ['text:expand', 'Больше', 'Развернуть текст', '+'],
-  ['text:fix', 'Исправить текст', 'Пробелы и пунктуация', '✓'],
+  ['text:layout', 'Поменять раскладку', 'RU ⇄ EN', '⇄'],
 ];
 const gaze = [
   ['region', 'Выделить область', 'Фрагмент экрана', '⌗'],

@@ -39,7 +39,17 @@ const strikeCels = strikeFootOffsets.map((footOffset, index) => {
   }];
 });
 
+// Full-resolution atlas: horizontal origin, crop interval, vertical origin.
+// Keep the pink toe planted at row 1509 (1504 in the raised drawing).
+export const STRETCH_FRAMES = [
+  [0, 0, 860, 0], [878, 860, 1840, 0], [1776, 1840, 2688, -5],
+];
+const stretchScale = 418 / 1510;
 export const CEL = {
+  'stretch-standing': {
+    width: 2688, height: 1512, faceY: 144, fixed: true,
+    rect: [124 - 476 * stretchScale, 0, 2688 * stretchScale, 1512 * stretchScale],
+  },
   ...Object.fromEntries(strikeCels),
   'dance-01': danceCel,
   'dance-02': danceCel,
@@ -130,6 +140,7 @@ async function speechSheet(name, image) {
 // drawing leaves the standing rig available, including during GPU recovery.
 const images = new Map();
 export function celUrl(name) {
+  if (name === 'stretch-standing') return new URL('../../../assets/capri/poses/stretch-standing.png', import.meta.url);
   const folder = CEL[name]?.folder ?? 'poses';
   return new URL(`../../../assets/capri/${folder}/${name}.webp`, import.meta.url);
 }

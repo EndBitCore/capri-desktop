@@ -10,7 +10,7 @@
 import { SpriteRenderer, SPRITE, crouchSources } from './sprite.js';
 import { MusicDance } from './music-dance.js';
 import { occupied, canPrepareDance, canShowDance, canRest } from './activity-policy.mjs';
-import { CEL, HANDS, bodyCel, DEFAULT_SCALE, faceCel, mouthFrame } from './cels.js';
+import { CEL, HANDS, bodyCel, DEFAULT_SCALE, faceCel, mouthFrame, STRETCH_FRAMES } from './cels.js';
 import { ACTS, NEUTRAL, Player } from './acting.js';
 import { REST_CYCLE, LEDGE_POSES, STRETCH_REST } from './rest-poses.js';
 import { sleep, rand, pick, clamp, lerp, ease, tween, reducedMotion, today } from './util.js';
@@ -44,11 +44,52 @@ function armKey(name) {
   return name === 'fold' ? 'relaxed' : name;
 }
 
+// [time, drawing, heel lift, extra spine lift]. Hold the reach, then exhale.
+const STRETCH = [
+  [0, 0, 0, 0], [240, 0, -3, -2], [320, 1, -1, 0],
+  [490, 1, 4, 2], [570, 2, 6, 2], [910, 2, 11, 5],
+  [1160, 2, 9, 4], [1440, 2, 11, 5], [1810, 2, 11, 5],
+  [2010, 2, 5, 2], [2070, 1, 3, 1], [2200, 1, 0, 0],
+  [2260, 0, -2, -1], [2520, 0, 0, 0],
+];
+export function stretchPose(ms, p) {
+  const t = Math.floor(ms / ON_TWOS) * ON_TWOS;
+  const i = STRETCH.findIndex(key => key[0] > t);
+  if (i <= 0) return false;
+  const [start, frame, heel, spine] = STRETCH[i - 1];
+  const [end, , nextHeel, nextSpine] = STRETCH[i];
+  const k = (t - start) / (end - start);
+  p.stretchFrame = frame;
+  p.heelLift = lerp(heel, nextHeel, k);
+  p.spineLift = lerp(spine, nextSpine, k);
+  return true;
+}
+
 function standingCel(c, target, now, action, pose) {
   const free = c.stance === 'stand' && !c.busy && !c.dragging && !c.braking &&
     !c.pointing && !c.override && !c.stowing && !reducedMotion.matches;
   const idle = free && target === 'stand' && !action && c.mode === 'idle' &&
     !c.thinking && !c.speaking && !c.calm?.();
+  if (!idle || c.memeEyes || c.dancing || c.musicDance?.active || c.recovery || c.p.crouch > 0) c.stretchStart = null;
+  else if (c.stretchStart != null || now >= c.nextStretch) {
+    if (c.sprite?.textures?.has('stretch-standing')) {
+      if (c.stretchStart == null) {
+        c.stretchStart = now;
+        c.nextStretch = now + rand(90000, 160000);
+      }
+      if (stretchPose(now - c.stretchStart, c.p)) {
+        c.armBridge = c.idleSince = null;
+        pose.tilt = pose.bob = pose.head = pose.bend = 0;
+        pose.sx = pose.sy = 1;
+        return 'stretch-standing';
+      }
+      c.stretchStart = null;
+    } else {
+      c.stretchStart = null;
+      c.nextStretch = now + 500;
+      c.sprite?.prepare('stretch-standing');
+    }
+  }
   if (idle) {
     if (c.idleSince == null) {
       c.idleSince = now;
@@ -213,6 +254,7 @@ export class Capri {
     this.lastActivity = now;
     this.systemIdle = 0;
     this.restAt = now + 12000;
+    this.nextStretch = now + 6500;
     this.nextTwitch = now + rand(4000, 9000);
     this.nextMove = now + rand(38000, 62000);
     this.nextPeek = now + rand(65000, 105000);
@@ -258,7 +300,7 @@ export class Capri {
     c.width = width;
     c.height = height;
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0, art.width, art.height, x - left, y - top, w, h);
+    ctx.drawImage(image, art.sourceX ?? 0, 0, art.width, art.height, x - left, y - top, w, h);
     // Clicks and collision hulls both use exactly the same alpha threshold.
     // Cache one bit per logical pixel, independent of the drawing's resolution.
     const rgba = ctx.getImageData(0, 0, width, height).data;
@@ -477,17 +519,35 @@ export class Capri {
     }
     const name = this.sprite?.current || 'stand';
     const art = CEL[name];
-    if (this.hitMaps && !this.hitMaps.has(name) && this.sprite?.drawing) {
+    const frame = name === 'stretch-standing' ? STRETCH_FRAMES[this.p.stretchFrame ?? 0] : null;
+    const mapKey = frame ? name + frame[0] : name;
+    if (this.hitMaps && !this.hitMaps.has(mapKey) && this.sprite?.drawing) {
       const rect = [...art.rect];
+      const crop = { ...art, rect };
+      if (frame) {
+        const scale = rect[2] / art.width;
+        crop.sourceX = frame[1];
+        crop.width = frame[2] - frame[1];
+        rect[0] += (frame[1] - frame[0]) * scale;
+        rect[1] -= frame[3] * scale;
+        rect[2] = crop.width * scale;
+      }
       if (name === 'edge' || name === 'top') {
         rect[0] = rect[1] = 0;
         rect[2] = SPRITE.width;
         rect[3] = SPRITE.height;
       }
-      this.hitMaps.set(name, this.buildAlphaMap(this.sprite.drawing, { ...art, rect },
+      this.hitMaps.set(mapKey, this.buildAlphaMap(this.sprite.drawing, crop,
         name === 'spin' ? spinBounds : undefined));
     }
-    const alpha = this.hitMaps?.get(name) || this.alphaMap;
+    const alpha = this.hitMaps?.get(mapKey) || this.alphaMap;
+    if (frame) {
+      const weight = (a, b) => {
+        const t = clamp((sy - a) / (b - a), 0, 1);
+        return 1 - t * t * (3 - 2 * t);
+      };
+      sy += weight(350, 418) * this.p.heelLift + weight(162, 232) * this.p.spineLift;
+    }
     if (name === 'edge' || name === 'top') {
       // The side drawing extends into the canvas padding left of the rig.
       sx = (sx - art.rect[0]) * SPRITE.width / art.rect[2];
@@ -1112,6 +1172,15 @@ export class Capri {
     p.head = pose.head;
     p.mane = pose.mane;
     p.hair = pose.hair;
+    p.petSpread = 0;
+    if (this.petFlutter && !reducedMotion.matches) {
+      const age = Math.max(0, now - this.petFlutter.time);
+      const wave = Math.exp(-age / 240) * Math.cos(age / 65) * this.petFlutter.strength;
+      p.hair += wave;
+      p.petSpread = Math.exp(-age / 340) * Math.cos(age / 85) *
+        Math.abs(this.petFlutter.strength) * 0.9;
+      if (age > 1200) this.petFlutter = null;
+    }
     p.armL = pose.armL;
     p.armR = pose.armR;
     p.longL = pose.longL;
@@ -1246,6 +1315,7 @@ export class Capri {
       return;
     }
 
+    if (this.stretchStart != null) return;
     if (now > this.nextTwitch) {
       this.nextTwitch = now + rand(5000, 13000);
       if (!reducedMotion.matches && this.mode !== 'sleep') this.twitch();
@@ -3684,9 +3754,17 @@ export class Capri {
     const dx = x - pet.x;
     pet.x = x;
     if (!dx) return;
+    if (now - pet.last > PET_GAP + 300) {
+      pet.turns = pet.run = pet.dir = 0;
+      pet.last = now;
+      pet.since = 0;
+    }
     if (Math.sign(dx) === pet.dir || !pet.dir) {
       pet.dir = Math.sign(dx);
       pet.run += Math.abs(dx);
+      if (pet.since && !reducedMotion.matches) {
+        this.petFlutter = { time: now, strength: clamp(dx / s, -5, 5) };
+      }
       return;
     }
     // a turn: it counts if that stroke was long enough, and a stroke soon after the last one
@@ -3697,6 +3775,9 @@ export class Capri {
     pet.dir = Math.sign(dx);
     pet.run = Math.abs(dx);
     if (pet.turns < 3) return;
+    if (!reducedMotion.matches) {
+      this.petFlutter = { time: now, strength: clamp(dx / s, -5, 5) };
+    }
     clearTimeout(pet.end);
     pet.end = setTimeout(() => this.unpet(), PET_GAP + 300);
     if (!pet.since) {
@@ -3720,6 +3801,7 @@ export class Capri {
   unpet() {
     const pet = this.pet;
     this.pet = null;
+    this.petFlutter = null;
     if (!pet?.since) return;
     clearTimeout(pet.end);
     tween(this.p, { sparkle: 1 }, 600, ease.inOut);

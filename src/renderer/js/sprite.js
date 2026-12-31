@@ -1,5 +1,5 @@
 // The desktop and the portrait draw from the same registered HD cels.
-import { CEL, loadCel } from './cels.js';
+import { CEL, loadCel, STRETCH_FRAMES } from './cels.js';
 
 import { RIM_OFF, RIM_ALPHA, RIM_COLOR } from './sprite-style.js';
 const RIM_RGB = new Float32Array(RIM_COLOR.match(/[a-f0-9]{2}/gi).map(hex => parseInt(hex, 16) / 255));
@@ -28,6 +28,7 @@ uniform float uExpression;
 uniform float uRig;    // 0 loose limbs, 1 authored pose, 2 fixed, 3 seated, 4 side, 5 top, 7 carry
 uniform float uSeed;
 uniform float uHair;
+uniform float uPetSpread;
 uniform float uHead;
 uniform float uMane;
 uniform float uArmL;
@@ -37,6 +38,8 @@ uniform float uLongR;
 uniform float uSit;
 uniform float uBend;
 uniform float uDanceHop;
+uniform vec4 uStretchFrame;
+uniform vec2 uStretchLift;
 uniform float uKickL;
 uniform float uKickR;
 uniform float uCrouch; // perched like a gargoyle on a window: knees up and apart, sitting on her heels
@@ -95,6 +98,10 @@ vec2 source(vec2 p) { return (p - uRect.xy) / uRect.zw * uSheet.xy; }
 
 vec4 tex(vec2 p) {
   vec2 px = source(p);
+  if (uRig == 8.) {
+    px += uStretchFrame.xw;
+    if (px.x < uStretchFrame.y || px.x >= uStretchFrame.z) return vec4(0.);
+  }
   if (any(lessThan(px, vec2(0.0))) || any(greaterThanEqual(px, uSheet.xy))) return vec4(0.0);
   vec2 local = px - uFace.xy;
   // Leave a gutter for the mip filter. Only the middle of a face tile differs.
@@ -116,7 +123,18 @@ vec4 cel(vec2 s) {
   if (red) c.rgb = vec3(242., 0., 65.) * (c.a / 255.);
   else if (rgb.g > .66 && rgb.r < .314 && rgb.b < .608) c.rgb = vec3(1., 250., 105.) * (c.a / 255.);
   else if (rgb.r < .118 && rgb.g < .071 && rgb.b < .173) c.rgb = vec3(12., 0., 24.) * (c.a / 255.);
-  if (red && c.a > .85 && uSparkle > 0.) {
+  // Preserve the artist's fine dark line where the pink sleeve crosses the mane.
+  // Palette snapping otherwise fills it in at desktop mip levels.
+  bool raisedArm = false;
+  if (uRig == 8. && red && s.x > 128. && s.y < 172.) {
+    float armX = 134. + (155. - s.y) * .44;
+    raisedArm = uStretchFrame.x == 1776. && s.y > 36. && abs(s.x - armX) < (s.y < 63. ? 16. : 9.);
+    if (raisedArm || (uStretchFrame.x == 878. && s.y > 112.)) {
+      float ink = clamp((.94 - rgb.r) * 2.2, 0., .65);
+      c.rgb = mix(c.rgb, vec3(.047, 0., .094) * c.a, ink);
+    }
+  }
+  if (red && !raisedArm && c.a > .85 && uSparkle > 0.) {
     // Place highlights relative to the registered mane, including the cropped edge poses.
     float crown = 1. - smoothstep(uRect.y + 25., uRect.y + 116., s.y);
     vec2 cell = floor(s / max(.62, uPx * .86));
@@ -263,12 +281,24 @@ vec2 bend(vec2 q) {
 
   // mane sway, strongest at the tips
   float hw = smoothstep(175.0, 5.0, q.y);
+  // Only the outer tips fan sideways during a stroke. Keep the face fixed.
+  float side = q.x - 124.;
+  float petTipWeight = smoothstep(35., 115., abs(side)) *
+    (1. - smoothstep(130., 178., q.y));
+  q.x -= sign(side) * uPetSpread * petTipWeight;
   q.x -= uHair * hw * (0.65 + 0.35 * sin(q.y * 0.055));
   q.y -= uHair * 0.22 * hw * sin(q.x * 0.045);
   return q;
 }
 
 vec4 rig(vec2 q) {
+  if (uRig == 8.) {
+    // Two linked bones. Anchor the toes, raise the heels, then extend the spine.
+    float legs = 1. - smoothstep(350., 418., q.y);
+    float spine = 1. - smoothstep(162., 232., q.y);
+    q.y += dot(uStretchLift, vec2(legs, spine));
+    return cel(q);
+  }
   if (uRig == 2.0) return cel(bend(q + vec2(0.0, uDanceHop)));
   if (uRig > 0.0) {
     // Let her breathe and look around without pulling a hand off its ledge.
@@ -437,8 +467,8 @@ void main() {
 }`;
 
 const UNIFORMS = [
-  'uTransform', 'uView', 'uPad', 'uTex', 'uRect', 'uFace', 'uSheet', 'uExpression', 'uRig', 'uSeed', 'uBoil', 'uHair', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
-  'uSit', 'uBend', 'uDanceHop', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
+  'uTransform', 'uView', 'uPad', 'uTex', 'uRect', 'uFace', 'uSheet', 'uExpression', 'uRig', 'uSeed', 'uBoil', 'uHair', 'uPetSpread', 'uHead', 'uMane', 'uArmL', 'uArmR', 'uLongL', 'uLongR',
+  'uSit', 'uBend', 'uDanceHop', 'uStretchFrame', 'uStretchLift', 'uKickL', 'uKickR', 'uCrouch', 'uHunch', 'uLegL', 'uLegR',
   'uSmear', 'uEcho', 'uGlitch', 'uGlitchSeed',
   'uSplit', 'uCollapse', 'uDissolve', 'uPix', 'uSparkle', 'uGlitterDensity', 'uSil', 'uMisreg', 'uRim', 'uAlpha', 'uPx',
 ];
@@ -663,7 +693,7 @@ export class SpriteRenderer {
       gl.uniform4f(u.uRect, ...art.rect);
       gl.uniform4f(u.uFace, ...(art.face || [0, 0, 0, 0]));
       gl.uniform4f(u.uSheet, art.width, art.height, 1 / image.width, 1 / image.height);
-      gl.uniform1f(u.uRig, name === 'stand' ? 0 : art.fixed ? 2 :
+      gl.uniform1f(u.uRig, name === 'stand' ? 0 : name === 'stretch-standing' ? 8 : art.fixed ? 2 :
         name === 'seat' ? 3 : name === 'edge' ? 4 : name === 'top' ? 5 : name === 'carry' ? 7 : 1);
     }
     const tile = Number.isInteger(expression) ? expression : 6 + Math.floor(expression / 2);
@@ -734,7 +764,12 @@ export class SpriteRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform1f(u.uSeed, s.seed);
     this.select(s.cel || 'stand', s.expression || 0);
+    if (this.current === 'stretch-standing') {
+      gl.uniform4f(u.uStretchFrame, ...STRETCH_FRAMES[s.stretchFrame ?? 0]);
+      gl.uniform2f(u.uStretchLift, s.heelLift ?? 0, s.spineLift ?? 0);
+    }
     gl.uniform1f(u.uHair, s.hair);
+    gl.uniform1f(u.uPetSpread, s.petSpread ?? 0);
     gl.uniform1f(u.uHead, s.head);
     gl.uniform1f(u.uMane, s.mane);
     gl.uniform1f(u.uArmL, s.armL);

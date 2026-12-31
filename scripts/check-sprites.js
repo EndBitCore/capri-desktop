@@ -24,11 +24,12 @@ async function checkSprites(baseURL, renderOnly) {
   const poses = [
     ['stand'], ['hands'], ['think'], ['wave1', 1], ['wave2', 1], ['nice'],
     ['relaxed'], ['fold', 5], ['seat'], ['edge'], ['top'], ['afk'],
-    ['carry'], ['spin'],
+    ['carry'], ['spin'], ['stretch-standing'], ['stretch-standing', 0, { stretchFrame: 1 }],
+    ['stretch-standing', 0, { stretchFrame: 2, heelLift: 11, spineLift: 5 }],
   ];
   const sheet = document.createElement('canvas');
   sheet.width = 6 * 256;
-  sheet.height = 3 * 462 + 490;
+  sheet.height = 4 * 462 + 490;
   const ctx = sheet.getContext('2d', { willReadFrequently: true });
   const base = { ...NEUTRAL, alpha: 1, seed: 1, boil: 0, sit: 0, sparkle: 1, glitch: 0,
     glitchSeed: 0, split: 0, collapse: 0, dissolve: 0, sil: [0,0,0], silAmount: 0, misreg: [0,0] };
@@ -40,7 +41,7 @@ async function checkSprites(baseURL, renderOnly) {
     if (!sprite.textures.has(name)) sprite.upload(name, image);
     sprite.resize(1);
     sprite.draw({ ...base, cel: name, expression, ...motion });
-    const x = i % 6 * 256, y = Math.floor(i / 6) * 462;
+    const x = i % 6 * 256, y = name === 'stretch-standing' ? 4 * 462 + 28 : Math.floor(i / 6) * 462;
     ctx.drawImage(canvas, x - 138, y - 40, 532, 532);
     const data = ctx.getImageData(x, y, 256, 440).data;
     let count = 0;
@@ -121,6 +122,8 @@ async function checkSprites(baseURL, renderOnly) {
   fx.resize(900, 750);
   Object.assign(fx, { crackle() {}, burst() {}, bolt() {} });
   const pet = new Capri({ root, canvas: live, image: await loadCel('stand'), fx, voice: { play() {} } });
+  // Drive the idle gesture explicitly so slow software rendering cannot start it mid-test.
+  pet.nextStretch = Infinity;
   for (const [name, art] of Object.entries(CEL)) {
     const drawing = await loadCel(name);
     if (!drawing) throw Error('Missing ' + name);
@@ -152,6 +155,22 @@ async function checkSprites(baseURL, renderOnly) {
     verify('stand');
   }
   pet.setScale();
+  await pet.sprite.prepare('stretch-standing');
+  pet.nextStretch = 0;
+  for (const [elapsed, frame] of [[0, 0], [400, 1], [1100, 2], [2250, 1], [2550, 0]]) {
+    if (elapsed) pet.stretchStart = performance.now() - elapsed;
+    verify('stretch-standing');
+    if (pet.p.stretchFrame !== frame) throw Error('Wrong stretch frame at ' + elapsed);
+  }
+  pet.stretchStart = performance.now() - 2800;
+  verify('stand');
+  pet.nextStretch = 0;
+  verify('stretch-standing');
+  pet.memeEyes = true;
+  verify('stand');
+  pet.memeEyes = false;
+  if (pet.stretchStart != null) throw Error('Stretch survived a reaction');
+  pet.nextStretch = Infinity;
   pet.setView(900, 750, 710);
   pet.pos = { x: 450, y: pet.floor };
   pet.nextBlink = performance.now() + 30000;

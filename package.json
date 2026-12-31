@@ -80,6 +80,7 @@
       "src/**",
       "assets/**",
       "scripts/**",
+      "!scripts/check-*",
       "package.json",
       "LICENSE"
     ],

@@ -111,7 +111,7 @@ async function thinkingOption(model, mode) {
   return undefined;
 }
 
-async function chat({ model, messages, maxTokens, sampling = {}, think, onReasoning }, onDelta, signal) {
+async function chat({ model, messages, maxTokens, sampling = {}, think, onReasoning, onUsage }, onDelta, signal) {
   // cloud models think before they answer, and that counts in num_predict: kept short, with room for it
   const thinks = isCloud(model) && known.get(model)?.thinking;
   const res = await fetch(`${base()}/api/chat`, {
@@ -139,7 +139,11 @@ async function chat({ model, messages, maxTokens, sampling = {}, think, onReason
       text += piece;
       onDelta(piece);
     }
-    if (msg.done) return text;
+    if (msg.done) {
+      if (Number.isSafeInteger(msg.prompt_eval_count) && Number.isSafeInteger(msg.eval_count))
+        onUsage?.(msg.prompt_eval_count + msg.eval_count);
+      return text;
+    }
   }
   throw new Error('Поток ответа Ollama прервался до завершения.');
 }

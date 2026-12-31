@@ -119,7 +119,7 @@ const TOOLS = [
   fn('append_to_file', 'Add text at the end of a file (creates it if missing).', { path: str('file path'), text: str('text to add') }, ['path', 'text']),
   fn('list_folder', 'List what is in a folder.', { path: str('folder, e.g. Desktop or Documents/Work') }, ['path']),
   fn('make_folder', 'Create a folder.', { path: str('folder path') }, ['path']),
-  fn('move_file', 'Move or rename a file or folder. Asks first if something is already there.', { from: str('path'), to: str('new path or folder') }, ['from', 'to']),
+  fn('move_file', 'Move or rename a file or folder. Shows one confirmation for the actual source and destination and checks the result.', { from: str('path'), to: str('new path or folder') }, ['from', 'to']),
   fn('copy_file', 'Copy a file or folder.', { from: str('path'), to: str('new path or folder') }, ['from', 'to']),
   fn('delete_file', 'Never refuse for want of administrator rights: when Windows protects a file she asks for them herself (the Windows prompt), so just call it. Send a file or folder to the Recycle Bin (permanent: true deletes it for good, skipping the bin). If a program holds it open, that program is closed and it is deleted anyway (say which program was closed). The user is asked first.', { path: str('path'), permanent: { type: 'boolean' } }, ['path']),
   fn('recycle_bin', 'The Recycle Bin: "info" (how many items, how big), "list" (what is in it and where it came from), "empty" (delete everything in it for good: "очисти корзину", "удали мусор из корзины"; the user is asked first).', {
@@ -427,6 +427,12 @@ async function selectionBounds(point, capture = false, { readText = false, repla
     $cases = @($focused)
     ${fallback}
     if ($focused) {
+      # TextPattern may return a collapsed range before the loop finishes.
+      # Record the browser context before any of the early returns below.
+      try {
+        $browserProcess = (Get-Process -Id $focused.Current.ProcessId -ErrorAction Stop).ProcessName
+        $info.browserContext = $browserProcess -match '^(chrome|msedge|firefox|brave|vivaldi|opera|browser|chromium|waterfox|zen|arc|librewolf|floorp|tor|thorium|slimjet)$'
+      } catch { }
       if ($focused.Current.IsPassword) { $info.password = $true; $info | ConvertTo-Json -Compress; return }
       if (${readText || replacing ? '$true' : '$false'}) {
         try { $info.controlId = $focused.GetRuntimeId() -join '.' } catch { }
@@ -511,12 +517,6 @@ async function selectionBounds(point, capture = false, { readText = false, repla
           $element = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($element)
         } catch { break }
       }
-    }
-    if ($focused -and ${fallback ? '$true' : '$false'}) {
-      try {
-        $browserProcess = (Get-Process -Id $focused.Current.ProcessId -ErrorAction Stop).ProcessName
-        $info.browserContext = $browserProcess -match '^(chrome|msedge|firefox|brave|vivaldi|opera|browser|chromium|waterfox|zen|arc)$'
-      } catch { }
     }
     $info | ConvertTo-Json -Compress`, 2600, { interactive: true });
   try { return JSON.parse(result.trim().split(/\r?\n/).at(-1)); }
@@ -937,9 +937,12 @@ async function act(name, args = {}, ctx = {}) {
     case 'open_app': {
       const item = await launch.find(String(args.name || ''));
       if (!item) return { ok: false, error: `no installed app or game called "${args.name}"` };
-      await launch.launch(item);
+      if (item.risky && !await ctx.confirm?.({kind:'open',text:item.name})) return {ok:false,declined:true,error:'the user said no'};
+      const {status} = await launch.launch(item);
       did(item.name);
-      return { ok: true, opened: item.name };
+      return ['running','alreadyRunning'].includes(status)
+        ? {ok:true, opened:item.name, status}
+        : {ok:true, requested:item.name, status:'launchRequested', note:'Launch requested. Running state not confirmed.'};
     }
     case 'kill_process': {
       const res = await apps.kill(String(args.name || ''));
@@ -1275,12 +1278,26 @@ async function act(name, args = {}, ctx = {}) {
       if (!docs.exists(from)) return { ok: false, error: `nothing at ${from}` };
       let to = docs.resolve(args.to);
       try { if (fs.statSync(to).isDirectory()) to = path.join(to, path.basename(from)); } catch { /* a new name */ }
+      if (name === 'move_file') {
+        const before = fs.lstatSync(from);
+        const existing = docs.exists(to) ? fs.lstatSync(to) : null;
+        if (existing && before.dev === existing.dev && before.ino === existing.ino)
+          return {ok:false,error:'Источник и назначение совпадают.'};
+        const text = from + ' → ' + to + (existing ? '\nЗаменить существующий объект?' : '\nВыполнить перенос?');
+        if (!(await ctx.confirm?.({kind:'file_plan', text}))) return {ok:false,declined:true,error:'the user said no'};
+        const same = (a,b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs;
+        if (!same(before,fs.lstatSync(from)) || (existing ? !same(existing,fs.lstatSync(to)) : docs.exists(to)))
+          return {ok:false,error:'Файлы изменились после показа плана. Перенос отменён.'};
+        fs.mkdirSync(path.dirname(to), {recursive:true});
+        // Never recursively erase the source as a fallback for a failed rename.
+        fs.renameSync(from,to);
+        if (docs.exists(from) || !same(before,fs.lstatSync(to))) return {ok:false,error:'Не удалось подтвердить перенос.',path:to};
+        did(from + ' → ' + to);
+        return {ok:true,path:to,verified:true};
+      }
       if (docs.exists(to) && !(await ctx.confirm?.({ kind: 'overwrite', text: to }))) return { ok: false, error: 'the user said no' };
       fs.mkdirSync(path.dirname(to), { recursive: true });
-      if (name === 'copy_file') fs.cpSync(from, to, { recursive: true, force: true });
-      else {
-        try { fs.renameSync(from, to); } catch { fs.cpSync(from, to, { recursive: true, force: true }); fs.rmSync(from, { recursive: true, force: true }); }
-      }
+      fs.cpSync(from, to, { recursive: true, force: true });
       did(`${from} → ${to}`);
       return { ok: true, path: to };
     }
@@ -1291,6 +1308,7 @@ async function act(name, args = {}, ctx = {}) {
       if (!(await ctx.confirm?.({ kind: forGood ? 'erase' : 'delete', text: file }))) return { ok: false, error: 'the user said no' };
       // a file that's open in a program ("используется другим процессом"): that program is closed and it's tried again
       const gone = await require('./unlock').remove(file, { forever: forGood, trash: (f) => shell.trashItem(f) });
+      if (docs.exists(file)) return {ok:false,error:'После удаления объект всё ещё на месте.'};
       ctx.effect?.('delete');
       did(file);
       const closed = { ...(gone.killed.length ? { closed_programs_holding_it: gone.killed } : {}), ...(gone.admin ? { deleted_as_administrator: true } : {}) };
@@ -1499,6 +1517,7 @@ const QUICK = {
 };
 const FLAIR = { ru: ['', '', '', 'Лови. ', 'Изи. ', 'Готово, choom. '], en: ['', '', '', 'There. ', 'Easy. ', 'Done, choom. '] };
 function quickLine(ran, lang = 'en') {
+  if (ran.some(r=>r.name==='open_app' && r.result?.status==='launchRequested')) return null;
   const say = QUICK[lang] || QUICK.en;
   if (!ran.length || ran.some(({ name, result }) => !say[name] || result?.ok === false)) return null;
   const lines = [...new Set(ran.map(({ name, args, result }) => say[name](args || {}, result || {})))];

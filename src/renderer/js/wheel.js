@@ -135,7 +135,6 @@ function sound(cue, options) {
 }
 
 function refreshMode() {
-  host.setFileMode(fileMode);
   targets = fileMode ? formats.map(format => ({ ...format, sub: russian ? format.ru : format.en })) : actions;
   modeButton.textContent = fileMode
     ? (russian ? 'ДЕЙСТВИЯ ⇄ ФАЙЛЫ' : 'ACTIONS ⇄ FILES')
@@ -176,7 +175,7 @@ function exitWheel(done) {
 
 function close() { exitWheel(() => host.hide()); }
 
-host.onOpen(({ actions: next, origin, lang, theme, motion, volume = 0.6 }) => {
+host.onOpen(({ ticket, actions: next, origin, lang, theme, motion, volume = 0.6 }) => {
   cancelExit?.();
   cancelFanExit?.();
   exiting = false;
@@ -196,6 +195,7 @@ host.onOpen(({ actions: next, origin, lang, theme, motion, volume = 0.6 }) => {
   stage.classList.remove('off'); stage.classList.add('on');
   refreshMode();
   windowArrival(stage, { sound: false, reduced: () => still });
+  host.shown(ticket);
 });
 host.onClose(close);
 
@@ -261,7 +261,7 @@ async function select(id) {
 const commandIcons = {
   "text:improve": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.5 14 12 4.5 16.5 14M9 11h6\"/><path d=\"M4.5 19c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0 3-1.6 4.5 0\"/></svg>",
   "text:natural": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 19 15 9M8 16c-3-5 1-10 11-11 0 9-3 14-10 12\"/></svg>",
-  "text:layout": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><path d=\"M6.5 10h1M10.5 10h1M14.5 10h1M17.5 10h.5M7 14.5h10\"/></svg>",
+  "text:fix": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2.5\" y=\"5.5\" width=\"19\" height=\"13\" rx=\"2\"/><path d=\"M6.5 10h1M10.5 10h1M14.5 10h1M17.5 10h.5M7 14.5h10\"/></svg>",
   "text:business": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 5.5h16v11H9l-5 3.5z\"/><path d=\"M8.5 9.5h7M8.5 12.5h5\"/></svg>",
   "text:expand": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 17.5V20h2.5L18.6 7.9l-2.5-2.5L4 17.5Z\"/><path d=\"m14.8 6.7 2.5 2.5M4 4h6M4 8h4\"/></svg>",
   "text:short": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 7H7l3-3M7 17h10l-3 3\"/></svg>",
@@ -277,7 +277,7 @@ const commands = [
   ['text:rephrase', 'Перефразировать', 'Смысл в новых словах', '⇄'],
   ['text:natural', 'Естественно', 'Живой язык', '≈'],
   ['text:expand', 'Больше', 'Развернуть текст', '+'],
-  ['text:layout', 'Раскладка', 'Ghbdtn → Привет', '⇄'],
+  ['text:fix', 'Исправить текст', 'Пробелы и пунктуация', '✓'],
 ];
 const gaze = [
   ['region', 'Выделить область', 'Фрагмент экрана', '⌗'],
@@ -423,6 +423,10 @@ document.addEventListener('click', event => {
     return activate(key, event.detail === 0);
   }
   if (event.isTrusted) {
+    if (!event.target.closest('.sector') && Math.hypot(event.clientX-cx,event.clientY-cy)>220*layoutScale) {
+      close();
+      return;
+    }
     aim(event.clientX - cx, event.clientY - cy);
     if (!hot) { close(); return; }
   }

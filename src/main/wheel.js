@@ -9,13 +9,25 @@ let deps = null;
 let ready = false;
 let pending = null;
 let converting = false;
-let fileMode = false;
 let sourceWindow = 0;
 let sourcePoint = null;
 let sourceSelection = null;
 let opening = 0;
+let closeTimer;
+let readyTimer;
+let preparing = false;
+function clearTimers() {
+  clearTimeout(closeTimer);
+  clearTimeout(readyTimer);
+  closeTimer = readyTimer = null;
+}
+function discard(panel) {
+  if (win !== panel) return;
+  hide();
+  if (!panel.isDestroyed()) panel.destroy();
+}
 const actions = [
-  { id: 'chat', label: 'ЧАТ', sub: 'CAPRI' },
+  { id: 'text:layout', label: 'АВТОМАТИЧЕСКАЯ', sub: 'РАСКЛАДКА' },
   { id: 'translator', label: 'ПЕРЕВОДЧИК', sub: 'ИИ' },
   { id: 'browser', label: 'БРАУЗЕР', sub: 'WEB' },
   { id: 'snip', label: 'ВЗГЛЯД', sub: 'ОБЛАСТЬ' },
@@ -33,42 +45,80 @@ function create() {
   win.webContents.once('did-finish-load', () => { ready = true; if (pending) { const point = pending; pending = null; show(point); } });
   const panel = win;
   panel.on('blur', () => {
-    if (!converting && !fileMode) setTimeout(() => { if (panel === win && !panel.isDestroyed() && !panel.isFocused() && !fileMode) requestClose(); }, 120);
+    if (!converting) setTimeout(() => { if (panel === win && !panel.isDestroyed() && !panel.isFocused() && !converting) requestClose(); }, 120);
   });
-  win.on('closed', () => { win = null; ready = false; });
-  win.loadURL('capri://app/src/renderer/wheel.html');
+  panel.on('unresponsive', () => { if (!converting) discard(panel); });
+  panel.webContents.on('render-process-gone', () => discard(panel));
+  panel.on('closed', () => {
+    if (win !== panel) return;
+    clearTimers();
+    ++opening;
+    win = null;
+    ready = preparing = false;
+    pending = null;
+  });
+  panel.loadURL('capri://app/src/renderer/wheel.html').catch(() => discard(panel));
 }
 async function show(point) {
   const ticket = ++opening;
   const panel = win;
-  const target = await deps.sourceWindow?.();
-  if (ticket !== opening || panel !== win || !panel || panel.isDestroyed()) return;
-  const selection = await deps.captureSelection?.(target) || deps.selection?.(target);
+  preparing = true;
+  let deadline;
+  let target = 0, selection;
+  const capture = async () => {
+    const handle = await deps.sourceWindow?.();
+    if (!preparing || ticket !== opening) return;
+    target = handle || 0;
+    return deps.captureSelection?.(target, () => preparing && ticket === opening);
+  };
+  try {
+    selection = await Promise.race([capture().catch(()=>null),
+      new Promise(resolve=>{ deadline = setTimeout(resolve, 450, null); })]);
+  } finally {
+    clearTimeout(deadline);
+    if (ticket === opening) preparing = false;
+  }
   if (ticket !== opening || panel !== win || panel.isDestroyed()) return;
-  fileMode = false;
   sourceWindow = target || 0;
   sourcePoint = { ...point };
-  sourceSelection = selection;
+  sourceSelection = selection || deps.selection?.(target);
   deps.onOpen?.();
   const area = screen.getDisplayNearestPoint(point).workArea;
-  win.setBounds(area);
+  const width = Math.min(area.width, 1152);
+  const height = Math.min(area.height, 576);
+  const x = Math.max(area.x, Math.min(point.x - 450, area.x + area.width - width));
+  const y = Math.max(area.y, Math.min(point.y - 260, area.y + area.height - height));
+  win.setBounds({x,y,width,height});
+  readyTimer = setTimeout(() => discard(panel), 1800);
   win.show(); win.focus();
   raise();
   win.webContents.send('wheel:open', {
-    origin: { x: point.x - area.x, y: point.y - area.y },
+    ticket, origin: { x: point.x - x, y: point.y - y },
     actions: actions.filter(action => action.id !== 'snip' || deps.snipEnabled?.() !== false),
     lang: deps.lang(), theme: resolveTheme(deps.theme()), motion: deps.motion(), volume: deps.volume?.() ?? 0.6 });
 }
 function open(point = screen.getCursorScreenPoint()) {
   if (converting) return;
+  if (preparing || pending) { hide(); return; }
   if (!win || win.isDestroyed()) create();
   if (!ready) { pending = point; return; }
   if (win.isVisible()) { requestClose(); return; }
   show(point);
 }
 function raise() { if (win?.isVisible() && !win.isDestroyed()) win.moveTop(); }
-function hide() { ++opening; pending = null; if (win && !win.isDestroyed()) win.hide(); }
-function requestClose() { if (!converting && win?.isVisible()) win.webContents.send('wheel:close'); }
+function hide() {
+  ++opening;
+  clearTimers();
+  preparing = false;
+  pending = null;
+  if (win && !win.isDestroyed()) win.hide();
+}
+function requestClose() {
+  if (converting || !win?.isVisible() || closeTimer) return;
+  const panel = win;
+  closeTimer = setTimeout(() => discard(panel), 500);
+  panel.webContents.send('wheel:close');
+}
 
 async function convertFromPicker(panel, format) {
   const ru = deps.lang() === 'ru';
@@ -113,8 +163,10 @@ async function convertFromPicker(panel, format) {
 
 function init(d) {
   deps = d;
+  ipcMain.on('wheel:shown', (event,ticket) => {
+    if (event.sender === win?.webContents && ticket === opening) clearTimeout(readyTimer);
+  });
   ipcMain.on('wheel:hide', event => { if (!converting && event.sender === win?.webContents) hide(); });
-  ipcMain.on('wheel:file-mode', (event, enabled) => { if (event.sender === win?.webContents) fileMode = Boolean(enabled); });
   ipcMain.handle('wheel:run', (event, id) => {
     if (converting || event.sender !== win?.webContents || !win.isVisible()) return false;
     const edit = /^text:(fix|improve|reply|rephrase|natural|business|short|expand|layout|translate:(?:en|ru|de|fr|es|zh|ja))$/.exec(id);

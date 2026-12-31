@@ -488,7 +488,7 @@ export class Chat {
     if (this.lastThinking !== undefined) this.panel?.setThinking?.(false, 'hidden');
     const route = `${cfg.provider}|${cfg.chatModel || cfg.brainModel || ''}`;
     const routeChanged = this.configRoute && this.configRoute !== route;
-    if (routeChanged) this.warm = false;
+    if (routeChanged) { this.warm = false; this.needsStatus = true; }
     this.configRoute = route;
     this.agent = cfg.provider === 'claude';
     this.hands = cfg.pcControl !== false && !this.agent;
@@ -529,40 +529,10 @@ export class Chat {
     }
     if (!capri.stowed) { this.mini = false; mini = false; } // she's out: the full chat, by her
     capri.wake();
-    const status = await host.chatStatus();
+    // Opening the input and running local actions must not contact a provider.
+    const status = await host.chatStatus(true);
     if (session !== this.startSession) return;
-    if (!status.ok && status.code === 'nomodel') {
-      const ru = this.brain.lang === 'ru';
-      const line = ru ? 'Сейчас нет доступной модели. Выбери модель в настройках «Мозг и LLM».' :
-        'No model is available. Choose a model in Brain & LLM settings.';
-      this.panel.say({kind:'info', face:'aside', guide:true, line, hold:null,
-        actions:[{id:'choose', label:ru ? 'Выбрать модель' : 'Choose model', primary:true}, {id:'ok', label:t.ok}],
-        onAction:id => { this.panel.hide(); if (id === 'choose') host.chooseChatModel(); }});
-      return {error:'nomodel', line};
-    }
-    if (!status.ok && this.onSetup) {
-      this.onSetup(status); // nothing to talk with yet: she sets it up with you, with buttons (setup.js)
-      return;
-    }
-    if (!status.ok) {
-      // no Ollama, or nothing to talk with yet: what to do about it
-      const offline = status.error === 'offline';
-      const other = !offline && status.error !== 'nomodel'; // another provider, saying why
-      capri.perform('curious', capri.towardCenter());
-      this.panel.say({
-        kind: 'info',
-        face: 'aside',
-        guide: true,
-        line: other ? t.failed : offline ? t.offline : t.noModel,
-        quote: other ? status.error : offline ? t.offlineHow : t.noModelHow,
-        actions: [{ id: 'ok', label: t.ok, primary: true }],
-        onAction: () => {
-          this.panel.hide();
-        },
-        hold: null,
-      });
-      return;
-    }
+    this.needsStatus = !status.ok;
     this.history = await host.chatMemory().catch(() => this.history); // "forget" in her menu may have emptied it
     // what was said last (today, yesterday), from her log: a new chat picks up where you left off
     if (session !== this.startSession) return;
@@ -570,9 +540,9 @@ export class Chat {
     this.localModel = Boolean(status.local);
     this.agent = Boolean(status.agent); // Claude Code answers, as her, and really works in your project
     this.hands = Boolean(status.tools) && !this.agent;
-    if (!this.hands) this.listApps();
-    const shortModel = status.model.replace(/:latest$/, '').replace(/^models\//, ''); // Ollama's tag, Gemini's prefix
-    const tiny = status.provider === 'ollama' && TINY.test(status.model) && this.onBetterModel;
+    if (status.ok && !this.hands) this.listApps();
+    const shortModel = (status.model || '').replace(/:latest$/, '').replace(/^models\//, '');
+    const tiny = status.ok && status.provider === 'ollama' && TINY.test(status.model) && this.onBetterModel;
     // angry, sulking, dizzy…: she greets you the way she feels, and her model is told she did
     const feeling = this.bond?.feeling;
     const moody = !tiny && feeling && t.moody[feeling];
@@ -589,7 +559,7 @@ export class Chat {
       face: moody ? MOOD_FACE[feeling] : 'look',
       badge: t.badge,
       tag: shortModel,
-      line: previousText || (tiny ? fmt(t.tiny, { model: shortModel }) : hello),
+      line: previousText || (this.needsStatus ? (this.brain.lang === 'ru' ? 'Локальные команды доступны без модели.' : 'Local commands work without a model.') : tiny ? fmt(t.tiny, { model: shortModel }) : hello),
       restoredLine: Boolean(previousText),
       quote: previousText ? String(previousUser.content).replace(/\s*\[\[[^\]]*\]\]/g, '') : '',
       actions: tiny ? [{ id: 'better', label: t.better, primary: true }] : [],
@@ -605,7 +575,7 @@ export class Chat {
         close: t.close,
         mic: this.vc?.micLabel,
         noteTag: t.noteTag,
-        note: status.local ? t.note : t.noteCloud,
+        note: this.needsStatus ? '' : status.local ? t.note : t.noteCloud,
       },
       onSend: (text) => this.send(text),
       onStop: () => this.stop(),
@@ -619,11 +589,10 @@ export class Chat {
     this.open = true;
     this.vc?.chatOpened();
     this.watchSilence();
-    // (v91) her brain reads her prompt and this conversation now, while you type, so your first message only costs it
-    // your own words. One token is asked for, so nothing is written; a local brain only (main.js decides).
+    // Warm an already running local model only for a clear conversational lead.
     clearTimeout(this.warmTimer);
-    this.warmTimer = setTimeout(() => { if (this.open && !this.turn) this.prewarm(); }, 700);
-    // Opening the chat must not start model inference while the user is typing.
+    if (!quiet && status.local && status.ok && !this.cold)
+      this.warmTimer = setTimeout(() => { if (this.open && !this.turn && /^(?:объясни|расскажи|почему|explain|why)\s/iu.test(this.panel.chatInput.value)) this.prewarm(); }, 700);
     if (!quiet) setTimeout(() => this.panel.chatInput.focus(), 150); // once the overlay has the keyboard
     } finally {
       if (session === this.startSession) {
@@ -677,7 +646,7 @@ export class Chat {
   // Her chat just opened: her brain reads her prompt and the conversation now, while you type, so her answer
   // starts right after you send (local brains only; main.js decides). Nothing is said.
   prewarm() {
-    if (this.agent || this.turn) return;
+    if (this.agent || this.turn || this.needsStatus || !this.localModel || this.cold) return;
     this.host.chatPrewarm?.({ messages: this.buildMessages([...this.history, { role: 'user', content: '…' }]), tools: this.hands });
   }
 
@@ -719,7 +688,7 @@ export class Chat {
   stop({ silent = false } = {}) {
     this.host.localAgentStop?.();
     const id = this.turn;
-    this.vc?.resetFollowup();
+    this.vc?.resetFollowup?.();
     if (!id) return;
     this.turn = 0;
     this.host.chatStop(id);
@@ -759,15 +728,12 @@ export class Chat {
   // Files dropped in come with it, by full path, what they are and how big: kept in the conversation, so "delete
   // it" later still knows which.
   async sendFromOutside(text, files = []) {
-    if (stopRequest(text)) { this.stop({ silent: true }); await this.host.media?.('pause'); return; }
+    if (stopRequest(text)) return this.stopCommand();
     if (this.pendingAsk?.allowText && String(text).trim()) return this.answerAsk(String(text).trim());
     const list = files.filter((f) => f?.path).map((f) => `${f.path} (${f.kind}${f.size ? `, ${f.size}` : ''})`);
     const said = [text, list.length ? `(Files: ${list.join('; ')})` : ''].filter(Boolean).join('\n\n');
     if (!said || this.turn) return this.live('', { done: true, error: this.turn ? 'busy' : 'empty' });
-    if (!this.open) {
-      const status = await this.start({ quiet: true });
-      if (status?.error === 'nomodel') return this.live(status.line, {done:true, error:'nomodel'});
-    }
+    if (!this.open) await this.start({ quiet: true });
     if (!this.open) return this.live('', { done: true, error: 'closed' });
     return this.send(said);
   }
@@ -777,16 +743,33 @@ export class Chat {
     this.host.chatLive?.({ text, done, error, sources });
   }
 
+  async stopCommand() {
+    const active = Boolean(this.turn);
+    this.stop({silent:true});
+    if (active) return; // cancelling a pending plan must not toggle the media player
+    if (this.brain.custom?.pcControl !== false && this.localCommands?.enabled?.media !== false)
+      await this.host.media?.('pause');
+    this.live('',{done:true});
+  }
+
   async send(text, { voice = false } = {}) {
-    if (stopRequest(text)) { this.stop({ silent: true }); await this.host.media?.('pause'); return; }
+    if (stopRequest(text)) return this.stopCommand();
     if (this.pendingAsk && (this.pendingAsk.allowText || this.pendingAsk.options?.includes(String(text).trim())) && String(text).trim()) { this.answerAsk(String(text).trim()); return; }
     if (this.turn || !this.open) return;
+    clearTimeout(this.warmTimer);
     const explain=/^(?:капри[,!]?\s+)?(?:объясни|расскажи|напиши|придумай|почему|зачем|как\s+(?:мне|можно|сделать|работает|открыть|включить|выключить)|что\s+(?:такое|значит)|explain|why|how\s+to)(?:\s|[?!,])/iu.test(text.trim());
     if(!explain&&this.host.matchCommandGraph){
-      let line;
+      let line, usage;
+      const graphId = Date.now();
+      this.turn = graphId;
       try{
-        line=await this.host.matchCommandGraph(text,voice);
+        const response=await this.host.matchCommandGraph(text,voice,graphId);
+        line=typeof response==='string'?response:response?.line;
+        usage=response?.usage;
+        if(this.turn!==graphId)return;
+        this.turn=0;
       }catch(error){
+        this.turn=0;
         this.panel.stream('Не удалось проверить локальную команду. Повторите запрос.',{done:true});
         this.panel.setChatBusy(false);
         this.host.thought?.('error',error.message);
@@ -795,7 +778,7 @@ export class Chat {
       if(line){
         this.history.push({role:'user',content:text,t:Date.now()});
         this.vc?.asked();
-        this.remember({role:'assistant',content:line});
+        this.remember({role:'assistant',content:line,usage});
         this.panel.stream(line,{done:true});
         this.live(line,{done:true});
         this.panel.setChatBusy(false);
@@ -849,6 +832,11 @@ export class Chat {
     // a plain command (open cmd, the settings, the volume, pause…) is done at once, with her hands too, and
     // her brain isn't asked at all: a small model can answer in English, pick the wrong app or refuse, this can't
     const { analysisOnly } = attachmentContext(text, this.history);
+    if (!explain && !analysisOnly && this.host.quickAction && text.length <= 720 && !/[\r\n]/.test(text)) {
+      const local = await this.host.quickAction(id,text).catch(() => ({ok:false,text:'Не удалось проверить локальную команду.'}));
+      if (this.turn !== id) return;
+      if (local) return this.quickDone(text, {kind:'local'}, {ok:local.ok, speak:true, line:local.text, face:local.ok?'smug':'aside'});
+    }
     const memo = !analysisOnly && memoryCapture(text, this.history);
     if (memo) {
       const step = { kind: 'memo', ...memo };
@@ -922,6 +910,24 @@ export class Chat {
         this.stepsDone = lines.length ? `Already done for this message, by your system: ${steps.slice(0, failedAt).map(stepName).join('; ')} (${lines.join(' ')}). Do ONLY the rest of what the user asked, with your tools, starting from "${stepName(steps[failedAt])}" — e.g. open_app / find_files / click_on.` : '';
         if (lines.length) this.panel.stream(`${lines.join('\n')}\n…`);
       }
+    }
+    if (this.needsStatus) {
+      const status = await this.host.chatStatus().catch(() => ({ok:false}));
+      if (this.turn !== id) return;
+      if (!status.ok) {
+        const ru = this.brain.lang === 'ru';
+        const line = ru ? 'Модель недоступна. Выбери её в «Мозг и LLM». Локальные команды работают.' :
+          'No model available. Choose a model in Brain & LLM. Local commands still work.';
+        this.quickDone(text, {kind:'status'}, {ok:false, line, face:'aside'});
+        this.panel.setActions([{id:'choose', label:ru?'Выбрать модель':'Choose model', primary:true}], () => this.host.chooseChatModel());
+        return;
+      }
+      this.needsStatus = false;
+      this.agent = Boolean(status.agent);
+      this.localModel = Boolean(status.local);
+      this.hands = Boolean(status.tools) && !this.agent;
+      this.cold = status.warmup && !this.warm;
+      if (!this.hands) this.listApps();
     }
     const asked = explain || analysisOnly || browserCommand ? null : (/\(Files: [^)]*\.(?:png|jpe?g|webp|gif|bmp)\b/i.test(text) ? null : imagesAsked(text)) || (this.agent || this.hands ? null : this.asked(text));
     if (asked?.kind === 'look') return this.sendLook(text, id);
@@ -1025,7 +1031,7 @@ export class Chat {
     // what her tools did goes with her answer, in a tag never shown: next time she knows what she made and where
     const did = [...new Set(this.done)].slice(-8).join('; ').replace(/[[\]]/g, '');
     const sources = Array.isArray(res.sources) ? res.sources.filter((s) => s?.url).slice(0, 6) : [];
-    this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}) });
+    this.remember({ role: 'assistant', content: did ? `${answer} [[did: ${did}]]` : answer, ...(sources.length ? { sources } : {}), usage:res.usage });
     this.panel.setSources?.(sources);
     this.live(answer, { done: true, sources });
     this.lastAt = Date.now(); // the silence counts from her last word
@@ -1223,7 +1229,7 @@ export class Chat {
     if (silent) {
       const request = this.history.findLast(message => message.role === 'user' && message.content === text);
       if (request) {
-        request.commandResult = { ok: true, kind: asked.kind, summary: done.summary || done.line || stepName(asked) };
+        request.commandResult = { ok: true, kind: asked.kind, summary: done.summary || done.line || stepName(asked), local:true };
         Promise.resolve(this.host.chatRemember(this.history)).catch(error => this.host.thought?.('error', error.message));
       }
       this.lastAt = Date.now();
@@ -1235,7 +1241,7 @@ export class Chat {
     const line = done.line || (done.offer ? `${fmt(this.t.openIt, { app: this.nameOf(done.offer) })}?` : '✓');
     this.host.thought?.('say', line);
     const observed = done.ok === true ? ` [[did: ${asked.kind}${asked.what ? ` ${asked.what}` : ''}]]` : '';
-    this.remember({ role: 'assistant', content: `${line}${observed}` });
+    this.remember({ role: 'assistant', content: `${line}${observed}`, usage:{tokens:0,estimated:false,calls:0} });
     this.live(line, { done: true });
     this.lastAt = Date.now();
     this.panel.stream(line, { done: true });
@@ -1372,7 +1378,8 @@ export class Chat {
   // Something to do to your PC itself (system.js), read off your message: { kind: 'pc', what, ... }
   askedPc(text, count) {
     const pc = (what, more = {}) => ({ kind: 'pc', what, ...more });
-    const power = POWER_ASK.find(([, re]) => re.test(text))?.[0];
+    const power = /(?:^|\s)(?:не|никогда не|do not|don't)\s+(?:выключ|перезагру|отмен|заблокир|shut|restart|cancel|turn off)/iu.test(text)
+      ? null : POWER_ASK.find(([, re]) => re.test(text))?.[0];
     if (power === 'cancel') return pc('power', { power });
     if (power && (PC_WORD.test(text) || (['lock', 'sleep'].includes(power) && count <= 4))) {
       const when = ['shutdown', 'restart'].includes(power) && parseWhen(text);
@@ -1483,6 +1490,11 @@ export class Chat {
         this.zap();
         return (await run({ action: 'theme', dark: asked.dark })) ? { ok: true, line: asked.dark ? t.dark : t.light, face: 'smug' } : null;
       case 'power': {
+        if (this.host.planPower && ['shutdown','restart','cancel'].includes(asked.power)) {
+          const result = await this.host.planPower(this.turn, this.history.at(-1)?.content || '', asked.power, Math.max(30,asked.seconds || 0));
+          if (!result) return {ok:false,line:'Не удалось проверить параметры таймера.',face:'aside'};
+          return {ok:result.ok,line:result.text,face:result.ok?'look':'aside'};
+        }
         if (asked.power === 'cancel') {
           if (await run({ action: 'power', what: 'cancel' }) !== true) return null;
           this.shutdown = null;
@@ -1942,12 +1954,7 @@ export class Chat {
   // Her hands, as tools her brain calls itself (main.js runs them): the same few lines every time, for speed.
   handsPowers() {
     return [
-      'Use the provided tools for requested Windows actions; ordinary conversation needs no tools. Read the entire request, preserve names and paths, resolve follow-ups from the conversation, and do all requested steps in order.',
-      'Prefer specific tools over run_command: open_app/open_path, find_files/read_file/inspect_file, create_file/edit_file/create_document, media/music, remind, and settings. Tool schemas describe their arguments. Use read_screen before visual clicks; use_pc for multi-click jobs. Inspect files before describing or editing them; never guess screen contents or search results.',
-      'Act before confirming success; check tool results. If something fails, try a relevant alternative once, then report what failed. Do not retry the same failed action indefinitely. Never repeat a completed action. Ask only when the target is genuinely ambiguous; confirmations are handled by the tools.',
-      'Only perform actions the user requested. Preserve exact song title AND artist. Do not substitute another app, file or track silently. Use actual tool calls, not text pretending to call a tool.',
-      'Example: user «Открой Spotify» means call open_app with name «Spotify», wait for its result, then confirm. Saying «открываю» alone does nothing. Likewise «найди файл» requires find_files before an answer about results.',
-      'Remember uses remember; user name uses call_me; timers/reminders use remind (ask when if missing). Retrieve older conversations with recall_conversation. After acting, summarize confirmed results briefly in character. Give complete text or code when requested.',
+      'Answer ordinary conversation directly. For PC actions use actual tools only for the requested scope. Preserve exact names, paths, song titles and artists. Inspect before acting. Prefer dedicated tools to shell commands. Tools handle permissions. Never repeat completed or declined actions. Report only verified results briefly in character.',
       this.brain.custom?.fullAccess ? 'The user enabled full PC access; runtime permissions and confirmation rules still apply. Do not invent permission errors or claim success without a tool result.' : '',
     ].filter(Boolean);
   }
@@ -1972,7 +1979,7 @@ export class Chat {
     }
     const shown = kind === 'power' ? (POWER_WORDS[lang] || POWER_WORDS.en)[text] || text : text;
     const cmd = kind === 'command' || kind === 'admin';
-    const head = fmt(a[kind] || a.command, { text: cmd ? '' : shown }).trim();
+    const head = kind === 'file_plan' ? shown : fmt(a[kind] || a.command, { text: cmd ? '' : shown }).trim();
     const body = cmd ? `${why ? `${why}\n` : ''}> ${String(text).slice(0, 400)}` : kind === 'edit' && why ? `> ${why}` : '';
     // asked in the Mainframe's Chat tab too (you may be typing there, not looking at her)
     this.host.chatLive?.({ text: [clean(this.answer), head, body].filter(Boolean).join('\n'), ask: { id, yes: a.yes, no: a.no } });

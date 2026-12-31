@@ -242,6 +242,22 @@ test('translation uses saved selection geometry instead of the wheel cursor', as
   assert.deepEqual(effects,[geometry]);
 });
 
+test('wheel layout converts both ways with one replacement effect and no model', async () => {
+  for (const [text,expected] of [['Ghbdtn','Привет'],['Руддщ','Hello']]) {
+    const calls = [], effects = [];
+    const service = fixture({
+      selectionBounds: async () => ({editable:true,text,x:10,y:22,bottom:40,width:90}),
+      chat: async () => assert.fail('Unexpected inference'),
+      replaceSelectedText: async (...args) => { calls.push(args); return {ok:true}; },
+      onReplace: bounds => effects.push(bounds),
+    });
+    const result = await service.direct({mode:'layout',sourceWindow:42,selectedText:text,sourceControlId:'field'});
+    assert.equal(result.changed,true);
+    assert.deepEqual(calls,[[expected,{hwnd:42,controlId:'field',sourceText:text}]]);
+    assert.equal(effects.length,1);
+  }
+});
+
 test('reply replaces only the verified selection with the original effect and never opens a popup', async () => {
   const effects = [], calls = [];
   const service = fixture({

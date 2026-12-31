@@ -57,7 +57,9 @@ contextBridge.exposeInMainWorld('host', {
   dictating: (on) => ipcRenderer.send('dictate:state', Boolean(on)),
   dictateMf: (data) => ipcRenderer.send('dictate:mf', data), // (v96) to the Mainframe's Chat tab
   copyText: (text) => ipcRenderer.invoke('clip:text', String(text || '')), // (v95) Ctrl+C in her panel and chat
-  chatStatus: () => ipcRenderer.invoke('chat:status'),
+  chatStatus: (cachedOnly = false) => ipcRenderer.invoke('chat:status', cachedOnly),
+  quickAction: (id, text) => ipcRenderer.invoke('commands:quick', id, text),
+  planPower: (id, text, what, seconds) => ipcRenderer.invoke('commands:quick', id, text, {what,seconds}),
   earsWarm: () => ipcRenderer.send('ears:warm'), // (v83) her ears loaded as her mic comes on
   chatSend: (request) => ipcRenderer.invoke('chat:send', request),
   chatStop: (id) => ipcRenderer.send('chat:stop', id),
@@ -85,7 +87,7 @@ contextBridge.exposeInMainWorld('host', {
   lookSay: (request) => ipcRenderer.invoke('look:say', request),
   lookWhere: () => ipcRenderer.invoke('look:where'),
   cpu: () => ipcRenderer.invoke('pc:cpu', true),
-  matchCommandGraph: (text,voice) => ipcRenderer.invoke('commands:match',text,voice),
+  matchCommandGraph: (text,voice,id) => ipcRenderer.invoke('commands:match',text,voice,id),
   pcDo: (req) => ipcRenderer.invoke('pc:do', req),
   readText: (req) => ipcRenderer.invoke('pc:readText', req),
   pcScroll: (req) => ipcRenderer.invoke('pc:scroll', req),

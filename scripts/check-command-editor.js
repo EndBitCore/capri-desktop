@@ -2,9 +2,10 @@
 if (process.type === 'renderer') {
   const preset = {id:'test',name:'Тест',enabled:true,voiceOnly:true,phrases:['открой музыку'],
     nodes:[{id:'one',kind:'message',value:'OK',next:'two'},{id:'two',kind:'message',value:'Done'}]};
-  let graphs = [preset];
+  let graphs = [preset,{id:'local-timers',enabled:true,name:'Активные таймеры',phrases:['Покажи активные таймеры','Список таймеров'],nodes:[{id:'one',kind:'system',value:'timers'}]}];
   require('electron').contextBridge.exposeInMainWorld('capriCommands', {
     graphs:()=>graphs,
+    systemActions:()=>[{id:'timers',name:'Активные таймеры',text:'Покажи активные таймеры'}],
     act:async(name,id)=>{
       if(name==='commandGraphDelete') graphs=graphs.filter(g=>g.id!==id);
       if(name==='commandGraphRestore') graphs=[preset];
@@ -18,6 +19,14 @@ if (process.type === 'renderer') {
   app.whenReady().then(async()=>{
     const win=new BrowserWindow({show:false,webPreferences:{preload:__filename,backgroundThrottling:false}});
     await win.loadFile(path.join(__dirname,'../src/renderer/command-editor.html'));
+    assert.equal(await win.webContents.executeJavaScript(`(() => {
+      const input = document.getElementById('searchInput');
+      const filter = value => { input.value = value; input.dispatchEvent(new Event('input')); };
+      filter('список таймеров');
+      const found = document.querySelector('.cmd-item .switch.on')?.closest('.cmd-item').textContent.trim();
+      filter('');
+      return found;
+    })()`), 'Активные таймеры');
     for (const width of [1005, 750, 570]) {
       win.setContentSize(width, 600);
       await new Promise(resolve => setTimeout(resolve, 350));
@@ -63,7 +72,13 @@ if (process.type === 'renderer') {
       q('#deleteCmdBtn').click();
       q('#modalActions button:last-child').click();
       await pending;
-      if(q('.cmd-item') || q('.node-card')) throw Error('Delete failed');
+      if(document.querySelectorAll('.cmd-item').length!==1 || q('#cmdTitleInput').value!=='Активные таймеры') throw Error('Delete failed');
+      if(!q('.cmd-item .switch.on') || !q('.node-card')) throw Error('Missing local command');
+      if(!q('.node-card[data-id="one"]') && !document.body.innerText.includes('Активные таймеры'))throw Error('Missing system node');
+      if(document.body.innerText.includes('Быстрые команды'))throw Error('Duplicate quick section');
+      q('.cmd-item .switch').click();
+      await pending;
+      if(q('.cmd-item .switch.on'))throw Error('Toggle failed');
       q('#restoreCommandsBtn').click();
       q('#modalActions button:last-child').click();
       await pending;

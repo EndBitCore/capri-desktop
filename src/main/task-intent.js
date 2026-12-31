@@ -8,7 +8,8 @@ function taskIntent(goal,context=[]) {
   if (refusal.test(text) && !/[,;.!?]\s*\p{L}|\s(?:а|затем|вместо этого|instead|then)\s/iu.test(text.replace(/^\s*пожалуйста[, ]+/iu, ''))) {
     return {...taskIntent(''), request:text};
   }
-  if(context.length&&!taskIntent(text).actionRequired&&!taskIntent(text).research){
+  const standalone = context.length ? taskIntent(text) : null;
+  if(standalone && !standalone.actionRequired && !standalone.research){
     const reply=require('./dialogue-context').clarificationReply(text,context);
     if(reply){
       const previous=taskIntent(reply.goal,reply.context);
@@ -59,6 +60,16 @@ function taskIntent(goal,context=[]) {
   const music = Boolean(require('./song-request').musicPreference(text.split('\nУточнение пользователя:')[0]));
   return {navigationOnly,research,localDiagnostics,toolRelevant:toolRelevant||music||notebook,actionRequired:actionRequired||music||noteMutation,mutationRequired:mutationRequired||music||noteMutation,music,extension,hearingQuestion,artifact,directory,runnable,html,interactive,desktop,singleArtifact,request:text,followUp,maxTokens:runnable?6000:artifact||extension?4096:0};
 }
+// A self-contained system request doesn't need old conversations or user facts.
+// Leave references, personal preferences and clarification replies intact.
+function standalonePcRequest(intent) {
+  if (!intent.actionRequired && !intent.localDiagnostics || intent.followUp || intent.music ||
+      intent.artifact || intent.extension || intent.directory) return false;
+  const text = intent.request.trim();
+  return /^(?:открой|запусти|закрой|найди|установи|удали|проверь|перемести|переименуй|выставь|убавь|прибавь|покажи|включи|выключи|перезагрузи|open|launch|check|install|delete|move|rename|set|close|restart)\s/iu.test(text)
+    && !/(?:^|\s)(?:эт\p{L}*|его|е[её]|их|им|там|тут|туда|оттуда|прошл\p{L}*|предыдущ\p{L}*|снова|ещ[её]|мо[яйеёихю]\p{L}*|мой|любим\p{L}*|обычн\p{L}*|как|тоже|также|последн\p{L}*|втор\p{L}*|перв\p{L}*|указанн\p{L}*|it|them|that|this|there|again|my|previous|last|same|other)(?!\p{L})|помни|заметк|записк|напомни|контакт|предпочт|диалог|переписк|истори|из чата|remember|notes?|chat history/iu.test(text)
+    && /файл|папк|приложени|программ|громкост|яркост|процессор|диск|процесс|озу|видеокарт|ярлык|рабоч\p{L}* стол|(?<!\p{L})пк(?!\p{L})|[a-z]:\\|\b(?:cpu|gpu|ram|file|folder|volume|desktop|app)\b/iu.test(text);
+}
 function artifactPrompt(intent) {
   if(!intent.artifact)return '';
   return `This request requires a REAL saved artifact, not a code block or a promise. Use create_file/create_document or edit_file with the complete content. ${intent.html?'For a game/app with no language specified, create ONE self-contained .html file with inline CSS and JavaScript, no external libraries, no downloads, no Python requirement. Keep it compact but complete and playable.':''} ${intent.desktop?'Save it under the actual Desktop path given in the PC facts. Do not substitute Documents or a temporary folder.':''} Read/check the resulting file. finish_task must reference its actual agentStep. If it fails, report the concrete error; do not claim it exists.`;
@@ -66,4 +77,4 @@ function artifactPrompt(intent) {
 function shouldUseAgent(intent,{tools=false,handled=false,enabled=true,capable=true,chatty=false}={}) {
   return !intent.research&&enabled&&capable&&(!chatty||intent.actionRequired||intent.localDiagnostics)&&(tools&&intent.toolRelevant||intent.actionRequired&&!handled);
 }
-module.exports={taskIntent,artifactPrompt,shouldUseAgent};
+module.exports={taskIntent,artifactPrompt,shouldUseAgent,standalonePcRequest};

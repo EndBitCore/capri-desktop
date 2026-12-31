@@ -2,8 +2,11 @@
 
 const originals=require('./command-presets.json');
 const retained=new Set([0,1,2,3,4,9,10,12,13,14,15,16,17,20,23,27,28,29,32,36,37,44,45,49]);
-const removed=new Set(['astra-24','astra-25','astra-41']);
-const presets=originals.filter((_,index)=>retained.has(index));
+const removed=new Set(['astra-24','astra-25','astra-41','local-evening','local-pause','local-find']);
+const localPresets=require('./quick-actions').commands.map(([id,,name,...phrases])=>({
+  id:'local-'+id,name,enabled:true,phrases,nodes:[{id:'1',kind:'system',value:id,next:''}]
+}));
+const presets=[...originals.filter((_,index)=>retained.has(index)),...localPresets];
 const builtins=new Map(originals.map(graph=>[graph.id,graph]));
 
 function restorePresets(graphs) {
@@ -12,6 +15,51 @@ function restorePresets(graphs) {
 }
 
 // Preserve enabled commands and user edits when upgrading an existing library.
+const reservedCommand=compileCommands(localPresets,false);
+const fixedPhrases={
+  'local-volume':['Громкость 35%','Поставь громкость на 35 процентов'],
+  'local-shutdown':['Выключи ПК через 30 минут','Выключи комп через полчаса','Выключи компьютер через 30 минут'],
+  'local-restart':['Перезагрузи ПК через 10 минут','Перезагрузи компьютер через десять минут']
+};
+function upgradePreset(g){
+  const fixed=fixedPhrases[g.id];
+  if (!fixed || !g.phrases.some(p=>fixed.includes(p))) return g;
+  const preset=localPresets.find(item=>item.id===g.id);
+  const operation=preset.nodes[0].value;
+  const upgrade=list=>[...new Set([...preset.phrases,...list.filter(p=>!fixed.includes(p))])];
+  const graph=structuredClone(g);
+  graph.phrases=upgrade(graph.phrases);
+  if (['Громкость 35%','Выключение через 30 минут','Перезагрузка через 10 минут'].includes(g.name)) graph.name=preset.name;
+  if (graph.editor) {
+    graph.editor.name=graph.name;
+    for(const node of graph.editor.nodes){
+      const field=node.type==='voice'?'phrase':'trigger';
+      const phrases=String(node.data?.[field] || '').split('|').map(p=>p.trim());
+      if(phrases.some(p=>fixed.includes(p))) node.data[field]=upgrade(phrases).join(' | ');
+      if(node.type==='local_action' && fixed.includes(node.data.text)){
+        node.type='system_action';
+        node.data={operation};
+      }
+    }
+  }
+  for(const node of graph.nodes){
+    if(node.kind==='local' && fixed.includes(node.value)){
+      node.kind='system';
+      node.value=operation;
+    }
+  }
+  return graph;
+}
+function libraryWithLocal(graphs) {
+  if (!graphs) return presets;
+  if (!graphs.some(g=>g.id.startsWith('local-'))) return [...graphs,...localPresets];
+  const updated=graphs.map(upgradePreset);
+  const old=graphs.find(g=>g.id==='local-find');
+  if(old && !updated.some(g=>g.id==='local-text-search'))
+    updated.push({...localPresets.find(g=>g.id==='local-text-search'),enabled:old.enabled});
+  if(updated.some(g=>removed.has(g.id))) return updated.filter(g=>!removed.has(g.id));
+  return updated.some((g,i)=>g!==graphs[i]) ? updated : graphs;
+}
 function compactLibrary(graphs){
  if(!graphs)return presets;
  return graphs.filter(graph=>{
@@ -33,7 +81,7 @@ function compactLibrary(graphs){
 }
 const allowedKeys=new Set(originals.flatMap(g=>g.nodes.filter(n=>n.kind==='keys').map(n=>n.value)));
 const windows=new Set(originals.flatMap(g=>g.nodes.filter(n=>n.kind==='windows').map(n=>n.value)));
-const kinds=new Set(['media','read','prompt','classify','json','windows','site','keys','message','wait','if','lock','clipboard','unsupported']);
+const kinds=new Set(['system','local','media','read','prompt','classify','json','windows','site','keys','message','wait','if','lock','clipboard','unsupported']);
 function validKeys(value){
  if(typeof value!=='string')return false;
  const parts=value.split('+');
@@ -133,6 +181,11 @@ async function run(graph,input,actions){
    });
    let next=node.next;
    switch(node.kind){
+     case 'system':
+     case 'local':
+       output=await actions.system(value,node.kind==='local');
+       messages.push(output);
+       break;
      case 'if': {
        const matched=node.value==='{{output}} != ""'?Boolean(output):output.toLowerCase().includes(value.toLowerCase());
        if(!matched)next=node.otherwise;
@@ -165,4 +218,4 @@ async function run(graph,input,actions){
  }
  return messages.join('\n')||'Команда выполнена.';
 }
-module.exports={validKeys,compactLibrary,restorePresets,allowedKeys,presets,windows:[...windows],validate,triggers,match,compileCommands,findCommand,run};
+module.exports={reservedCommand,libraryWithLocal,localPresets,validKeys,compactLibrary,restorePresets,allowedKeys,presets,windows:[...windows],validate,triggers,match,compileCommands,findCommand,run};

@@ -10,6 +10,8 @@
 .msg { max-width: 88%; display: flex; flex-direction: column; animation: msg-in 180ms ease-out both; }
 .msg.is-user { align-items: flex-end; }
 .msg > b { display: block; margin: 0 2px 3px; font: 700 10.5px/1.2 var(--cp-narrow); letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.message-tokens { color: inherit; opacity: .8; letter-spacing: .03em; white-space: nowrap; }
+#c-usage:empty { display: none; }
 @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
 
 .msg .bub {

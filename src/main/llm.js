@@ -150,7 +150,32 @@ function warm(id, model) {
 
 // OpenAI-style streaming (server-sent events): onDelta(piece) as it comes. With `tools`, the model can ask
 // for some instead of (or after) talking: resolves with { text, calls: [{ id, name, arguments }] }.
-async function openaiTurn(p, { model, messages, tools, maxTokens, extra }, onDelta, signal) {
+const usageScope = new (require('node:async_hooks').AsyncLocalStorage)();
+async function measure(run) {
+  const usage = {tokens:0,estimated:false,calls:0};
+  const result = await usageScope.run(usage,run);
+  return {...result,usage};
+}
+function estimate(value) {
+  return Math.ceil(JSON.stringify(value ?? '').length / 2.8);
+}
+async function measuredCall(request,run) {
+  const usage = usageScope.getStore();
+  if (!usage) return run();
+  const previous = usage.calls;
+  const round = {tokens:null};
+  const answer = await run(round);
+  if (usage.calls === previous) {
+    usage.calls++;
+    usage.estimated ||= round.tokens === null;
+    usage.tokens += round.tokens ?? (estimate(request.messages)+estimate(request.tools)+estimate(answer));
+  }
+  return answer;
+}
+async function openaiTurn(p,request,onDelta,signal) {
+  return measuredCall(request,round=>streamTurn(p,request,onDelta,signal,round));
+}
+async function streamTurn(p, { model, messages, tools, maxTokens, extra }, onDelta, signal, round) {
   if (p.kind === 'plan') return planTurn(p, { model, messages }, onDelta, signal); // Claude Code / Codex on your plan
   if (p.kind === 'capri' && /gemma/i.test(String(model || ''))) messages = require('./gemma-messages').gemmaMessages(messages);
   if (tools?.length) tools = require('./request-budget').compactTools(tools);
@@ -170,6 +195,7 @@ async function openaiTurn(p, { model, messages, tools, maxTokens, extra }, onDel
   let finished = false;
   let finishReason;
   const accept = (msg) => {
+    if (round && Number.isSafeInteger(msg.usage?.total_tokens) && msg.usage.total_tokens > 0) round.tokens = msg.usage.total_tokens;
     if (msg.error) throw new Error(msg.error.message || msg.error);
     const choice = msg.choices?.[0];
     if (!choice) return;
@@ -1068,7 +1094,10 @@ async function chat(id, cfg, { model, messages, tools, runTool, onTool, onNote, 
     // pictures go the way each of its doors takes them: /v1 wants image_url parts, /api/chat an `images` list
     if (tools?.length && runTool) return agent({ ...p, url: `${ollama.base()}/v1` }, { model, messages: messages.map(openaiPictures), tools, runTool, onTool, onNote, onRaw, quick, finish, onRound, stateNote, recoverCalls, requireFinish, singleTask, toolResultLimit, fullControl, maxTokens, maxSteps }, onDelta, signal);
     const { reasoning_effort, ...sampling } = p.sampling;
-    return ollama.chat({ model, messages: messages.map(ollamaPictures), maxTokens, sampling, think, onReasoning: p.onReasoning }, onDelta, signal);
+    const request = { model, messages: messages.map(ollamaPictures), maxTokens, sampling, think, onReasoning: p.onReasoning };
+    return measuredCall(request, round => ollama.chat({
+      ...request, onUsage: tokens => { if (round) round.tokens = tokens; },
+    }, onDelta, signal));
   }
   // Claude Code keeps its own memory of the conversation: only her persona and your last message go
   if (p.kind === 'claude') return claudeChat(cfg, textOf(messages.at(-1)), textOf(messages[0]), onDelta, signal);
@@ -1102,4 +1131,4 @@ function isLocal(id, cfg, model) {
   return Boolean(PROVIDERS[id].local);
 }
 
-module.exports = { planCheck, planTurn, planFail, openaiPictures, ollamaPictures, textOf, wrongLanguage, resolveTool, curate, prewarm, written, listing, toolsFor, isLocal, PROVIDERS, CLAUDE_MODES, models, warm, chat, resetClaude, claudeMemory, restoreClaude };
+module.exports = { measure, planCheck, planTurn, planFail, openaiPictures, ollamaPictures, textOf, wrongLanguage, resolveTool, curate, prewarm, written, listing, toolsFor, isLocal, PROVIDERS, CLAUDE_MODES, models, warm, chat:(id,cfg,request,...args)=>measuredCall(request,()=>chat(id,cfg,request,...args)), resetClaude, claudeMemory, restoreClaude };

@@ -144,6 +144,24 @@ test('files: create, no silent overwrite, edit asks, delete asks', async () => {
   assert.equal(trashed.length, 1);
 });
 
+test('moving an exact file confirms once and rechecks the planned object before changing it',async()=>{
+  const from=path.join(home,'Desktop','moving.txt'),to=path.join(home,'Desktop','moved.txt');
+  fs.writeFileSync(from,'source');
+  let count=0;
+  const result=await pc.run('move_file',{from,to},{...yes,confirm:async request=>{
+    count++;
+    assert.equal(request.kind,'file_plan');
+    fs.writeFileSync(to,'appeared');
+    return true;
+  }});
+  assert.equal(count,1);
+  assert.equal(result.ok,false);
+  assert.equal(fs.readFileSync(from,'utf8'),'source');
+  assert.equal(fs.readFileSync(to,'utf8'),'appeared');
+  assert.equal((await pc.run('move_file',{from,to},no)).ok,false);
+  assert.equal(fs.readFileSync(to,'utf8'),'appeared');
+});
+
 test('code is checked by real parsers', async () => {
   const bad = await pc.run('check_code', { code: 'function f( {', language: 'javascript' }, yes);
   assert.equal(bad.ok, true);

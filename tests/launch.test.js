@@ -203,7 +203,11 @@ test('open_app loads Fortnite from the secondary Epic inventory and falls back t
     return restoreLoad.call(this, request, parent, ...rest);
   };
   const tools = require(toolsPath);
-  assert.deepEqual(await tools.run('open_app', { name: 'fortnite' }), { ok: true, opened: 'Fortnite' });
+  const pending = await tools.run('open_app', { name: 'fortnite' });
+  assert.equal(pending.status,'launchRequested');
+  assert.equal(pending.requested,'Fortnite');
+  assert.equal(pending.opened,undefined);
+  assert.equal(tools.quickLine([{name:'open_app',result:pending}],'ru'),null);
   assert.equal((await tools.run('open_app', { name: 'PortableSample' })).ok, true);
   assert.deepEqual(await tools.run('open_app', { name: 'LaunchNotes' }), { ok: false, error: 'Windows refused to open the document' });
   assert.deepEqual(launched, [

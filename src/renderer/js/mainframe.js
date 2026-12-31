@@ -982,7 +982,7 @@ function renderCapri() {
   renderHomeStage();
   $('capri-keys').textContent = ru
     ? 'Ctrl+Alt+C — свернуть/развернуть в биочип. Ctrl+Alt+Пробел — чат. F8 — остановить ответ и управление ПК. Ctrl+Alt+E — открыть выделенный текст в редакторе.'
-    : 'Ctrl+Alt+C — fold/unfold into the biochip. Ctrl+Alt+Space — chat. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
+    : 'Ctrl+Alt+C — fold/unfold into the biochip. F8 — stop the reply and PC control. Ctrl+Alt+E — edit selected text.';
 }
 
 function renderEars() {
@@ -1279,8 +1279,8 @@ function renderKeys() {
   $('keys-hint').textContent = t.keysHint;
   $('m-keys').replaceChildren(
     ...Object.entries({ pinWindow: ru ? 'Закрепить / открепить активное окно' : 'Pin / unpin active window', visible: ru ? 'Свернуть / развернуть в биочип' : 'Fold / unfold into biochip', chat: ru ? 'Открыть чат' : 'Open chat', backpack: ru ? 'Хранилище' : 'Storage', wheel: ru ? 'Быстрое круговое меню' : 'Quick radial menu', snip: ru ? 'Взгляд: разбор области' : 'Gaze: screen region', dictate: ru ? 'Диктовка' : 'Dictation', stop: ru ? 'Остановить ответ' : 'Stop reply' }).map(([action, label]) => {
-      const defaults = { pinWindow: 'Control+T', visible: 'Control+Alt+C', chat: 'Control+Alt+Space', backpack: 'Control+Alt+B', wheel: 'Control+Space', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8' };
-      return field(label, bindRecorder(m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, false, defaults[action]));
+      const defaults = { pinWindow: 'Control+T', visible: 'Control+Alt+C', chat: '', backpack: 'Control+Alt+B', wheel: 'Control+Alt+R', snip: 'Control+Shift+S', dictate: 'Control+Alt+D', stop: 'F8' };
+      return field(label, bindRecorder((action === 'chat' && m.shortcuts?.[action] === 'Control+Alt+Space') ? '' : (action === 'wheel' && m.shortcuts?.[action] === 'Control+Space') ? defaults[action] : m.shortcuts?.[action] || defaults[action], (key) => act('shortcut', { action, key }), ru, action === 'chat', defaults[action]));
     }),
     ...(m.backpackRoot ? [
       fieldWithHint(ru ? 'Папка Чипа данных' : 'Data Chip folder', m.backpackRoot,
@@ -2147,7 +2147,18 @@ const chatDay = {
   ru: new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long' }),
   en: new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }),
 };
+function renderUsage() {
+  const counts = $('c-usage');
+  if (!counts || counts.history === chat.log && counts.length === chat.log.length) return;
+  counts.history = chat.log;
+  counts.length = chat.log.length;
+  const replies = chat.log.filter(item=>item.role==='assistant' && Number.isSafeInteger(item.usage?.calls));
+  const ai = replies.filter(item=>item.usage.calls > 0).length;
+  const local = replies.length-ai + chat.log.filter(item=>item.role==='user' && item.commandResult?.local).length;
+  counts.textContent = local || ai ? (s.lang==='ru' ? 'Локально '+local+' · ИИ '+ai : 'Local '+local+' · AI '+ai) : '';
+}
 function renderChat(toBottom = false) {
+  renderUsage();
   const agentMode = chatMode === 'agent';
   document.querySelector('.chatpage').classList.toggle('agent-mode', agentMode);
   $('c-agent-info').hidden = !agentMode;
@@ -2184,6 +2195,11 @@ function renderChat(toBottom = false) {
       const savedNote = notesBySource.get(messageId);
       items.push(keep(`h|${conversations.active}|${messageId || i}|${m.role}`, m.content + '|' + JSON.stringify(m.sources || []) + '|' + (savedNote?.id || '') + '|' + (savedNote?.status || ''), () => {
       const node = bubble(m.role === 'user' ? 'user' : 'her', m.content.replace(/\s*\[\[[^\]]*\]\]/g, ''), '', m.t, m.sources || []);
+      if (m.role === 'assistant' && Number.isSafeInteger(m.usage?.tokens)) {
+        const label = m.usage.calls ? (m.usage.estimated ? '≈ ' : '') + m.usage.tokens.toLocaleString('ru-RU') : '0';
+        const title = m.usage.calls ? (m.usage.estimated ? 'Оценка входа и ответа' : 'Вход и ответ по данным модели') : 'Локальная команда';
+        node.querySelector('b').append(el('span', {className:'message-tokens',title,textContent:' · '+label+' ток.'}));
+      }
       if (messageId) node.dataset.messageId = messageId;
       if (m.role === 'user') {
         const text = splitFiles(m.content).text;
@@ -2365,7 +2381,7 @@ function renderAgentDiagnostics() {
   $('dev-agent-roles').textContent = task?.subtasks?.map(sub =>
     `${sub.group} · ${agentStatus[sub.status] || sub.status}`).join(', ') || 'Нет';
   $('dev-context-size').textContent = stats ? `≈ ${stats.before} → ${stats.after} токенов` : 'Нет данных';
-  $('dev-context-info').textContent = stats
+  $('dev-context-info').textContent = stats?.local ? 'Локальная команда. Запрос к модели не отправлялся.' : stats
     ? `Сообщений в запросе: ${stats.messages}. Исключено: ${stats.removed}. Инструментов: ${stats.tools}. Оценка для первого запроса до отправки провайдеру. Расход по тарифу может отличаться.`
     : 'Оценка появится после запроса к модели.';
 }
@@ -3573,7 +3589,10 @@ let commandTabOpen=false;
 function renderLocalCommands(){
   const root=$('local-commands');
 
-  if(!root||root.firstChild)return;
+  if(!root)return;
+  if(root.firstChild){
+    return;
+  }
   window.capriCommands={expand:()=>{if(settingsCategory==='commands')resizeCommands(true);},
     build:()=>{
       chatMode='dialog';
@@ -3583,7 +3602,7 @@ function renderLocalCommands(){
       growInput();
       box.focus();
       box.setSelectionRange(box.value.length,box.value.length);
-    },graphs:()=>s.commandGraphs||[],act:async(name,arg)=>{
+    },systemActions:()=>s.systemActions||[],graphs:()=>s.commandGraphs||[],act:async(name,arg)=>{
     const response=await mf.act(name,arg);
     if(response.state)s.commandGraphs=response.state.commandGraphs;
     return response;

@@ -2,8 +2,47 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const os=require('node:os');
 const {TaskHarness,TaskLedger}=require('../src/main/task-harness');
 const {Extensions}=require('../src/main/extensions');
-const tools=['create_file','read_file','list_folder','open_app','set_volume','search_internet','read_webpage','run_command','install_app'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{}}}}));
+const tools=['create_file','read_file','list_folder','open_app','list_open_apps','set_volume','search_internet','read_webpage','run_command','install_app'].map(name=>({type:'function',function:{name,parameters:{type:'object',properties:{}}}}));
 function make(extra={}) {const ctl=new AbortController();const ext={tools:x=>x,list:()=>({skills:[],plugins:[]}),enabled:()=>true,skill:()=>({text:'skill'})};const h=new TaskHarness({goal:'Проверь файл',model:'fixture',provider:'capri',signal:ctl.signal,abort:()=>ctl.abort(),extensions:ext,ledger:new TaskLedger(null),runTool:async()=>({ok:true}),confirm:async()=>true,choose:async ask=>ask.options[1],capabilities:async()=>({ok:true,hearing:{ready:false}}),...extra});h.configure(tools);return h;}
+
+test('direct PC commands expose compact tools and retain verification',async()=>{
+ const h=make({goal:'Open Calculator'});
+ assert.ok(h.tools.some(t=>t.function.name==='open_app'));
+ assert.ok(!h.tools.some(t=>t.function.name==='run_command'));
+ assert.ok(h.prompt().length<2000);
+ const action=await h.run('open_app',{name:'Calculator'});
+ assert.equal((await h.run('finish_task',{success:true,summary:'Opened',verifiedBy:[action.agentStep]})).ok,false);
+ const observation=await h.run('list_open_apps');
+ assert.equal((await h.run('finish_task',{success:true,summary:'Opened',verifiedBy:[observation.agentStep]})).ok,true);
+});
+
+test('dependent changes require a plan before running a tool, and duplicate moves are stopped',async()=>{
+ let calls=0;
+ const h=make({goal:'Проверь файл и переименуй его',runTool:async()=>{calls++;return {ok:true,verified:true};}});
+ h.configure([...tools,{type:'function',function:{name:'move_file',parameters:{type:'object',properties:{}}}}]);
+ const args={from:'a.txt',to:'b.txt'};
+ assert.match((await h.run('move_file',args)).error,/plan_task/);
+ assert.equal(calls,0);
+ await h.run('plan_task',{steps:[{text:'Переименовать и проверить',status:'running'}]});
+ const done=await h.run('move_file',args);
+ assert.equal(done.ok,true);
+ assert.equal((await h.run('move_file',args)).duplicate,true);
+ assert.equal(calls,1);
+ assert.equal(h.task.steps[0].verified,true);
+});
+
+test('a multi-step plan cannot finish on inspection or skip checking the previous change',async()=>{
+ const h=make({goal:'Проверь файл и удали программу'});
+ const read=await h.run('read_file',{path:'one.txt'});
+ assert.equal((await h.run('finish_task',{success:true,summary:'OK',verifiedBy:[read.agentStep]})).ok,false);
+ await h.run('plan_task',{steps:[{text:'Проверить',status:'running'}]});
+ await h.run('open_app',{name:'App'});
+ assert.match((await h.run('install_app',{name:'Sample'})).error,/проверь результат/);
+ await h.run('list_folder',{path:'Desktop'});
+ assert.match((await h.run('install_app',{name:'Sample'})).error,/проверь результат/);
+ await h.run('list_open_apps');
+ assert.equal((await h.run('install_app',{name:'Sample'})).ok,true);
+});
 
 test('desktop note commands load note tools and verify writes without creating loose files',async()=>{
  const {taskIntent}=require('../src/main/task-intent');

@@ -22,6 +22,7 @@ const FILLER = new Set(['player', 'launcher', 'app', 'the', 'for', 'windows', 'd
 const CACHE_MS = 10 * 60 * 1000; // installed apps hardly change
 
 let cache = null; // { at, items }
+let indexPending;
 
 const plain = (text) => String(text || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 const words = (text) => plain(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
@@ -29,6 +30,10 @@ const words = (text) => plain(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w.len
 // Everything she can open: [{ name, kind: 'app' | 'steam' | 'epic', id }]
 async function launchables() {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.items;
+  if (!indexPending) indexPending = readLaunchables().finally(()=>{ indexPending = null; });
+  return indexPending;
+}
+async function readLaunchables() {
   if (!WIN) return [];
   const items = [];
   const seen = new Set();
@@ -152,6 +157,12 @@ const latinOf = (word) => [...String(word).toLowerCase()].map((c) => RU[c] ?? c)
 
 // what people call some apps, the way they say it
 const NICKNAMES = [
+  [/^(?:vs code|vscode|вскод|вс код|вижуал студио код)$/iu, 'visual studio code'],
+  [/^(?:хром|гугл хром|хромчик)$/iu, 'google chrome'],
+  [/^(?:файрфокс|фаерфокс|лиса)$/iu, 'mozilla firefox'],
+  [/^(?:стим|стимчик)$/iu, 'steam'],
+  [/^(?:обс|обска)$/iu, 'obs studio'],
+  [/^(?:фотошоп|фотошопчик)$/iu, 'adobe photoshop'],
   [/(?<![\p{L}])(?:vs ?code|vs ?код|вс ?код|вскод|ви ?эс ?код|визуал студио код|vscode)(?![\p{L}])/giu, 'visual studio code'],
   [/(?<![\p{L}])(?:тг|телега|телегу)(?![\p{L}])/giu, 'telegram'], [/(?<![\p{L}])(?:дс|дискорд\S*)(?![\p{L}])/giu, 'discord'], [/(?<![\p{L}])(?:ютуб\S*|ютюб\S*)(?![\p{L}])/giu, 'youtube'],
   [/(?<![\p{L}])(?:фотошоп\S*)(?![\p{L}])/giu, 'photoshop'], [/(?<![\p{L}])(?:ворд\S*)(?![\p{L}])/giu, 'word'], [/(?<![\p{L}])(?:эксель\S*|ексель\S*)(?![\p{L}])/giu, 'excel'],

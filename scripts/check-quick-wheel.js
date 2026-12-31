@@ -4,6 +4,7 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const wheel = require('../src/main/wheel');
+app.on('window-all-closed', () => {});
 protocol.registerSchemesAsPrivileged([{ scheme: 'capri', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.whenReady().then(async () => {
   const project = path.resolve(__dirname, '..');
@@ -15,7 +16,9 @@ app.whenReady().then(async () => {
     return { canceled: true, filePaths: [] };
   };
   let theme = 'capri';
-  wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', run: id => { ran = id; } });
+  let stall = false;
+  wheel.init({ lang: () => 'ru', theme: () => theme, motion: () => 'auto', run: id => { ran = id; },
+    captureSelection: () => stall ? new Promise(()=>{}) : null });
   wheel.open({x:400,y:350});
   const win = BrowserWindow.getAllWindows()[0];
   const reopen = async () => {
@@ -121,6 +124,11 @@ app.whenReady().then(async () => {
   assert.equal(await win.webContents.executeJavaScript("wheel.run('backpack')"), true);
   assert.equal(ran, 'backpack');
   assert.equal(win.isVisible(), false);
+  await reopen();
+  await win.webContents.executeJavaScript("document.querySelector('.sector[data-id=\"text:layout\"] path').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+  for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(ran,'text:layout');
+  assert.equal(win.isVisible(),false);
   for (const [sector, key, expected] of [['snip','region','snip'],['snip','snip-translate','snip-translate'],['translator','text:translate:de','text:translate:de']]) {
     await reopen();
     await win.webContents.executeJavaScript(`(() => {
@@ -136,6 +144,21 @@ app.whenReady().then(async () => {
   await win.webContents.executeJavaScript("document.querySelector('.w-core-poly').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   for (let i=0;i<30 && win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,30));
   assert.equal(win.isVisible(),false,'clicking the center closes the wheel after the shared animation');
-  win.destroy(); app.quit();
+  stall = true;
+  wheel.open({x:400,y:350});
+  for (let i=0;i<30 && !win.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.ok(win.isVisible(),'a stalled selection probe must not block opening');
+  await win.webContents.executeJavaScript("document.getElementById('stage').classList.remove('on')");
+  wheel.open();
+  for (let i=0;i<30 && !win.isDestroyed();i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.ok(win.isDestroyed(),'recover when the renderer ignores close');
+  stall = false;
+  wheel.open({x:400,y:350});
+  const replacement = BrowserWindow.getAllWindows()[0];
+  for (let i=0;i<30 && !replacement.isVisible();i++) await new Promise(resolve=>setTimeout(resolve,100));
+  assert.ok(replacement.isVisible(),'open a healthy window after recovery');
+  assert.equal(await replacement.webContents.executeJavaScript("document.querySelectorAll('.sector').length"),6);
+  replacement.destroy();
+  app.quit();
   console.log('Quick wheel passed: transparent shards, both modes, conversion picker and action dispatch.');
 }).catch(error => { console.error(error); app.exit(1); });

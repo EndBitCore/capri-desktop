@@ -12,9 +12,17 @@ if (process.isMainFrame) {
    if ((selection && !selection.isCollapsed) || field?.selectionEnd > field?.selectionStart)
      ipcRenderer.send('browser:selection');
  };
- window.addEventListener('mouseup', e => { if (e.button === 0) signalSelection(e); }, true);
+ // Chromium can update the selection after dispatching mouseup (notably on
+ // double-click). Read it after the default action has completed.
+ let selectionTimer;
+ const scheduleSelection = event => {
+   if (!event.isTrusted) return;
+   clearTimeout(selectionTimer);
+   selectionTimer = setTimeout(() => signalSelection(event), 30);
+ };
+ window.addEventListener('mouseup', e => { if (e.button === 0) scheduleSelection(e); }, true);
  window.addEventListener('keyup', e => {
-   if (e.shiftKey || e.key === 'Shift' || (e.ctrlKey && e.code === 'KeyA')) signalSelection(e);
+   if (e.shiftKey || e.key === 'Shift' || (e.ctrlKey && e.code === 'KeyA')) scheduleSelection(e);
  }, true);
  let lastEdge = '';
  window.addEventListener('pointermove', e => {

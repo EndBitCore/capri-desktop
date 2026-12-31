@@ -396,7 +396,7 @@
         items: [
           { type: 'open_url', title: 'Открыть сайт', icon: 'link', defaultData: { url: 'https://localhost' } },
           { type: 'run_app', title: 'Открыть файл или программу', icon: 'app-window', defaultData: { path: 'Telegram.exe' } },
-          { type: 'shell', title: 'Shell / PowerShell', icon: 'square-terminal', defaultData: { cmd: 'Get-Process' } },
+          { type: 'system_action', title: 'Действие Windows', icon: 'monitor', defaultData: { operation: 'timers' } },
           { type: 'clipboard', title: 'Буфер обмена', icon: 'clipboard', defaultData: { mode: 'read' } },
           { type: 'media', title: 'Медиа-контроль', icon: 'pause-circle', defaultData: { action: 'Play/Pause' } }
         ]
@@ -443,9 +443,22 @@
 
     const api=parent.capriCommands;
     const escapeHTML=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-    const fields={media:['media','action'],read:['clipboard','mode'],prompt:['llm_prompt','prompt'],classify:['llm_classify','labels'],json:['llm_json','schema'],site:['open_url','url'],windows:['run_app','path'],if:['condition','expr'],message:['notify','text'],wait:['delay','ms'],keys:['keys','key'],clipboard:['clear','value'],lock:['lock','value'],unsupported:['unsupported','value']};
+    const systemActions=api.systemActions?.() || [];
+    const fields={system:['system_action','operation'],local:['local_action','text'],media:['media','action'],read:['clipboard','mode'],prompt:['llm_prompt','prompt'],classify:['llm_classify','labels'],json:['llm_json','schema'],site:['open_url','url'],windows:['run_app','path'],if:['condition','expr'],message:['notify','text'],wait:['delay','ms'],keys:['keys','key'],clipboard:['clear','value'],lock:['lock','value'],unsupported:['unsupported','value']};
     function fromGraph(graph){
-      if(graph.editor)return structuredClone(graph.editor);
+      if(graph.editor){
+        const saved=structuredClone(graph.editor);
+        if(saved.group==='Быстрые команды' && graph.id.startsWith('local-'))saved.group='main';
+        for(const node of saved.nodes){
+          if(node.type!=='local_action')continue;
+          const preset=systemActions.find(item=>item.text===node.data.text);
+          if(preset){
+            node.type='system_action';
+            node.data={operation:preset.id};
+          }
+        }
+        return saved;
+      }
       const nodes=[{id:'start',type:graph.voiceOnly?'voice':'text_cmd',x:52,y:30,data:{[graph.voiceOnly?'phrase':'trigger']:graph.phrases.join(' | ')}}];
       const edges=[];
       function link(from,to,fromPort='out'){
@@ -535,10 +548,9 @@
     function renderSidebar() {
       const listEl = document.getElementById('commandList');
       const q = state.searchQuery.trim().toLowerCase();
-      const filtered = state.commands.filter(c => (c.name.toLowerCase().includes(q) || displayCommandName(c).toLowerCase().includes(q)));
+      const filtered = state.commands.filter(c => (c.name.toLowerCase().includes(q) || displayCommandName(c).toLowerCase().includes(q) || c.nodes.some(n=>String(n.data?.phrase||n.data?.trigger||'').toLowerCase().includes(q))));
 
       listEl.innerHTML = '';
-
       const renderCmdRow = (cmd) => {
         const row = document.createElement('div');
         row.className = 'cmd-item' + (cmd.id === state.selectedCommandId ? ' active' : '');
@@ -595,7 +607,7 @@
         };
         listEl.appendChild(hdr);
 
-        if (!state.collapsedGroups[grp]) {
+        if (q || !state.collapsedGroups[grp]) {
           grpCmds.forEach(c => listEl.appendChild(renderCmdRow(c)));
         }
       });
@@ -610,7 +622,7 @@
           renderSidebar();
         };
         listEl.append(heading);
-        if(!state.collapsedGroups.main)mainCmds.forEach(c=>listEl.appendChild(renderCmdRow(c)));
+        if(q || !state.collapsedGroups.main)mainCmds.forEach(c=>listEl.appendChild(renderCmdRow(c)));
       }
     }
 
@@ -631,6 +643,7 @@
 
     function getNodeSummary(node) {
       const d = node.data || {};
+      if(d.operation)return systemActions.find(item=>item.id===d.operation)?.name || 'Выберите действие';
       if(d.trigger||d.phrase)return (d.trigger||d.phrase).split('|').map(t=>t.trim()).join('  ·  ');
       if(d.path)return d.path.split(/[\\/]/).pop()||d.path;
       const val = d.ms ? d.ms+(editorEnglish()?' ms':' мс') : d.key || d.phrase || d.trigger || d.cron || d.url || d.path || d.cmd || d.model || d.action || d.expr || d.text || d.mode || '';
@@ -783,7 +796,7 @@
         sec.innerHTML = `<div class="palette-cat-title">${tr(cat.label)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'palette-grid';
-        cat.items.filter(item=>item.type!=='unsupported').forEach(item => {
+        cat.items.filter(item=>!['unsupported','local_action'].includes(item.type)).forEach(item => {
           const btn = document.createElement('button');
           btn.className = 'palette-item';
           btn.innerHTML = `<i data-lucide="${item.icon}" style="width:14px;height:14px;flex-shrink:0;"></i><span>${tr(item.title)}</span>`;
@@ -883,6 +896,8 @@
       body.innerHTML = '';
 
       const hints={
+        system_action:'Выполняется на этом ПК без запроса к ИИ.',
+        local_action:'Системное действие на этом ПК без запроса к ИИ.',
         unsupported:'Импортированный узел без аналога в Капри. Замените его подходящим действием или отключите, чтобы пропустить.',
         lock:'Блокирует сеанс Windows. Приложения остаются открытыми.',
         voice:'Скажите фразу или введите её в чат. При совпадении фраз голосовой ввод выбирает этот узел.',
@@ -910,6 +925,31 @@
           lbl.textContent = translateFieldLabel(key);
           wrap.appendChild(lbl);
 
+          if(key==='operation'){
+            lbl.textContent='Действие на ПК';
+            const select=document.createElement('select');
+            select.className='field-select';
+            const detail=document.createElement('p');
+            detail.className='node-help';
+            for(const item of systemActions)select.add(new Option(item.name,item.id,false,item.id===val));
+            const describe=()=>{
+              const item=systemActions.find(action=>action.id===select.value);
+              detail.textContent=item?.id==='volume'?'Укажи число от 0 до 100 вместо {query}. Например, «Громкость 70%».'
+                : ['shutdown','restart'].includes(item?.id)?'Укажи время цифрами или словами. Без единицы измерения — минуты.'
+                : item?.id==='text-search'?'Найди текст «ошибка» в файле журнал.txt в документах'
+                : item?.text || '';
+            };
+            select.onchange=()=>{
+              node.data.operation=select.value;
+              describe();
+              pushHistory();
+              renderCanvas();
+            };
+            describe();
+            wrap.append(select,detail);
+            body.append(wrap);
+            return;
+          }
           if(key==='phrase'||key==='trigger'){
             lbl.textContent=key==='phrase'?tr('Голосовые фразы'):tr('Фразы для запуска');
             phraseField(node,key,wrap);
@@ -1596,6 +1636,7 @@
       category.items=category.items.filter(item=>!['shell'].includes(item.type));
     }
     NODE_CATALOG.push({category:'system',label:'Действия Капри',items:[
+      {type:'local_action',title:'Системная команда',icon:'terminal',defaultData:{text:'Покажи активные таймеры'}},
       {type:'keys',title:'Нажать клавиши',icon:'keyboard',defaultData:{key:'ctrl+t'}},
       {type:'clear',title:'Очистить буфер',icon:'clipboard',defaultData:{}},
       {type:'lock',title:'Заблокировать ПК',icon:'lock',defaultData:{}},
@@ -1608,9 +1649,27 @@
       if(selected&&findNodeMeta(selected.type).category==='trigger'){
         graph.entry=cmd.edges.find(edge=>edge.from===selected.id)?.to||'';
       }
-      const result=await api.act('commandGraphRun',{graph,query:''});
-      const message=result.line||result.error||'Готово';
-      showToast(message);
+      const run=async query=>{
+        const result=await api.act('commandGraphRun',{graph,query});
+        showToast(result.line||result.error||'Готово');
+      };
+      const parameter=graph.nodes.find(n=>!n.disabled && n.kind==='system' && ['volume','text-search','shutdown','restart'].includes(n.value));
+      if(!parameter)return run('');
+      const volume=parameter.value==='volume';
+      const timed=['shutdown','restart'].includes(parameter.value);
+      const field=timed?'type="text" placeholder="45 минут или два часа"':volume?'type="number" min="0" max="100" placeholder="0–100"'
+        :'type="text" placeholder="«ошибка» в файле журнал.txt в документах"';
+      openModal(timed?'Через сколько времени':volume?'Громкость, %':'Текст и файл',
+        '<input id="commandArgument" class="field-input" required '+field+'>',[
+          {label:'Отмена',onClick:closeModal},
+          {label:'Пуск',cls:'hot',onClick:()=>{
+            if(!input.reportValidity() || !input.value.trim())return;
+            closeModal();
+            run(input.value.trim());
+          }}
+        ]);
+      const input=document.getElementById('commandArgument');
+      input.focus();
     };
     // Translate the fixed markup once per language change, retaining original strings.
     const staticTranslations = [];

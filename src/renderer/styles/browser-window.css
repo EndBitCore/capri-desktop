@@ -43,3 +43,14 @@ html[data-theme] .desktop-titlebar .browser-title-capri{-webkit-app-region:no-dr
 .browser-tab-title{touch-action:none;user-select:none;cursor:grab}
 .browser-tab-title:active{cursor:grabbing}
 @media(prefers-reduced-motion:no-preference){#top-panel,#side-panel{transition:transform .24s cubic-bezier(.16,1,.3,1),visibility .24s}}
+/* Keep toolbar actions compact while retaining accessible names and tooltips. */
+html[data-theme] #top-panel #browser-navigation :is(#mute,#downloads) {
+  min-width:34px!important;
+  width:34px!important;
+  padding-inline:0!important;
+  justify-content:center;
+  flex:none;
+}
+html[data-theme] #browser-navigation :is(.brw-btn-label,.brw-dl-label) {
+  display:none;
+}

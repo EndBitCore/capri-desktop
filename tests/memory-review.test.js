@@ -7,6 +7,21 @@ const os = require('node:os');
 const { createMemoryStore } = require('../src/main/memory-store');
 const { reviewAnswer } = require('../src/main/answer-review');
 
+test('daily archive keeps a midnight answer with its question after restart', t => {
+  const f = fixture(t), db = f.store();
+  const history = ['user','assistant','user'].map((role,i) => ({
+    role, content: 'message ' + i, t: Date.UTC(2026,1,1,23,59+i), threadId: 'original',
+  }));
+  const state = db.save({ activeThread:'original', threads:[{id:'original', remember:false}], history });
+  require('../src/main/daily-chats').splitDays(db,state,t => new Date(t).toISOString().slice(0,10));
+  db.close();
+  const reopened = f.store();
+  assert.equal(reopened.read().threads.length,2);
+  assert.ok(reopened.read().threads.every(t => !t.remember));
+  assert.equal(reopened.threadHistory('original').length,1);
+  assert.equal(reopened.threadHistory('original-date-2026-02-01').length,2);
+});
+
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capri-memory-'));
   const stores = new Set();

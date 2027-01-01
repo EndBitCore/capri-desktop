@@ -15,6 +15,6 @@ test('browser launch raises the internal session while explicit links navigate',
     await routing.launch();await routing.launch();
     await routing.open('https://example.test/');
     internal=false;await routing.launch();
-    assert.deepEqual(calls,[['raise'],['raise'],['navigate','https://example.test/'],['external','https://duckduckgo.com/']]);
+    assert.deepEqual(calls,[['raise'],['raise'],['navigate','https://example.test/'],['external','https://www.google.com/']]);
   }finally{Module._load=load;}
 });

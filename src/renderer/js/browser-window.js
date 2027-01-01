@@ -1,6 +1,7 @@
 import {createWindowExpansion} from './window-expand.mjs';
 import * as cp from './cpfx.js';
 import { applyTheme } from './themes.mjs';
+import { setBrandGlitter } from './brand-glitter.js';
 import {applyIcons} from './icons.js';
 import {windowArrival,sharpExit,configureWindowEffects,transitionBetween} from './window-effects.mjs';
 const host=window.desktopBrowser,$=id=>document.getElementById(id),frame=document.querySelector('.frame');
@@ -26,7 +27,7 @@ function rememberTabs(state){
 let bookmarks=[];try{bookmarks=JSON.parse(localStorage.getItem('capri-browser-bookmarks')||'[]');}catch{}
 function syncMaximized(on){document.documentElement.classList.toggle('is-maximized',Boolean(on));const maxBtn=$('browser-maximize');if(maxBtn){maxBtn.title=on?'Восстановить':'Развернуть';maxBtn.setAttribute('aria-label',maxBtn.title);}}
 function bindResizeHandles(){const queue=frameResize(bounds=>host.resize?.(bounds));for(const edge of document.querySelectorAll('.win-resize-edge[data-resize]')){const dir=edge.dataset.resize;let drag=null;edge.onpointerdown=e=>{if(e.button!==0||document.documentElement.classList.contains('is-maximized'))return;e.preventDefault();drag={dir,sx:e.screenX,sy:e.screenY,x:window.screenX,y:window.screenY,w:window.outerWidth,h:window.outerHeight};edge.setPointerCapture(e.pointerId);};edge.onpointermove=e=>{if(!drag)return;const dx=e.screenX-drag.sx,dy=e.screenY-drag.sy;let{x,y,w,h}=drag;if(drag.dir.includes('e'))w=Math.max(680,drag.w+dx);if(drag.dir.includes('s'))h=Math.max(480,drag.h+dy);if(drag.dir.includes('w')){const nw=Math.max(680,drag.w-dx);x=drag.x+(drag.w-nw);w=nw;}if(drag.dir.includes('n')){const nh=Math.max(480,drag.h-dy);y=drag.y+(drag.h-nh);h=nh;}queue.push({x,y,width:w,height:h});};edge.onpointerup=edge.onpointercancel=edge.onlostpointercapture=()=>{queue.finish();drag=null;};}}
-async function configure(){const settings=await host.settings();applyTheme(settings.theme);syncMaximized(settings.maximized);cp.setMotion(settings.motion);cp.setFps(settings.fps);configureWindowEffects(settings);$('browser-mini-player').checked=settings.browserMiniPlayer!==false;$('browser-web-always').checked=settings.webAlways===true;$('browser-only-search').checked=settings.browserOnlySearch===true;layout();}
+async function configure(){const settings=await host.settings();applyTheme(settings.theme);setBrandGlitter(document.querySelector('.browser-title-capri'),settings.theme==='capri' && settings.glitterEnabled!==false ? Math.min(2,Math.max(0,(settings.glitterAmount??100)/100)) : 0);syncMaximized(settings.maximized);cp.setMotion(settings.motion);cp.setFps(settings.fps);configureWindowEffects(settings);$('browser-mini-player').checked=settings.browserMiniPlayer!==false;$('browser-web-always').checked=settings.webAlways===true;$('browser-only-search').checked=settings.browserOnlySearch===true;layout();}
 function settingsMenu(open,restoreFocus=false){const menu=$('browser-settings-menu'),toggle=$('browser-settings-toggle');if(menu.hidden===!open)return;menu.hidden=!open;frame.classList.toggle('settings-open',open);toggle.setAttribute('aria-expanded',String(open));if(open)topPanel.open();layout();if(!open&&restoreFocus)toggle.focus();}
 $('browser-open-player').onclick=()=>{settingsMenu(false);action('player');};
 $('browser-settings-toggle').onclick=()=>settingsMenu($('browser-settings-menu').hidden);
@@ -136,7 +137,7 @@ $('zoom-out').onclick=async()=>{const state=await action('state');if(state)actio
 for(const name of ['back','forward','reload'])$(name).onclick=()=>action(name);
 $('mute').onclick=async()=>{const next=!muted;await action('mute',{muted:next});muted=next;$('mute').setAttribute('aria-pressed',String(muted));setMuteLabel(muted);};
 $('tab-new').onclick=()=>{transitionBetween(frame,$('tab-new'),$('browser-area'));action('tab-new');};host.onTabsChanged(()=>action('state'));
-$('home').onclick=()=>action('navigate',{url:'https://duckduckgo.com/'});$('downloads').onclick=()=>action('downloads');
+$('home').onclick=()=>action('navigate',{url:'https://www.google.com/'});$('downloads').onclick=()=>action('downloads');
 $('player').onclick=()=>action('player');
 $('bookmark').onclick=async()=>{const state=await action('state');if(!state?.url||state.url==='about:blank')return;const exists=bookmarks.some(site=>site.url===state.url);if(exists)bookmarks=bookmarks.filter(site=>site.url!==state.url);else bookmarks.push({title:state.title||state.url,url:state.url});localStorage.setItem('capri-browser-bookmarks',JSON.stringify(bookmarks));$('bookmark').setAttribute('aria-pressed',String(!exists));drawBookmarks();};
 async function close(){if(closing)return;closing=true;const handoff=await action('prepare-suspend');await host.prepareExit?.().catch(()=>{});if(!closing)return;action('suspend',{defer:true});cancelEffect=sharpExit(frame,()=>host.window('close'),{electric:!handoff?.handoff});}
@@ -199,5 +200,5 @@ if($('browser-session').checked&&(!initial?.url||initial.url==='about:blank')){
 restoring=false;
 rememberTabs(initial);
 host.window('ready');
-if(!restored&&!managed&&(!initial?.url||initial.url==='about:blank'))action('navigate',{url:requested||'https://duckduckgo.com/'});
+if(!restored&&!managed&&(!initial?.url||initial.url==='about:blank'))action('navigate',{url:requested||'https://www.google.com/'});
 new ResizeObserver(layout).observe($('browser-area'));window.addEventListener('resize',layout);setInterval(()=>{if(!closing&&!document.hidden)action('state');},1500);

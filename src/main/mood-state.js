@@ -55,7 +55,7 @@ function createMoodState(saved = []) {
     if (preview && source !== 'event') return null;
     kind = ALIASES[kind] || kind;
     if (!KINDS.has(kind)) return null;
-    const last = events.at(-1);
+    const last = events.findLast(event => event.kind === kind && event.source === source);
     if (last?.kind === kind && last?.source === source && now - last.at < 4000) return null;
     events = [...events.filter(e => now - e.at < 30 * 60000), { kind, source, at: now }].slice(-12);
     return events;
@@ -71,7 +71,8 @@ function createMoodState(saved = []) {
     let strongest = 0;
     const recentDialogue = events.some(other => ['user', 'dialogue'].includes(other.source) &&
       now - other.at < 10000 && now >= other.at);
-    for (const event of events) {
+    const remembered = events.filter(event => event.at <= now).slice(-Math.max(0, Math.min(12, Math.round(behavior.moodMemory))));
+    for (const event of behavior.moodMemory > 0 ? remembered : []) {
       const age = Math.max(0, now - event.at);
       const halfLife = Math.max(5000, behavior.moodRecovery * 60000) * (event.source === 'event' ? 1 : .5);
       const strength = event.source === 'screen' ? (recentDialogue ? .25 : .55) : 1;
@@ -80,7 +81,8 @@ function createMoodState(saved = []) {
       const onset = ['user', 'dialogue'].includes(event.source) ? Math.max(.85, gradual) : gradual;
       const value = strength * onset * Math.exp(-Math.LN2 * age / halfLife);
       if (value <= .02) continue;
-      weights[event.kind] = Math.max(weights[event.kind] || 0, value);
+      // Repeated interactions reinforce a feeling, with a bound so it can recover.
+      weights[event.kind] = Math.min(2, (weights[event.kind] || 0) + value);
       strongest = Math.max(strongest, value);
     }
     // Absolute intensity fades into calm instead of renormalizing one old feeling to 100%.

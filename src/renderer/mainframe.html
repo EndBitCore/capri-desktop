@@ -135,7 +135,6 @@
             <label class="chat-search"><span aria-hidden="true">⌕</span><input type="search" id="c-topic-search" autocomplete="off" aria-label="Поиск по истории"></label>
             <div class="chat-topic-filters" role="group" aria-label="Фильтр истории">
               <button type="button" data-chat-filter="all" class="is-active">Все</button>
-              <button type="button" data-chat-filter="saved">В памяти</button>
               <button type="button" data-chat-filter="excluded">Исключённые</button>
             </div>
             <select id="c-topic-sort" aria-label="Сортировка бесед"><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="created">По дате создания</option></select>
@@ -326,6 +325,11 @@
           <div id="m-keys"></div>
         </section>
         <!-- every download in one place (v46) -->
+        <section data-cat="updates" id="sec-updates">
+          <h2 data-persona-en="Capri updates">Обновления Capri</h2>
+          <div class="row"><button type="button" class="hot" id="app-update-check">Проверить обновления</button><button type="button" class="hot" id="app-update-install" hidden>Перезапустить и обновить</button></div>
+          <p class="hint" id="app-update-status" role="status"></p>
+        </section>
         <section data-cat="dl" id="sec-dl">
           <h2 id="h-dl"></h2>
           <div class="dl-live" id="dl-live" hidden><b id="dl-live-name"></b><span id="dl-live-pct"></span><div class="meter"><i id="dl-live-bar"></i></div><small id="dl-live-sub"></small><button type="button" id="dl-live-stop" class="danger"></button></div>

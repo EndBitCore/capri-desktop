@@ -420,6 +420,7 @@ async function boot() {
   // while she's cross with you
   chip.talking = () => Boolean((panel.visible && performance.now() - (panel.lastTalk || 0) < 260));
   chip.cross = () => { try { return chat.emotionalMood?.preview ? chat.emotionalMood.dominant === 'angry' : chat.emotionalMood?.dominant === 'angry' || ['angry', 'sulk'].includes(bond.feeling); } catch { return false; } };
+  capri.isAngry = () => chip.cross();
   chat.chipAnchor = () => { // (v55) the mini chat by her biochip: her panel shows there (put away, it's held back)
     panel.setAnchor(chipAnchor(), capri.view);
     if (panel.suspended) panel.resume();
@@ -547,7 +548,6 @@ async function boot() {
       bond.lose(1);
       if (mouse) capri.zap(mouse.x, mouse.y);
     } else if (how === 'ledge') line = pick(t.ledge);
-    else if (how === 'feet') return;
     else if (throws.length === 2) {
       line = pick(t.again);
       face = 'aside';
@@ -593,6 +593,10 @@ async function boot() {
         reactQuietly({ kind: 'info', face: attached ? 'smug' : 'wide', line: pick(lines), hold: 2000 });
       }
     } else if (phase === 'enough') {
+      if (bond.feeling !== 'angry') {
+        bond.lose(1);
+        bond.feel('angry');
+      }
       if (quiet) reactQuietly({ kind: 'info', face: 'many', line: pick(t.enough), hold: 2000 });
       if (!mouse || !capri.zap(mouse.x, mouse.y)) capri.perform('huff', capri.towardCenter());
     }

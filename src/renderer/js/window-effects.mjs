@@ -54,7 +54,8 @@ export function windowArrival(frame, {sound=true,onReady=()=>{},reduced=calm,rea
   frame.classList.remove('cp-pre','cp-closing','cp-boot','window-departing','glitch');
   if (reduced()) { onReady(); return () => {}; }
   if (sound) voice.play('teleport-in');
-  return redReveal(frame, onReady, ready, duration);
+  // Give native windows a first painted frame, including on a warm reopen.
+  return redReveal(frame, onReady, ready ?? new Promise(resolve => setTimeout(resolve, 70)), duration);
 }
 
 export function revealContent(frame) {

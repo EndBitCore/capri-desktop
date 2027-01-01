@@ -342,7 +342,7 @@ const VOICE_RULE = [
   'Let emotion affect word choice and rhythm only when the situation calls for it. Avoid habitual interjections, forced jokes, repeated catchphrases and a question at the end of every reply.',
   'Answer in actual words. Optionally add one hidden feeling tag such as [[feel: tease]] or [[feel: curious]] before the words. Never return only a tag, a sound or punctuation.',
 ].join(' ');
-const SLANG_RULE = 'Slang: use a Night City word only now and then — most answers have none — and never the same one twice in a row. Never say "preem" / "преем" / "прем" at all; in Russian, Night City words are for flavour, not for every reply.';
+const SLANG_RULE = 'Slang: most replies need none. Occasionally use one fitting Night City term, never twice in a row. In Russian, «чум» is a familiar address, «эдди» is money, «корпы» are corporations or their people, «хром» means implants. Keep real PC terms precise. Never say "preem" / "преем" / "прем".';
 // "исправь ошибки", "сделай текст короче", "переведи текст", "исправь раскладку", "исправь выделенное" — said or typed:
 // the text selected in the window you were in, reworked and put back in its place (no panel). { mode } or null
 const SELECTED = /выдел|selected|selection|highlighted/i;
@@ -2088,7 +2088,6 @@ export class Chat {
       ...(expressiveStyle(this.brain.custom) && this.bond ? [this.bond.persona()] : []),
       ...(expressiveStyle(this.brain.custom) ? [this.bond?.moodLine()].filter(Boolean) : []),
       expressiveStyle(this.brain.custom) ? moodNote(this.turn ? this.replyMood || this.emotionalMood : this.emotionalMood) : '',
-      DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri'],
       lang.last,
     ].filter(Boolean).join('\n');
   }
@@ -2137,7 +2136,6 @@ export class Chat {
       // last but her language: it changes only every few messages, so what's above stays cached
       'For normal conversation, answer directly when the request is clear. Respond naturally and show interest in what the user actually said. Ask one short follow-up if the target, meaning or desired result is ambiguous and a wrong guess would change your answer. Use the reply to continue from there. Avoid obligatory questions at the end of clear requests. Do not search for greetings, feelings, affection, jokes or opinions. Never invent a search result, memory or completed action.',
       'Never say you are repairing the PC, listening to music, restarting, or doing background work unless this turn has an actual observed tool result for it.',
-      DIALOG_STYLES[this.brain.custom?.dialogStyle || 'capri'],
       lang.last,
     ].filter(Boolean).join('\n');
   }

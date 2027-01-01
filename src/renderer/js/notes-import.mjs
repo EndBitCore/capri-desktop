@@ -325,6 +325,8 @@ export
       }
 
       function openContextMenu(x, y, noteId) {
+        const other = document.getElementById('file-menu');
+        if (other) other.hidden = true;
         contextTargetId = noteId;
         const note = notes.find(n => n.id === noteId);
         if (!note) return;

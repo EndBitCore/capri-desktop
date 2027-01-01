@@ -11,6 +11,8 @@ const {
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const inventoryMedia = require('./inventory-media');
+const { createUpdates } = require('./app-updates');
+const updates = createUpdates(app, require('electron-updater').autoUpdater);
 
 // Portable settings and models live in CapriData. Chromium sessions stay in
 // the Windows profile, including when a portable marker is in a source checkout.
@@ -424,6 +426,14 @@ function readMemory() {
   return state;
 }
 function conversationThreads(state = readMemory()) {
+  if ((state.threadIndexVersion || 0) < 3) {
+    indexOriginalThreads(state);
+    state = memory.read();
+  }
+  if (state.threadIndexVersion >= 4) return [...state.threads];
+  return require('./daily-chats').splitDays(memory, state, localDate);
+}
+function indexOriginalThreads(state) {
   const threads = Array.isArray(state.threads) ? [...state.threads] : [];
   if ((state.threadIndexVersion || 0) >= 3) return threads;
   const last = state.history?.at(-1);
@@ -466,9 +476,10 @@ function saveMemory(patch) {
     const current = threads.find(thread => thread.id === activeThread);
     const lastUser = [...(incoming || [])].reverse().find(message => message.role === 'user');
     const day = lastUser && localDate(lastUser.t);
-    const previousDay = current?.day || (current?.updated ? localDate(current.updated) : current?.created ? localDate(current.created) : null);
-    if (current?.daily && day && previousDay && day > previousDay) {
-      activeThread = `day-${day}`;
+    const previousDay = current?.day || localDate(current?.created || current?.updated);
+    if (current && day && day > previousDay) {
+      activeThread = `day-${day}${current.remember === false ? '-excluded' : ''}`;
+      if (threads.some(t => t.id === activeThread && (t.remember === false) !== (current.remember === false))) activeThread += '-' + randomUUID();
       let daily = threads.find(thread => thread.id === activeThread);
       if (!daily) {
         daily = { id: activeThread, title: new Date(`${day}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -476,7 +487,7 @@ function saveMemory(patch) {
         threads = [daily, ...threads];
       }
     }
-    if (activeThread !== state.activeThread && day && Array.isArray(incoming)) {
+    if (day && Array.isArray(incoming) && (activeThread !== state.activeThread || incoming.some(m => m.threadId && m.threadId !== activeThread))) {
       // The reply follows its user turn even when generation crosses midnight.
       // Move only new user turns and their replies into the next daily chat.
       const first = incoming.findIndex(message => message.role === 'user' && localDate(message.t) === day);
@@ -890,6 +901,12 @@ function currentMood() {
   moodState.configure(config.load().dialogStyle, config.load());
   return moodState;
 }
+// Keep the avatar's cached mood in sync while emotions recover without new messages.
+setInterval(() => {
+  if (moodState && overlay && !overlay.isDestroyed()) {
+    overlay.webContents.send('capri:mood-state', currentMood().snapshot());
+  }
+}, 5000).unref();
 function mainframeState() {
   require('./startup-processes')('interface', app.getPath('userData'));
   const cfg = config.load();
@@ -1144,6 +1161,9 @@ async function mainframeAct(name, arg) {
     syncProfile(memory.save({ personalNotes: notes.filter(n => n.id !== arg), ignoredNoteKeys: [...new Set([...(state.ignoredNoteKeys || []), ...(removed?.key ? [`${removed.subject}:${removed.key}`] : [])])] })); mainframe.changed(); return;
   }
   switch (name) {
+    case 'appUpdateStatus': return updates.status();
+    case 'appUpdateCheck': return updates.run('check');
+    case 'appUpdateInstall': return updates.run('install');
     case 'skeletonMeme': {
       const on = arg?.on === true;
       if (on && config.load().screenHidden) await toggleScreenHidden(false);
@@ -3846,7 +3866,7 @@ function registerIpc() {
   });
   // the Mainframe's Chat tab: the conversation so far, and a message to her (her overlay's chat answers it,
   // with her hands and all, without taking the keyboard from the Mainframe)
-  ipcMain.handle('mf:chatHistory', () => { const state = readMemory(); const active = state.activeThread || 'original'; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
+  ipcMain.handle('mf:chatHistory', () => { conversationThreads(); const state = memory.read(); const active = state.activeThread || 'original'; const history = memory.threadHistory(active); return history.length ? history : state.history || []; });
   ipcMain.handle('mf:historySearch', (_e, query) => memory.searchHistory(query));
   ipcMain.handle('mf:noteSource', (_e, id) => {
     const note = typeof id === 'string' && memory.fact(id);

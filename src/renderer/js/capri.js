@@ -258,6 +258,7 @@ export class Capri {
     this.nextTwitch = now + rand(4000, 9000);
     this.nextMove = now + rand(38000, 62000);
     this.nextPeek = now + rand(65000, 105000);
+    this.nextPossess = now + rand(90000, 180000);
     this.nextShed = now + rand(3000, 8000);
     this.nextNotice = 0;
     this.peekUntil = 0;
@@ -1336,9 +1337,15 @@ export class Capri {
       return;
     }
 
-    if (now < this.restFig?.settleUntil || this.restWhenFree(now)) return;
+    if (this.reactAngry(now)) return;
 
-    if (this.mode === 'idle' && now > this.nextMove && !this.act && !this.speaking && !this.thinking &&
+    if (now < this.restFig?.settleUntil || this.restWhenFree(now)) return;
+    if (this.mode === 'idle' && now > this.nextPossess && !this.act && !this.speaking && !this.thinking
+        && !this.dragging && !this.pressed && !this.lounge && this.canPossess()) {
+      this.nextPossess = now + rand(120000, 240000);
+      this.possess({ angry: Boolean(this.isAngry?.()) });
+    }
+    if (this.mode === 'idle' && !this.busy && now > this.nextMove && !this.act && !this.speaking && !this.thinking &&
         !this.pointing && !this.pet?.since && !this.lounge?.rising && !this.restFig?.talkLoop &&
         (!this.lounge || this.restFig)) {
       this.nextMove = now + (this.stance === 'sit' ? rand(36000, 58000) : rand(43000, 71000)); // sitting on a window she gets restless sooner
@@ -1436,7 +1443,7 @@ export class Capri {
       // (v75) resting comes first: seated and bored, she lies back more often than anything else
       if (!this.lounge && Math.random() < 0.5) { this.lieDown(); return; }
       // she likes getting into windows: the most likely thing she does on one
-      if (r < 0.6 && this.canPossess()) this.possess();
+      if (r < 0.6 && this.canPossess()) this.possess({ angry: Boolean(this.isAngry?.()) });
       else if (r < 0.7) this.flourish();
       else if (r < 0.85) this.fall(); // just hops off the ledge
       else this.teleport(this.spot('random'));
@@ -2455,9 +2462,28 @@ export class Capri {
     return this.windowCanBeTaken(win) && (!front || this.windowCanBeTaken(front)) ? win : null;
   }
 
-  canPossess() {
-    return this.possessWindows && !this.busy && !this.hidden && this.stance === 'sit' && !reducedMotion.matches
-      && Boolean(this.takeoverRect(this.perch?.id));
+  possessionWindow(angry = false) {
+    const seated = this.stance === 'sit' && this.takeoverRect(this.perch?.id);
+    if (seated) return seated;
+    if (!angry) return null;
+    const front = this.takeoverRect(this.windows.fg);
+    return front || this.windows.wins.map(w => this.takeoverRect(w.id)).find(Boolean) || null;
+  }
+
+  canPossess(angry = false) {
+    return this.possessWindows && !this.busy && !this.hidden && !this.dragging && !this.pressed
+      && !this.stowed && !this.dormant && !reducedMotion.matches
+      && ['stand', 'sit'].includes(this.stance) && Boolean(this.possessionWindow(angry));
+  }
+
+  reactAngry(now) {
+    if (!this.isAngry?.() || now < (this.nextAngryPossess || 0) || this.act || this.speaking
+        || this.thinking || this.pointing || this.pet?.since || this.musicDance?.manual
+        || this.lounge || this.mode === 'sleep') return false;
+    if (!this.canPossess(true)) return false;
+    this.nextAngryPossess = now + 90000;
+    this.possess({ angry: true });
+    return true;
   }
 
   // The windows in front of window `id` (nothing of hers is drawn over those).
@@ -2475,11 +2501,11 @@ export class Capri {
   // out of another window, or further along this one if there's no other. When angry, it
   // glares at you, with `say` written across it.
   async possess({ say = '', angry = false } = {}) {
-    if (!this.canPossess()) return false;
+    if (!this.canPossess(angry)) return false;
     const s = this.scale;
-    const id = this.perch.id;
-    const win = this.windows.wins.find((w) => w.id === id);
-    const entry = this.pos.x - win.x;
+    const win = this.possessionWindow(angry);
+    const id = win.id;
+    const entry = clamp(this.pos.x - win.x, 0, win.w);
     this.busy = true;
     this.wake();
     this.onTeleport?.('start');
@@ -3481,7 +3507,7 @@ export class Capri {
     this.place();
     this.perform('plop');
     this.settle();
-    this.onThrown?.({ how: 'ledge', hard: f.hard, hits: f.hits });
+    if (f.kind === 'throw') this.onThrown?.({ how: 'ledge', hard: f.hard, hits: f.hits });
   }
 
   landOnFeet(f) {

@@ -307,7 +307,7 @@ const SYSTEM = [
   [/^(wordpad|write)$/, 'write.exe', 'WordPad'],
   [/^(microsoft store|store|магазин|магазин microsoft)$/, 'ms-windows-store:', 'Microsoft Store'],
   [/^(edge|microsoft edge|эдж)$/, 'msedge.exe', 'Microsoft Edge'],
-  [/^(browser|браузер|navigateur|navegador)$/, 'https://duckduckgo.com/', 'browser'],
+  [/^(browser|браузер|navigateur|navegador)$/, 'https://www.google.com/', 'browser'],
   [/^(device manager|диспетчер устройств)$/, 'devmgmt.msc', 'Device Manager'],
   [/^(services|службы)$/, 'services.msc', 'Services'],
   [/^(resource monitor|монитор ресурсов)$/, 'resmon.exe', 'Resource Monitor'],

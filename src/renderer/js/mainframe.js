@@ -840,7 +840,7 @@ async function revealConnection(panel, open) {
   const animation = wrapper.animate([
     { height: start + 'px' },
     { height: end + 'px' },
-  ], { duration: open ? 220 : 135, easing: 'cubic-bezier(.32,.08,.28,1)', fill: 'both' });
+  ], { duration: open ? 230 : 160, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
   wrapper.connectionAnimation = animation;
   animation.finished.then(() => {
     if (wrapper.connectionAnimation !== animation) return;
@@ -1415,7 +1415,6 @@ function setPage(next) {
     else if(tabRect.right>listRect.right-4)list.scrollLeft+=tabRect.right-listRect.right+4;
   }
   renderPageVisibility();
-  document.querySelector('main').scrollTop = 0;
   if (page === 'settings') {
     renderSettingsSections();
     if (isExtensionsSettingsVisible()) renderExtensions();
@@ -1906,7 +1905,7 @@ function renderTopics() {
   $('c-new').textContent = ru ? '＋ Новый диалог' : '＋ New chat';
   $('c-topic-search').placeholder = ru ? 'Поиск по всей истории' : 'Search all history';
   $('c-forget').textContent = ru ? 'Забыть текущий чат' : 'Forget current chat';
-  const filterLabels = ru ? { all: 'Все', saved: 'В памяти', excluded: 'Исключённые' } : { all: 'All', saved: 'Remembered', excluded: 'Excluded' };
+  const filterLabels = ru ? { all: 'Все', excluded: 'Исключённые' } : { all: 'All', excluded: 'Excluded' };
   document.querySelectorAll('[data-chat-filter]').forEach(button => {
     button.textContent = filterLabels[button.dataset.chatFilter];
     button.classList.toggle('is-active', button.dataset.chatFilter === chatFilter);
@@ -2969,7 +2968,8 @@ const SETTINGS_GROUP_CATS = {
   screen: ['watch', 'hands'],
   look: ['look', 'habits'],
   ext: ['skills', 'plugins', 'builtin-plugins'],
-  sys: ['you', 'keys', 'dl'],
+  sys: ['you', 'keys'],
+  data: ['dl', 'updates'],
   commands: ['commands'],
   dev: ['developer'],
 };
@@ -3022,6 +3022,7 @@ const SETTINGS_H_CATALOG = [
     id: 'data', ru: 'Данные', en: 'Data',
     sections: [
       { id: 'dl', ru: 'Загрузки', en: 'Downloads', match: (sec) => sec.dataset.cat === 'dl' },
+      { id: 'updates', ru: 'Обновления', en: 'Updates', match: (sec) => sec.dataset.cat === 'updates' },
       { id: 'developer', ru: 'Разработчику', en: 'Developer', match: (sec) => sec.dataset.cat === 'developer' },
       { id: 'all', ru: 'Все настройки', en: 'All settings', match: (sec) => sec.dataset.cat !== 'extras' },
     ],
@@ -3057,7 +3058,8 @@ function verticalGroupForHSub(subId) {
   if (subId === 'watch' || subId === 'hands') return 'screen';
   if (subId === 'look' || subId === 'habits') return 'look';
   if (subId === 'skills' || subId === 'plugins' || subId === 'builtin-plugins') return 'ext';
-  if (subId === 'you' || subId === 'keys' || subId === 'dl') return 'sys';
+  if (subId === 'dl' || subId === 'updates') return 'data';
+  if (subId === 'you' || subId === 'keys') return 'sys';
   if (subId === 'commands') return 'commands';
   if (subId === 'developer') return 'dev';
   return 'brain';
@@ -3131,15 +3133,8 @@ function showSettingsSelection() {
     settingsSelectionAnimations.forEach(animation => animation.cancel());
     settingsSelectionAnimations = [];
     settingsSelectionFadingOut = false;
-    renderSettingsSections();
+    renderSettingsSections(true);
     if (isExtensionsSettingsVisible()) renderExtensions();
-    document.querySelector('main').scrollTop = 0;
-    if (!calm()) {
-      settingsSelectionAnimations.push(content.animate([
-        { transform: 'translateY(5px)' },
-        { transform: 'translateY(0)' },
-      ], { duration: 230, easing: 'cubic-bezier(.22,1,.36,1)' }));
-    }
     return Promise.resolve();
   }
   const token = ++settingsSelectionToken;
@@ -3150,7 +3145,6 @@ function showSettingsSelection() {
     settingsSelectionFadingOut = false;
     renderSettingsSections();
     if (isExtensionsSettingsVisible()) renderExtensions();
-    document.querySelector('main').scrollTop = 0;
     const entering = [...content.querySelectorAll(':scope > section:not([hidden])')];
     if (!calm() && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       settingsSelectionAnimations = entering.map(section => section.animate(
@@ -3277,12 +3271,30 @@ function renderLlmSettings() {
     cp.enhance(section);
   }
 }
-function renderSettingsSections() {
+const tabOffsets = new Map();
+let displayedTab;
+function preserveTabScroll(draw) {
+  const main = document.querySelector('main');
+  const key = page === 'settings' ? [page, settingsCategory, settingsHPrimary, settingsHSub].join('/')
+    : page === 'notes' ? page + '/' + personaTab : page;
+  if (displayedTab) tabOffsets.set(displayedTab, main.scrollTop);
+  displayedTab = key;
+  const top = tabOffsets.get(key) ?? 0;
+  draw();
+  if (main.scrollTop !== top) main.scrollTop = top;
+}
+function renderSettingsSections(selectionOnly = false) {
+  if (page === 'settings') return preserveTabScroll(() => drawSettingsSections(selectionOnly));
+  drawSettingsSections(selectionOnly);
+}
+function drawSettingsSections(selectionOnly) {
   const ru = s.lang === 'ru';
-  renderDanceControls(ru);
-  renderAgentDiagnostics();
-  $('dev-memory-path').textContent = s.memoryDir || '';
-  $('dev-memory-open').textContent = ru ? 'Открыть каталог памяти' : 'Open memory folder';
+  if (!selectionOnly) {
+    renderDanceControls(ru);
+    renderAgentDiagnostics();
+    $('dev-memory-path').textContent = s.memoryDir || '';
+    $('dev-memory-open').textContent = ru ? 'Открыть каталог памяти' : 'Open memory folder';
+  }
   if (settingsCategory !== 'all' && !SETTINGS_GROUP_CATS[settingsCategory]) {
     settingsCategory = groupForCat(settingsCategory);
   }
@@ -3421,8 +3433,9 @@ function renderSettingsNav(root, contentKey, items, selection, build, roving = f
   }
   for (const button of root.children) {
     const active = (button.dataset.group || button.dataset.primary || button.dataset.sub) === selection;
-    button.classList.toggle('on', active);
-    button.setAttribute('aria-current', active ? 'page' : 'false');
+    if (button.classList.contains('on') !== active) button.classList.toggle('on', active);
+    const current = active ? 'page' : 'false';
+    if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
     if (roving) button.tabIndex = active ? 0 : -1;
   }
 }
@@ -3565,6 +3578,9 @@ function renderChangedPanels() {
 }
 
 function renderPageVisibility() {
+  preserveTabScroll(drawPageVisibility);
+}
+function drawPageVisibility() {
   if(page==='commands')renderLocalCommands();
   const roleOpen = page === 'notes' && personaTab === 'role';
   for (const panel of document.querySelectorAll('.page')) {
@@ -4416,8 +4432,11 @@ async function boot() {
   onChatPage();
   const shown = where => {
     settingsClosing = false;
+    // Start the hold after the first settings paint, even if layout is slow.
+    const ready = new Promise(resolve => requestAnimationFrame(() =>
+      requestAnimationFrame(() => setTimeout(resolve, 150))));
+    windowArrival(document.querySelector('.frame'), { ready });
     if (typeof where === 'string') goTo(where);
-    windowArrival(document.querySelector('.frame'));
     onChatPage();
   };
   if (mf.onVisible) {
@@ -4425,12 +4444,29 @@ async function boot() {
     mf.ready();
   } else shown();
   mf.onShut?.(closeSettings);
-  mf.onChanged(async () => { s = await mf.state(); render(); });
+  let refreshing = false, dirty = false;
+  function refreshSettings() {
+    dirty = true;
+    if (refreshing) return;
+    refreshing = true;
+    requestAnimationFrame(async () => {
+      try {
+        dirty = false;
+        const state = await mf.state();
+        if (!dirty) { s = state; render(); }
+      } catch (error) { console.error(error); }
+      finally {
+        refreshing = false;
+        if (dirty) refreshSettings();
+      }
+    });
+  }
+  mf.onChanged(refreshSettings);
   mf.onOpened(() => {
     cancelSettingsExit?.();
     cancelSettingsExit = null;
     settingsClosing = false;
-    mf.state().then(state => { s = state; render(); }).catch(console.error);
+    refreshSettings();
   });
   mf.onGoto?.((where) => goTo(where));
   // a download's bar, live (any of them): only the bar moves, the rest of the page stays as it is
@@ -4444,4 +4480,40 @@ async function boot() {
 }
 
 boot();
+
+// Keep download progress independent of the settings render cycle.
+function showAppUpdate(update) {
+  if (!update) return;
+  const check = $('app-update-check'), install = $('app-update-install');
+  const labels = {
+    idle: 'Проверка выполняется по кнопке.',
+    unsupported: update.reason === 'source'
+      ? 'Запуск из исходников. Обновления по кнопке доступны после установки Capri.'
+      : update.reason === 'configuration'
+        ? 'В этой сборке обновления не настроены. Установите новую версию с GitHub Releases.'
+        : 'Для обновления портативной версии скачайте новую сборку с GitHub Releases.',
+    checking: 'Проверяю обновления…',
+    downloading: 'Загрузка обновления' + (Number.isFinite(update.percent) ? ' · ' + update.percent + '%' : '…'),
+    current: 'Установлена актуальная версия.',
+    ready: 'Версия ' + update.target + ' скачана. Можно перезапустить Capri.',
+    installing: 'Перезапуск…',
+    error: 'Не удалось обновить Capri: ' + (update.error || 'неизвестная ошибка'),
+  };
+  $('app-update-status').textContent = 'v' + update.version + ' · ' + (labels[update.phase] || '');
+  check.disabled = ['checking', 'downloading', 'ready', 'installing', 'unsupported'].includes(update.phase);
+  install.hidden = update.phase !== 'ready';
+}
+async function updateAction(action) {
+  const poll = setInterval(() => mf.act('appUpdateStatus').then(r => showAppUpdate(r.update)).catch(() => {}), 800);
+  try {
+    const r = await mf.act(action);
+    if (!r.ok) throw Error(r.error);
+    showAppUpdate(r.update);
+  } catch (e) {
+    $('app-update-status').textContent = e.message;
+  } finally { clearInterval(poll); }
+}
+$('app-update-check').addEventListener('click', () => updateAction('appUpdateCheck'));
+$('app-update-install').addEventListener('click', () => updateAction('appUpdateInstall'));
+mf.act('appUpdateStatus').then(r => showAppUpdate(r.update)).catch(() => {});
 

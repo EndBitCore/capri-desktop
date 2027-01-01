@@ -583,21 +583,23 @@ function createMemoryStore({ dir, legacy = () => null }) {
     }
   }
   function groupRecords(threadFor) {
-    const database = openDb(), page = database.prepare('SELECT rowid, id, thread_id, data FROM messages WHERE rowid>? ORDER BY rowid LIMIT 500');
+    const moveFacts = openDb().prepare("UPDATE fact_items SET thread_id=?, data=json_set(data,'$.threadId',?) WHERE source_message_id=? AND thread_id=?");
+    const database = openDb(), page = database.prepare('SELECT rowid, id, thread_id, data, t, seq FROM messages WHERE (t,seq,rowid) > (?,?,?) ORDER BY t,seq,rowid LIMIT 500');
     const update = database.prepare('UPDATE messages SET thread_id=?, data=? WHERE id=?');
     let count = 0;
     database.exec('BEGIN');
     try {
-      let after = 0;
+      let after = [Number.MIN_SAFE_INTEGER, 0, 0];
       for (;;) {
-        const rows = page.all(after);
+        const rows = page.all(...after);
         if (!rows.length) break;
         for (const row of rows) {
-          after = row.rowid;
+          after = [row.t, row.seq, row.rowid];
           const message = JSON.parse(row.data), threadId = threadFor(message, row.thread_id);
           if (!threadId) continue;
           message.threadId = threadId;
           update.run(threadId, JSON.stringify(message), row.id);
+          moveFacts.run(threadId, threadId, row.id, row.thread_id);
           rememberBound(row.id, threadId);
           count++;
         }

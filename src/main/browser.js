@@ -16,7 +16,7 @@ function address(value) {
   if (!explicit && /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) throw Error('Поддерживаются только HTTP и HTTPS');
   const host = text.split(/[/?#]/, 1)[0];
   const looksLikeAddress = !/\s/.test(text) && (host.includes('.') || /^localhost(?::\d+)?$/i.test(host) || /^\[[0-9a-f:]+\](?::\d+)?$/i.test(host));
-  const url = new URL(explicit ? text : looksLikeAddress ? 'https://' + text : 'https://duckduckgo.com/?q=' + encodeURIComponent(text));
+  const url = new URL(explicit ? text : looksLikeAddress ? 'https://' + text : 'https://www.google.com/search?q=' + encodeURIComponent(text));
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw Error('Введите HTTP или HTTPS адрес');
   return url.href;
 }
@@ -172,7 +172,7 @@ function register({ owner, restore, controlOwner }) {
     }).catch(()=>attach(current));
     if(view===current){
       view=activate(tabs.find(t=>!floats.has(t.view)));
-      if(!view)ensure(true).webContents.loadURL('https://duckduckgo.com/').catch(()=>{});
+      if(!view)ensure(true).webContents.loadURL('https://www.google.com/').catch(()=>{});
       if(bounds)place(view);visible(view,layoutVisible&&!suspended&&host.isVisible());
     }
   }
@@ -388,9 +388,9 @@ function register({ owner, restore, controlOwner }) {
         visible(current,layoutVisible&&!suspended&&owner().isVisible());
       }
     }
-    if(action==='tab-new'){const current=ensure(true);await proxyReady;if(bounds)place(current);visible(current,layoutVisible&&!suspended&&owner().isVisible());await current.webContents.loadURL(address(input.url||'https://duckduckgo.com/'));}
+    if(action==='tab-new'){const current=ensure(true);await proxyReady;if(bounds)place(current);visible(current,layoutVisible&&!suspended&&owner().isVisible());await current.webContents.loadURL(address(input.url||'https://www.google.com/'));}
     if(action==='tab-select'){const tab=tabs.find(t=>t.id===input.id);if(!tab)throw Error('Вкладка не найдена');attach(tab.view,false);visible(view,false);view=activate(tab);if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}
-    if(action==='tab-close'){const index=tabs.findIndex(t=>t.id===input.id);if(index<0)throw Error('Вкладка не найдена');const [tab]=tabs.splice(index,1);if(tab.view){attach(tab.view,false);if(mediaView===tab.view)mediaView=null;host.contentView.removeChildView(containers.get(tab.view));containers.delete(tab.view);tab.view.webContents.close();}if(view===tab.view){view=activate(tabs.filter(t=>!floats.has(t.view)).at(-1))||null;if(!view){ensure(true).webContents.loadURL('https://duckduckgo.com/').catch(()=>{});}if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}}
+    if(action==='tab-close'){const index=tabs.findIndex(t=>t.id===input.id);if(index<0)throw Error('Вкладка не найдена');const [tab]=tabs.splice(index,1);if(tab.view){attach(tab.view,false);if(mediaView===tab.view)mediaView=null;host.contentView.removeChildView(containers.get(tab.view));containers.delete(tab.view);tab.view.webContents.close();}if(view===tab.view){view=activate(tabs.filter(t=>!floats.has(t.view)).at(-1))||null;if(!view){ensure(true).webContents.loadURL('https://www.google.com/').catch(()=>{});}if(bounds)place(view);visible(view,layoutVisible&&!suspended&&owner().isVisible());}}
     if(action==='layout') layoutVisible=Boolean(input.visible);
     if(action==='layout' && !input.visible) { visible(view,false); return {handoff:handoffAudible}; }
     const current=ensure(), wc=current.webContents;

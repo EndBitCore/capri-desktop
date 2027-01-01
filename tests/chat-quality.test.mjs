@@ -82,7 +82,7 @@ test('conversation prompt permits complete explanations and Russian answers', ()
   assert.match(prompt, /For normal conversation, answer directly/);
   assert.match(prompt, /кириллицей/);
   assert.doesNotMatch(prompt, /Plain text, no markdown, no lists/);
-  assert.match(chat.styleNote(), /written answer.*500 words/);
+  assert.match(chat.styleNote(), /3 to 5 concise sentences/);
   const messages = chat.buildMessages([
     { role: 'user', content: 'Кота зовут Барсик.' },
     { role: 'assistant', content: 'Запомнила.' },

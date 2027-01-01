@@ -2,6 +2,31 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createMoodState } = require('../src/main/mood-state');
+
+test('repeated interactions reinforce mood and then recover', () => {
+  const mood = createMoodState();
+  const now = 100000;
+  mood.add('angry', 'event', now);
+  const first = mood.snapshot(now).mix.find(m => m.kind === 'angry').weight;
+  mood.add('angry', 'event', now + 5000);
+  const second = mood.snapshot(now + 5000).mix.find(m => m.kind === 'angry').weight;
+  assert.ok(second > first);
+  assert.equal(mood.snapshot(now + 60 * 60000).dominant, 'calm');
+});
+
+test('duplicate events are suppressed even when other emotions intervene', () => {
+  const mood = createMoodState();
+  mood.add('angry', 'event', 10000);
+  mood.add('joy', 'dialogue', 11000);
+  assert.equal(mood.add('angry', 'event', 12000), null);
+});
+
+test('interaction memory zero ignores stored events', () => {
+  const mood = createMoodState();
+  mood.add('angry', 'event', 10000);
+  mood.configure('neutral', { moodMemory: 0 });
+  assert.deepEqual(mood.snapshot(10000).mix, [{ kind: 'calm', weight: 1 }]);
+});
 test('configured onset, recovery and reaction cooldown affect real interactions', () => {
   const mood = createMoodState();
   mood.configure('neutral', { moodSmoothness: 100, moodRecovery: 1, moodCooldown: 60 });

@@ -11,7 +11,7 @@ async function launch() {
     require('./browser-window').open();
     return;
   }
-  await shell.openExternal('https://duckduckgo.com/');
+  await shell.openExternal('https://www.google.com/');
 }
 
 async function open(value, options = {}) {

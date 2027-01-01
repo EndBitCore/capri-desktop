@@ -1829,7 +1829,7 @@ html[data-theme="capri"] body.native-settings .chat-topics .chat-search>span { f
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search { width:100%; min-height:36px; padding:6px 0; border:0!important; outline:0; background:transparent!important; color:var(--c-paper)!important; box-shadow:none!important; font-size:13px; }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; padding:3px; border:1px solid #3c2c3b; border-radius:9px; background:#0d0b12; }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button { min-width:0; min-height:30px; padding:4px 2px; border:0!important; border-radius:6px; background:transparent!important; color:#a497a7; font:600 10px/1.1 var(--font-ui); white-space:normal; clip-path:none!important; box-shadow:none!important; }
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active { background:#38202b!important; color:#ffd2da!important; box-shadow:inset 0 0 0 1px #96394f88!important; }
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button.is-active { background:transparent!important; color:var(--c-void)!important; box-shadow:none!important; }
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-sort { min-height:34px; padding:5px 8px; border:1px solid #493345; border-radius:8px; background:#15111a; color:#d5c7d7; font-size:11px; }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topics-empty { margin:12px 4px; color:#a996aa; font-size:12px; line-height:1.5; }
 html[data-theme="capri"] body.native-settings #c-forget { min-height:36px; border-radius:8px; }
@@ -2842,23 +2842,20 @@ html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search:focus
 html[data-theme="capri"] body.native-settings .chat-topics #c-topic-search::placeholder { color: var(--c-muted); }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters {
   position: relative; overflow: hidden; isolation: isolate;
-  display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.05fr) minmax(0,1.45fr);
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
   border: 0 !important; border-radius: 0 !important; background: var(--c-ink) !important;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-  gap: 2px; padding: 3px;
+  gap: 0; padding: 3px;
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters::before {
   content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px;
-  width: calc((100% - 6px) * .21875); background: var(--c-pink);
+  width: calc((100% - 6px) / 2); background: var(--c-pink);
   clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   box-shadow: none;
-  transition: left 240ms var(--ease-snap), width 240ms var(--ease-snap);
+  transition: transform 240ms var(--ease-snap);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters:has(button:nth-child(2).is-active)::before {
-  left: calc(3px + (100% - 6px) * .21875); width: calc((100% - 6px) * .328125);
-}
-html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters:has(button:nth-child(3).is-active)::before {
-  left: calc(3px + (100% - 6px) * .546875); width: calc((100% - 6px) * .453125);
+  transform: translateX(100%);
 }
 html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button {
   position: relative; z-index: 1; min-width: 0; min-height: 28px; padding: 3px 2px !important;
@@ -3265,3 +3262,9 @@ html[data-theme] #c-sidebar-resize:focus-visible {
 html[data-theme] .sidebar-closed #c-sidebar-resize { display: none; }
 html[data-theme] .chat-workspace.is-resizing { transition: none; user-select: none; }
 html[data-theme] .chatpage:has(.is-resizing) > .chat-heading { transition: none; }
+/* Fit both remaining filters without changing the original selection style. */
+html[data-theme="capri"] body.native-settings .chat-topics .chat-topic-filters button {
+  white-space:nowrap;
+  overflow-wrap:normal;
+  font-size:clamp(9px, 1vw, 11px)!important;
+}

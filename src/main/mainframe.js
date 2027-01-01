@@ -28,6 +28,7 @@ function register({ state, act }) {
   ipcMain.handle('mf:act', async (_e, name, arg) => {
     try {
       const extra = await act(name, arg);
+      if (['appUpdateStatus', 'appUpdateCheck', 'appUpdateInstall'].includes(name)) return { ok: true, update: extra };
       return { ok: true, ...(extra && typeof extra === 'object' ? extra : {}), state: state() };
     } catch (err) {
       return { ok: false, error: err.message || String(err), state: state() };

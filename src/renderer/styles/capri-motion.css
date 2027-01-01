@@ -1,4 +1,18 @@
 /* Shared Capri control motion. Windows keep their hand-drawn 24 fps arrival. */
+.frame.cp-pre,
+.frame.cp-pre *,
+.frame.cp-pre *::before,
+.frame.cp-pre *::after {
+  visibility:hidden!important;
+}
+html[data-theme] body {
+  -webkit-user-select:none;
+  user-select:none;
+}
+html[data-theme] :is(input,textarea,[contenteditable="true"],.chat-conversation .msg) {
+  -webkit-user-select:text;
+  user-select:text;
+}
 html[data-theme] {
   --capri-control-ease: cubic-bezier(.22, 1, .36, 1);
 }
@@ -12,7 +26,8 @@ html[data-theme] :is(button, [role="button"], [role="tab"], summary):not(:disabl
 
 html[data-theme] :is(button, [role="button"], [role="tab"], summary):not(:disabled):active {
   scale: .975;
-  transition-duration: 85ms !important;
+  transition-delay: 0s !important;
+  transition-duration: 45ms, 45ms, 45ms, 45ms, 0ms !important;
 }
 
 html[data-theme] .capri-listbox:not(.is-closing),

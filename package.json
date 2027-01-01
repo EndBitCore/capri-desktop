@@ -1,6 +1,6 @@
 {
   "name": "capri-desktop",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Capri is a Windows desktop companion with text and voice chat, a file workspace, and customizable commands.",
   "author": "EndBitCore",
   "repository": "github:EndBitCore/capri-desktop",
@@ -96,7 +96,7 @@
       "src/main/windows.ps1",
       "src/main/backpack-transfer-worker.js",
       "src/main/backpack-store.js",
-      "src/main/ears-worker.js",
+      "src/main/ears-worker.cjs",
       "node_modules/koffi/**",
       "node_modules/@koromix/**",
       "node_modules/sherpa-onnx-*/**",
@@ -109,6 +109,7 @@
       "icon": "assets/icons/capri.ico"
     },
     "nsis": {
+      "include": "build/capri.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "installerLanguages": [

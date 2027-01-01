@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { Gate, gateLevel, METER } from '../src/renderer/js/hear.js';
 
 const require = createRequire(import.meta.url);
-const { level } = require('../src/main/ears-worker.js');
+const { level } = require('../src/main/ears-worker.cjs');
 
 test('a threshold set by hand is the line: the room is not learned, nothing under it starts a sentence', () => {
   const g = new Gate({ gate: 20 });

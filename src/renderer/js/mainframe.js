@@ -230,7 +230,7 @@ const DLT = {
     device: { auto: ['Авто', 'видеокарта, а не влезет — сама перейдёт на процессор'], gpu: ['Видеокарта', 'быстрее всего; нужна видеопамять'], hybrid: ['Видеокарта + процессор', 'часть на видеокарте, часть на процессоре: когда видеопамяти мало'], cpu: ['Процессор', 'видеокарта свободна для игр, но отвечает медленнее'] },
     now: { gpu: 'Сейчас думает на видеокарте.', hybrid: 'Сейчас думает на видеокарте и процессоре.', cpu: 'Сейчас думает на процессоре.', '': 'Мозг сейчас спит: запустится там, где выбрано, при следующем сообщении.' },
     notOwn: 'Это для её собственного мозга (Gemma 4 на ПК). Сейчас она думает через другой сервис — у него свои настройки.',
-    groups: { system: 'Система', brain: 'Мозг', ears: 'Уши' },
+    groups: { system: 'Необходимые компоненты', brain: 'Локальные модели и движки', ears: 'Распознавание речи' },
     get: 'Скачать', resume: 'Докачать', stop: 'Стоп', remove: 'Удалить', sure: 'Точно?', have: '✓ скачано', using: 'используется', need: 'нужно', rec: 'рекомендуем', smart: 'умнее всех',
     all: 'Скачать нужное', folder: 'Открыть папку', allDone: 'Всё нужное уже скачано (остальные мозги и уши — кнопкой «Скачать» у каждого).',
     got: 'уже скачано', downloading: 'Скачиваю', unpack: 'Распаковываю…', queue: (a, b) => `шаг ${a} из ${b}`, left: 'осталось', of: 'из',
@@ -408,8 +408,8 @@ function renderDownloads() {
   $('h-dl').textContent = k.dl;
   const busyId = dl.live?.id || dl.items.find((i) => i.busy)?.id || null;
   const rows = [];
-  for (const g of ['system', 'brain', 'ears']) {
-    const items = dl.items.filter((i) => i.group === g);
+  for (const g of ['brain', 'ears', 'system']) {
+    const items = dl.items.filter((i) => i.group === g && !(g === 'system' && i.installed && !i.busy));
     if (!items.length) continue;
     const group = el('section', { className: 'dl-category' },
       el('h3', { className: 'dl-group', textContent: k.groups[g] }));
@@ -2966,9 +2966,9 @@ const SETTINGS_GROUP_CATS = {
   brain: ['brain', 'llm'],
   voice: ['hear'],
   screen: ['watch', 'hands'],
-  look: ['look', 'habits'],
+  look: ['you', 'look', 'habits'],
   ext: ['skills', 'plugins', 'builtin-plugins'],
-  sys: ['you', 'keys'],
+  sys: ['keys'],
   data: ['dl', 'updates'],
   commands: ['commands'],
   dev: ['developer'],
@@ -3059,7 +3059,8 @@ function verticalGroupForHSub(subId) {
   if (subId === 'look' || subId === 'habits') return 'look';
   if (subId === 'skills' || subId === 'plugins' || subId === 'builtin-plugins') return 'ext';
   if (subId === 'dl' || subId === 'updates') return 'data';
-  if (subId === 'you' || subId === 'keys') return 'sys';
+  if (subId === 'you') return 'look';
+  if (subId === 'keys') return 'sys';
   if (subId === 'commands') return 'commands';
   if (subId === 'developer') return 'dev';
   return 'brain';
@@ -3081,6 +3082,7 @@ function syncHorizontalFromVertical(cat) {
     look: ['capri', 'look'],
     ext: ['actions', 'skills'],
     sys: ['system', 'keys'],
+    data: ['data', 'updates'],
     commands: ['commands', 'commands'],
     dev: ['data', 'developer'],
     all: ['data', 'all'],
@@ -3327,7 +3329,8 @@ function drawSettingsSections(selectionOnly) {
         ['screen', 'Экран и руки'],
         ['look', 'Капри и облик'],
         ['ext', 'Скиллы и плагины'],
-        ['sys', 'Клавиши и загрузки'],
+        ['sys', 'Клавиши'],
+        ['data', 'Система'],
         ['commands', 'Команды'],
         ['dev', 'Разработчику'],
       ]
@@ -3338,14 +3341,15 @@ function drawSettingsSections(selectionOnly) {
         ['screen', 'Screen & Hands'],
         ['look', 'Capri & Look'],
         ['ext', 'Skills & Plugins'],
-        ['sys', 'Keys & Downloads'],
+        ['sys', 'Keys'],
+        ['data', 'System'],
         ['commands', 'Commands'],
         ['dev', 'Developer'],
       ];
   const nav = $('settings-sections');
   renderSettingsNav(nav, s.lang, groups, settingsCategory, ([key, label]) => {
     const ico = el('span', { className: 'settings-nav-ico', 'aria-hidden': 'true' });
-    ico.innerHTML = SETTINGS_ICONS[key] || SETTINGS_ICONS.all;
+    ico.innerHTML = SETTINGS_ICONS[key] || SETTINGS_H_ICONS[key] || SETTINGS_ICONS.all;
     const button = el('button', {
       type: 'button',
       className: 'settings-nav-btn',

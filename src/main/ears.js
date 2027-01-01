@@ -37,7 +37,7 @@ let calls = new Map();
 let nextCall = 1;
 let idleTimer = null;
 
-const workerFile = () => path.join(__dirname, 'ears-worker.js').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+const workerFile = () => path.join(__dirname, 'ears-worker.cjs').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
 function ensureWorker() {
   if (worker) return worker;

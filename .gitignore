@@ -1,7 +1,6 @@
 node_modules/
 dist/
 dist-wizard/
-build/native/
 out/
 *.log
 *.zip

@@ -63,7 +63,7 @@ git diff --check
 npm run dist
 ~~~
 
-Создаёт Windows-установщик **dist/Capri-desktop.exe**. Для нативного интерфейса NSIS установите Visual Studio Build Tools с компонентами «Разработка классических приложений на C++», MSVC x86/x64 и Windows SDK.
+Создаёт Windows-установщик **dist/Capri-desktop.exe** со стандартным мастером NSIS и выбором папки установки.
 
 ~~~powershell
 npm run dist:portable

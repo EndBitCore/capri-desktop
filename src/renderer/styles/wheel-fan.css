@@ -1,4 +1,14 @@
 /* Side commands and language selection from capri(3).html. */
+#fan .sub-blade:not(:disabled) {
+  box-shadow:0 0 0 transparent;
+  transition:box-shadow 180ms ease, background-color 140ms ease, transform 180ms var(--ease);
+}
+#fan .sub-blade:is(:hover,:focus-visible):not(:disabled) {
+  box-shadow:-4px 4px 0 var(--violet, #6e2bff);
+}
+@media (prefers-reduced-motion:reduce) {
+  #fan .sub-blade {transition:none}
+}
 #fan {
   position: fixed;
   display: flex;

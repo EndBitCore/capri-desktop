@@ -944,7 +944,7 @@ function mainframeState() {
     more: {
       sfxVol: Number.isInteger(cfg.sfxVol) ? cfg.sfxVol : 60,
       scale: cfg.scale, theme: resolveTheme(cfg.theme), fps: ['60', '30', '20', '6'].includes(cfg.fps) ? cfg.fps : '60', smoothWindowMotion: cfg.smoothWindowMotion !== false, motion: cfg.motion || 'auto', render: cfg.render || 'auto', rest: cfg.rest,
-      liveMode: true, selectionTranslateEnabled: cfg.selectionTranslateEnabled !== false, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
+      liveMode: true, translationExclusions: cfg.translationExclusions || '', selectionTranslateEnabled: cfg.selectionTranslateEnabled !== false, translateTo: cfg.translateTo || 'auto', snipEnabled: cfg.snipEnabled !== false, shortcuts: cfg.shortcuts || {}, quickBinds: cfg.quickBinds || [], winErrors: cfg.winErrors !== false, voiceFast: true,
       backpackRoot: backpack.root(), backpackDesktopDoubleClick: cfg.backpackDesktopDoubleClick !== false,
       danceEnabled: cfg.danceEnabled === true,
       glitterEnabled: cfg.glitterEnabled !== false, glitterAmount: cfg.glitterAmount ?? 100,
@@ -1491,7 +1491,7 @@ function updateConfig(patch) {
   }
   if ('chatModel' in patch && (patch.provider || config.load().provider) === 'capri') patch = { ...patch, brainModel: patch.chatModel };
   if ('wakeWords' in patch) patch = { ...patch, wakeWords: [...new Set((Array.isArray(patch.wakeWords) ? patch.wakeWords : []).filter(w => typeof w === 'string').map(w => w.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean))].slice(0, 20).map(w => w.slice(0, 60)) };
-  if (patch.selectionTranslateEnabled === false) selectionTranslate.dismiss();
+  if (patch.selectionTranslateEnabled === false || patch.translationExclusions !== undefined) selectionTranslate.dismiss();
   if (patch.snipEnabled === false) snip.close();
   if ('earsClean' in patch) patch = { ...patch, micEcho: patch.earsClean !== false };
   if ('brainDevice' in patch && patch.brainDevice !== config.load().brainDevice) brain.stop();
@@ -3314,12 +3314,11 @@ function registerIpc() {
         : /(?:с\s+русск|\bfrom\s+Russian\b)/iu.test(youSaid) ? 'ru' : null;
       if (readAsk && cfg.seeScreen === 'off') throw Error('Просмотр экрана выключен. Включите его в настройках «Экран».');
       if (translateAsk && !readAsk && !given.length) {
-        await selectionTranslate.waitForProbe();
         await focusUserWindow();
         const hwnd = await pctools.foreground();
         const info = hwnd && !isOwnHwnd(hwnd) ? await pctools.selectionBounds(undefined, false, { readText: true }).catch(() => null) : null;
         const source = hwnd && !isOwnHwnd(hwnd) && !info?.password && hwnd === await pctools.foreground()
-          ? info?.text?.trim() || (await pctools.grabSelection('', { held: true, hwnd, maxChars: 12001 })).text?.trim()
+          ? info?.text?.trim() || (await pctools.grabSelection('', { held: true, hwnd, insertOnly: true, maxChars: 12001 })).text?.trim()
           : null;
         if (!source) throw Error('Выделите текст для перевода или попросите «переведи текст на экране».');
         if (source.length > 12000) throw Error('Выделите фрагмент до 12 000 символов.');
@@ -3650,7 +3649,6 @@ function registerIpc() {
     selection: sourceWindow => selectionTranslate.current(sourceWindow),
     captureSelection: async (sourceWindow,current) => {
       if (!sourceWindow || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
-      await selectionTranslate.waitForProbe();
       if (!current()) return null;
       let deadline;
       let info;
@@ -3662,12 +3660,9 @@ function registerIpc() {
       } finally {
         clearTimeout(deadline);
       }
-      if (!info || info.password || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
-      let selectedText = info.selected && info.text?.trim() ? info.text : '';
-      if (!selectedText && (info.editField || info.selected)) {
-        selectedText = await pctools.probeSelection(sourceWindow,current).catch(() => false);
-      }
-      if (!selectedText || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      if (!info || info.password || info.terminal || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
+      const selectedText = info.selected && info.text?.trim();
+      if (!current() || !selectedText || sourceWindow !== await pctools.foreground().catch(() => 0)) return null;
       return { selectedText, sourceControlId: info.controlId };
     },
     onOpen: () => selectionTranslate.dismiss(),
@@ -3713,7 +3708,7 @@ function registerIpc() {
       return shortcutAction(id);
     },
   });
-  textfix.init({ beforeCapture: selectionTranslate.waitForProbe, isOwnWindow: isCapriControlHwnd, copyResult: pctools.writeClipboardText, showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
+  textfix.init({ isOwnWindow: isCapriControlHwnd, copyResult: pctools.writeClipboardText, showResult: result => require('./text-result').show(result), onReplace: bounds => sendCommand('textReplaced', { bounds }), config, llm, llmConfig, pickModel, thoughts, pctools, lang: () => resolveLang(config.load().lang), theme: () => resolveTheme(config.load().theme), motion: () => config.load().motion || 'auto', focusUser: focusUserWindow });
   require('./text-result').configure({ arrivalEffect: async (from, to) => {
     sendCommand('selectionTranslateArrival', { from, to });
     await new Promise(resolve => setTimeout(resolve, 220));
@@ -3725,7 +3720,7 @@ function registerIpc() {
     isBrowserWindow: isBrowserHwnd,
     browserSelection: () => require('./browser').readSelection?.(),
     selectionBounds: pctools.selectionBounds,
-    probeSelection: pctools.probeSelection,
+    exclusions: () => config.load().translationExclusions,
     translate: source => textfix.direct({ ...source, mode: 'translate', presentation: 'popup' }),
   });
   // "исправь выделенный текст", "переведи выделенное и вставь" — said or typed to her: the same panel, that job

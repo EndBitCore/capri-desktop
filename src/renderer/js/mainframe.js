@@ -925,6 +925,11 @@ function renderWatch() {
     el('div', { className: 'translation-settings' },
     switchLine(ru ? ['Кнопка перевода', 'Показывать рядом с выделенным текстом.'] : ['Translate button', 'Show beside selected text.'],
       s.more.selectionTranslateEnabled !== false, set('selectionTranslateEnabled')),
+    field(ru ? 'Не показывать в программах' : 'Exclude apps', el('input', {
+      type: 'text', maxLength: 4000, value: s.more.translationExclusions || '',
+      placeholder: 'Code.exe, Discord.exe', onchange: e => set('translationExclusions')(e.target.value.trim()),
+      onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }
+    })),
     field(ru ? 'Переводить на' : 'Translate to', choice(ru
       ? [['auto', 'Авто (русский → английский)'], ['ru', 'Русский'], ['en', 'Английский'], ['fr', 'Французский'], ['de', 'Немецкий'], ['es', 'Испанский'], ['ja', 'Японский'], ['zh', 'Китайский']]
       : [['auto', 'Auto (Russian → English)'], ['ru', 'Russian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['ja', 'Japanese'], ['zh', 'Chinese']], s.more.translateTo || 'auto', set('translateTo')))),

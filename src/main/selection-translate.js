@@ -11,7 +11,6 @@ let expiry = null;
 let version = 0;
 let busy = false;
 let inspection = null;
-let clipboardProbe = null;
 let tab = null;
 const SIZE = 32;
 
@@ -127,21 +126,12 @@ async function inspect(point, start, ticket, origin) {
   const info = direct || await deps.selectionBounds(point, false, { readText: true });
   if (version !== ticket || !deps.enabled()) return;
   if (!await focused() || version !== ticket) return;
-  if (info?.password) return;
-  let selectedText = info?.text;
-  if (!info?.selected) {
-    // Chromium can omit the selected range. Confirm the copy locally before showing the button.
-    const dragged = start && Math.abs(start.x - point.x) + Math.abs(start.y - point.y) > 5;
-    // The watcher also reports double-clicks and keyboard selection without a drag.
-    if (!(browser || info?.browserContext || (dragged && info?.textContext)) || !deps.probeSelection) return;
-    const probe = Promise.resolve().then(() => deps.probeSelection(sourceWindow, () => version === ticket && deps.enabled()));
-    clipboardProbe = probe;
-    let found;
-    try { found = await probe; }
-    finally { clipboardProbe = null; }
-    if (!found || version !== ticket || !deps.enabled()) return;
-    if (typeof found === 'string') selectedText = found;
-  }
+  if (info?.password || info?.terminal) return;
+  if (!info?.selected || !info.text?.trim()) return;
+  const processName = info.processName?.toLowerCase();
+  if (processName && (deps.exclusions?.() || '').split(/[,;\n]/).some(name =>
+    name.trim().toLowerCase().replace(/\.exe$/, '') === processName)) return;
+  const selectedText = info.text;
   const fallback = start ? { x:Math.max(point.x,start.x), y:Math.min(point.y,start.y) } : point;
   const rect = position(info || {}, fallback);
   const anchor = Number.isFinite(info?.right) && Number.isFinite(info?.y)
@@ -196,5 +186,4 @@ function stop() {
 }
 
 module.exports = { init, selection, pointerDown, foregroundChanged, dismiss, stop, position,
-  waitForProbe: () => clipboardProbe?.catch(() => {}),
   current: sourceWindow => active && String(active.sourceWindow) === String(sourceWindow) ? { ...active } : null };

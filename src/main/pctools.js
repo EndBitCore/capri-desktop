@@ -435,6 +435,8 @@ async function selectionBounds(point, capture = false, { readText = false, repla
       # Record the browser context before any of the early returns below.
       try {
         $browserProcess = (Get-Process -Id $focused.Current.ProcessId -ErrorAction Stop).ProcessName
+        $info.processName = $browserProcess
+        $info.terminal = $browserProcess -match '^(cmd|conhost|OpenConsole|WindowsTerminal|WindowsTerminalPreview|powershell|pwsh|mintty|wezterm-gui|alacritty)$'
         $info.browserContext = $browserProcess -match '^(chrome|msedge|firefox|brave|vivaldi|opera|browser|chromium|waterfox|zen|arc|librewolf|floorp|tor|thorium|slimjet)$'
       } catch { }
       if ($focused.Current.IsPassword) { $info.password = $true; $info | ConvertTo-Json -Compress; return }
@@ -570,19 +572,7 @@ async function replaceSelectedText(text, { hwnd, controlId, sourceText, verifyCo
   });
 }
 
-async function probeSelection(hwnd, current = () => true) {
-  // Ctrl+A / Shift+arrow can reach the watcher before the modifier is released.
-  if (nativeKeys.isAvailable()) {
-    for (let n=0; n<12 && nativeKeys.modifiersHeld() && current(); n++)
-      await new Promise(resolve => setTimeout(resolve, 40));
-  }
-  if (!current()) return false;
-  if (!nativeKeys.isAvailable() || nativeKeys.modifiersHeld() || nativeKeys.foregroundWindow() !== hwnd) return false;
-  const result = await grabSelection('', { hwnd, copyWait: 300, fallbackWait: 0, maxChars: 12001 });
-  return result.ok && result.text?.trim() ? result.text : false;
-}
-
-async function grabSelection(app = '', { held = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {
+async function grabSelection(app = '', { held = false, insertOnly = false, copyWait = 1500, fallbackWait = 900, maxChars = docs.READ_MAX, copy, hwnd = 0, onCopyStarted } = {}) {
   if (held) await waitKeysUp();
   const before = clipboardSequence();
   const restore = await clipSave();
@@ -616,11 +606,12 @@ async function grabSelection(app = '', { held = false, copyWait = 1500, fallback
       onCopyStarted?.();
       text = await landed(copyWait);
     } else {
-      const res = await copyShortcut('c', app, hwnd);
+      // Manual translation must not interrupt a shell with Ctrl+C.
+      const res = await copyShortcut(insertOnly ? 'insert' : 'c', app, hwnd);
       if (!res.ok) return res;
       onCopyStarted?.();
       text = await landed(copyWait);
-      if (!text && fallbackWait > 0) {
+      if (!text && !insertOnly && fallbackWait > 0) {
         const fallback = await copyShortcut('insert', app, hwnd);
         if (!fallback.ok) return fallback;
         text = await landed(fallbackWait);
@@ -1548,4 +1539,4 @@ function quickLine(ran, lang = 'en') {
   return `${flair}${lines.join(' ')}`;
 }
 
-module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, probeSelection, grabSelection, typeText, pasteText, replaceSelectedText, foreground, writeClipboardText };
+module.exports = { quickLine, TOOLS, run, keyCodes, pressKeys, runCommand, readPoint, SHELL_ONLY, findInOpened, selectionBounds, grabSelection, typeText, pasteText, replaceSelectedText, foreground, writeClipboardText };

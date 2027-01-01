@@ -239,7 +239,7 @@ async function direct({ mode = 'fix', request = '', lang, sourceWindow, selected
     const snapshot = sourceWindow && selectedText?.trim() ? selectedText : null;
     const sameControl = !sourceControlId || sourceControlId === initial?.controlId;
     const got = focused && sameControl && !initial?.text?.trim() && (!snapshot || initial?.editable === true)
-      ? await deps.pctools.grabSelection('', { held: true, hwnd: target, maxChars: 12001 }).catch(() => null)
+      ? await deps.pctools.grabSelection('', { held: true, hwnd: target, insertOnly: true, maxChars: 12001 }).catch(() => null)
       : null;
     const capturedText = initial?.text?.trim() ? initial.text : got?.text;
     const liveText = focused && await isStillFocused() ? capturedText : null;

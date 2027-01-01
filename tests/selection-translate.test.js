@@ -6,10 +6,10 @@ const { runInNewContext } = require('node:vm');
 
 test('a browser drag must confirm selected text before it can offer a single translation', async () => {
   let panel, activate, requests = 0, finish;
-  let hasText = false;
+  let hasText = false, excluded = '';
   let browserContext = true;
   let ownWindow = false;
-  let browser = false, direct = null, probes = 0;
+  let terminal = true, browser = false, direct = null, probes = 0;
   const timers = new Map();
   class BrowserWindow {
     constructor() { panel = this; this.webContents = { send() {} }; }
@@ -38,16 +38,24 @@ test('a browser drag must confirm selected text before it can offer a single tra
   const translator = module.exports;
   translator.init({
     enabled: () => true, foreground: async () => 'browser', isOwnWindow: () => ownWindow,
-    selectionBounds: async () => ({ selected: false, textContext: !browserContext, browserContext }),
+    exclusions: () => excluded,
+    selectionBounds: async () => ({ terminal, processName: 'chrome', selected: hasText, text: hasText ? 'example' : '', textContext: !browserContext, browserContext }),
     isBrowserWindow: () => browser, browserSelection: async () => direct,
     probeSelection: async () => { probes++; return hasText; },
     translate: () => { requests++; return new Promise(resolve => { finish = resolve; }); },
   });
   translator.selection({ x: 100, y: 100 }, { x: 40, y: 100 });
   await timers.get(125)();
+  assert.equal(probes, 0);
+  terminal = false;
   assert.equal(panel, undefined);
   assert.equal(requests, 0);
   hasText = true;
+  excluded = 'Code.exe, Chrome.EXE';
+  translator.selection({ x: 100, y: 100 }, { x: 40, y: 100 });
+  await timers.get(125)();
+  assert.equal(panel, undefined);
+  excluded = '';
   translator.selection({ x: 100, y: 100 }, { x: 40, y: 100 });
   await timers.get(125)();
   assert.equal(panel.isVisible(), true);
@@ -64,6 +72,7 @@ test('a browser drag must confirm selected text before it can offer a single tra
   assert.equal(panel.isVisible(), true, 'browser double-click');
   browser = true;
   const before = probes;
+  assert.equal(probes, 0);
   for (const result of [{password:true}, {selected:false}, {selected:true,text:'selected in Capri'}]) {
     direct = result;
     translator.selection(point);
